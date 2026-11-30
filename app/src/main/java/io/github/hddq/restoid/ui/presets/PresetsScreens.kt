@@ -1,3 +1,5 @@
+@file:OptIn(ExperimentalMaterial3ExpressiveApi::class)
+
 package io.github.hddq.restoid.ui.presets
 
 import android.Manifest
@@ -192,13 +194,14 @@ fun PresetsScreen(
                         viewModel.deletePreset(preset.id)
                         presetToDelete = null
                     },
-                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)
+                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                    shapes = ButtonDefaults.shapes()
                 ) {
                     Text(stringResource(R.string.action_delete))
                 }
             },
             dismissButton = {
-                TextButton(onClick = { presetToDelete = null }) {
+                TextButton(onClick = { presetToDelete = null }, shapes = ButtonDefaults.shapes()) {
                     Text(stringResource(R.string.action_cancel))
                 }
             }
@@ -337,7 +340,8 @@ private fun PresetItem(
                     colors = IconButtonDefaults.filledTonalIconButtonColors(
                         containerColor = MaterialTheme.colorScheme.primaryContainer,
                         contentColor = MaterialTheme.colorScheme.onPrimaryContainer
-                    )
+                    ),
+                    shapes = IconButtonDefaults.shapes()
                 ) {
                     Icon(
                         imageVector = Icons.Outlined.PlayArrow,
@@ -465,7 +469,7 @@ fun AddEditPresetScreen(
 
     DisposableEffect(state.id, allowExternalIntents) {
         appBarActions.value = {
-            IconButton(onClick = { showGuideSheet = true }) {
+            IconButton(onClick = { showGuideSheet = true }, shapes = IconButtonDefaults.shapes()) {
                 Icon(
                     Icons.AutoMirrored.Outlined.HelpOutline,
                     contentDescription = stringResource(R.string.cd_help)
@@ -473,21 +477,21 @@ fun AddEditPresetScreen(
             }
             if (state.id != null) {
                 if (allowExternalIntents) {
-                    IconButton(onClick = { showIntentSheet = true }) {
+                    IconButton(onClick = { showIntentSheet = true }, shapes = IconButtonDefaults.shapes()) {
                         Icon(
                             Icons.Outlined.Bolt,
                             contentDescription = stringResource(R.string.action_intent_details)
                         )
                     }
                 }
-                IconButton(onClick = { viewModel.runCurrentPresetNow() }) {
+                IconButton(onClick = { viewModel.runCurrentPresetNow() }, shapes = IconButtonDefaults.shapes()) {
                     Icon(
                         Icons.Outlined.PlayArrow,
                         contentDescription = stringResource(R.string.action_run_now),
                         tint = MaterialTheme.colorScheme.primary
                     )
                 }
-                IconButton(onClick = { viewModel.onDeletePresetClick() }) {
+                IconButton(onClick = { viewModel.onDeletePresetClick() }, shapes = IconButtonDefaults.shapes()) {
                     Icon(
                         Icons.Outlined.Delete,
                         contentDescription = stringResource(R.string.action_delete),
@@ -789,13 +793,14 @@ fun AddEditPresetScreen(
             confirmButton = {
                 TextButton(
                     onClick = { viewModel.confirmDeletePreset() },
-                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)
+                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                    shapes = ButtonDefaults.shapes()
                 ) {
                     Text(stringResource(R.string.action_delete))
                 }
             },
             dismissButton = {
-                TextButton(onClick = { viewModel.onCancelDeletePreset() }) {
+                TextButton(onClick = { viewModel.onCancelDeletePreset() }, shapes = ButtonDefaults.shapes()) {
                     Text(stringResource(R.string.action_cancel))
                 }
             }
@@ -810,13 +815,14 @@ fun AddEditPresetScreen(
             confirmButton = {
                 TextButton(
                     onClick = { viewModel.onConfirmDiscard() },
-                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)
+                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                    shapes = ButtonDefaults.shapes()
                 ) {
                     Text(stringResource(R.string.action_discard))
                 }
             },
             dismissButton = {
-                TextButton(onClick = { viewModel.onDismissDiscard() }) {
+                TextButton(onClick = { viewModel.onDismissDiscard() }, shapes = ButtonDefaults.shapes()) {
                     Text(stringResource(R.string.action_cancel))
                 }
             }

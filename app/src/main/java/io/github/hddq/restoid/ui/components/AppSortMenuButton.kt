@@ -1,3 +1,5 @@
+@file:OptIn(ExperimentalMaterial3ExpressiveApi::class)
+
 package io.github.hddq.restoid.ui.components
 
 import androidx.compose.foundation.layout.Box
@@ -5,6 +7,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Sort
 import androidx.compose.material.icons.outlined.ArrowDownward
 import androidx.compose.material.icons.outlined.ArrowUpward
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -33,7 +37,7 @@ fun AppSortMenuButton(
     var sortMenuExpanded by remember { mutableStateOf(false) }
 
     Box(modifier = modifier) {
-        IconButton(onClick = { sortMenuExpanded = true }) {
+        IconButton(onClick = { sortMenuExpanded = true }, shapes = IconButtonDefaults.shapes()) {
             Icon(
                 imageVector = Icons.AutoMirrored.Outlined.Sort,
                 contentDescription = stringResource(R.string.cd_sort_apps)

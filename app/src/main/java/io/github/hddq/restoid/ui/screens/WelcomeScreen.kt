@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
@@ -40,6 +41,7 @@ import androidx.compose.material.icons.outlined.Security
 import androidx.compose.material.icons.outlined.Storage
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
@@ -200,7 +202,10 @@ fun WelcomeScreen(
             title = { Text(stringResource(R.string.repo_warning_metadata_restore_failed_title)) },
             text = { Text(showMetadataWarning ?: stringResource(R.string.repo_warning_metadata_restore_failed)) },
             confirmButton = {
-                TextButton(onClick = { viewModel.dismissMetadataWarning() }) {
+                TextButton(
+                    onClick = { viewModel.dismissMetadataWarning() },
+                    shapes = ButtonDefaults.shapes()
+                ) {
                     Text(stringResource(R.string.action_ok))
                 }
             }
@@ -508,6 +513,7 @@ private fun WelcomePermissionsStep(
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun WelcomeRepositoryStep(
     resticInstalled: Boolean,
@@ -592,16 +598,23 @@ private fun WelcomeRepositoryStep(
                 }
             }
         } else if (resticInstalled) {
+            val buttonHeight = ButtonDefaults.MediumContainerHeight
             FilledTonalButton(
                 onClick = onAddRepository,
-                shape = MaterialTheme.shapes.extraLarge
+                shapes = ButtonDefaults.shapesFor(buttonHeight),
+                contentPadding = ButtonDefaults.contentPaddingFor(buttonHeight),
+                modifier = Modifier.heightIn(min = buttonHeight)
             ) {
                 Icon(
                     imageVector = Icons.Outlined.Add,
-                    contentDescription = null
+                    contentDescription = null,
+                    modifier = Modifier.size(ButtonDefaults.iconSizeFor(buttonHeight))
                 )
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(text = stringResource(R.string.cd_add_repository))
+                Spacer(modifier = Modifier.width(ButtonDefaults.iconSpacingFor(buttonHeight)))
+                Text(
+                    text = stringResource(R.string.cd_add_repository),
+                    style = ButtonDefaults.textStyleFor(buttonHeight)
+                )
             }
         } else {
             Text(
@@ -673,14 +686,27 @@ private fun WelcomeBottomBar(
 
             Spacer(modifier = Modifier.height(16.dp))
 
+            val buttonHeight = ButtonDefaults.MediumContainerHeight
+            val buttonShapes = ButtonDefaults.shapesFor(buttonHeight)
+            val buttonPadding = ButtonDefaults.contentPaddingFor(buttonHeight)
+            val buttonTextStyle = ButtonDefaults.textStyleFor(buttonHeight)
+
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 if (currentPage > 0) {
-                    TextButton(onClick = onBack) {
-                        Text(text = stringResource(R.string.welcome_action_back))
+                    TextButton(
+                        onClick = onBack,
+                        shapes = buttonShapes,
+                        contentPadding = buttonPadding,
+                        modifier = Modifier.heightIn(min = buttonHeight)
+                    ) {
+                        Text(
+                            text = stringResource(R.string.welcome_action_back),
+                            style = buttonTextStyle
+                        )
                     }
                 } else {
                     Spacer(modifier = Modifier.width(1.dp))
@@ -690,21 +716,39 @@ private fun WelcomeBottomBar(
                     if (hasRepository) {
                         Button(
                             onClick = onFinish,
-                            shape = MaterialTheme.shapes.extraLarge
+                            shapes = buttonShapes,
+                            contentPadding = buttonPadding,
+                            modifier = Modifier.heightIn(min = buttonHeight)
                         ) {
-                            Text(text = stringResource(R.string.welcome_action_finish))
+                            Text(
+                                text = stringResource(R.string.welcome_action_finish),
+                                style = buttonTextStyle
+                            )
                         }
                     } else {
-                        TextButton(onClick = onFinish) {
-                            Text(text = stringResource(R.string.welcome_action_skip))
+                        TextButton(
+                            onClick = onFinish,
+                            shapes = buttonShapes,
+                            contentPadding = buttonPadding,
+                            modifier = Modifier.heightIn(min = buttonHeight)
+                        ) {
+                            Text(
+                                text = stringResource(R.string.welcome_action_skip),
+                                style = buttonTextStyle
+                            )
                         }
                     }
                 } else {
                     Button(
                         onClick = onNext,
-                        shape = MaterialTheme.shapes.extraLarge
+                        shapes = buttonShapes,
+                        contentPadding = buttonPadding,
+                        modifier = Modifier.heightIn(min = buttonHeight)
                     ) {
-                        Text(text = stringResource(R.string.welcome_action_next))
+                        Text(
+                            text = stringResource(R.string.welcome_action_next),
+                            style = buttonTextStyle
+                        )
                     }
                 }
             }

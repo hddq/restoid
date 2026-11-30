@@ -23,10 +23,12 @@ import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.LockOpen
 import androidx.compose.material.icons.outlined.Smartphone
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -68,6 +70,7 @@ import io.github.hddq.restoid.ui.shared.buildDeviceDataSubtitle
 import io.github.hddq.restoid.ui.shared.buildForgetSubtitle
 import io.github.hddq.restoid.ui.shared.rememberPermissionsMap
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun RunTasksScreen(
     viewModel: RunTasksViewModel,
@@ -112,13 +115,19 @@ fun RunTasksScreen(
 
     DisposableEffect(Unit) {
         appBarActions.value = {
-            IconButton(onClick = { viewModel.openSaveAsPresetDialog() }) {
+            IconButton(
+                onClick = { viewModel.openSaveAsPresetDialog() },
+                shapes = IconButtonDefaults.shapes()
+            ) {
                 Icon(
                     imageVector = Icons.Outlined.BookmarkAdd,
                     contentDescription = stringResource(R.string.action_save_as_preset)
                 )
             }
-            IconButton(onClick = { showGuideSheet = true }) {
+            IconButton(
+                onClick = { showGuideSheet = true },
+                shapes = IconButtonDefaults.shapes()
+            ) {
                 Icon(
                     imageVector = Icons.AutoMirrored.Outlined.HelpOutline,
                     contentDescription = stringResource(R.string.cd_help)
@@ -223,13 +232,17 @@ fun RunTasksScreen(
             confirmButton = {
                 TextButton(
                     onClick = { viewModel.saveCurrentAsPreset(presetName) },
+                    shapes = ButtonDefaults.shapes(),
                     enabled = presetName.isNotBlank()
                 ) {
                     Text(stringResource(R.string.action_save))
                 }
             },
             dismissButton = {
-                TextButton(onClick = { viewModel.dismissSaveAsPresetDialog() }) {
+                TextButton(
+                    onClick = { viewModel.dismissSaveAsPresetDialog() },
+                    shapes = ButtonDefaults.shapes()
+                ) {
                     Text(stringResource(R.string.action_cancel))
                 }
             }

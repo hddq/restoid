@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -32,8 +33,10 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Error
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -100,6 +103,7 @@ data class OperationProgress(
  * A generalized composable to display the progress and final summary of
  * a backup or restore operation.
  */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun ProgressScreenContent(
     progress: OperationProgress,
@@ -183,14 +187,19 @@ fun ProgressScreenContent(
                         )
                     }
                     Spacer(Modifier.height(32.dp))
+                    val doneButtonHeight = ButtonDefaults.MediumContainerHeight
                     Button(
                         onClick = onDone,
-                        shape = RoundedCornerShape(20.dp),
+                        shapes = ButtonDefaults.shapesFor(doneButtonHeight),
+                        contentPadding = ButtonDefaults.contentPaddingFor(doneButtonHeight),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(50.dp)
+                            .heightIn(min = doneButtonHeight)
                     ) {
-                        Text(stringResource(R.string.action_done))
+                        Text(
+                            text = stringResource(R.string.action_done),
+                            style = ButtonDefaults.textStyleFor(doneButtonHeight)
+                        )
                     }
                 }
             } else {

@@ -1,3 +1,5 @@
+@file:OptIn(ExperimentalMaterial3ExpressiveApi::class)
+
 package io.github.hddq.restoid.ui.screens.settings.dialogs
 
 import android.widget.Toast
@@ -84,7 +86,8 @@ fun RcloneConfigDialog(
                 OutlinedButton(
                     onClick = { filePickerLauncher.launch("*/*") },
                     enabled = !isImporting,
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier.fillMaxWidth(),
+                    shapes = ButtonDefaults.shapes()
                 ) {
                     if (isImporting) {
                         CircularProgressIndicator(
@@ -135,7 +138,8 @@ fun RcloneConfigDialog(
                             Toast.makeText(context, context.getString(R.string.rclone_config_deleted), Toast.LENGTH_SHORT).show()
                             onDismiss()
                         },
-                        colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)
+                        colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                        shapes = ButtonDefaults.shapes()
                     ) {
                         Icon(Icons.Outlined.DeleteOutline, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(6.dp))
@@ -155,13 +159,14 @@ fun RcloneConfigDialog(
                         Toast.makeText(context, context.getString(R.string.rclone_config_saved_error), Toast.LENGTH_SHORT).show()
                     }
                 },
-                enabled = !isImporting && configText.isNotBlank()
+                enabled = !isImporting && configText.isNotBlank(),
+                shapes = ButtonDefaults.shapes()
             ) {
                 Text(stringResource(R.string.action_save))
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) {
+            TextButton(onClick = onDismiss, shapes = ButtonDefaults.shapes()) {
                 Text(stringResource(R.string.action_cancel))
             }
         }

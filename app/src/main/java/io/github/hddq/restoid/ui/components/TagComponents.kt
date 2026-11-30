@@ -1,3 +1,5 @@
+@file:OptIn(ExperimentalMaterial3ExpressiveApi::class)
+
 package io.github.hddq.restoid.ui.components
 
 import androidx.compose.animation.AnimatedVisibility
@@ -33,6 +35,8 @@ import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Palette
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -289,7 +293,8 @@ fun BackupTagPickerSheet(
                 )
                 FilledTonalButton(
                     onClick = { showCreateDialog = true },
-                    enabled = !isMutating
+                    enabled = !isMutating,
+                    shapes = ButtonDefaults.shapes()
                 ) {
                     Icon(
                         imageVector = Icons.Outlined.Add,
@@ -352,7 +357,8 @@ fun BackupTagPickerSheet(
                                     Row(verticalAlignment = Alignment.CenterVertically) {
                                         IconButton(
                                             onClick = { editingTag = trackedTag },
-                                            enabled = !isMutating
+                                            enabled = !isMutating,
+                                            shapes = IconButtonDefaults.shapes()
                                         ) {
                                             Icon(
                                                 imageVector = Icons.Outlined.Palette,
@@ -361,7 +367,8 @@ fun BackupTagPickerSheet(
                                         }
                                         IconButton(
                                             onClick = { deletingTag = trackedTag },
-                                            enabled = !isMutating
+                                            enabled = !isMutating,
+                                            shapes = IconButtonDefaults.shapes()
                                         ) {
                                             Icon(
                                                 imageVector = Icons.Outlined.Delete,
@@ -486,7 +493,8 @@ fun BackupTagPickerSheet(
                             }
                         }
                     },
-                    enabled = !isMutating
+                    enabled = !isMutating,
+                    shapes = ButtonDefaults.shapes()
                 ) {
                     Text(
                         text = stringResource(R.string.action_delete),
@@ -500,7 +508,8 @@ fun BackupTagPickerSheet(
                         deleteError = null
                         deletingTag = null
                     },
-                    enabled = !isMutating
+                    enabled = !isMutating,
+                    shapes = ButtonDefaults.shapes()
                 ) {
                     Text(stringResource(R.string.action_cancel))
                 }
@@ -682,7 +691,8 @@ fun TagColorEditorDialog(
         confirmButton = {
             TextButton(
                 onClick = { onConfirm(normalizedName, colorArgb) },
-                enabled = canConfirm
+                enabled = canConfirm,
+                shapes = ButtonDefaults.shapes()
             ) {
                 Text(stringResource(R.string.action_save))
             }
@@ -690,7 +700,8 @@ fun TagColorEditorDialog(
         dismissButton = {
             TextButton(
                 onClick = onDismissRequest,
-                enabled = !isSaving
+                enabled = !isSaving,
+                shapes = ButtonDefaults.shapes()
             ) {
                 Text(stringResource(R.string.action_cancel))
             }

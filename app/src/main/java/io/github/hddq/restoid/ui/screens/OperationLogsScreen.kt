@@ -37,11 +37,14 @@ import androidx.compose.material.icons.outlined.DeleteSweep
 import androidx.compose.material.icons.outlined.ExpandLess
 import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
@@ -72,6 +75,7 @@ import io.github.hddq.restoid.ui.operation.OperationLogsViewModel
 import java.text.DateFormat
 import java.util.Date
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun OperationLogsScreen(
     viewModel: OperationLogsViewModel,
@@ -106,7 +110,10 @@ fun OperationLogsScreen(
     DisposableEffect(logs.isNotEmpty()) {
         appBarActions.value = if (logs.isNotEmpty()) {
             {
-                IconButton(onClick = { showClearDialog = true }) {
+                IconButton(
+                    onClick = { showClearDialog = true },
+                    shapes = IconButtonDefaults.shapes()
+                ) {
                     Icon(
                         imageVector = Icons.Outlined.DeleteSweep,
                         contentDescription = stringResource(R.string.operation_logs_clear)
@@ -130,13 +137,17 @@ fun OperationLogsScreen(
                     onClick = {
                         showClearDialog = false
                         viewModel.clearLogs()
-                    }
+                    },
+                    shapes = ButtonDefaults.shapes()
                 ) {
                     Text(stringResource(R.string.action_clear))
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showClearDialog = false }) {
+                TextButton(
+                    onClick = { showClearDialog = false },
+                    shapes = ButtonDefaults.shapes()
+                ) {
                     Text(stringResource(R.string.action_cancel))
                 }
             }
@@ -198,6 +209,7 @@ fun OperationLogsScreen(
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun OperationLogItem(
     log: OperationLogEntry,
@@ -275,7 +287,10 @@ private fun OperationLogItem(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
-                IconButton(onClick = onToggleExpand) {
+                IconButton(
+                    onClick = onToggleExpand,
+                    shapes = IconButtonDefaults.shapes()
+                ) {
                     Icon(
                         imageVector = if (isExpanded) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,
                         contentDescription = stringResource(
@@ -347,7 +362,7 @@ private fun OperationLogItem(
                     ) {
                         OutlinedButton(
                             onClick = onCopyLog,
-                            shape = RoundedCornerShape(12.dp)
+                            shapes = ButtonDefaults.shapes()
                         ) {
                             Icon(
                                 imageVector = Icons.Outlined.ContentCopy,

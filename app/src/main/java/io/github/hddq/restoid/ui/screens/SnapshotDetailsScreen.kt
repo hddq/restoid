@@ -50,6 +50,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.ListItemShapes
 import androidx.compose.material3.LoadingIndicator
@@ -160,6 +161,7 @@ fun SnapshotDetailsScreen(
             }
             IconButton(
                 onClick = { viewModel.onForgetSnapshot() },
+                shapes = IconButtonDefaults.shapes(),
                 enabled = !isForgetting
             ) {
                 Icon(
@@ -775,6 +777,7 @@ fun ConfirmForgetDialog(
         confirmButton = {
             Button(
                 onClick = onConfirm,
+                shapes = ButtonDefaults.shapes(),
                 enabled = !isForgetting,
                 colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
                 modifier = if (isForgetting) {
@@ -798,6 +801,7 @@ fun ConfirmForgetDialog(
         dismissButton = {
             TextButton(
                 onClick = onDismiss,
+                shapes = ButtonDefaults.shapes(),
                 enabled = !isForgetting
             ) {
                 Text(stringResource(R.string.action_cancel))
@@ -807,6 +811,7 @@ fun ConfirmForgetDialog(
     )
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun ForgetErrorDialog(
     errorMessage: String,
@@ -825,7 +830,10 @@ fun ForgetErrorDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = onDismiss) {
+            TextButton(
+                onClick = onDismiss,
+                shapes = ButtonDefaults.shapes()
+            ) {
                 Text(stringResource(R.string.action_ok))
             }
         },

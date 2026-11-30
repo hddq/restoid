@@ -1,3 +1,5 @@
+@file:OptIn(ExperimentalMaterial3ExpressiveApi::class)
+
 package io.github.hddq.restoid.ui.screens.settings.dialogs
 
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -35,7 +37,7 @@ fun SavePasswordDialog(
                 trailingIcon = {
                     val image = if (passwordVisible) Icons.Filled.VisibilityOff else Icons.Filled.Visibility
                     val description = if (passwordVisible) stringResource(R.string.cd_hide_password) else stringResource(R.string.cd_show_password)
-                    IconButton(onClick = { passwordVisible = !passwordVisible }) {
+                    IconButton(onClick = { passwordVisible = !passwordVisible }, shapes = IconButtonDefaults.shapes()) {
                         Icon(imageVector = image, contentDescription = description)
                     }
                 },
@@ -48,13 +50,14 @@ fun SavePasswordDialog(
                     viewModel.savePassword(repositoryKey, password)
                     onDismiss()
                 },
-                enabled = password.isNotEmpty()
+                enabled = password.isNotEmpty(),
+                shapes = ButtonDefaults.shapes()
             ) {
                 Text(stringResource(R.string.action_save))
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) {
+            TextButton(onClick = onDismiss, shapes = ButtonDefaults.shapes()) {
                 Text(stringResource(R.string.action_cancel))
             }
         }

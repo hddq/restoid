@@ -1,3 +1,5 @@
+@file:OptIn(ExperimentalMaterial3ExpressiveApi::class)
+
 package io.github.hddq.restoid.ui.components
 
 import androidx.compose.animation.AnimatedContent
@@ -22,6 +24,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -37,6 +40,8 @@ import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.SdStorage
 import androidx.compose.material.icons.outlined.Smartphone
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -305,7 +310,8 @@ fun FolderPickerSheet(
                                 newFolderName = ""
                                 newFolderError = null
                                 showNewFolderDialog = true
-                            }
+                            },
+                            shapes = IconButtonDefaults.shapes()
                         ) {
                             Icon(
                                 imageVector = Icons.Outlined.CreateNewFolder,
@@ -325,7 +331,8 @@ fun FolderPickerSheet(
                                 manualPathError = null
                             }
                             showManualPathField = !showManualPathField
-                        }
+                        },
+                        shapes = IconButtonDefaults.shapes()
                     ) {
                         Icon(
                             imageVector = Icons.Outlined.Edit,
@@ -363,7 +370,7 @@ fun FolderPickerSheet(
                             keyboardActions = KeyboardActions(onGo = { navigateToManualPath() })
                         )
                         Spacer(modifier = Modifier.width(8.dp))
-                        TextButton(onClick = { navigateToManualPath() }) {
+                        TextButton(onClick = { navigateToManualPath() }, shapes = ButtonDefaults.shapes()) {
                             Text(stringResource(R.string.action_go))
                         }
                     }
@@ -623,11 +630,19 @@ fun FolderPickerSheet(
             ) {
                 Column {
                     Spacer(modifier = Modifier.height(16.dp))
+                    val selectButtonHeight = ButtonDefaults.MediumContainerHeight
                     Button(
                         onClick = { onSelectPath(currentPath) },
-                        modifier = Modifier.fillMaxWidth()
+                        shapes = ButtonDefaults.shapesFor(selectButtonHeight),
+                        contentPadding = ButtonDefaults.contentPaddingFor(selectButtonHeight),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = selectButtonHeight)
                     ) {
-                        Text(stringResource(R.string.folder_browser_select_this_folder))
+                        Text(
+                            text = stringResource(R.string.folder_browser_select_this_folder),
+                            style = ButtonDefaults.textStyleFor(selectButtonHeight)
+                        )
                     }
                 }
             }
@@ -674,13 +689,14 @@ fun FolderPickerSheet(
                                 newFolderError = createFailedMsg
                             }
                         }
-                    }
+                    },
+                    shapes = ButtonDefaults.shapes()
                 ) {
                     Text(stringResource(R.string.action_create))
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showNewFolderDialog = false }) {
+                TextButton(onClick = { showNewFolderDialog = false }, shapes = ButtonDefaults.shapes()) {
                     Text(stringResource(R.string.action_cancel))
                 }
             }

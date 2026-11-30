@@ -63,7 +63,9 @@ import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.Restore
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.animateFloatingActionButton
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -152,6 +154,7 @@ import io.github.hddq.restoid.ui.runtasks.ForgetDryRunScreen
 import io.github.hddq.restoid.ui.runtasks.RunTasksRoutes
 import io.github.hddq.restoid.ui.runtasks.RunTasksScreen
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.Box
 import io.github.hddq.restoid.ui.runtasks.RunTasksViewModel
 import io.github.hddq.restoid.ui.runtasks.RunTasksViewModelFactory
@@ -359,8 +362,17 @@ class MainActivity : FragmentActivity() {
                             modifier = androidx.compose.ui.Modifier.fillMaxSize(),
                             contentAlignment = androidx.compose.ui.Alignment.Center
                         ) {
-                            androidx.compose.material3.Button(onClick = { authenticateAndLaunch(app) }) {
-                                androidx.compose.material3.Text(getString(R.string.app_unlock_prompt_title))
+                            val unlockButtonHeight = ButtonDefaults.MediumContainerHeight
+                            androidx.compose.material3.Button(
+                                onClick = { authenticateAndLaunch(app) },
+                                shapes = ButtonDefaults.shapesFor(unlockButtonHeight),
+                                contentPadding = ButtonDefaults.contentPaddingFor(unlockButtonHeight),
+                                modifier = Modifier.heightIn(min = unlockButtonHeight)
+                            ) {
+                                androidx.compose.material3.Text(
+                                    text = getString(R.string.app_unlock_prompt_title),
+                                    style = ButtonDefaults.textStyleFor(unlockButtonHeight)
+                                )
                             }
                         }
                         return@Surface
@@ -663,7 +675,8 @@ class MainActivity : FragmentActivity() {
                                                                         launchSingleTop = true
                                                                     }
                                                                 }
-                                                            }
+                                                            },
+                                                            shapes = IconButtonDefaults.shapes()
                                                         ) {
                                                             Icon(
                                                                 imageVector = Icons.AutoMirrored.Outlined.ReceiptLong,
@@ -932,14 +945,16 @@ class MainActivity : FragmentActivity() {
                                         isExiting = transition.targetState == EnterExitState.PostExit,
                                         onBack = { vm.onBackPress() },
                                         floatingActionButton = {
-                                            if (!state.isSaving && !state.editor.isLoadingApps) {
-                                                ExtendedFloatingActionButton(
-                                                    onClick = { vm.savePreset() },
-                                                    shape = RoundedCornerShape(20.dp),
-                                                    icon = { Icon(Icons.Outlined.Check, contentDescription = stringResource(R.string.action_save)) },
-                                                    text = { Text(stringResource(R.string.action_save)) }
-                                                )
-                                            }
+                                            ExtendedFloatingActionButton(
+                                                onClick = { vm.savePreset() },
+                                                modifier = Modifier.animateFloatingActionButton(
+                                                    visible = !state.isSaving && !state.editor.isLoadingApps,
+                                                    alignment = Alignment.BottomEnd
+                                                ),
+                                                shape = RoundedCornerShape(20.dp),
+                                                icon = { Icon(Icons.Outlined.Check, contentDescription = stringResource(R.string.action_save)) },
+                                                text = { Text(stringResource(R.string.action_save)) }
+                                            )
                                         }
                                     ) { contentPadding ->
                                         AddEditPresetScreen(
@@ -1235,14 +1250,16 @@ class MainActivity : FragmentActivity() {
                                         isExiting = transition.targetState == EnterExitState.PostExit,
                                         onBack = { vm.onBackPress() },
                                         floatingActionButton = {
-                                            if (!state.isSaving) {
-                                                ExtendedFloatingActionButton(
-                                                    onClick = { vm.saveSchedule() },
-                                                    shape = RoundedCornerShape(20.dp),
-                                                    icon = { Icon(Icons.Outlined.Check, contentDescription = stringResource(R.string.action_save)) },
-                                                    text = { Text(stringResource(R.string.action_save)) }
-                                                )
-                                            }
+                                            ExtendedFloatingActionButton(
+                                                onClick = { vm.saveSchedule() },
+                                                modifier = Modifier.animateFloatingActionButton(
+                                                    visible = !state.isSaving,
+                                                    alignment = Alignment.BottomEnd
+                                                ),
+                                                shape = RoundedCornerShape(20.dp),
+                                                icon = { Icon(Icons.Outlined.Check, contentDescription = stringResource(R.string.action_save)) },
+                                                text = { Text(stringResource(R.string.action_save)) }
+                                            )
                                         }
                                     ) { contentPadding ->
                                         AddEditScheduleScreen(
@@ -1305,14 +1322,16 @@ class MainActivity : FragmentActivity() {
                                         isExiting = transition.targetState == EnterExitState.PostExit,
                                         onBack = { this@MainActivity.onBackPressedDispatcher.onBackPressed() },
                                         floatingActionButton = {
-                                            if (!uiState.isRunning) {
-                                                ExtendedFloatingActionButton(
-                                                    onClick = { vm.run() },
-                                                    shape = RoundedCornerShape(20.dp),
-                                                    icon = { Icon(Icons.Outlined.PlayArrow, contentDescription = stringResource(R.string.fab_run_tasks)) },
-                                                    text = { Text(stringResource(R.string.fab_run_tasks)) }
-                                                )
-                                            }
+                                            ExtendedFloatingActionButton(
+                                                onClick = { vm.run() },
+                                                modifier = Modifier.animateFloatingActionButton(
+                                                    visible = !uiState.isRunning,
+                                                    alignment = Alignment.BottomEnd
+                                                ),
+                                                shape = RoundedCornerShape(20.dp),
+                                                icon = { Icon(Icons.Outlined.PlayArrow, contentDescription = stringResource(R.string.fab_run_tasks)) },
+                                                text = { Text(stringResource(R.string.fab_run_tasks)) }
+                                            )
                                         }
                                     ) { contentPadding ->
                                         RunTasksScreen(
@@ -1595,14 +1614,16 @@ class MainActivity : FragmentActivity() {
                                         isExiting = transition.targetState == EnterExitState.PostExit,
                                         onBack = { this@MainActivity.onBackPressedDispatcher.onBackPressed() },
                                         floatingActionButton = {
-                                            if (!isRestoring) {
-                                                ExtendedFloatingActionButton(
-                                                    onClick = { viewModel.startRestore() },
-                                                    shape = RoundedCornerShape(20.dp),
-                                                    icon = { Icon(Icons.Outlined.Restore, contentDescription = stringResource(R.string.fab_start_restore)) },
-                                                    text = { Text(stringResource(R.string.fab_start_restore)) }
-                                                )
-                                            }
+                                            ExtendedFloatingActionButton(
+                                                onClick = { viewModel.startRestore() },
+                                                modifier = Modifier.animateFloatingActionButton(
+                                                    visible = !isRestoring,
+                                                    alignment = Alignment.BottomEnd
+                                                ),
+                                                shape = RoundedCornerShape(20.dp),
+                                                icon = { Icon(Icons.Outlined.Restore, contentDescription = stringResource(R.string.fab_start_restore)) },
+                                                text = { Text(stringResource(R.string.fab_start_restore)) }
+                                            )
                                         }
                                     ) { contentPadding ->
                                         RestoreScreen(
@@ -1922,6 +1943,7 @@ private fun RestoidNavigationRail(
         header = {
             IconButton(
                 modifier = Modifier.padding(start = 24.dp),
+                shapes = IconButtonDefaults.shapes(),
                 onClick = {
                     if (interactionEnabled) {
                         scope.launch {
@@ -2121,6 +2143,7 @@ internal fun DestinationScaffold(
                         if (!isTopLevel) {
                             FilledTonalIconButton(
                                 onClick = onBack,
+                                shapes = IconButtonDefaults.shapes(),
                                 colors = IconButtonDefaults.filledTonalIconButtonColors(
                                     containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
                                     contentColor = MaterialTheme.colorScheme.onSurface

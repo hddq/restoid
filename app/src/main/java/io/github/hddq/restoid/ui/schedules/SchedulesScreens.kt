@@ -1,3 +1,5 @@
+@file:OptIn(ExperimentalMaterial3ExpressiveApi::class)
+
 package io.github.hddq.restoid.ui.schedules
 
 import androidx.activity.compose.BackHandler
@@ -45,6 +47,7 @@ import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.UnfoldMore
 import androidx.compose.material.icons.outlined.Update
 import androidx.compose.material.icons.outlined.Wifi
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
@@ -186,13 +189,14 @@ fun SchedulesScreen(
                         viewModel.deleteSchedule(schedule.id)
                         scheduleToDelete = null
                     },
-                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)
+                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                    shapes = ButtonDefaults.shapes()
                 ) {
                     Text(stringResource(R.string.action_delete))
                 }
             },
             dismissButton = {
-                TextButton(onClick = { scheduleToDelete = null }) {
+                TextButton(onClick = { scheduleToDelete = null }, shapes = ButtonDefaults.shapes()) {
                     Text(stringResource(R.string.action_cancel))
                 }
             }
@@ -238,14 +242,14 @@ fun AddEditScheduleScreen(
     DisposableEffect(state.id) {
         appBarActions.value = {
             if (state.id != null) {
-                IconButton(onClick = { viewModel.runCurrentScheduleNow() }) {
+                IconButton(onClick = { viewModel.runCurrentScheduleNow() }, shapes = IconButtonDefaults.shapes()) {
                     Icon(
                         Icons.Outlined.PlayArrow,
                         contentDescription = stringResource(R.string.action_run_now),
                         tint = MaterialTheme.colorScheme.primary
                     )
                 }
-                IconButton(onClick = { viewModel.onDeleteScheduleClick() }) {
+                IconButton(onClick = { viewModel.onDeleteScheduleClick() }, shapes = IconButtonDefaults.shapes()) {
                     Icon(
                         Icons.Outlined.Delete,
                         contentDescription = stringResource(R.string.action_delete),
@@ -308,13 +312,14 @@ fun AddEditScheduleScreen(
             confirmButton = {
                 TextButton(
                     onClick = { viewModel.confirmDeleteSchedule() },
-                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)
+                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                    shapes = ButtonDefaults.shapes()
                 ) {
                     Text(stringResource(R.string.action_delete))
                 }
             },
             dismissButton = {
-                TextButton(onClick = { viewModel.onCancelDeleteSchedule() }) {
+                TextButton(onClick = { viewModel.onCancelDeleteSchedule() }, shapes = ButtonDefaults.shapes()) {
                     Text(stringResource(R.string.action_cancel))
                 }
             }
@@ -329,13 +334,14 @@ fun AddEditScheduleScreen(
             confirmButton = {
                 TextButton(
                     onClick = { viewModel.onConfirmDiscard() },
-                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)
+                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                    shapes = ButtonDefaults.shapes()
                 ) {
                     Text(stringResource(R.string.action_discard))
                 }
             },
             dismissButton = {
-                TextButton(onClick = { viewModel.onDismissDiscard() }) {
+                TextButton(onClick = { viewModel.onDismissDiscard() }, shapes = ButtonDefaults.shapes()) {
                     Text(stringResource(R.string.action_cancel))
                 }
             }
@@ -414,7 +420,8 @@ internal fun AddEditScheduleContent(
                                 if (onCreatePreset != null) {
                                     FilledTonalButton(
                                         onClick = onCreatePreset,
-                                        modifier = Modifier.padding(top = 4.dp)
+                                        modifier = Modifier.padding(top = 4.dp),
+                                        shapes = ButtonDefaults.shapes()
                                     ) {
                                         Icon(
                                             imageVector = Icons.Outlined.Add,
@@ -486,7 +493,7 @@ internal fun AddEditScheduleContent(
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     if (selectedPreset != null && onEditPreset != null) {
-                                        TextButton(onClick = { onEditPreset(selectedPreset) }) {
+                                        TextButton(onClick = { onEditPreset(selectedPreset) }, shapes = ButtonDefaults.shapes()) {
                                             Icon(
                                                 imageVector = Icons.Outlined.Edit,
                                                 contentDescription = null,
@@ -497,7 +504,7 @@ internal fun AddEditScheduleContent(
                                         }
                                     }
                                     if (onCreatePreset != null) {
-                                        TextButton(onClick = onCreatePreset) {
+                                        TextButton(onClick = onCreatePreset, shapes = ButtonDefaults.shapes()) {
                                             Icon(
                                                 imageVector = Icons.Outlined.Add,
                                                 contentDescription = null,
@@ -724,7 +731,8 @@ internal fun TaskPresetPickerBottomSheet(
                 Spacer(Modifier.height(16.dp))
                 FilledTonalButton(
                     onClick = onCreatePreset,
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier.fillMaxWidth(),
+                    shapes = ButtonDefaults.shapes()
                 ) {
                     Icon(
                         imageVector = Icons.Outlined.Add,

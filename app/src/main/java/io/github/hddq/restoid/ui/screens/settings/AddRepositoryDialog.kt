@@ -1,3 +1,5 @@
+@file:OptIn(ExperimentalMaterial3ExpressiveApi::class)
+
 package io.github.hddq.restoid.ui.screens.settings
 
 import androidx.compose.foundation.clickable
@@ -13,6 +15,9 @@ import androidx.compose.material.icons.outlined.CloudDone
 import androidx.compose.material.icons.outlined.CloudOff
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.*
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExposedDropdownMenuAnchorType
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -235,7 +240,8 @@ fun AddRepositoryDialog(
                                 FilledTonalButton(
                                     onClick = onConfigureRclone,
                                     enabled = !isBusy,
-                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                                    shapes = ButtonDefaults.shapes()
                                 ) {
                                     Text(
                                         text = if (hasRcloneConfig) stringResource(R.string.action_edit_config) else stringResource(R.string.action_load_config)
@@ -356,11 +362,11 @@ fun AddRepositoryDialog(
                         isError = uiState.state is AddRepositoryState.Error,
                         trailingIcon = {
                             if (uiState.backendType == RepositoryBackendType.LOCAL) {
-                                IconButton(onClick = onSelectPath, enabled = !isBusy && hasStorageAccess) {
+                                IconButton(onClick = onSelectPath, enabled = !isBusy && hasStorageAccess, shapes = IconButtonDefaults.shapes()) {
                                     Icon(Icons.Default.FolderOpen, contentDescription = stringResource(R.string.cd_select_folder))
                                 }
                             } else if (uiState.backendType == RepositoryBackendType.RCLONE) {
-                                IconButton(onClick = onConfigureRclone, enabled = !isBusy) {
+                                IconButton(onClick = onConfigureRclone, enabled = !isBusy, shapes = IconButtonDefaults.shapes()) {
                                     Icon(Icons.Outlined.Settings, contentDescription = stringResource(R.string.rclone_config_title))
                                 }
                             }
@@ -395,7 +401,7 @@ fun AddRepositoryDialog(
                     trailingIcon = {
                         val image = if (repositoryPasswordVisible) Icons.Filled.VisibilityOff else Icons.Filled.Visibility
                         val description = if (repositoryPasswordVisible) stringResource(R.string.cd_hide_password) else stringResource(R.string.cd_show_password)
-                        IconButton(onClick = { repositoryPasswordVisible = !repositoryPasswordVisible }, enabled = !isBusy) {
+                        IconButton(onClick = { repositoryPasswordVisible = !repositoryPasswordVisible }, enabled = !isBusy, shapes = IconButtonDefaults.shapes()) {
                             Icon(imageVector = image, contentDescription = description)
                         }
                     },
@@ -443,7 +449,7 @@ fun AddRepositoryDialog(
                             trailingIcon = {
                                 val image = if (sftpPasswordVisible) Icons.Filled.VisibilityOff else Icons.Filled.Visibility
                                 val description = if (sftpPasswordVisible) stringResource(R.string.cd_hide_password) else stringResource(R.string.cd_show_password)
-                                IconButton(onClick = { sftpPasswordVisible = !sftpPasswordVisible }, enabled = !isBusy) {
+                                IconButton(onClick = { sftpPasswordVisible = !sftpPasswordVisible }, enabled = !isBusy, shapes = IconButtonDefaults.shapes()) {
                                     Icon(imageVector = image, contentDescription = description)
                                 }
                             },
@@ -498,7 +504,7 @@ fun AddRepositoryDialog(
                         trailingIcon = {
                             val image = if (restPasswordVisible) Icons.Filled.VisibilityOff else Icons.Filled.Visibility
                             val description = if (restPasswordVisible) stringResource(R.string.cd_hide_password) else stringResource(R.string.cd_show_password)
-                            IconButton(onClick = { restPasswordVisible = !restPasswordVisible }, enabled = !isBusy) {
+                            IconButton(onClick = { restPasswordVisible = !restPasswordVisible }, enabled = !isBusy, shapes = IconButtonDefaults.shapes()) {
                                 Icon(imageVector = image, contentDescription = description)
                             }
                         },
@@ -528,7 +534,7 @@ fun AddRepositoryDialog(
                         trailingIcon = {
                             val image = if (s3SecretAccessKeyVisible) Icons.Filled.VisibilityOff else Icons.Filled.Visibility
                             val description = if (s3SecretAccessKeyVisible) stringResource(R.string.cd_hide_password) else stringResource(R.string.cd_show_password)
-                            IconButton(onClick = { s3SecretAccessKeyVisible = !s3SecretAccessKeyVisible }, enabled = !isBusy) {
+                            IconButton(onClick = { s3SecretAccessKeyVisible = !s3SecretAccessKeyVisible }, enabled = !isBusy, shapes = IconButtonDefaults.shapes()) {
                                 Icon(imageVector = image, contentDescription = description)
                             }
                         },
@@ -578,7 +584,8 @@ fun AddRepositoryDialog(
         confirmButton = {
             Button(
                 onClick = onConfirm,
-                enabled = canConfirm
+                enabled = canConfirm,
+                shapes = ButtonDefaults.shapes()
             ) {
                 if (isBusy) {
                     LoadingIndicator(
@@ -591,7 +598,7 @@ fun AddRepositoryDialog(
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss, enabled = !isBusy) {
+            TextButton(onClick = onDismiss, enabled = !isBusy, shapes = ButtonDefaults.shapes()) {
                 Text(stringResource(R.string.action_cancel))
             }
         }

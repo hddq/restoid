@@ -1,3 +1,5 @@
+@file:OptIn(ExperimentalMaterial3ExpressiveApi::class)
+
 package io.github.hddq.restoid.ui.screens.settings.components
 
 import androidx.compose.animation.AnimatedContent
@@ -21,6 +23,7 @@ import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.LockReset
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.Restore
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -171,7 +174,7 @@ internal fun SelectableRepositoryRowLayout(
     onSelected: () -> Unit,
     modifier: Modifier = Modifier,
     trailingContent: @Composable () -> Unit = {
-        IconButton(onClick = {}) {
+        IconButton(onClick = {}, shapes = IconButtonDefaults.shapes()) {
             Icon(Icons.Outlined.MoreVert, contentDescription = stringResource(R.string.cd_more_options))
         }
     }
@@ -321,7 +324,7 @@ fun SelectableRepositoryRow(
         }
 
         Box {
-            IconButton(onClick = { showMenu = true }) {
+            IconButton(onClick = { showMenu = true }, shapes = IconButtonDefaults.shapes()) {
                 Icon(Icons.Outlined.MoreVert, contentDescription = stringResource(R.string.cd_more_options))
             }
             DropdownMenu(

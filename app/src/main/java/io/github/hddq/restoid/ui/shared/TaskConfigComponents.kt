@@ -1,3 +1,5 @@
+@file:OptIn(ExperimentalMaterial3ExpressiveApi::class)
+
 package io.github.hddq.restoid.ui.shared
 
 import android.Manifest
@@ -80,6 +82,8 @@ import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -785,7 +789,7 @@ fun ForgetConfigScreen(
 
     DisposableEffect(Unit) {
         appBarActions.value = {
-            IconButton(onClick = { showGuideSheet = true }) {
+            IconButton(onClick = { showGuideSheet = true }, shapes = IconButtonDefaults.shapes()) {
                 Icon(
                     imageVector = Icons.AutoMirrored.Outlined.HelpOutline,
                     contentDescription = stringResource(R.string.cd_help)
@@ -1019,7 +1023,8 @@ fun ForgetConfigScreen(
         item(key = "dry_run_action", contentType = "dry_run_action") {
             FilledTonalButton(
                 onClick = onOpenDryRun,
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier.fillMaxWidth(),
+                shapes = ButtonDefaults.shapes()
             ) {
                 Icon(
                     imageVector = Icons.Outlined.Visibility,
@@ -1164,7 +1169,8 @@ fun ForgetDryRunScreen(
                                 )
                                 FilledTonalButton(
                                     onClick = onRunDryRun,
-                                    modifier = Modifier.fillMaxWidth()
+                                    modifier = Modifier.fillMaxWidth(),
+                                    shapes = ButtonDefaults.shapes()
                                 ) {
                                     Text(stringResource(R.string.action_retry))
                                 }
@@ -1423,7 +1429,8 @@ private fun ForgetHostsBottomSheet(
                         onClick = {
                             customHostInput = ""
                             showAddHostDialog = true
-                        }
+                        },
+                        shapes = IconButtonDefaults.shapes()
                     ) {
                         Icon(
                             imageVector = Icons.Outlined.Add,
@@ -1433,7 +1440,8 @@ private fun ForgetHostsBottomSheet(
                     }
                     IconButton(
                         onClick = onRefreshHosts,
-                        enabled = !isLoadingHosts
+                        enabled = !isLoadingHosts,
+                        shapes = IconButtonDefaults.shapes()
                     ) {
                         Icon(
                             imageVector = Icons.Outlined.Refresh,
@@ -1582,13 +1590,14 @@ private fun ForgetHostsBottomSheet(
                         onAddHost(sanitizedInput)
                         showAddHostDialog = false
                         customHostInput = ""
-                    }
+                    },
+                    shapes = ButtonDefaults.shapes()
                 ) {
                     Text(stringResource(R.string.forget_hosts_dialog_add_confirm))
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showAddHostDialog = false }) {
+                TextButton(onClick = { showAddHostDialog = false }, shapes = ButtonDefaults.shapes()) {
                     Text(stringResource(R.string.action_cancel))
                 }
             }
@@ -1697,7 +1706,7 @@ private fun ForgetHostItemRow(
         trailingContent = {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (option.isRemovable) {
-                    IconButton(onClick = onRemove) {
+                    IconButton(onClick = onRemove, shapes = IconButtonDefaults.shapes()) {
                         Icon(
                             imageVector = Icons.Outlined.Delete,
                             contentDescription = stringResource(R.string.cd_remove_host)
@@ -2142,7 +2151,7 @@ fun CustomDirectoriesConfigScreen(
         item {
             FilledTonalButton(
                 onClick = { showFolderPicker = true },
-                shape = MaterialTheme.shapes.extraLarge,
+                shapes = ButtonDefaults.shapes(),
                 modifier = Modifier.padding(top = 4.dp)
             ) {
                 Icon(
@@ -2278,7 +2287,7 @@ fun CustomDirectoriesConfigScreen(
                     }
                     showExcludePicker = true
                 },
-                shape = MaterialTheme.shapes.extraLarge,
+                shapes = ButtonDefaults.shapes(),
                 modifier = Modifier.padding(top = 4.dp)
             ) {
                 Icon(
@@ -2778,7 +2787,7 @@ internal fun ContactsOptionsBottomSheet(
                         if (onRetry != null) {
                             FilledTonalButton(
                                 onClick = onRetry,
-                                shape = MaterialTheme.shapes.extraLarge
+                                shapes = ButtonDefaults.shapes()
                             ) {
                                 Text(stringResource(R.string.action_retry))
                             }
@@ -2799,7 +2808,7 @@ internal fun ContactsOptionsBottomSheet(
                         )
                         FilledTonalButton(
                             onClick = onRequestPermission,
-                            shape = MaterialTheme.shapes.extraLarge
+                            shapes = ButtonDefaults.shapes()
                         ) {
                             Text(stringResource(R.string.action_grant))
                         }
@@ -2959,7 +2968,7 @@ internal fun CalendarOptionsBottomSheet(
                         if (onRetry != null) {
                             FilledTonalButton(
                                 onClick = onRetry,
-                                shape = MaterialTheme.shapes.extraLarge
+                                shapes = ButtonDefaults.shapes()
                             ) {
                                 Text(stringResource(R.string.action_retry))
                             }
@@ -2980,7 +2989,7 @@ internal fun CalendarOptionsBottomSheet(
                         )
                         FilledTonalButton(
                             onClick = onRequestPermission,
-                            shape = MaterialTheme.shapes.extraLarge
+                            shapes = ButtonDefaults.shapes()
                         ) {
                             Text(stringResource(R.string.action_grant))
                         }
