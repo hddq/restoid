@@ -1232,14 +1232,6 @@ class TaskConfigEditorController(
             )
         }
 
-        if (hasHealthConnectBackup && android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-            return OperationProgress(
-                isFinished = true,
-                error = application.getString(R.string.device_data_health_connect_android_14_required),
-                finalSummary = application.getString(R.string.device_data_health_connect_android_14_required)
-            )
-        }
-
         if (hasHealthConnectBackup && !hasRoot) {
             return OperationProgress(
                 isFinished = true,

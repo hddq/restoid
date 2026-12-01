@@ -389,12 +389,12 @@ class RestoreViewModel(
         _callLogsMetadata.value = callLogsMeta
         _calendarMetadata.value = calendarMeta
         _healthConnectMetadata.value = healthConnectMeta
-        val isHealthConnectSupportedSdk = android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.UPSIDE_DOWN_CAKE
+        val isHealthConnectSupported = io.github.hddq.restoid.data.HealthConnectBackupRepository.isSupportedEnvironment()
         _restoreContactsEnabled.value = contactsMeta != null
         _restoreCallLogsEnabled.value = callLogsMeta != null
         _restoreCalendarEnabled.value = calendarMeta != null
-        _restoreHealthConnectEnabled.value = healthConnectMeta != null && hasRoot.value && isHealthConnectSupportedSdk
-        _restoreDeviceDataEnabled.value = contactsMeta != null || callLogsMeta != null || calendarMeta != null || (healthConnectMeta != null && hasRoot.value && isHealthConnectSupportedSdk)
+        _restoreHealthConnectEnabled.value = healthConnectMeta != null && hasRoot.value && isHealthConnectSupported
+        _restoreDeviceDataEnabled.value = contactsMeta != null || callLogsMeta != null || calendarMeta != null || (healthConnectMeta != null && hasRoot.value && isHealthConnectSupported)
 
         contactAccountsLoadRequestId++
         calendarsLoadRequestId++
@@ -840,8 +840,8 @@ class RestoreViewModel(
         val restoreContacts = _restoreDeviceDataEnabled.value && _contactsMetadata.value != null && _restoreContactsEnabled.value
         val restoreCallLogs = _restoreDeviceDataEnabled.value && _callLogsMetadata.value != null && _restoreCallLogsEnabled.value
         val restoreCalendar = _restoreDeviceDataEnabled.value && _calendarMetadata.value != null && _restoreCalendarEnabled.value
-        val isHealthConnectSupportedSdk = android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.UPSIDE_DOWN_CAKE
-        val restoreHealthConnect = _restoreDeviceDataEnabled.value && _healthConnectMetadata.value != null && _restoreHealthConnectEnabled.value && hasRoot.value && isHealthConnectSupportedSdk
+        val isHealthConnectSupported = io.github.hddq.restoid.data.HealthConnectBackupRepository.isSupportedEnvironment()
+        val restoreHealthConnect = _restoreDeviceDataEnabled.value && _healthConnectMetadata.value != null && _restoreHealthConnectEnabled.value && hasRoot.value && isHealthConnectSupported
 
         fun failPreflight(error: String, summary: String = error) {
             _restoreProgress.value = OperationProgress(

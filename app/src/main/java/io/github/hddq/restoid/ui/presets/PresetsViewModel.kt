@@ -417,8 +417,9 @@ class PresetsViewModel(
             return
         }
 
+        val executionPreset = filterPresetForCurrentEnvironment(preset)
         val error = editorController.validateForExecution(
-            config = preset.config,
+            config = executionPreset.config,
             hasRoot = hasRoot.value,
             repoKeyOverride = repoKey
         )
@@ -432,7 +433,7 @@ class PresetsViewModel(
                 taskPresetRepository.runPresetNow(
                     repoKey = repoKey,
                     repoId = repoId,
-                    preset = preset,
+                    preset = executionPreset,
                     hasRoot = hasRoot.value
                 )
             }
@@ -466,8 +467,9 @@ class PresetsViewModel(
         val state = _addEditState.value
         if (state.isSaving || state.editor.isLoadingApps) return
         val preset = buildPresetFromState(state)
+        val executionConfig = filterPresetForCurrentEnvironment(preset).config
         val error = editorController.validateForExecution(
-            config = preset.config,
+            config = executionConfig,
             hasRoot = hasRoot.value,
             repoKeyOverride = repoKey
         )
@@ -511,7 +513,7 @@ class PresetsViewModel(
                 taskPresetRepository.runPresetNow(
                     repoKey = repoKey,
                     repoId = repoId,
-                    preset = presetToRun,
+                    preset = filterPresetForCurrentEnvironment(presetToRun),
                     hasRoot = hasRoot.value
                 )
             }
@@ -537,6 +539,16 @@ class PresetsViewModel(
     fun toggleAllContactAccounts() = editorController.toggleAllContactAccounts()
     fun toggleContactAccount(selectionKey: String) = editorController.toggleContactAccount(selectionKey)
     fun setCallLogsBackupEnabled(enabled: Boolean) = editorController.setCallLogsBackupEnabled(enabled)
+    private fun filterPresetForCurrentEnvironment(preset: TaskPreset): TaskPreset {
+        if (io.github.hddq.restoid.data.HealthConnectBackupRepository.isSupportedEnvironment()) return preset
+        if (!preset.config.deviceData.healthConnect) return preset
+        return preset.copy(
+            config = preset.config.copy(
+                deviceData = preset.config.deviceData.copy(healthConnect = false)
+            )
+        )
+    }
+
     fun setCalendarBackupEnabled(enabled: Boolean) = editorController.setCalendarBackupEnabled(enabled)
     fun setHealthConnectBackupEnabled(enabled: Boolean) = editorController.setHealthConnectBackupEnabled(enabled)
     fun refreshCalendars() = editorController.refreshCalendars()

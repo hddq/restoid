@@ -2501,7 +2501,8 @@ fun buildDeviceDataSubtitle(
     hasRoot: Boolean = true,
     context: android.content.Context
 ): String {
-    val effectiveHealthConnect = healthConnectEnabled && hasRoot
+    val effectiveHealthConnect = healthConnectEnabled && hasRoot &&
+        io.github.hddq.restoid.data.HealthConnectBackupRepository.isSupportedEnvironment()
     if (!contactsEnabled && !callLogsEnabled && !calendarEnabled && !effectiveHealthConnect) {
         return context.getString(R.string.device_data_none_selected)
     }
@@ -2686,11 +2687,13 @@ fun DeviceDataConfigScreen(
                     shapes = ListItemDefaults.segmentedShapes(index = 2, count = 4)
                 )
                 val isHealthConnectSupportedSdk = android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.UPSIDE_DOWN_CAKE
-                val healthConnectAvailable = hasRoot && isHealthConnectSupportedSdk
+                val isHealthConnectSupportedEnv = io.github.hddq.restoid.data.HealthConnectBackupRepository.isSupportedEnvironment()
+                val healthConnectAvailable = hasRoot && isHealthConnectSupportedEnv
                 TaskRow(
                     title = stringResource(R.string.device_data_health_connect),
                     subtitle = when {
                         !isHealthConnectSupportedSdk -> stringResource(R.string.device_data_health_connect_android_14_required)
+                        !isHealthConnectSupportedEnv -> stringResource(R.string.device_data_health_connect_root_required)
                         !hasRoot -> stringResource(R.string.device_data_health_connect_root_required)
                         else -> null
                     },

@@ -393,7 +393,7 @@ class RunTasksViewModel(
 
         val config = state.editor.toRunTasksConfig(
             hasRoot = hasRoot.value,
-            supportsHealthConnect = android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.UPSIDE_DOWN_CAKE
+            supportsHealthConnect = io.github.hddq.restoid.data.HealthConnectBackupRepository.isSupportedEnvironment()
         )
         val errorState = editorController.validateForExecution(config, hasRoot.value)
         if (errorState != null) {

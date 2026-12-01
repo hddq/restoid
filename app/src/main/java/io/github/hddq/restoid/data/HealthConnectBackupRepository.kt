@@ -33,12 +33,10 @@ class HealthConnectBackupRepository(
 ) {
 
     private val currentUserId: Int
-        get() = Process.myUid() / PER_USER_RANGE
+        get() = currentAndroidUserId()
 
     fun hasBridgeAccess(): Boolean =
-        Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE &&
-            currentUserId == 0 &&
-            bridgeClient.isAvailable()
+        isSupportedEnvironment() && bridgeClient.isAvailable()
 
     suspend fun isSupported(): Boolean {
         if (!hasBridgeAccess()) return false
@@ -145,5 +143,10 @@ class HealthConnectBackupRepository(
         private const val PER_USER_RANGE = 100_000
         const val HEALTH_CONNECT_MANIFEST_FILE_NAME = HealthConnectBackupBridgeImpl.MANIFEST_FILE_NAME
         const val HEALTH_CONNECT_RELATIVE_STAGING_PATH = "device-data/health-connect"
+
+        fun currentAndroidUserId(): Int = Process.myUid() / PER_USER_RANGE
+
+        fun isSupportedEnvironment(): Boolean =
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE && currentAndroidUserId() == 0
     }
 }

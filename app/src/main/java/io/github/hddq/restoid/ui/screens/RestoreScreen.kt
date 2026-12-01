@@ -231,7 +231,7 @@ fun RestoreScreen(
             val contactsActive = hasContactsInSnapshot && restoreContactsEnabled
             val callLogsActive = hasCallLogsInSnapshot && restoreCallLogsEnabled
             val calendarActive = hasCalendarInSnapshot && restoreCalendarEnabled
-            val healthConnectActive = hasHealthConnectInSnapshot && restoreHealthConnectEnabled && hasRoot
+            val healthConnectActive = hasHealthConnectInSnapshot && restoreHealthConnectEnabled && hasRoot && io.github.hddq.restoid.data.HealthConnectBackupRepository.isSupportedEnvironment()
             val missingContacts = contactsActive && !hasContactsPermissions
             val missingCallLogs = callLogsActive && !hasCallLogsPermissions
             val missingCalendar = calendarActive && !hasCalendarPermissions
@@ -689,11 +689,13 @@ internal fun RestoreDeviceDataConfigContent(
     }
 
     val isHealthConnectSupportedSdk = android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.UPSIDE_DOWN_CAKE
-    val healthConnectAvailable = healthConnectMetadata != null && hasRoot && isHealthConnectSupportedSdk
+    val isHealthConnectSupportedEnv = io.github.hddq.restoid.data.HealthConnectBackupRepository.isSupportedEnvironment()
+    val healthConnectAvailable = healthConnectMetadata != null && hasRoot && isHealthConnectSupportedEnv
     val healthConnectChecked = healthConnectAvailable && restoreHealthConnectEnabled
     val healthConnectSubtitle = when {
         healthConnectMetadata == null -> stringResource(R.string.device_data_not_in_snapshot)
         !isHealthConnectSupportedSdk -> stringResource(R.string.device_data_health_connect_android_14_required)
+        !isHealthConnectSupportedEnv -> stringResource(R.string.device_data_health_connect_root_required)
         !hasRoot -> stringResource(R.string.device_data_health_connect_root_required)
         else -> formatHealthConnectSummary(context, healthConnectMetadata)
     }
