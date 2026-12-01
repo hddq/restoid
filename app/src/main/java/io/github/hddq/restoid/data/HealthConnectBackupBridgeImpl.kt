@@ -1,0 +1,383 @@
+package io.github.hddq.restoid.data
+
+import android.database.sqlite.SQLiteDatabase
+import android.net.Uri
+import android.os.Binder
+import android.os.IBinder
+import android.os.Parcel
+import android.os.Parcelable
+import android.os.UserHandle
+import android.system.Os
+import android.util.Log
+import io.github.hddq.restoid.healthconnect.IHealthConnectBackupBridge
+import org.json.JSONObject
+import java.io.BufferedInputStream
+import java.io.BufferedOutputStream
+import java.io.File
+import java.io.FileInputStream
+import java.io.FileOutputStream
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicReference
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
+
+/**
+ * Privileged bridge for lossless, reboot-free Health Connect backup and restore.
+ *
+ * Backup takes an atomic SQLite snapshot (`VACUUM INTO`) of Health Connect's database
+ * (avoiding AOSP's `getChangesForBackup` 508 KB oneway Binder `TransactionTooLargeException`
+ * bug on large record pages). Restore zips `health_connect_export.db` and invokes
+ * `IHealthConnectService.runImport`, which merges records, app origins, and priorities
+ * live inside `system_server` with automatic schema migration.
+ */
+class HealthConnectBackupBridgeImpl : IHealthConnectBackupBridge.Stub() {
+
+    private val cancelled = AtomicBoolean(false)
+
+    override fun cancelCurrentOperation() {
+        cancelled.set(true)
+    }
+
+    override fun isSupported(userId: Int): Boolean {
+        if (userId != 0) return false
+        return runCatching {
+            val svc = getHealthConnectService() ?: return false
+            svc.javaClass.getMethod(
+                "runImport",
+                UserHandle::class.java,
+                Uri::class.java,
+                Class.forName(CB_EMPTY)
+            )
+            File(hcDbPath(userId)).isFile
+        }.getOrElse { e ->
+            Log.w(TAG, "Health Connect backup bridge not supported: ${e.message}")
+            false
+        }
+    }
+
+    override fun exportToDirectory(outputDirPath: String, userId: Int): String {
+        cancelled.set(false)
+        return try {
+            if (userId != 0) return errorJson(ERR_PRIMARY_USER_ONLY)
+
+            val srcDbPath = hcDbPath(userId)
+            val srcDbFile = File(srcDbPath)
+            if (!srcDbFile.isFile) {
+                return errorJson("Health Connect database not found at $srcDbPath")
+            }
+
+            val outDir = File(outputDirPath)
+            if (!outDir.isDirectory) {
+                return errorJson("Staging directory does not exist: $outputDirPath")
+            }
+            val dirStat = Os.stat(outDir.absolutePath)
+
+            if (cancelled.get()) return errorJson(ERR_CANCELLED)
+
+            val destDbFile = File(outDir, EXPORT_DB_FILE_NAME)
+            snapshotSqliteDatabase(srcDbFile, destDbFile)
+            if (cancelled.get()) {
+                destDbFile.delete()
+                return errorJson(ERR_CANCELLED)
+            }
+
+            Os.chown(destDbFile.absolutePath, dirStat.st_uid, dirStat.st_gid)
+            Os.chmod(destDbFile.absolutePath, 384) // 0600
+
+            val (dbVersion, recordCount) = inspectExportedDatabase(destDbFile)
+            if (cancelled.get()) {
+                destDbFile.delete()
+                return errorJson(ERR_CANCELLED)
+            }
+
+            val manifest = JSONObject().apply {
+                put("formatVersion", FORMAT_VERSION)
+                put("dbVersion", dbVersion)
+                put("recordCount", recordCount)
+                put("dbSizeBytes", destDbFile.length())
+            }
+            val manifestFile = File(outDir, MANIFEST_FILE_NAME)
+            manifestFile.writeText(manifest.toString(2))
+            Os.chown(manifestFile.absolutePath, dirStat.st_uid, dirStat.st_gid)
+            Os.chmod(manifestFile.absolutePath, 384) // 0600
+
+            val totalSizeBytes = outDir.listFiles()?.sumOf { if (it.isFile) it.length() else 0L } ?: 0L
+
+            JSONObject().apply {
+                put("ok", true)
+                put("hcVersion", dbVersion)
+                put("recordCount", recordCount)
+                put("chunkCount", 1)
+                put("totalSizeBytes", totalSizeBytes)
+            }.toString()
+        } catch (t: Throwable) {
+            Log.e(TAG, "Health Connect export failed", t)
+            errorJson(t.message ?: t.javaClass.simpleName)
+        }
+    }
+
+    override fun importFromDirectory(inputDirPath: String, userId: Int): String {
+        cancelled.set(false)
+        var stagedZip: File? = null
+        return try {
+            if (userId != 0) return errorJson(ERR_PRIMARY_USER_ONLY)
+
+            val svc = getHealthConnectService()
+                ?: return errorJson("Health Connect system service not available")
+
+            val inDir = File(inputDirPath)
+            val dbFile = File(inDir, EXPORT_DB_FILE_NAME)
+            if (!dbFile.isFile) {
+                return errorJson("Health Connect backup database ($EXPORT_DB_FILE_NAME) is missing")
+            }
+
+            val manifestFile = File(inDir, MANIFEST_FILE_NAME)
+            val expectedRecords = if (manifestFile.isFile) {
+                runCatching { JSONObject(manifestFile.readText()).optInt("recordCount", 0) }.getOrDefault(0)
+            } else {
+                0
+            }
+
+            if (cancelled.get()) return errorJson(ERR_CANCELLED)
+
+            val exportImportDir = File(hcExportImportDir(userId))
+            if (!exportImportDir.isDirectory) {
+                exportImportDir.mkdirs()
+                runCatching { Os.chown(exportImportDir.absolutePath, SYSTEM_UID, SYSTEM_UID) }
+                runCatching { Os.chmod(exportImportDir.absolutePath, 448) } // 0700
+            }
+
+            val zipFile = File(exportImportDir, STAGED_IMPORT_ZIP_NAME)
+            stagedZip = zipFile
+            zipFile.delete()
+            if (!zipSingleEntry(dbFile, EXPORT_DB_FILE_NAME, zipFile)) {
+                return errorJson(ERR_CANCELLED)
+            }
+
+            Os.chown(zipFile.absolutePath, SYSTEM_UID, SYSTEM_UID)
+            Os.chmod(zipFile.absolutePath, 384) // 0600
+            runCatching {
+                Runtime.getRuntime().exec(arrayOf("restorecon", zipFile.absolutePath)).waitFor()
+            }
+
+            if (cancelled.get()) return errorJson(ERR_CANCELLED)
+
+            val userHandle = UserHandle.getUserHandleForUid(userId * PER_USER_RANGE)
+            val uri = Uri.fromFile(zipFile)
+
+            invokeAidlWithCallback(
+                cbInterface = CB_EMPTY,
+                resultParcelableClass = null
+            ) { cb ->
+                svc.javaClass.getMethod(
+                    "runImport",
+                    UserHandle::class.java,
+                    Uri::class.java,
+                    Class.forName(CB_EMPTY)
+                ).invoke(svc, userHandle, uri, cb)
+            }
+
+            val importState = queryImportState(svc, userHandle)
+            if (importState != 0) {
+                val reason = when (importState) {
+                    2 -> "Invalid Health Connect backup file"
+                    3 -> "Backup database version is newer than this device's Health Connect version"
+                    else -> "Health Connect import failed (state=$importState)"
+                }
+                return errorJson(reason)
+            }
+
+            JSONObject().apply {
+                put("ok", true)
+                put("restoredCount", expectedRecords)
+                put("failedCount", 0)
+            }.toString()
+        } catch (t: Throwable) {
+            Log.e(TAG, "Health Connect import failed", t)
+            errorJson(t.message ?: t.javaClass.simpleName)
+        } finally {
+            stagedZip?.delete()
+        }
+    }
+
+    private fun snapshotSqliteDatabase(srcDbFile: File, destDbFile: File) {
+        destDbFile.delete()
+        SQLiteDatabase.openDatabase(
+            srcDbFile.absolutePath,
+            null,
+            SQLiteDatabase.OPEN_READONLY or SQLiteDatabase.NO_LOCALIZED_COLLATORS
+        ).use { db ->
+            db.execSQL("VACUUM INTO ?", arrayOf(destDbFile.absolutePath))
+        }
+        if (!destDbFile.isFile || destDbFile.length() == 0L) {
+            throw IllegalStateException("SQLite VACUUM INTO produced an empty snapshot")
+        }
+    }
+
+    private fun inspectExportedDatabase(dbFile: File): Pair<Int, Int> {
+        return SQLiteDatabase.openDatabase(
+            dbFile.absolutePath,
+            null,
+            SQLiteDatabase.OPEN_READONLY or SQLiteDatabase.NO_LOCALIZED_COLLATORS
+        ).use { db ->
+            val version = db.version
+            var totalRecords = 0
+            val recordTables = ArrayList<String>()
+            db.rawQuery(
+                "SELECT name FROM sqlite_master WHERE type='table' AND name LIKE '%_record_table'",
+                null
+            ).use { cursor ->
+                while (cursor.moveToNext()) {
+                    recordTables.add(cursor.getString(0))
+                }
+            }
+            for (table in recordTables) {
+                db.rawQuery("SELECT COUNT(*) FROM \"$table\"", null).use { c ->
+                    if (c.moveToFirst()) {
+                        totalRecords += c.getInt(0)
+                    }
+                }
+            }
+            version to totalRecords
+        }
+    }
+
+    private fun zipSingleEntry(sourceFile: File, entryName: String, destZip: File): Boolean {
+        ZipOutputStream(BufferedOutputStream(FileOutputStream(destZip))).use { zos ->
+            zos.putNextEntry(ZipEntry(entryName))
+            BufferedInputStream(FileInputStream(sourceFile)).use { fis ->
+                val buf = ByteArray(64 * 1024)
+                while (true) {
+                    if (cancelled.get()) return false
+                    val read = fis.read(buf)
+                    if (read <= 0) break
+                    zos.write(buf, 0, read)
+                }
+            }
+            zos.closeEntry()
+        }
+        return !cancelled.get()
+    }
+
+    private fun queryImportState(svc: Any, userHandle: UserHandle): Int {
+        val getImportStatusMethod = try {
+            svc.javaClass.getMethod(
+                "getImportStatus",
+                UserHandle::class.java,
+                Class.forName(CB_IMPORT_STATUS)
+            )
+        } catch (_: NoSuchMethodException) {
+            return 0
+        } catch (_: ClassNotFoundException) {
+            return 0
+        }
+
+        val status = invokeAidlWithCallback(
+            cbInterface = CB_IMPORT_STATUS,
+            resultParcelableClass = CLS_IMPORT_STATUS
+        ) { cb ->
+            getImportStatusMethod.invoke(svc, userHandle, cb)
+        } ?: throw IllegalStateException("Health Connect returned null import status")
+
+        return status.javaClass.getMethod("getDataImportState").invoke(status) as Int
+    }
+
+    private fun getHealthConnectService(): Any? {
+        val sm = Class.forName("android.os.ServiceManager")
+        val binder = sm.getMethod("getService", String::class.java).invoke(null, "healthconnect") as IBinder?
+            ?: return null
+        val stub = Class.forName("android.health.connect.aidl.IHealthConnectService\$Stub")
+        return stub.getMethod("asInterface", IBinder::class.java).invoke(null, binder)
+    }
+
+    private fun invokeAidlWithCallback(
+        cbInterface: String,
+        resultParcelableClass: String?,
+        invoke: (Any) -> Unit
+    ): Any? {
+        val out = AtomicReference<Any?>()
+        val errOut = AtomicReference<String?>()
+        val latch = CountDownLatch(1)
+
+        val binder = object : Binder() {
+            override fun onTransact(code: Int, data: Parcel, reply: Parcel?, flags: Int): Boolean {
+                return try {
+                    when (code) {
+                        FIRST_CALL_TRANSACTION -> {
+                            data.enforceInterface(cbInterface)
+                            if (resultParcelableClass == null) {
+                                out.set(true)
+                            } else {
+                                out.set(readParcelable(data, resultParcelableClass))
+                            }
+                            latch.countDown()
+                            true
+                        }
+                        FIRST_CALL_TRANSACTION + 1 -> {
+                            data.enforceInterface(cbInterface)
+                            val hasParcel = data.readInt()
+                            val errCode = if (hasParcel != 0) data.readInt() else -1
+                            val errMsg = if (hasParcel != 0) data.readString() else null
+                            errOut.set("Health Connect error (code=$errCode): ${errMsg ?: "unknown"}")
+                            latch.countDown()
+                            true
+                        }
+                        else -> super.onTransact(code, data, reply, flags)
+                    }
+                } catch (t: Throwable) {
+                    errOut.set(t.message ?: t.javaClass.simpleName)
+                    latch.countDown()
+                    false
+                }
+            }
+        }
+
+        val stub = Class.forName("$cbInterface\$Stub")
+        val cbProxy = stub.getMethod("asInterface", IBinder::class.java).invoke(null, binder)!!
+        invoke(cbProxy)
+
+        if (!latch.await(CALLBACK_TIMEOUT_SECONDS, TimeUnit.SECONDS)) {
+            throw IllegalStateException("Timed out waiting for Health Connect service response")
+        }
+        errOut.get()?.let { throw IllegalStateException(it) }
+        return out.get()
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    private fun readParcelable(data: Parcel, className: String): Any? {
+        if (data.readInt() == 0) return null
+        val cls = Class.forName(className)
+        val creator = cls.getField("CREATOR").get(null) as Parcelable.Creator<*>
+        return creator.createFromParcel(data)
+    }
+
+    private fun errorJson(message: String): String =
+        JSONObject().apply {
+            put("ok", false)
+            put("error", message)
+        }.toString()
+
+    companion object {
+        private const val TAG = "HealthConnectBridge"
+        private const val FORMAT_VERSION = 2
+        private const val SYSTEM_UID = 1000
+        private const val PER_USER_RANGE = 100_000
+        private const val CALLBACK_TIMEOUT_SECONDS = 300L
+
+        private const val STAGED_IMPORT_ZIP_NAME = "restoid_import.zip"
+
+        const val MANIFEST_FILE_NAME = "manifest.json"
+        const val EXPORT_DB_FILE_NAME = "health_connect_export.db"
+        const val ERR_CANCELLED = "Cancelled"
+        private const val ERR_PRIMARY_USER_ONLY = "Health Connect backup and restore is only supported for the primary Android user"
+
+        private const val CB_EMPTY = "android.health.connect.aidl.IEmptyResponseCallback"
+        private const val CB_IMPORT_STATUS = "android.health.connect.exportimport.IImportStatusCallback"
+        private const val CLS_IMPORT_STATUS = "android.health.connect.exportimport.ImportStatus"
+
+        private fun hcDbPath(userId: Int): String = "/data/system_ce/$userId/healthconnect/healthconnect.db"
+        private fun hcExportImportDir(userId: Int): String = "/data/system_ce/$userId/healthconnect/export_import"
+    }
+}

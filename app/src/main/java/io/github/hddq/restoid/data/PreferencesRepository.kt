@@ -210,6 +210,14 @@ class PreferencesRepository(private val context: Context) {
         return prefs.getBoolean("runtasks_device_data_calendar_enabled", false)
     }
 
+    fun saveDeviceDataHealthConnectEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean("runtasks_device_data_health_connect_enabled", enabled).apply()
+    }
+
+    fun loadDeviceDataHealthConnectEnabled(): Boolean {
+        return prefs.getBoolean("runtasks_device_data_health_connect_enabled", false)
+    }
+
     fun saveDeviceDataCalendarSelection(selectAll: Boolean, selectedKeys: Set<String>) {
         with(prefs.edit()) {
             putBoolean("runtasks_device_data_select_all_calendars", selectAll)

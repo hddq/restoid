@@ -22,6 +22,7 @@ import io.github.hddq.restoid.model.CallLogsBackupMetadata
 import io.github.hddq.restoid.model.ContactAccountInfo
 import io.github.hddq.restoid.model.ContactsBackupMetadata
 import io.github.hddq.restoid.model.CustomDirectoryMetadata
+import io.github.hddq.restoid.model.HealthConnectBackupMetadata
 import io.github.hddq.restoid.model.RestoidMetadata
 import io.github.hddq.restoid.model.toCalendarInfo
 import io.github.hddq.restoid.model.toContactAccountInfo
@@ -146,6 +147,9 @@ class RestoreViewModel(
     private val _calendarMetadata = MutableStateFlow<CalendarBackupMetadata?>(null)
     val calendarMetadata = _calendarMetadata.asStateFlow()
 
+    private val _healthConnectMetadata = MutableStateFlow<HealthConnectBackupMetadata?>(null)
+    val healthConnectMetadata = _healthConnectMetadata.asStateFlow()
+
     private val _selectAllContactAccounts = MutableStateFlow(true)
     val selectAllContactAccounts = _selectAllContactAccounts.asStateFlow()
 
@@ -208,6 +212,9 @@ class RestoreViewModel(
 
     private val _restoreCalendarEnabled = MutableStateFlow(false)
     val restoreCalendarEnabled = _restoreCalendarEnabled.asStateFlow()
+
+    private val _restoreHealthConnectEnabled = MutableStateFlow(false)
+    val restoreHealthConnectEnabled = _restoreHealthConnectEnabled.asStateFlow()
 
     private val _isRestoring = MutableStateFlow(false)
     val isRestoring = _isRestoring.asStateFlow()
@@ -377,13 +384,17 @@ class RestoreViewModel(
         val contactsMeta = metadata?.deviceData?.contacts
         val callLogsMeta = metadata?.deviceData?.callLogs
         val calendarMeta = metadata?.deviceData?.calendar
+        val healthConnectMeta = metadata?.deviceData?.healthConnect
         _contactsMetadata.value = contactsMeta
         _callLogsMetadata.value = callLogsMeta
         _calendarMetadata.value = calendarMeta
+        _healthConnectMetadata.value = healthConnectMeta
+        val isHealthConnectSupported = io.github.hddq.restoid.data.HealthConnectBackupRepository.isSupportedEnvironment()
         _restoreContactsEnabled.value = contactsMeta != null
         _restoreCallLogsEnabled.value = callLogsMeta != null
         _restoreCalendarEnabled.value = calendarMeta != null
-        _restoreDeviceDataEnabled.value = contactsMeta != null || callLogsMeta != null || calendarMeta != null
+        _restoreHealthConnectEnabled.value = healthConnectMeta != null && hasRoot.value && isHealthConnectSupported
+        _restoreDeviceDataEnabled.value = contactsMeta != null || callLogsMeta != null || calendarMeta != null || (healthConnectMeta != null && hasRoot.value && isHealthConnectSupported)
 
         contactAccountsLoadRequestId++
         calendarsLoadRequestId++
@@ -447,6 +458,10 @@ class RestoreViewModel(
 
     fun setRestoreCalendarEnabled(enabled: Boolean) {
         _restoreCalendarEnabled.value = enabled
+    }
+
+    fun setRestoreHealthConnectEnabled(enabled: Boolean) {
+        _restoreHealthConnectEnabled.value = enabled
     }
 
     fun loadSnapshotContactAccounts(force: Boolean = false) {
@@ -825,6 +840,8 @@ class RestoreViewModel(
         val restoreContacts = _restoreDeviceDataEnabled.value && _contactsMetadata.value != null && _restoreContactsEnabled.value
         val restoreCallLogs = _restoreDeviceDataEnabled.value && _callLogsMetadata.value != null && _restoreCallLogsEnabled.value
         val restoreCalendar = _restoreDeviceDataEnabled.value && _calendarMetadata.value != null && _restoreCalendarEnabled.value
+        val isHealthConnectSupported = io.github.hddq.restoid.data.HealthConnectBackupRepository.isSupportedEnvironment()
+        val restoreHealthConnect = _restoreDeviceDataEnabled.value && _healthConnectMetadata.value != null && _restoreHealthConnectEnabled.value && hasRoot.value && isHealthConnectSupported
 
         fun failPreflight(error: String, summary: String = error) {
             _restoreProgress.value = OperationProgress(
@@ -840,7 +857,7 @@ class RestoreViewModel(
             return
         }
 
-        if (selectedApps.isEmpty() && selectedCustomDirectories.isEmpty() && !restoreContacts && !restoreCallLogs && !restoreCalendar) {
+        if (selectedApps.isEmpty() && selectedCustomDirectories.isEmpty() && !restoreContacts && !restoreCallLogs && !restoreCalendar && !restoreHealthConnect) {
             failPreflight(application.getString(R.string.restore_error_no_items_selected))
             return
         }
@@ -949,7 +966,8 @@ class RestoreViewModel(
                 callLogs = restoreCallLogs,
                 calendar = restoreCalendar,
                 selectAllCalendars = _selectAllCalendars.value,
-                selectedCalendarKeys = if (_selectAllCalendars.value) emptySet() else _selectedCalendarKeys.value
+                selectedCalendarKeys = if (_selectAllCalendars.value) emptySet() else _selectedCalendarKeys.value,
+                healthConnect = restoreHealthConnect
             )
         )
 

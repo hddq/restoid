@@ -32,6 +32,7 @@ import androidx.compose.material.icons.outlined.AdminPanelSettings
 import androidx.compose.material.icons.outlined.Android
 import androidx.compose.material.icons.outlined.Apps
 import androidx.compose.material.icons.outlined.CalendarMonth
+import androidx.compose.material.icons.outlined.MonitorHeart
 import androidx.compose.material.icons.outlined.Call
 import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.Contacts
@@ -84,6 +85,7 @@ import io.github.hddq.restoid.model.BackupDetail
 import io.github.hddq.restoid.model.CalendarBackupMetadata
 import io.github.hddq.restoid.model.CalendarInfo
 import io.github.hddq.restoid.model.CallLogsBackupMetadata
+import io.github.hddq.restoid.model.HealthConnectBackupMetadata
 import io.github.hddq.restoid.model.ContactAccountInfo
 import io.github.hddq.restoid.model.ContactsBackupMetadata
 import io.github.hddq.restoid.ui.components.ExpressiveCardGroup
@@ -118,6 +120,7 @@ fun RestoreScreen(
     val contactsMetadata by viewModel.contactsMetadata.collectAsStateWithLifecycle()
     val callLogsMetadata by viewModel.callLogsMetadata.collectAsStateWithLifecycle()
     val calendarMetadata by viewModel.calendarMetadata.collectAsStateWithLifecycle()
+    val healthConnectMetadata by viewModel.healthConnectMetadata.collectAsStateWithLifecycle()
     val selectAllContactAccounts by viewModel.selectAllContactAccounts.collectAsStateWithLifecycle()
     val selectedContactAccountKeys by viewModel.selectedContactAccountKeys.collectAsStateWithLifecycle()
     val availableContactAccounts by viewModel.availableContactAccounts.collectAsStateWithLifecycle()
@@ -131,6 +134,7 @@ fun RestoreScreen(
     val restoreContactsEnabled by viewModel.restoreContactsEnabled.collectAsStateWithLifecycle()
     val restoreCallLogsEnabled by viewModel.restoreCallLogsEnabled.collectAsStateWithLifecycle()
     val restoreCalendarEnabled by viewModel.restoreCalendarEnabled.collectAsStateWithLifecycle()
+    val restoreHealthConnectEnabled by viewModel.restoreHealthConnectEnabled.collectAsStateWithLifecycle()
     val restoreTypes by viewModel.restoreTypes.collectAsState()
     val appRestoreTypes by viewModel.appRestoreTypes.collectAsState()
 
@@ -222,10 +226,12 @@ fun RestoreScreen(
             val hasContactsInSnapshot = contactsMetadata != null
             val hasCallLogsInSnapshot = callLogsMetadata != null
             val hasCalendarInSnapshot = calendarMetadata != null
-            val hasDeviceDataInSnapshot = hasContactsInSnapshot || hasCallLogsInSnapshot || hasCalendarInSnapshot
+            val hasHealthConnectInSnapshot = healthConnectMetadata != null
+            val hasDeviceDataInSnapshot = hasContactsInSnapshot || hasCallLogsInSnapshot || hasCalendarInSnapshot || hasHealthConnectInSnapshot
             val contactsActive = hasContactsInSnapshot && restoreContactsEnabled
             val callLogsActive = hasCallLogsInSnapshot && restoreCallLogsEnabled
             val calendarActive = hasCalendarInSnapshot && restoreCalendarEnabled
+            val healthConnectActive = hasHealthConnectInSnapshot && restoreHealthConnectEnabled && hasRoot && io.github.hddq.restoid.data.HealthConnectBackupRepository.isSupportedEnvironment()
             val missingContacts = contactsActive && !hasContactsPermissions
             val missingCallLogs = callLogsActive && !hasCallLogsPermissions
             val missingCalendar = calendarActive && !hasCalendarPermissions
@@ -235,7 +241,7 @@ fun RestoreScreen(
                     (if (missingCalendar) 1 else 0)
             val deviceDataSubtitle = when {
                 !hasDeviceDataInSnapshot -> stringResource(R.string.device_data_not_in_snapshot)
-                !contactsActive && !callLogsActive && !calendarActive -> stringResource(R.string.device_data_none_selected)
+                !contactsActive && !callLogsActive && !calendarActive && !healthConnectActive -> stringResource(R.string.device_data_none_selected)
                 restoreDeviceDataEnabled && missingPermissionsCount > 1 -> stringResource(R.string.device_data_permissions_required)
                 restoreDeviceDataEnabled && missingContacts -> stringResource(R.string.device_data_contacts_permission_required)
                 restoreDeviceDataEnabled && missingCallLogs -> stringResource(R.string.device_data_call_logs_permission_required)
@@ -269,6 +275,7 @@ fun RestoreScreen(
                             )
                         )
                     }
+                    if (healthConnectActive) add(formatHealthConnectSummary(context, healthConnectMetadata!!))
                 }.joinToString(" • ")
             }
 
@@ -519,9 +526,12 @@ fun RestoreDeviceDataConfigScreen(
     val contactsMetadata by viewModel.contactsMetadata.collectAsStateWithLifecycle()
     val callLogsMetadata by viewModel.callLogsMetadata.collectAsStateWithLifecycle()
     val calendarMetadata by viewModel.calendarMetadata.collectAsStateWithLifecycle()
+    val healthConnectMetadata by viewModel.healthConnectMetadata.collectAsStateWithLifecycle()
+    val hasRoot by viewModel.hasRoot.collectAsStateWithLifecycle()
     val restoreContactsEnabled by viewModel.restoreContactsEnabled.collectAsStateWithLifecycle()
     val restoreCallLogsEnabled by viewModel.restoreCallLogsEnabled.collectAsStateWithLifecycle()
     val restoreCalendarEnabled by viewModel.restoreCalendarEnabled.collectAsStateWithLifecycle()
+    val restoreHealthConnectEnabled by viewModel.restoreHealthConnectEnabled.collectAsStateWithLifecycle()
     val selectAllContactAccounts by viewModel.selectAllContactAccounts.collectAsStateWithLifecycle()
     val selectedContactAccountKeys by viewModel.selectedContactAccountKeys.collectAsStateWithLifecycle()
     val availableContactAccounts by viewModel.availableContactAccounts.collectAsStateWithLifecycle()
@@ -553,9 +563,12 @@ fun RestoreDeviceDataConfigScreen(
         contactsMetadata = contactsMetadata,
         callLogsMetadata = callLogsMetadata,
         calendarMetadata = calendarMetadata,
+        healthConnectMetadata = healthConnectMetadata,
+        hasRoot = hasRoot,
         restoreContactsEnabled = restoreContactsEnabled,
         restoreCallLogsEnabled = restoreCallLogsEnabled,
         restoreCalendarEnabled = restoreCalendarEnabled,
+        restoreHealthConnectEnabled = restoreHealthConnectEnabled,
         hasContactsPermission = hasWriteContactsPermission,
         hasCallLogsPermission = hasWriteCallLogPermission,
         hasCalendarPermission = hasWriteCalendarPermission,
@@ -572,6 +585,7 @@ fun RestoreDeviceDataConfigScreen(
         onContactsEnabledChange = viewModel::setRestoreContactsEnabled,
         onCallLogsEnabledChange = viewModel::setRestoreCallLogsEnabled,
         onCalendarEnabledChange = viewModel::setRestoreCalendarEnabled,
+        onHealthConnectEnabledChange = viewModel::setRestoreHealthConnectEnabled,
         onRequestContactsPermission = requestContactsPermissions,
         onRequestCallLogsPermission = requestCallLogsPermissions,
         onRequestCalendarPermission = requestCalendarPermissions,
@@ -594,9 +608,12 @@ internal fun RestoreDeviceDataConfigContent(
     contactsMetadata: ContactsBackupMetadata?,
     callLogsMetadata: CallLogsBackupMetadata?,
     calendarMetadata: CalendarBackupMetadata?,
+    healthConnectMetadata: HealthConnectBackupMetadata? = null,
+    hasRoot: Boolean = true,
     restoreContactsEnabled: Boolean,
     restoreCallLogsEnabled: Boolean,
     restoreCalendarEnabled: Boolean,
+    restoreHealthConnectEnabled: Boolean = false,
     hasContactsPermission: Boolean = true,
     hasCallLogsPermission: Boolean = true,
     hasCalendarPermission: Boolean = true,
@@ -613,6 +630,7 @@ internal fun RestoreDeviceDataConfigContent(
     onContactsEnabledChange: (Boolean) -> Unit = {},
     onCallLogsEnabledChange: (Boolean) -> Unit = {},
     onCalendarEnabledChange: (Boolean) -> Unit = {},
+    onHealthConnectEnabledChange: (Boolean) -> Unit = {},
     onRequestContactsPermission: () -> Unit = {},
     onRequestCallLogsPermission: () -> Unit = {},
     onRequestCalendarPermission: () -> Unit = {},
@@ -670,6 +688,18 @@ internal fun RestoreDeviceDataConfigContent(
         )
     }
 
+    val isHealthConnectSupportedSdk = android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.UPSIDE_DOWN_CAKE
+    val isHealthConnectSupportedEnv = io.github.hddq.restoid.data.HealthConnectBackupRepository.isSupportedEnvironment()
+    val healthConnectAvailable = healthConnectMetadata != null && hasRoot && isHealthConnectSupportedEnv
+    val healthConnectChecked = healthConnectAvailable && restoreHealthConnectEnabled
+    val healthConnectSubtitle = when {
+        healthConnectMetadata == null -> stringResource(R.string.device_data_not_in_snapshot)
+        !isHealthConnectSupportedSdk -> stringResource(R.string.device_data_health_connect_android_14_required)
+        !isHealthConnectSupportedEnv -> stringResource(R.string.device_data_health_connect_primary_user_required)
+        !hasRoot -> stringResource(R.string.device_data_health_connect_root_required)
+        else -> formatHealthConnectSummary(context, healthConnectMetadata)
+    }
+
     LaunchedEffect(showContactsOptionsSheet, contactsAvailable) {
         if (showContactsOptionsSheet && contactsAvailable) {
             latestLoadSnapshotContactAccounts()
@@ -713,7 +743,7 @@ internal fun RestoreDeviceDataConfigContent(
                         null
                     },
                     enabled = contactsAvailable,
-                    shapes = ListItemDefaults.segmentedShapes(index = 0, count = 3)
+                    shapes = ListItemDefaults.segmentedShapes(index = 0, count = 4)
                 )
                 TaskRow(
                     title = stringResource(R.string.device_data_call_logs),
@@ -728,7 +758,7 @@ internal fun RestoreDeviceDataConfigContent(
                         }
                     },
                     enabled = callLogsAvailable,
-                    shapes = ListItemDefaults.segmentedShapes(index = 1, count = 3)
+                    shapes = ListItemDefaults.segmentedShapes(index = 1, count = 4)
                 )
                 TaskRow(
                     title = stringResource(R.string.device_data_calendar),
@@ -749,7 +779,16 @@ internal fun RestoreDeviceDataConfigContent(
                         null
                     },
                     enabled = calendarAvailable,
-                    shapes = ListItemDefaults.segmentedShapes(index = 2, count = 3)
+                    shapes = ListItemDefaults.segmentedShapes(index = 2, count = 4)
+                )
+                TaskRow(
+                    title = stringResource(R.string.device_data_health_connect),
+                    subtitle = healthConnectSubtitle,
+                    icon = Icons.Outlined.MonitorHeart,
+                    checked = healthConnectChecked,
+                    onCheckedChange = onHealthConnectEnabledChange,
+                    enabled = healthConnectAvailable,
+                    shapes = ListItemDefaults.segmentedShapes(index = 3, count = 4)
                 )
             }
         }
@@ -860,6 +899,16 @@ private fun formatCallLogsSummary(context: Context, metadata: CallLogsBackupMeta
     )
     val sizeText = Formatter.formatShortFileSize(context, metadata.size)
     return context.getString(R.string.device_data_call_logs_count_size, countText, sizeText)
+}
+
+private fun formatHealthConnectSummary(context: Context, metadata: HealthConnectBackupMetadata): String {
+    val countText = context.resources.getQuantityString(
+        R.plurals.device_data_health_connect_records_count,
+        metadata.count,
+        metadata.count
+    )
+    val sizeText = Formatter.formatShortFileSize(context, metadata.size)
+    return context.getString(R.string.device_data_health_connect_count_size, countText, sizeText)
 }
 
 private fun formatCalendarSummary(context: Context, metadata: CalendarBackupMetadata): String {

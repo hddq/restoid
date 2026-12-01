@@ -614,10 +614,12 @@ fun AddEditPresetScreen(
                             contactsEnabled = editor.contactsBackupEnabled,
                             callLogsEnabled = editor.callLogsBackupEnabled,
                             calendarEnabled = editor.calendarBackupEnabled,
+                            healthConnectEnabled = editor.healthConnectBackupEnabled,
                             deviceDataBackupEnabled = editor.deviceDataBackupEnabled,
                             hasReadContactsPermission = hasReadContactsPermission,
                             hasReadCallLogPermission = hasReadCallLogPermission,
                             hasReadCalendarPermission = hasReadCalendarPermission,
+                            hasRoot = hasRoot,
                             context = context
                         ),
                         icon = Icons.Outlined.Smartphone,
@@ -1025,6 +1027,7 @@ fun PresetDeviceDataConfigScreen(
     contentPadding: PaddingValues = PaddingValues(0.dp)
 ) {
     val state by viewModel.addEditState.collectAsStateWithLifecycle()
+    val hasRoot by viewModel.hasRoot.collectAsStateWithLifecycle()
     val editor = state.editor
     io.github.hddq.restoid.ui.shared.DeviceDataConfigScreen(
         contactsEnabled = editor.contactsBackupEnabled,
@@ -1038,6 +1041,8 @@ fun PresetDeviceDataConfigScreen(
         selectedCalendarKeys = editor.selectedCalendarKeys,
         availableCalendars = editor.availableCalendars,
         isLoadingCalendars = editor.isLoadingCalendars,
+        healthConnectEnabled = editor.healthConnectBackupEnabled,
+        hasRoot = hasRoot,
         onContactsEnabledChange = viewModel::setContactsBackupEnabled,
         onToggleAllContactAccounts = viewModel::toggleAllContactAccounts,
         onToggleContactAccount = viewModel::toggleContactAccount,
@@ -1047,6 +1052,7 @@ fun PresetDeviceDataConfigScreen(
         onToggleAllCalendars = viewModel::toggleAllCalendars,
         onToggleCalendar = viewModel::toggleCalendar,
         onRefreshCalendars = viewModel::refreshCalendars,
+        onHealthConnectEnabledChange = viewModel::setHealthConnectBackupEnabled,
         modifier = modifier,
         contentPadding = contentPadding
     )

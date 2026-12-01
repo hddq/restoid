@@ -62,10 +62,18 @@ data class CalendarBackupMetadata(
 )
 
 @Serializable
+data class HealthConnectBackupMetadata(
+    val count: Int,
+    val size: Long,
+    val path: String
+)
+
+@Serializable
 data class DeviceDataMetadata(
     val contacts: ContactsBackupMetadata? = null,
     val callLogs: CallLogsBackupMetadata? = null,
-    val calendar: CalendarBackupMetadata? = null
+    val calendar: CalendarBackupMetadata? = null,
+    val healthConnect: HealthConnectBackupMetadata? = null
 )
 
 /**

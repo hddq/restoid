@@ -57,6 +57,7 @@ import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.Contacts
 import androidx.compose.material.icons.outlined.DateRange
+import androidx.compose.material.icons.outlined.MonitorHeart
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Description
@@ -2501,13 +2502,17 @@ fun buildDeviceDataSubtitle(
     contactsEnabled: Boolean,
     callLogsEnabled: Boolean,
     calendarEnabled: Boolean = false,
+    healthConnectEnabled: Boolean = false,
     deviceDataBackupEnabled: Boolean,
     hasReadContactsPermission: Boolean,
     hasReadCallLogPermission: Boolean,
     hasReadCalendarPermission: Boolean = true,
+    hasRoot: Boolean = true,
     context: android.content.Context
 ): String {
-    if (!contactsEnabled && !callLogsEnabled && !calendarEnabled) {
+    val effectiveHealthConnect = healthConnectEnabled && hasRoot &&
+        io.github.hddq.restoid.data.HealthConnectBackupRepository.isSupportedEnvironment()
+    if (!contactsEnabled && !callLogsEnabled && !calendarEnabled && !effectiveHealthConnect) {
         return context.getString(R.string.device_data_none_selected)
     }
     if (deviceDataBackupEnabled) {
@@ -2528,6 +2533,7 @@ fun buildDeviceDataSubtitle(
         if (contactsEnabled) add(context.getString(R.string.device_data_contacts))
         if (callLogsEnabled) add(context.getString(R.string.device_data_call_logs))
         if (calendarEnabled) add(context.getString(R.string.device_data_calendar))
+        if (effectiveHealthConnect) add(context.getString(R.string.device_data_health_connect))
     }.joinToString(", ")
 }
 
@@ -2545,6 +2551,8 @@ fun DeviceDataConfigScreen(
     selectedCalendarKeys: Set<String> = emptySet(),
     availableCalendars: List<CalendarInfo> = emptyList(),
     isLoadingCalendars: Boolean = false,
+    healthConnectEnabled: Boolean = false,
+    hasRoot: Boolean = false,
     onContactsEnabledChange: (Boolean) -> Unit,
     onToggleAllContactAccounts: () -> Unit = {},
     onToggleContactAccount: (String) -> Unit = {},
@@ -2554,6 +2562,7 @@ fun DeviceDataConfigScreen(
     onToggleAllCalendars: () -> Unit = {},
     onToggleCalendar: (String) -> Unit = {},
     onRefreshCalendars: () -> Unit = {},
+    onHealthConnectEnabledChange: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier,
     contentPadding: PaddingValues = PaddingValues(0.dp)
 ) {
@@ -2650,7 +2659,7 @@ fun DeviceDataConfigScreen(
                         }
                         showContactsOptionsSheet = true
                     },
-                    shapes = ListItemDefaults.segmentedShapes(index = 0, count = 3)
+                    shapes = ListItemDefaults.segmentedShapes(index = 0, count = 4)
                 )
                 TaskRow(
                     title = stringResource(R.string.device_data_call_logs),
@@ -2664,7 +2673,7 @@ fun DeviceDataConfigScreen(
                     onCheckedChange = { enabled ->
                         if (enabled && !hasReadCallLogPermission) requestReadCallLogPermission() else onCallLogsEnabledChange(enabled)
                     },
-                    shapes = ListItemDefaults.segmentedShapes(index = 1, count = 3)
+                    shapes = ListItemDefaults.segmentedShapes(index = 1, count = 4)
                 )
                 TaskRow(
                     title = stringResource(R.string.device_data_calendar),
@@ -2684,7 +2693,24 @@ fun DeviceDataConfigScreen(
                         }
                         showCalendarOptionsSheet = true
                     },
-                    shapes = ListItemDefaults.segmentedShapes(index = 2, count = 3)
+                    shapes = ListItemDefaults.segmentedShapes(index = 2, count = 4)
+                )
+                val isHealthConnectSupportedSdk = android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.UPSIDE_DOWN_CAKE
+                val isHealthConnectSupportedEnv = io.github.hddq.restoid.data.HealthConnectBackupRepository.isSupportedEnvironment()
+                val healthConnectAvailable = hasRoot && isHealthConnectSupportedEnv
+                TaskRow(
+                    title = stringResource(R.string.device_data_health_connect),
+                    subtitle = when {
+                        !isHealthConnectSupportedSdk -> stringResource(R.string.device_data_health_connect_android_14_required)
+                        !isHealthConnectSupportedEnv -> stringResource(R.string.device_data_health_connect_primary_user_required)
+                        !hasRoot -> stringResource(R.string.device_data_health_connect_root_required)
+                        else -> null
+                    },
+                    icon = Icons.Outlined.MonitorHeart,
+                    checked = healthConnectAvailable && healthConnectEnabled,
+                    onCheckedChange = onHealthConnectEnabledChange,
+                    enabled = healthConnectAvailable,
+                    shapes = ListItemDefaults.segmentedShapes(index = 3, count = 4)
                 )
             }
         }

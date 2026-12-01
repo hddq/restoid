@@ -61,6 +61,7 @@ data class TaskConfigEditorState(
     val selectedCalendarKeys: Set<String> = emptySet(),
     val availableCalendars: List<CalendarInfo> = emptyList(),
     val isLoadingCalendars: Boolean = false,
+    val healthConnectBackupEnabled: Boolean = false,
     val customDirectories: List<CustomDirectory> = emptyList(),
     val excludedCustomDirectories: List<CustomDirectory> = emptyList(),
     val exclusionConflicts: List<ExclusionConflict> = emptyList(),
@@ -75,7 +76,10 @@ data class TaskConfigEditorState(
     val availableTags: List<BackupTag> = emptyList()
 )
 
-fun TaskConfigEditorState.toRunTasksConfig(hasRoot: Boolean): RunTasksConfig {
+fun TaskConfigEditorState.toRunTasksConfig(
+    hasRoot: Boolean,
+    supportsHealthConnect: Boolean = true
+): RunTasksConfig {
     val actualBackupEnabled = backupEnabled && hasRoot
     val effectiveSelectAllApps = actualBackupEnabled && selectAllApps
     val selectedApps = apps.filter { it.isSelected }
@@ -134,7 +138,8 @@ fun TaskConfigEditorState.toRunTasksConfig(hasRoot: Boolean): RunTasksConfig {
             callLogs = deviceDataBackupEnabled && callLogsBackupEnabled,
             calendar = deviceDataBackupEnabled && calendarBackupEnabled,
             selectAllCalendars = selectAllCalendars,
-            selectedCalendarKeys = selectedCalendarKeys
+            selectedCalendarKeys = selectedCalendarKeys,
+            healthConnect = deviceDataBackupEnabled && healthConnectBackupEnabled && hasRoot && supportsHealthConnect
         ),
         unlockRepo = maintenance.unlockRepo,
         forgetSnapshots = maintenance.forgetSnapshots,
@@ -234,6 +239,7 @@ fun TaskConfigEditorState.withAppliedRunTasksConfig(
         calendarBackupEnabled = config.deviceData.calendar,
         selectAllCalendars = config.deviceData.selectAllCalendars,
         selectedCalendarKeys = config.deviceData.selectedCalendarKeys,
+        healthConnectBackupEnabled = config.deviceData.healthConnect,
         customDirectories = config.customDirectories.map { CustomDirectory(it, true) },
         excludedCustomDirectories = config.excludedCustomDirectories.map { CustomDirectory(it, true) },
         backupTags = BackupTagRules.sanitizeBackupTags(config.backupTags)
@@ -260,6 +266,7 @@ fun hasTaskConfigChanges(
         current.calendarBackupEnabled != initial.calendarBackupEnabled ||
         current.selectAllCalendars != initial.selectAllCalendars ||
         current.selectedCalendarKeys != initial.selectedCalendarKeys ||
+        current.healthConnectBackupEnabled != initial.healthConnectBackupEnabled ||
         current.customDirectories != initial.customDirectories ||
         current.excludedCustomDirectories != initial.excludedCustomDirectories ||
         current.backupTags != initial.backupTags
@@ -617,6 +624,10 @@ class TaskConfigEditorController(
         if (enabled) {
             refreshCalendars()
         }
+    }
+
+    fun setHealthConnectBackupEnabled(enabled: Boolean) {
+        mutateConfig { it.copy(healthConnectBackupEnabled = enabled) }
     }
 
     fun refreshCalendars() {
@@ -1169,6 +1180,7 @@ class TaskConfigEditorController(
         val hasContactsBackup = config.deviceData.contacts
         val hasCallLogsBackup = config.deviceData.callLogs
         val hasCalendarBackup = config.deviceData.calendar
+        val hasHealthConnectBackup = config.deviceData.healthConnect
         val hasDeviceData = config.deviceData.anyEnabled()
         val backupAppsEnabled = config.backupEnabled && hasRoot
 
@@ -1217,6 +1229,14 @@ class TaskConfigEditorController(
                 isFinished = true,
                 error = application.getString(R.string.error_calendar_none_selected),
                 finalSummary = application.getString(R.string.summary_calendar_none_selected)
+            )
+        }
+
+        if (hasHealthConnectBackup && !hasRoot) {
+            return OperationProgress(
+                isFinished = true,
+                error = application.getString(R.string.error_health_connect_root_required),
+                finalSummary = application.getString(R.string.summary_health_connect_root_required)
             )
         }
 

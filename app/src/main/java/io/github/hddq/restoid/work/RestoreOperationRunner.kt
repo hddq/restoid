@@ -11,6 +11,7 @@ import io.github.hddq.restoid.R
 import io.github.hddq.restoid.data.CalendarBackupRepository
 import io.github.hddq.restoid.data.CallLogsBackupRepository
 import io.github.hddq.restoid.data.ContactsBackupRepository
+import io.github.hddq.restoid.data.HealthConnectBackupRepository
 import io.github.hddq.restoid.data.MetadataRepository
 import io.github.hddq.restoid.data.OperationLockManager
 import io.github.hddq.restoid.data.RepositoriesRepository
@@ -38,7 +39,8 @@ class RestoreOperationRunner(
     private val operationLockManager: OperationLockManager,
     private val contactsBackupRepository: ContactsBackupRepository = ContactsBackupRepository(context),
     private val callLogsBackupRepository: CallLogsBackupRepository = CallLogsBackupRepository(context),
-    private val calendarBackupRepository: CalendarBackupRepository = CalendarBackupRepository(context)
+    private val calendarBackupRepository: CalendarBackupRepository = CalendarBackupRepository(context),
+    private val healthConnectBackupRepository: HealthConnectBackupRepository = HealthConnectBackupRepository(context)
 ) {
 
     suspend fun run(
@@ -80,7 +82,8 @@ class RestoreOperationRunner(
         }
         val deviceDataItemCount = (if (request.deviceData.contacts) 1 else 0) +
             (if (request.deviceData.callLogs) 1 else 0) +
-            (if (request.deviceData.calendar) 1 else 0)
+            (if (request.deviceData.calendar) 1 else 0) +
+            (if (request.deviceData.healthConnect) 1 else 0)
         val totalRestoreItems = selectedAppPackages.size + request.selectedCustomDirectories.size + deviceDataItemCount
 
         val stageList = mutableListOf(context.getString(R.string.restore_stage_restore_files))
@@ -141,6 +144,10 @@ class RestoreOperationRunner(
 
             if (request.deviceData.calendar && !calendarBackupRepository.hasWriteCalendarPermission()) {
                 throw IllegalStateException(context.getString(R.string.error_calendar_write_permission_required))
+            }
+
+            if (request.deviceData.healthConnect && !healthConnectBackupRepository.hasBridgeAccess()) {
+                throw IllegalStateException(context.getString(R.string.error_health_connect_root_required))
             }
 
             val currentSnapshot = findSnapshot(request)
@@ -230,6 +237,18 @@ class RestoreOperationRunner(
             }
             if (calendarBackupPath != null) {
                 pathsToRestore.add(calendarBackupPath)
+            }
+            val healthConnectBackupPath = if (request.deviceData.healthConnect) {
+                metadata?.deviceData?.healthConnect?.path ?: resolveDeviceDataPathFromSnapshot(
+                    snapshotPaths = getSnapshotPaths(),
+                    relativeStagingPath = HealthConnectBackupRepository.HEALTH_CONNECT_RELATIVE_STAGING_PATH,
+                    fileName = HealthConnectBackupRepository.HEALTH_CONNECT_MANIFEST_FILE_NAME
+                )
+            } else {
+                null
+            }
+            if (healthConnectBackupPath != null) {
+                pathsToRestore.add(healthConnectBackupPath)
             }
 
             if (pathsToRestore.isEmpty() && !metadataRestoreSelected) {
@@ -704,6 +723,49 @@ class RestoreOperationRunner(
                     } else {
                         failures++
                         failureDetails.add(context.getString(R.string.restore_failure_calendar_missing))
+                    }
+                    completedDeviceDataItems++
+                }
+
+                if (request.deviceData.healthConnect) {
+                    throwIfCancelled()
+                    val hcSourceDir = healthConnectBackupPath
+                        ?.let { File(tempRestoreDir, it.trimStart('/')) }
+                        ?.takeIf { File(it, HealthConnectBackupRepository.HEALTH_CONNECT_MANIFEST_FILE_NAME).exists() }
+                        ?: tempRestoreDir.walkTopDown().firstOrNull {
+                            it.isFile && it.name == HealthConnectBackupRepository.HEALTH_CONNECT_MANIFEST_FILE_NAME
+                        }?.parentFile
+
+                    if (hcSourceDir != null && File(hcSourceDir, HealthConnectBackupRepository.HEALTH_CONNECT_MANIFEST_FILE_NAME).exists()) {
+                        val stageFraction = completedDeviceDataItems.toFloat() / totalDeviceDataItems.toFloat()
+                        progressState = progressState.copy(
+                            stageTitle = processingStageTitle,
+                            stagePercentage = stageFraction,
+                            overallPercentage = (deviceDataStageIndex + stageFraction) / totalStages.toFloat(),
+                            isStageIndeterminate = true,
+                            isOverallIndeterminate = false,
+                            currentFile = context.getString(R.string.device_data_health_connect),
+                            filesProcessed = successes + 1,
+                            totalFiles = totalRestoreItems,
+                            isFinished = false,
+                            elapsedTime = (SystemClock.elapsedRealtime() - startTime) / 1000
+                        )
+                        onProgress(progressState)
+
+                        val importResult = healthConnectBackupRepository.importHealthConnect(
+                            inputDir = hcSourceDir,
+                            shouldStop = shouldStop
+                        )
+                        throwIfCancelled()
+                        if (importResult.failedCount == 0) {
+                            successes++
+                        } else {
+                            failures++
+                            failureDetails.add(context.getString(R.string.restore_failure_health_connect, importResult.failedCount))
+                        }
+                    } else {
+                        failures++
+                        failureDetails.add(context.getString(R.string.restore_failure_health_connect_missing))
                     }
                     completedDeviceDataItems++
                 }

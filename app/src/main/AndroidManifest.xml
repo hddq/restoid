@@ -59,6 +59,10 @@
             android:name="androidx.work.impl.foreground.SystemForegroundService"
             android:foregroundServiceType="dataSync"
             tools:node="merge" />
+
+        <service
+            android:name=".data.HealthConnectRootService"
+            android:exported="false" />
     </application>
 
 </manifest>
