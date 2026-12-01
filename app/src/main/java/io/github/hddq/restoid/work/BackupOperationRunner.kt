@@ -10,6 +10,7 @@ import io.github.hddq.restoid.data.AppInfoRepository
 import io.github.hddq.restoid.data.CalendarBackupRepository
 import io.github.hddq.restoid.data.CallLogsBackupRepository
 import io.github.hddq.restoid.data.ContactsBackupRepository
+import io.github.hddq.restoid.data.HealthConnectBackupRepository
 import io.github.hddq.restoid.data.OperationLockManager
 import io.github.hddq.restoid.data.PreferencesRepository
 import io.github.hddq.restoid.data.RepositoriesRepository
@@ -26,6 +27,7 @@ import io.github.hddq.restoid.model.ContactsBackupMetadata
 import io.github.hddq.restoid.model.RestoidMetadata
 import io.github.hddq.restoid.model.CustomDirectoryMetadata
 import io.github.hddq.restoid.model.DeviceDataMetadata
+import io.github.hddq.restoid.model.HealthConnectBackupMetadata
 import io.github.hddq.restoid.ui.shared.OperationProgress
 import io.github.hddq.restoid.util.ResticOutputParser
 import io.github.hddq.restoid.util.buildResticExcludeFlags
@@ -48,7 +50,8 @@ class BackupOperationRunner(
     private val preferencesRepository: PreferencesRepository = PreferencesRepository(context),
     private val contactsBackupRepository: ContactsBackupRepository = ContactsBackupRepository(context),
     private val callLogsBackupRepository: CallLogsBackupRepository = CallLogsBackupRepository(context),
-    private val calendarBackupRepository: CalendarBackupRepository = CalendarBackupRepository(context)
+    private val calendarBackupRepository: CalendarBackupRepository = CalendarBackupRepository(context),
+    private val healthConnectBackupRepository: HealthConnectBackupRepository = HealthConnectBackupRepository(context)
 ) {
 
     suspend fun run(
@@ -79,6 +82,7 @@ class BackupOperationRunner(
         var contactsStagingDir: File? = null
         var callLogsStagingDir: File? = null
         var calendarStagingDir: File? = null
+        var healthConnectStagingDir: File? = null
         var isSuccess = false
         var summary = ""
         var finalSummaryProgress: OperationProgress? = null
@@ -155,6 +159,9 @@ class BackupOperationRunner(
             if (request.deviceData.calendar) {
                 calendarStagingDir = File(context.cacheDir, CalendarBackupRepository.CALENDAR_RELATIVE_STAGING_PATH)
             }
+            if (request.deviceData.healthConnect) {
+                healthConnectStagingDir = File(context.cacheDir, HealthConnectBackupRepository.HEALTH_CONNECT_RELATIVE_STAGING_PATH)
+            }
             val (pathsToBackup, excludePatterns, metadata) = prepareBackupData(
                 selectedApps,
                 request.backupTypes,
@@ -170,7 +177,7 @@ class BackupOperationRunner(
             pathsToBackup.add(0, restoidMetadataFile.absolutePath)
 
             val hasDeviceDataBackup = metadata.deviceData?.let {
-                it.contacts != null || it.callLogs != null || it.calendar != null
+                it.contacts != null || it.callLogs != null || it.calendar != null || it.healthConnect != null
             } ?: false
             if (pathsToBackup.size <= 1 &&
                 metadata.apps.values.none { it.types.any { type -> type in AppMetadata.METADATA_ONLY_BACKUP_TYPES } } &&
@@ -408,6 +415,7 @@ class BackupOperationRunner(
             contactsStagingDir?.deleteRecursively()
             callLogsStagingDir?.deleteRecursively()
             calendarStagingDir?.deleteRecursively()
+            healthConnectStagingDir?.deleteRecursively()
         }
 
         val finalProgress = progressState.copy(
@@ -601,11 +609,33 @@ class BackupOperationRunner(
         } else {
             null
         }
-        val deviceDataMetadata = if (contactsMetadata != null || callLogsMetadata != null || calendarMetadata != null) {
+        val healthConnectMetadata = if (deviceData.healthConnect) {
+            throwIfCancelled()
+            val hcDir = File(context.cacheDir, HealthConnectBackupRepository.HEALTH_CONNECT_RELATIVE_STAGING_PATH)
+            val exported = healthConnectBackupRepository.exportHealthConnect(
+                outputDir = hcDir,
+                shouldStop = shouldStop
+            )
+            pathsToBackup.add(exported.outputDir.absolutePath)
+            HealthConnectBackupMetadata(
+                count = exported.recordCount,
+                size = exported.totalSizeBytes,
+                path = exported.outputDir.absolutePath
+            )
+        } else {
+            null
+        }
+        val deviceDataMetadata = if (
+            contactsMetadata != null ||
+            callLogsMetadata != null ||
+            calendarMetadata != null ||
+            healthConnectMetadata != null
+        ) {
             DeviceDataMetadata(
                 contacts = contactsMetadata,
                 callLogs = callLogsMetadata,
-                calendar = calendarMetadata
+                calendar = calendarMetadata,
+                healthConnect = healthConnectMetadata
             )
         } else {
             null
@@ -681,6 +711,14 @@ class BackupOperationRunner(
                 isFinished = true,
                 error = context.getString(R.string.error_calendar_none_selected),
                 finalSummary = context.getString(R.string.summary_calendar_none_selected)
+            )
+        }
+
+        if (request.deviceData.healthConnect && !healthConnectBackupRepository.hasBridgeAccess()) {
+            return OperationProgress(
+                isFinished = true,
+                error = context.getString(R.string.error_health_connect_root_required),
+                finalSummary = context.getString(R.string.summary_health_connect_root_required)
             )
         }
 

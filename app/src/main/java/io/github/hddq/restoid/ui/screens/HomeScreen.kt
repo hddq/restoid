@@ -34,6 +34,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.outlined.CalendarMonth
+import androidx.compose.material.icons.outlined.MonitorHeart
 import androidx.compose.material.icons.outlined.Call
 import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.Contacts
@@ -902,10 +903,12 @@ internal fun SnapshotItem(
             val hasContacts = snapshotWithMetadata.metadata?.deviceData?.contacts != null
             val hasCallLogs = snapshotWithMetadata.metadata?.deviceData?.callLogs != null
             val hasCalendar = snapshotWithMetadata.metadata?.deviceData?.calendar != null
+            val hasHealthConnect = snapshotWithMetadata.metadata?.deviceData?.healthConnect != null
             val totalCount = appCount + customDirCount +
                 (if (hasContacts) 1 else 0) +
                 (if (hasCallLogs) 1 else 0) +
-                (if (hasCalendar) 1 else 0)
+                (if (hasCalendar) 1 else 0) +
+                (if (hasHealthConnect) 1 else 0)
 
             if (totalCount > 0) {
                 val iconSize = 32.dp
@@ -914,7 +917,8 @@ internal fun SnapshotItem(
                 val contactsSlot = if (hasContacts) 1 else 0
                 val callLogsSlot = if (hasCallLogs) 1 else 0
                 val calendarSlot = if (hasCalendar) 1 else 0
-                val availableSlotsForApps = (maxIconsPossible - customDirSlot - contactsSlot - callLogsSlot - calendarSlot).coerceAtLeast(0)
+                val healthConnectSlot = if (hasHealthConnect) 1 else 0
+                val availableSlotsForApps = (maxIconsPossible - customDirSlot - contactsSlot - callLogsSlot - calendarSlot - healthConnectSlot).coerceAtLeast(0)
                 val showCounter = appCount > availableSlotsForApps
                 val limit = if (showCounter) (availableSlotsForApps - 1).coerceAtLeast(0) else availableSlotsForApps
 
@@ -1008,6 +1012,22 @@ internal fun SnapshotItem(
                             Icon(
                                 imageVector = Icons.Outlined.CalendarMonth,
                                 contentDescription = stringResource(R.string.device_data_calendar),
+                                modifier = Modifier.size(18.dp),
+                                tint = MaterialTheme.colorScheme.onSecondaryContainer
+                            )
+                        }
+                    }
+                    if (hasHealthConnect) {
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .size(iconSize)
+                                .clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.secondaryContainer)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.MonitorHeart,
+                                contentDescription = stringResource(R.string.device_data_health_connect),
                                 modifier = Modifier.size(18.dp),
                                 tint = MaterialTheme.colorScheme.onSecondaryContainer
                             )

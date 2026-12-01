@@ -139,6 +139,7 @@ class RunTasksViewModel(
             calendarBackupEnabled = preferencesRepository.loadDeviceDataCalendarEnabled(),
             selectAllCalendars = preferencesRepository.loadDeviceDataSelectAllCalendars(),
             selectedCalendarKeys = preferencesRepository.loadDeviceDataSelectedCalendarKeys(),
+            healthConnectBackupEnabled = preferencesRepository.loadDeviceDataHealthConnectEnabled(),
             customDirectories = preferencesRepository.loadCustomDirectoriesAll().map { uri ->
                 CustomDirectory(uri = uri, isSelected = selectedCustomDirs.contains(uri))
             },
@@ -356,6 +357,7 @@ class RunTasksViewModel(
             editor.selectAllCalendars,
             editor.selectedCalendarKeys
         )
+        preferencesRepository.saveDeviceDataHealthConnectEnabled(editor.healthConnectBackupEnabled)
 
         val allCustomDirs = editor.customDirectories.map { it.uri }.toSet()
         val selectedCustomDirs = editor.customDirectories.filter { it.isSelected }.map { it.uri }.toSet()
@@ -462,6 +464,7 @@ class RunTasksViewModel(
     fun toggleContactAccount(selectionKey: String) = editorController.toggleContactAccount(selectionKey)
     fun setCallLogsBackupEnabled(enabled: Boolean) = editorController.setCallLogsBackupEnabled(enabled)
     fun setCalendarBackupEnabled(enabled: Boolean) = editorController.setCalendarBackupEnabled(enabled)
+    fun setHealthConnectBackupEnabled(enabled: Boolean) = editorController.setHealthConnectBackupEnabled(enabled)
     fun refreshCalendars() = editorController.refreshCalendars()
     fun toggleAllCalendars() = editorController.toggleAllCalendars()
     fun toggleCalendar(selectionKey: String) = editorController.toggleCalendar(selectionKey)

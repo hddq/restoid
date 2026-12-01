@@ -538,6 +538,7 @@ class PresetsViewModel(
     fun toggleContactAccount(selectionKey: String) = editorController.toggleContactAccount(selectionKey)
     fun setCallLogsBackupEnabled(enabled: Boolean) = editorController.setCallLogsBackupEnabled(enabled)
     fun setCalendarBackupEnabled(enabled: Boolean) = editorController.setCalendarBackupEnabled(enabled)
+    fun setHealthConnectBackupEnabled(enabled: Boolean) = editorController.setHealthConnectBackupEnabled(enabled)
     fun refreshCalendars() = editorController.refreshCalendars()
     fun toggleAllCalendars() = editorController.toggleAllCalendars()
     fun toggleCalendar(selectionKey: String) = editorController.toggleCalendar(selectionKey)
