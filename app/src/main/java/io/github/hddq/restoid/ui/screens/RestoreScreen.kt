@@ -695,7 +695,7 @@ internal fun RestoreDeviceDataConfigContent(
     val healthConnectSubtitle = when {
         healthConnectMetadata == null -> stringResource(R.string.device_data_not_in_snapshot)
         !isHealthConnectSupportedSdk -> stringResource(R.string.device_data_health_connect_android_14_required)
-        !isHealthConnectSupportedEnv -> stringResource(R.string.device_data_health_connect_root_required)
+        !isHealthConnectSupportedEnv -> stringResource(R.string.device_data_health_connect_primary_user_required)
         !hasRoot -> stringResource(R.string.device_data_health_connect_root_required)
         else -> formatHealthConnectSummary(context, healthConnectMetadata)
     }
