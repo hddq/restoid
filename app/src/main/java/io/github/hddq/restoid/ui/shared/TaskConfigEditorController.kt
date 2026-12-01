@@ -136,7 +136,8 @@ fun TaskConfigEditorState.toRunTasksConfig(hasRoot: Boolean): RunTasksConfig {
             calendar = deviceDataBackupEnabled && calendarBackupEnabled,
             selectAllCalendars = selectAllCalendars,
             selectedCalendarKeys = selectedCalendarKeys,
-            healthConnect = deviceDataBackupEnabled && healthConnectBackupEnabled && hasRoot
+            healthConnect = deviceDataBackupEnabled && healthConnectBackupEnabled && hasRoot &&
+                android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.UPSIDE_DOWN_CAKE
         ),
         unlockRepo = maintenance.unlockRepo,
         forgetSnapshots = maintenance.forgetSnapshots,

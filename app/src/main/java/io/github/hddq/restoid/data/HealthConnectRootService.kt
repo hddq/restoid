@@ -10,6 +10,7 @@ import com.topjohnwu.superuser.ipc.RootService
 import io.github.hddq.restoid.healthconnect.IHealthConnectBackupBridge
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 
@@ -24,7 +25,7 @@ class HealthConnectRootService : RootService() {
  */
 interface HealthConnectBridgeClient {
     fun isAvailable(): Boolean
-    suspend fun <T> withBridge(block: (IHealthConnectBackupBridge) -> T): T
+    suspend fun <T> withBridge(block: suspend (IHealthConnectBackupBridge) -> T): T
 }
 
 class RootHealthConnectBridgeClient(private val context: Context) : HealthConnectBridgeClient {
@@ -32,7 +33,7 @@ class RootHealthConnectBridgeClient(private val context: Context) : HealthConnec
     override fun isAvailable(): Boolean =
         runCatching { Shell.getShell().isRoot }.getOrDefault(false)
 
-    override suspend fun <T> withBridge(block: (IHealthConnectBackupBridge) -> T): T {
+    override suspend fun <T> withBridge(block: suspend (IHealthConnectBackupBridge) -> T): T {
         val connected = CompletableDeferred<IHealthConnectBackupBridge>()
         val connection = object : ServiceConnection {
             override fun onServiceConnected(name: ComponentName?, service: IBinder?) {
@@ -56,18 +57,21 @@ class RootHealthConnectBridgeClient(private val context: Context) : HealthConnec
         }
 
         val intent = Intent(context, HealthConnectRootService::class.java)
-        withContext(Dispatchers.Main) {
-            RootService.bind(intent, connection)
-        }
-
+        var bindRequested = false
         return try {
+            withContext(Dispatchers.Main) {
+                bindRequested = true
+                RootService.bind(intent, connection)
+            }
             val bridge = withTimeout(BIND_TIMEOUT_MS) { connected.await() }
             withContext(Dispatchers.IO) {
                 block(bridge)
             }
         } finally {
-            withContext(Dispatchers.Main) {
-                runCatching { RootService.unbind(connection) }
+            if (bindRequested) {
+                withContext(Dispatchers.Main + NonCancellable) {
+                    runCatching { RootService.unbind(connection) }
+                }
             }
         }
     }
