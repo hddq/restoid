@@ -76,7 +76,10 @@ data class TaskConfigEditorState(
     val availableTags: List<BackupTag> = emptyList()
 )
 
-fun TaskConfigEditorState.toRunTasksConfig(hasRoot: Boolean): RunTasksConfig {
+fun TaskConfigEditorState.toRunTasksConfig(
+    hasRoot: Boolean,
+    supportsHealthConnect: Boolean = true
+): RunTasksConfig {
     val actualBackupEnabled = backupEnabled && hasRoot
     val effectiveSelectAllApps = actualBackupEnabled && selectAllApps
     val selectedApps = apps.filter { it.isSelected }
@@ -136,8 +139,7 @@ fun TaskConfigEditorState.toRunTasksConfig(hasRoot: Boolean): RunTasksConfig {
             calendar = deviceDataBackupEnabled && calendarBackupEnabled,
             selectAllCalendars = selectAllCalendars,
             selectedCalendarKeys = selectedCalendarKeys,
-            healthConnect = deviceDataBackupEnabled && healthConnectBackupEnabled && hasRoot &&
-                android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.UPSIDE_DOWN_CAKE
+            healthConnect = deviceDataBackupEnabled && healthConnectBackupEnabled && hasRoot && supportsHealthConnect
         ),
         unlockRepo = maintenance.unlockRepo,
         forgetSnapshots = maintenance.forgetSnapshots,
@@ -1227,6 +1229,14 @@ class TaskConfigEditorController(
                 isFinished = true,
                 error = application.getString(R.string.error_calendar_none_selected),
                 finalSummary = application.getString(R.string.summary_calendar_none_selected)
+            )
+        }
+
+        if (hasHealthConnectBackup && android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            return OperationProgress(
+                isFinished = true,
+                error = application.getString(R.string.device_data_health_connect_android_14_required),
+                finalSummary = application.getString(R.string.device_data_health_connect_android_14_required)
             )
         }
 

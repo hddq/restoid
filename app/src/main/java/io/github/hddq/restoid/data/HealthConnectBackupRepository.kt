@@ -3,9 +3,12 @@ package io.github.hddq.restoid.data
 import android.content.Context
 import android.os.Build
 import android.os.Process
-import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.job
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.io.File
@@ -33,7 +36,9 @@ class HealthConnectBackupRepository(
         get() = Process.myUid() / PER_USER_RANGE
 
     fun hasBridgeAccess(): Boolean =
-        Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE && bridgeClient.isAvailable()
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE &&
+            currentUserId == 0 &&
+            bridgeClient.isAvailable()
 
     suspend fun isSupported(): Boolean {
         if (!hasBridgeAccess()) return false
@@ -62,19 +67,8 @@ class HealthConnectBackupRepository(
 
         val userId = currentUserId
         val rawResult = bridgeClient.withBridge { bridge ->
-            val cancelHandle = coroutineContext.job.invokeOnCompletion { cause ->
-                if (cause is CancellationException) {
-                    runCatching { bridge.cancelCurrentOperation() }
-                }
-            }
-            try {
-                if (shouldStop()) {
-                    bridge.cancelCurrentOperation()
-                    throw IllegalStateException(HealthConnectBackupBridgeImpl.ERR_CANCELLED)
-                }
+            runBridgeCallWithCancellation(bridge, shouldStop) {
                 bridge.exportToDirectory(outputDir.absolutePath, userId)
-            } finally {
-                cancelHandle.dispose()
             }
         }
 
@@ -105,19 +99,8 @@ class HealthConnectBackupRepository(
 
         val userId = currentUserId
         val rawResult = bridgeClient.withBridge { bridge ->
-            val cancelHandle = coroutineContext.job.invokeOnCompletion { cause ->
-                if (cause is CancellationException) {
-                    runCatching { bridge.cancelCurrentOperation() }
-                }
-            }
-            try {
-                if (shouldStop()) {
-                    bridge.cancelCurrentOperation()
-                    throw IllegalStateException(HealthConnectBackupBridgeImpl.ERR_CANCELLED)
-                }
+            runBridgeCallWithCancellation(bridge, shouldStop) {
                 bridge.importFromDirectory(inputDir.absolutePath, userId)
-            } finally {
-                cancelHandle.dispose()
             }
         }
 
@@ -130,6 +113,32 @@ class HealthConnectBackupRepository(
             restoredCount = json.optInt("restoredCount", 0),
             failedCount = json.optInt("failedCount", 0)
         )
+    }
+
+    private suspend fun <T> runBridgeCallWithCancellation(
+        bridge: io.github.hddq.restoid.healthconnect.IHealthConnectBackupBridge,
+        shouldStop: () -> Boolean,
+        call: () -> T
+    ): T = coroutineScope {
+        val parentJob = coroutineContext.job
+        val cancelWatcher = launch(Dispatchers.Default, start = CoroutineStart.UNDISPATCHED) {
+            try {
+                awaitCancellation()
+            } finally {
+                if (parentJob.isCancelled) {
+                    runCatching { bridge.cancelCurrentOperation() }
+                }
+            }
+        }
+        try {
+            if (shouldStop()) {
+                bridge.cancelCurrentOperation()
+                throw IllegalStateException(HealthConnectBackupBridgeImpl.ERR_CANCELLED)
+            }
+            call()
+        } finally {
+            cancelWatcher.cancel()
+        }
     }
 
     companion object {

@@ -919,7 +919,7 @@ internal fun SnapshotItem(
                 val calendarSlot = if (hasCalendar) 1 else 0
                 val healthConnectSlot = if (hasHealthConnect) 1 else 0
                 val availableSlotsForApps = (maxIconsPossible - customDirSlot - contactsSlot - callLogsSlot - calendarSlot - healthConnectSlot).coerceAtLeast(0)
-                val showCounter = appCount > availableSlotsForApps
+                val showCounter = appCount > availableSlotsForApps && availableSlotsForApps > 0
                 val limit = if (showCounter) (availableSlotsForApps - 1).coerceAtLeast(0) else availableSlotsForApps
 
                 Row(

@@ -391,7 +391,10 @@ class RunTasksViewModel(
             persistCustomEditorToPreferences(state.editor)
         }
 
-        val config = state.editor.toRunTasksConfig(hasRoot.value)
+        val config = state.editor.toRunTasksConfig(
+            hasRoot = hasRoot.value,
+            supportsHealthConnect = android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.UPSIDE_DOWN_CAKE
+        )
         val errorState = editorController.validateForExecution(config, hasRoot.value)
         if (errorState != null) {
             errorState.error?.let { Toast.makeText(application, it, Toast.LENGTH_LONG).show() }

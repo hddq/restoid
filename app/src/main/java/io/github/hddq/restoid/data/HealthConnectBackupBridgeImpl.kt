@@ -41,7 +41,7 @@ class HealthConnectBackupBridgeImpl : IHealthConnectBackupBridge.Stub() {
     }
 
     override fun isSupported(userId: Int): Boolean {
-        if (userId < 0) return false
+        if (userId != 0) return false
         return runCatching {
             val svc = getHealthConnectService() ?: return false
             svc.javaClass.getMethod(
@@ -60,7 +60,7 @@ class HealthConnectBackupBridgeImpl : IHealthConnectBackupBridge.Stub() {
     override fun exportToDirectory(outputDirPath: String, userId: Int): String {
         cancelled.set(false)
         return try {
-            if (userId < 0) return errorJson("Invalid Android user ID: $userId")
+            if (userId != 0) return errorJson(ERR_PRIMARY_USER_ONLY)
 
             val srcDbPath = hcDbPath(userId)
             val srcDbFile = File(srcDbPath)
@@ -122,7 +122,7 @@ class HealthConnectBackupBridgeImpl : IHealthConnectBackupBridge.Stub() {
         cancelled.set(false)
         var stagedZip: File? = null
         return try {
-            if (userId < 0) return errorJson("Invalid Android user ID: $userId")
+            if (userId != 0) return errorJson(ERR_PRIMARY_USER_ONLY)
 
             val svc = getHealthConnectService()
                 ?: return errorJson("Health Connect system service not available")
@@ -371,6 +371,7 @@ class HealthConnectBackupBridgeImpl : IHealthConnectBackupBridge.Stub() {
         const val MANIFEST_FILE_NAME = "manifest.json"
         const val EXPORT_DB_FILE_NAME = "health_connect_export.db"
         const val ERR_CANCELLED = "Cancelled"
+        private const val ERR_PRIMARY_USER_ONLY = "Health Connect backup and restore is only supported for the primary Android user"
 
         private const val CB_EMPTY = "android.health.connect.aidl.IEmptyResponseCallback"
         private const val CB_IMPORT_STATUS = "android.health.connect.exportimport.IImportStatusCallback"
