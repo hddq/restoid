@@ -20,6 +20,7 @@ import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.ListItemShapes
 import androidx.compose.material3.MaterialTheme
@@ -191,6 +192,7 @@ fun LicenseCard(
                 if (url.isNotBlank()) {
                     IconButton(
                         onClick = { uriHandler.openUri(url) },
+                        shapes = IconButtonDefaults.shapes(),
                         modifier = Modifier.size(28.dp)
                     ) {
                         Icon(
@@ -230,6 +232,7 @@ fun LicenseCard(
                                     clipboard.setClipEntry(ClipEntry(ClipData.newPlainText(null, "$name\n$url\n\n$licenseText")))
                                 }
                             },
+                            shapes = IconButtonDefaults.shapes(),
                             modifier = Modifier.size(32.dp)
                         ) {
                             Icon(

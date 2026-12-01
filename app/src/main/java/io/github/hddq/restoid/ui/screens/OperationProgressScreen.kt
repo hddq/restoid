@@ -8,6 +8,8 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.HourglassEmpty
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -31,6 +33,7 @@ import io.github.hddq.restoid.ui.operation.OperationProgressViewModel
 import io.github.hddq.restoid.ui.operation.OperationProgressViewModelFactory
 import io.github.hddq.restoid.ui.shared.ProgressScreenContent
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun OperationProgressScreen(
     onNavigateUp: () -> Unit,
@@ -76,13 +79,17 @@ fun OperationProgressScreen(
                     onClick = {
                         showStopConfirmation = false
                         viewModel.onStopConfirmed()
-                    }
+                    },
+                    shapes = ButtonDefaults.shapes()
                 ) {
                     Text(text = stringResource(R.string.action_stop))
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showStopConfirmation = false }) {
+                TextButton(
+                    onClick = { showStopConfirmation = false },
+                    shapes = ButtonDefaults.shapes()
+                ) {
                     Text(text = stringResource(R.string.action_cancel))
                 }
             }

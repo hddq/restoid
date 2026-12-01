@@ -1,3 +1,5 @@
+@file:OptIn(ExperimentalMaterial3ExpressiveApi::class)
+
 package io.github.hddq.restoid.ui.screens.settings
 
 import androidx.compose.foundation.layout.Column
@@ -8,6 +10,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
@@ -109,7 +112,7 @@ internal fun RepositorySettingsContent(
             FilledTonalButton(
                 onClick = onAddRepository,
                 modifier = Modifier.padding(top = 12.dp),
-                shape = MaterialTheme.shapes.extraLarge
+                shapes = ButtonDefaults.shapes()
             ) {
                 Icon(
                     imageVector = Icons.Outlined.Add,

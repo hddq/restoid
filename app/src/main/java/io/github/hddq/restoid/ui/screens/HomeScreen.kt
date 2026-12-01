@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -48,6 +49,7 @@ import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
@@ -57,6 +59,7 @@ import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.ListItemColors
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.ListItemShapes
@@ -318,6 +321,7 @@ fun HomeScreen(
                             action = when {
                                 uiState.isMissingLocalPermissions -> {
                                     {
+                                        val buttonHeight = ButtonDefaults.MediumContainerHeight
                                         Button(
                                             onClick = {
                                                 val intent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
@@ -330,9 +334,15 @@ fun HomeScreen(
                                                     }
                                                 }
                                                 runCatching { context.startActivity(intent) }
-                                            }
+                                            },
+                                            shapes = ButtonDefaults.shapesFor(buttonHeight),
+                                            contentPadding = ButtonDefaults.contentPaddingFor(buttonHeight),
+                                            modifier = Modifier.heightIn(min = buttonHeight)
                                         ) {
-                                            Text(stringResource(R.string.action_grant))
+                                            Text(
+                                                text = stringResource(R.string.action_grant),
+                                                style = ButtonDefaults.textStyleFor(buttonHeight)
+                                            )
                                         }
                                     }
                                 }
@@ -348,8 +358,17 @@ fun HomeScreen(
                                             R.string.action_enter_s3_credentials_again to onRetryS3CredentialsEntry
                                     }
                                     {
-                                        Button(onClick = onClick) {
-                                            Text(stringResource(labelRes))
+                                        val buttonHeight = ButtonDefaults.MediumContainerHeight
+                                        Button(
+                                            onClick = onClick,
+                                            shapes = ButtonDefaults.shapesFor(buttonHeight),
+                                            contentPadding = ButtonDefaults.contentPaddingFor(buttonHeight),
+                                            modifier = Modifier.heightIn(min = buttonHeight)
+                                        ) {
+                                            Text(
+                                                text = stringResource(labelRes),
+                                                style = ButtonDefaults.textStyleFor(buttonHeight)
+                                            )
                                         }
                                     }
                                 }
@@ -375,8 +394,17 @@ fun HomeScreen(
                             icon = Icons.Outlined.Lock,
                             title = stringResource(R.string.home_open_needed_message),
                             action = {
-                                Button(onClick = onClick) {
-                                    Text(stringResource(labelRes))
+                                val buttonHeight = ButtonDefaults.MediumContainerHeight
+                                Button(
+                                    onClick = onClick,
+                                    shapes = ButtonDefaults.shapesFor(buttonHeight),
+                                    contentPadding = ButtonDefaults.contentPaddingFor(buttonHeight),
+                                    modifier = Modifier.heightIn(min = buttonHeight)
+                                ) {
+                                    Text(
+                                        text = stringResource(labelRes),
+                                        style = ButtonDefaults.textStyleFor(buttonHeight)
+                                    )
                                 }
                             }
                         )
@@ -422,8 +450,17 @@ fun HomeScreen(
                                 icon = Icons.Outlined.FilterAltOff,
                                 title = stringResource(R.string.home_no_matching_snapshots_title),
                                 action = {
-                                    Button(onClick = onClearFilterTags) {
-                                        Text(stringResource(R.string.action_clear_filters))
+                                    val buttonHeight = ButtonDefaults.MediumContainerHeight
+                                    Button(
+                                        onClick = onClearFilterTags,
+                                        shapes = ButtonDefaults.shapesFor(buttonHeight),
+                                        contentPadding = ButtonDefaults.contentPaddingFor(buttonHeight),
+                                        modifier = Modifier.heightIn(min = buttonHeight)
+                                    ) {
+                                        Text(
+                                            text = stringResource(R.string.action_clear_filters),
+                                            style = ButtonDefaults.textStyleFor(buttonHeight)
+                                        )
                                     }
                                 }
                             )
@@ -484,7 +521,8 @@ fun HomeScreen(
                     onClick = {
                         showForceStopDialog = false
                         onForceStopOperation()
-                    }
+                    },
+                    shapes = ButtonDefaults.shapes()
                 ) {
                     Text(
                         text = stringResource(R.string.action_force_stop),
@@ -493,7 +531,10 @@ fun HomeScreen(
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showForceStopDialog = false }) {
+                TextButton(
+                    onClick = { showForceStopDialog = false },
+                    shapes = ButtonDefaults.shapes()
+                ) {
                     Text(stringResource(R.string.action_cancel))
                 }
             }
@@ -568,7 +609,10 @@ fun HomeScreen(
                                 trailingIcon = {
                                     val image = if (passphraseVisible) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility
                                     val description = if (passphraseVisible) stringResource(R.string.cd_hide_password) else stringResource(R.string.cd_show_password)
-                                    IconButton(onClick = { passphraseVisible = !passphraseVisible }) {
+                                    IconButton(
+                                        onClick = { passphraseVisible = !passphraseVisible },
+                                        shapes = IconButtonDefaults.shapes()
+                                    ) {
                                         Icon(imageVector = image, contentDescription = description)
                                     }
                                 },
@@ -596,13 +640,17 @@ fun HomeScreen(
                                 onSftpPasswordEntered(credentials, passphrase, saveCredentials)
                             }
                         },
+                        shapes = ButtonDefaults.shapes(),
                         enabled = credentials.isNotBlank() && (!uiState.isSftpKeyPassphraseRequired || passphrase.isNotBlank())
                     ) {
                         Text(stringResource(R.string.action_save))
                     }
                 },
                 dismissButton = {
-                    TextButton(onClick = onDismissSftpPasswordDialog) {
+                    TextButton(
+                        onClick = onDismissSftpPasswordDialog,
+                        shapes = ButtonDefaults.shapes()
+                    ) {
                         Text(stringResource(R.string.action_cancel))
                     }
                 }
@@ -714,7 +762,8 @@ private fun ActiveOperationBanner(
                 }
             }
             TextButton(
-                onClick = onForceStopClick
+                onClick = onForceStopClick,
+                shapes = ButtonDefaults.shapes()
             ) {
                 Text(
                     text = stringResource(R.string.action_force_stop),

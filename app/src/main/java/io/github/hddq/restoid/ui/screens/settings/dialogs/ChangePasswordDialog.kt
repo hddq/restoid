@@ -1,3 +1,5 @@
+@file:OptIn(ExperimentalMaterial3ExpressiveApi::class)
+
 package io.github.hddq.restoid.ui.screens.settings.dialogs
 
 import androidx.compose.foundation.layout.Arrangement
@@ -66,7 +68,7 @@ fun ChangePasswordDialog(
                     visualTransformation = if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
                     trailingIcon = {
                         val image = if (passwordVisible) Icons.Filled.VisibilityOff else Icons.Filled.Visibility
-                        IconButton(onClick = { passwordVisible = !passwordVisible }) {
+                        IconButton(onClick = { passwordVisible = !passwordVisible }, shapes = IconButtonDefaults.shapes()) {
                             Icon(imageVector = image, contentDescription = if (passwordVisible) stringResource(R.string.cd_hide) else stringResource(R.string.cd_show))
                         }
                     },
@@ -81,7 +83,7 @@ fun ChangePasswordDialog(
                     visualTransformation = if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
                     trailingIcon = {
                         val image = if (passwordVisible) Icons.Filled.VisibilityOff else Icons.Filled.Visibility
-                        IconButton(onClick = { passwordVisible = !passwordVisible }) {
+                        IconButton(onClick = { passwordVisible = !passwordVisible }, shapes = IconButtonDefaults.shapes()) {
                             Icon(imageVector = image, contentDescription = if (passwordVisible) stringResource(R.string.cd_hide) else stringResource(R.string.cd_show))
                         }
                     },
@@ -96,7 +98,7 @@ fun ChangePasswordDialog(
                     visualTransformation = if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
                     trailingIcon = {
                         val image = if (passwordVisible) Icons.Filled.VisibilityOff else Icons.Filled.Visibility
-                        IconButton(onClick = { passwordVisible = !passwordVisible }) {
+                        IconButton(onClick = { passwordVisible = !passwordVisible }, shapes = IconButtonDefaults.shapes()) {
                             Icon(imageVector = image, contentDescription = if (passwordVisible) stringResource(R.string.cd_hide) else stringResource(R.string.cd_show))
                         }
                     },
@@ -124,7 +126,8 @@ fun ChangePasswordDialog(
                         newPassword.isNotEmpty() &&
                         confirmPassword.isNotEmpty() &&
                         newPassword == confirmPassword &&
-                        changePasswordState != ChangePasswordState.InProgress
+                        changePasswordState != ChangePasswordState.InProgress,
+                shapes = ButtonDefaults.shapes()
             ) {
                 if (changePasswordState == ChangePasswordState.InProgress) {
                     LoadingIndicator(
@@ -139,7 +142,8 @@ fun ChangePasswordDialog(
         dismissButton = {
             TextButton(
                 onClick = onDismiss,
-                enabled = changePasswordState != ChangePasswordState.InProgress
+                enabled = changePasswordState != ChangePasswordState.InProgress,
+                shapes = ButtonDefaults.shapes()
             ) {
                 Text(stringResource(R.string.action_cancel))
             }

@@ -1,3 +1,5 @@
+@file:OptIn(ExperimentalMaterial3ExpressiveApi::class)
+
 package io.github.hddq.restoid.ui.screens
 
 import android.Manifest
@@ -26,6 +28,8 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.res.stringResource
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -111,7 +115,7 @@ fun SettingsScreen(
             title = { Text(stringResource(R.string.repo_warning_metadata_restore_failed_title)) },
             text = { Text(showMetadataWarning ?: stringResource(R.string.repo_warning_metadata_restore_failed)) },
             confirmButton = {
-                TextButton(onClick = { viewModel.dismissMetadataWarning() }) {
+                TextButton(onClick = { viewModel.dismissMetadataWarning() }, shapes = ButtonDefaults.shapes()) {
                     Text(stringResource(R.string.action_ok))
                 }
             }

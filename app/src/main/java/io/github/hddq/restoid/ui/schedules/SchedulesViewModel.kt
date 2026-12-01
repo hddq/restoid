@@ -348,6 +348,7 @@ class SchedulesViewModel(
         val repoId = repository.id ?: return
 
         val state = _addEditState.value
+        if (state.isSaving) return
         val schedule = buildScheduleFromState(state)
         if (schedule == null) {
             Toast.makeText(
@@ -358,8 +359,8 @@ class SchedulesViewModel(
             return
         }
 
+        _addEditState.update { it.copy(isSaving = true) }
         viewModelScope.launch {
-            _addEditState.update { it.copy(isSaving = true) }
             scheduleRepository.saveSchedule(repoKey, repoId, schedule)
             _addEditState.update { it.copy(isSaving = false) }
             loadSchedules()
