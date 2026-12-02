@@ -40,18 +40,18 @@ PROJECT_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 VARIANT_MAP = {
     "benchmark": {
         "pkg": "io.github.hddq.restoid.benchmark",
-        "gradle_task": "assembleBenchmark",
-        "apk_dir": "app/build/outputs/apk/benchmark",
+        "gradle_task": "assembleStandardBenchmark",
+        "apk_dir": "app/build/outputs/apk/standard/benchmark",
     },
     "debug": {
         "pkg": "io.github.hddq.restoid.debug",
-        "gradle_task": "assembleDebug",
-        "apk_dir": "app/build/outputs/apk/debug",
+        "gradle_task": "assembleStandardDebug",
+        "apk_dir": "app/build/outputs/apk/standard/debug",
     },
     "release": {
         "pkg": "io.github.hddq.restoid",
-        "gradle_task": "assembleRelease",
-        "apk_dir": "app/build/outputs/apk/release",
+        "gradle_task": "assembleStandardRelease",
+        "apk_dir": "app/build/outputs/apk/standard/release",
     },
 }
 

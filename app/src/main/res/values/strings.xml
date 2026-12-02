@@ -1023,4 +1023,32 @@
     <string name="action_clear_filters">Clear filters</string>
     <string name="changelog_dialog_title">What\'s new in v%1$s</string>
     <string name="action_got_it">Got it</string>
+
+    <!-- App Updates (standalone flavor) -->
+    <string name="updates_section_title">Updates</string>
+    <string name="updates_check_now">Check for updates</string>
+    <string name="updates_auto_check">Automatic update checks</string>
+    <string name="updates_include_prereleases">Include pre-releases</string>
+    <string name="updates_status_checking">Checking for updates…</string>
+    <string name="updates_status_up_to_date">You are on the latest version</string>
+    <string name="updates_status_available">Update available: v%1$s</string>
+    <string name="updates_status_downloading">Downloading update…</string>
+    <string name="updates_status_verifying">Verifying update…</string>
+    <string name="updates_status_ready">Ready to install v%1$s</string>
+    <string name="updates_dialog_title">Update available</string>
+    <string name="updates_dialog_version_transition">v%1$s → v%2$s</string>
+    <string name="updates_dialog_prerelease_badge">Pre-release</string>
+    <string name="updates_dialog_action_update">Update</string>
+    <string name="updates_dialog_action_install">Install</string>
+    <string name="updates_dialog_action_later">Later</string>
+    <string name="updates_dialog_action_grant_permission">Allow installs</string>
+    <string name="updates_dialog_permission_hint">Allow Restoid to install apps from unknown sources to complete the update.</string>
+    <string name="updates_error_check_failed">Could not check for updates: %1$s</string>
+    <string name="updates_error_download_failed">Download failed: %1$s</string>
+    <string name="updates_error_verification_failed">Checksum verification failed. Update aborted.</string>
+    <string name="updates_error_install_failed">Could not launch package installer.</string>
+    <string name="updates_channel_name">App updates</string>
+    <string name="updates_channel_description">Notifications when a new Restoid version is available</string>
+    <string name="updates_notification_title">Restoid v%1$s available</string>
+    <string name="updates_notification_text">Tap to view release highlights and update.</string>
 </resources>

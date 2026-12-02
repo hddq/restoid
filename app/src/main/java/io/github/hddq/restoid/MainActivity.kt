@@ -177,6 +177,8 @@ import io.github.hddq.restoid.ui.screens.WelcomeScreen
 import io.github.hddq.restoid.ui.settings.SettingsViewModel
 import io.github.hddq.restoid.ui.settings.SettingsViewModelFactory
 import io.github.hddq.restoid.ui.theme.RestoidTheme
+import io.github.hddq.restoid.updater.AppUpdateManager
+import io.github.hddq.restoid.updater.AppUpdateProvider
 
 val LocalAppBarActions = compositionLocalOf<MutableState<(@Composable RowScope.() -> Unit)?>> {
     error("LocalAppBarActions not provided")
@@ -188,6 +190,7 @@ class MainActivity : FragmentActivity() {
         const val STATE_APP_UNLOCKED = "state_app_unlocked"
         const val STATE_OPEN_OPERATION_PROGRESS = "state_open_operation_progress"
         const val STATE_OPEN_OPERATION_LOG_ID = "state_open_operation_log_id"
+        const val STATE_OPEN_APP_UPDATE = "state_open_app_update"
         const val APP_UNLOCK_BACKGROUND_TIMEOUT_MS = 60_000L
     }
 
@@ -197,6 +200,7 @@ class MainActivity : FragmentActivity() {
     private var isAuthenticationInProgress = false
     private var openOperationProgressOnLaunch by mutableStateOf(false)
     private var openOperationLogIdOnLaunch by mutableStateOf<String?>(null)
+    private var openAppUpdateOnLaunch by mutableStateOf(false)
 
     private val screenOffReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: android.content.Context?, intent: Intent?) {
@@ -214,6 +218,8 @@ class MainActivity : FragmentActivity() {
             ?: consumeOpenOperationProgressFlag(intent)
         openOperationLogIdOnLaunch = savedInstanceState?.getString(STATE_OPEN_OPERATION_LOG_ID)
             ?: consumeOpenOperationLogIdFlag(intent)
+        openAppUpdateOnLaunch = savedInstanceState?.getBoolean(STATE_OPEN_APP_UPDATE)
+            ?: consumeOpenAppUpdateFlag(intent)
         if (openOperationLogIdOnLaunch != null) {
             openOperationProgressOnLaunch = false
         }
@@ -231,6 +237,7 @@ class MainActivity : FragmentActivity() {
         outState.putBoolean(STATE_APP_UNLOCKED, isAppUnlocked)
         outState.putBoolean(STATE_OPEN_OPERATION_PROGRESS, openOperationProgressOnLaunch)
         outState.putString(STATE_OPEN_OPERATION_LOG_ID, openOperationLogIdOnLaunch)
+        outState.putBoolean(STATE_OPEN_APP_UPDATE, openAppUpdateOnLaunch)
         super.onSaveInstanceState(outState)
     }
 
@@ -274,6 +281,9 @@ class MainActivity : FragmentActivity() {
         super.onNewIntent(intent)
         val shouldOpenProgress = consumeOpenOperationProgressFlag(intent)
         val logId = consumeOpenOperationLogIdFlag(intent)
+        if (consumeOpenAppUpdateFlag(intent)) {
+            openAppUpdateOnLaunch = true
+        }
         if (logId != null) {
             openOperationLogIdOnLaunch = logId
             openOperationProgressOnLaunch = false
@@ -281,6 +291,16 @@ class MainActivity : FragmentActivity() {
             openOperationProgressOnLaunch = true
             openOperationLogIdOnLaunch = null
         }
+    }
+
+    private fun consumeOpenAppUpdateFlag(sourceIntent: Intent?): Boolean {
+        if (sourceIntent == null) return false
+        val shouldOpen = sourceIntent.getBooleanExtra(AppUpdateManager.EXTRA_OPEN_APP_UPDATE, false)
+        if (shouldOpen) {
+            sourceIntent.removeExtra(AppUpdateManager.EXTRA_OPEN_APP_UPDATE)
+        }
+        setIntent(sourceIntent)
+        return shouldOpen
     }
 
     private fun consumeOpenOperationLogIdFlag(sourceIntent: Intent?): String? {
@@ -465,6 +485,24 @@ class MainActivity : FragmentActivity() {
                             }
                         )
                     }
+
+                    LaunchedEffect(startDestination, isNavigationAllowed) {
+                        if (startDestination == TOP_LEVEL_ROUTE && isNavigationAllowed) {
+                            app.appUpdateManager.checkForUpdates(manual = false)
+                        }
+                    }
+
+                    if (openAppUpdateOnLaunch && isNavigationAllowed) {
+                        LaunchedEffect(openAppUpdateOnLaunch, isNavigationAllowed) {
+                            app.appUpdateManager.openUpdateDialogFromNotification()
+                            openAppUpdateOnLaunch = false
+                        }
+                    }
+
+                    AppUpdateProvider.UpdateDialogHost(
+                        updateManager = app.appUpdateManager,
+                        allowShowing = showBottomBar && isNavigationAllowed && !showChangelogDialog
+                    )
 
                     val standardEasing = remember { CubicBezierEasing(0.2f, 0.0f, 0.0f, 1.0f) }
                     val predictiveEasing = remember { CubicBezierEasing(0.4f, 0.0f, 0.2f, 1.0f) }
@@ -888,6 +926,7 @@ class MainActivity : FragmentActivity() {
                                                 ) { contentPadding ->
                                                     SettingsScreen(
                                                         viewModel = vm,
+                                                        updateManager = app.appUpdateManager,
                                                         onNavigateToLicenses = {
                                                             navigateFromTab(Screen.Settings) {
                                                                 navController.navigate(Screen.Licenses.route)

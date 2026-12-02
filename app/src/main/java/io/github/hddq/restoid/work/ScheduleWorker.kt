@@ -58,6 +58,7 @@ class ScheduleWorker(
         val now = System.currentTimeMillis()
         app.scheduleRepository.updateLastRunTimestamp(repoId, schedule.id, now)
         app.taskPresetRepository.updateLastRunTimestamp(repoId, preset.id, now)
+        runCatching { app.appUpdateManager.checkForUpdatesInBackgroundIfDue() }
 
         return Result.success()
     }

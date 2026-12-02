@@ -159,7 +159,7 @@ fi
 "${ADB_CMD[@]}" shell rm -rf "$DEVICE_SCREENSHOT_DIR" >/dev/null 2>&1 || true
 
 echo "Installing debug and instrumentation APKs..."
-./gradlew --no-daemon :app:installDebug :app:installDebugAndroidTest
+./gradlew --no-daemon :app:installStandardDebug :app:installStandardDebugAndroidTest
 
 echo "Running screenshot instrumentation tests..."
 INSTRUMENT_OUTPUT=$("${ADB_CMD[@]}" shell am instrument -w \

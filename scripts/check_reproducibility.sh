@@ -125,9 +125,9 @@ check_apk() {
     fi
 }
 
-check_apk "app-arm64-v8a-release-unsigned.apk"
-check_apk "app-x86_64-release-unsigned.apk"
-check_apk "app-universal-release-unsigned.apk"
+check_apk "app-standard-arm64-v8a-release-unsigned.apk"
+check_apk "app-standard-x86_64-release-unsigned.apk"
+check_apk "app-standard-universal-release-unsigned.apk"
 
 if [ -d "out/restoid-repro-ubuntu" ]; then
     (cd out/restoid-repro-ubuntu && sha256sum *.apk > ../SHA256SUMS-ubuntu.txt)

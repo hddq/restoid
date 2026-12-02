@@ -213,18 +213,27 @@ jobs:
           (cd release-assets && sha256sum *.apk > SHA256SUMS.txt)
 
       - name: Collect and compress release mapping
+        id: collect_mappings
         run: |
           set -euo pipefail
-          mapfile -t mappings < <(find app/build/outputs/mapping/release -type f -name 'mapping.txt')
-          if [ ${#mappings[@]} -eq 0 ]; then
-            mapfile -t mappings < <(find app/build -type f -name 'mapping.txt')
-          fi
-          if [ ${#mappings[@]} -eq 0 ]; then
-            echo "No mapping.txt file found."
+          found=0
+          for flavor in standard standalone; do
+            mapping_file="app/build/outputs/mapping/${flavor}Release/mapping.txt"
+            if [ -f "$mapping_file" ]; then
+              echo "Found mapping file for $flavor: $mapping_file"
+              gzip -9 -n -c "$mapping_file" > "release-assets/mapping-${flavor}.txt.gz"
+              found=1
+            fi
+          done
+          if [ "$found" -eq 0 ]; then
+            echo "No release mapping.txt files found."
             exit 1
           fi
-          echo "Found mapping file: ${mappings[0]}"
-          gzip -9 -n -c "${mappings[0]}" > release-assets/mapping.txt.gz
+          {
+            echo "files<<EOF"
+            find release-assets -type f -name 'mapping-*.txt.gz' | sort
+            echo "EOF"
+          } >> "$GITHUB_OUTPUT"
 
       - name: Prepare release notes
         id: changelog
@@ -271,7 +280,17 @@ jobs:
               printf '%s\n' "$GENERATED_NOTES" | sed '1{/^## What'\''s Changed$/d;}'
               echo ""
               echo "</details>"
+              echo ""
             fi
+            cat <<'FOOTER'
+---
+
+### Which APK should I download?
+
+- **`standalone` (`app-standalone-*.apk`)**: Includes a built-in in-app updater. Recommended if you install APKs directly from GitHub.
+- **`standard` (`app-standard-*.apk`)**: No built-in updater. Recommended for **F-Droid** and **Obtainium** users (Obtainium APK filter regex: `app-standard-.*\.apk`).
+- **Architecture**: Choose `arm64-v8a` for most modern phones, `x86_64` for emulators/x86 devices, or `universal` if unsure.
+FOOTER
           } > "$RELEASE_BODY_FILE"
           echo "path=$RELEASE_BODY_FILE" >> "$GITHUB_OUTPUT"
 
@@ -288,7 +307,7 @@ jobs:
           files: |
             ${{ steps.collect_apks.outputs.files }}
             release-assets/SHA256SUMS.txt
-            release-assets/mapping.txt.gz
+            ${{ steps.collect_mappings.outputs.files }}
 
       - name: Trigger central F-Droid repo update
         if: success()
@@ -360,8 +379,8 @@ jobs:
           for apk in release-assets/*.apk; do
             [ -e "$apk" ] || continue
             filename=$(basename "$apk")
-            if [[ "$filename" == *"universal"* ]]; then
-              echo "Skipping universal APK for F-Droid: $filename"
+            if [[ "$filename" == *"universal"* || "$filename" == *"standalone"* ]]; then
+              echo "Skipping non-F-Droid APK: $filename"
               continue
             fi
             new_filename="${filename%.*}-${TAG}.apk"
@@ -395,8 +414,8 @@ jobs:
             for apk in "temp_dl_$tag"/*.apk; do
               [ -e "$apk" ] || continue
               filename=$(basename "$apk")
-              if [[ "$filename" == *"universal"* ]]; then
-                echo "Skipping universal APK for F-Droid from previous release ($tag): $filename"
+              if [[ "$filename" == *"universal"* || "$filename" == *"standalone"* ]]; then
+                echo "Skipping non-F-Droid APK from previous release ($tag): $filename"
                 continue
               fi
               new_filename="${filename%.*}-${tag}.apk"
