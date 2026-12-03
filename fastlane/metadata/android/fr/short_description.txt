@@ -1,1 +1,1 @@
-Sauvegarde sécurisée et dédupliquée pour les applications et les fichiers, propulsée par le moteur restic.
+Sauvegarde Android tout-en-un chiffrée et dédupliquée propulsée par restic.

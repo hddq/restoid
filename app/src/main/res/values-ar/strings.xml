@@ -116,6 +116,19 @@
         <item quantity="other">%1$d call logs</item>
     </plurals>
     <string name="device_data_call_logs_count_size">%1$s - Size: %2$s</string>
+    <string name="device_data_health_connect">Health Connect</string>
+    <string name="device_data_health_connect_root_required">Root access required</string>
+    <string name="device_data_health_connect_android_14_required">Requires Android 14 or newer</string>
+    <string name="device_data_health_connect_primary_user_required">Primary user required</string>
+    <plurals name="device_data_health_connect_records_count">
+        <item quantity="zero">%1$d records</item>
+        <item quantity="one">%1$d record</item>
+        <item quantity="two">%1$d records</item>
+        <item quantity="few">%1$d records</item>
+        <item quantity="many">%1$d records</item>
+        <item quantity="other">%1$d records</item>
+    </plurals>
+    <string name="device_data_health_connect_count_size">%1$s - Size: %2$s</string>
     <string name="device_data_calendar">Calendar</string>
     <string name="device_data_calendar_permission_required">Calendar permission required</string>
     <string name="device_data_calendar_all">All calendars</string>
@@ -195,6 +208,8 @@
     <string name="error_contacts_write_permission_required">Contacts permission is required to restore contacts.</string>
     <string name="error_call_logs_read_permission_required">Call logs permission is required to back up call logs.</string>
     <string name="summary_call_logs_read_permission_required">Grant Call logs permission, then try again.</string>
+    <string name="error_health_connect_root_required">Root access is required for Health Connect backup and restore.</string>
+    <string name="summary_health_connect_root_required">Grant root access, then try again.</string>
     <string name="error_call_logs_read_permission_restore_required">READ_CALL_LOG permission is required to restore call logs.</string>
     <string name="error_call_logs_write_permission_required">Call logs permission is required to restore call logs.</string>
     <string name="error_calendar_read_permission_required">Calendar permission is required to back up calendars.</string>
@@ -533,6 +548,7 @@
     <string name="version_label">الإصدار</string>
     <string name="open_source_licenses">تراخيص المصادر المفتوحة</string>
     <string name="translate">ترجمة</string>
+    <string name="issues_and_feedback">Issues &amp; feedback</string>
     <string name="notifications_enabled">تم تفعيل الإشعارات</string>
     <string name="battery_optimization_description">عطّل هذا لتحسين موثوقية عمليات الخلفية الطويلة.</string>
     <string name="require_app_unlock_on_start">طلب فتح قفل التطبيق عند البدء</string>
@@ -676,6 +692,8 @@
     <string name="restore_failure_call_logs_missing">Call logs backup data not found in snapshot.</string>
     <string name="restore_failure_calendar">Failed to restore %1$d calendar events.</string>
     <string name="restore_failure_calendar_missing">Calendar backup data not found in snapshot.</string>
+    <string name="restore_failure_health_connect">Failed to restore %1$d Health Connect records.</string>
+    <string name="restore_failure_health_connect_missing">Health Connect backup data not found in snapshot.</string>
     <string name="restore_failure_calendar_selection_not_found">None of the selected calendars were found in this snapshot.</string>
     <string name="restore_summary_finished_in">اكتملت الاستعادة في %1$s.</string>
     <plurals name="restore_summary_processed_items">
@@ -1070,4 +1088,31 @@
     <string name="action_clear_filters">Clear filters</string>
     <string name="changelog_dialog_title">What\'s new in v%1$s</string>
     <string name="action_got_it">Got it</string>
+    <!-- App Updates (standalone flavor) -->
+    <string name="updates_section_title">Updates</string>
+    <string name="updates_check_now">Check for updates</string>
+    <string name="updates_auto_check">Automatic update checks</string>
+    <string name="updates_include_prereleases">Include pre-releases</string>
+    <string name="updates_status_checking">Checking for updates…</string>
+    <string name="updates_status_up_to_date">You are on the latest version</string>
+    <string name="updates_status_available">Update available: v%1$s</string>
+    <string name="updates_status_downloading">Downloading update…</string>
+    <string name="updates_status_verifying">Verifying update…</string>
+    <string name="updates_status_ready">Ready to install v%1$s</string>
+    <string name="updates_dialog_title">Update available</string>
+    <string name="updates_dialog_version_transition">v%1$s → v%2$s</string>
+    <string name="updates_dialog_prerelease_badge">Pre-release</string>
+    <string name="updates_dialog_action_update">Update</string>
+    <string name="updates_dialog_action_install">Install</string>
+    <string name="updates_dialog_action_later">Later</string>
+    <string name="updates_dialog_action_grant_permission">Allow installs</string>
+    <string name="updates_dialog_permission_hint">Allow Restoid to install apps from unknown sources to complete the update.</string>
+    <string name="updates_error_check_failed">Could not check for updates: %1$s</string>
+    <string name="updates_error_download_failed">Download failed: %1$s</string>
+    <string name="updates_error_verification_failed">Checksum verification failed. Update aborted.</string>
+    <string name="updates_error_install_failed">Could not launch package installer.</string>
+    <string name="updates_channel_name">App updates</string>
+    <string name="updates_channel_description">Notifications when a new Restoid version is available</string>
+    <string name="updates_notification_title">Restoid v%1$s available</string>
+    <string name="updates_notification_text">Tap to view release highlights and update.</string>
 </resources>

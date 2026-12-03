@@ -1,1 +1,1 @@
-Siguran, dedupliciran backup za aplikacije i datoteke koji pokreće restic.
+Sveobuhvatna šifrirana i deduplicirana sigurnosna kopija podataka za Android koju pokreće restic.

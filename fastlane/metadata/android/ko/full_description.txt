@@ -2,7 +2,7 @@ Restoid는 강력한 오픈소스 restic 엔진을 기반으로 하는 Android�
 
 가정용 NAS에 사진을 백업하거나, 클라우드에 암호화된 스냅샷을 저장하거나, 루팅된 기기에서 전체 앱 데이터를 보존하려는 경우, Restoid는 트래커, 광고 또는 독점적 종속 없이 완벽한 제어 권한을 제공합니다.
 
-루트 권한은 완전히 선택 사항입니다. 루트 권한 없이 사용자 지정 폴더, 사진, 문서, 연락처, 통화 기록을 백업할 수 있으며, 비공개 앱 데이터를 백업할 때만 루트 권한이 필요합니다.
+Root access is completely optional: back up custom folders, photos, documents, contacts, and call logs without root; root access is only needed to back up private app data and Health Connect (Android 14+).
 
 주요 기능:
 
@@ -21,7 +21,7 @@ Restoid는 강력한 오픈소스 restic 엔진을 기반으로 하는 Android�
 
 전체 앱 및 데이터 백업(루트 필요)
 • 설치된 사용자 애플리케이션을 선택적으로 백업합니다.
-• Granular control: Choose whether to include APKs, app data, device-protected data, external files, or OBB caches, and exclude specific paths inside app data (such as large caches or re-downloadable media) while preserving core databases and settings.
+• 세부적인 제어: APK, 앱 데이터, 기기 보호 데이터, 외부 파일 또는 OBB 캐시 포함 여부를 선택하고, 핵심 데이터베이스와 설정은 유지하면서 앱 데이터 내 특정 경로(대형 캐시나 재다운로드 가능한 미디어 등)를 제외할 수 있습니다.
 
 사용자 지정 파일 및 미디어
 • 개인 폴더 백업: DCIM, 문서, 다운로드 또는 기기의 모든 디렉터리.
@@ -29,12 +29,15 @@ Restoid는 강력한 오픈소스 restic 엔진을 기반으로 하는 Android�
 연락처 및 통화 기록
 • 루트 권한 없이 연락처(그룹 및 사진 포함)와 통화 기록을 백업하고 복원할 수 있으며, 수동 또는 자동 일정에 따라 백업을 실행할 수 있습니다.
 
+Health Connect (Root Required, Android 14+)
+• Lossless backup and live restore of Health Connect data without rebooting or relying on cloud storage providers.
+
 자동 백그라운드 일정
 • 반복 일정 구성(매일, 매주 또는 사용자 지정 간격).
 • 스마트 트리거 제약 조건: 충전 중이거나, 요금 폭탄 걱정 없는 Wi-Fi에 연결되어 있거나, 배터리 조건이 충족될 때만 실행합니다.
 
 정밀하고 안전한 복원
-• 전체 앱 또는 특정 부분 복원(예: 설치된 APK를 덮어쓰지 않고 데이터<b>)</b>를 복원하며, 사용자 지정 디렉터리, 연락처, 통화 기록을 복원합니다.
+• 전체 앱 또는 특정 부분 복원(예: restore data without overwriting the installed APK), custom directories, contacts, call logs, and Health Connect.
 • 다운그레이드 보호: 최신 버전 위에 이전 버전이 실수로 복원되는 것을 방지합니다.
 
 공급업체 종속 없음

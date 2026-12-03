@@ -1,1 +1,1 @@
-Cadangan yang aman dan terdeduplikasi untuk aplikasi dan file yang didukung oleh mesin restic.
+Cadangan data Android terenkripsi dan terdeduplikasi all-in-one yang didukung oleh restic.

@@ -1,1 +1,1 @@
-restic 엔진 기반의 안전하고 중복 제거된 앱 및 파일 백업입니다.
+All-in-one encrypted, deduplicated Android data backup powered by restic.

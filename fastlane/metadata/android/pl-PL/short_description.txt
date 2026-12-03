@@ -1,1 +1,1 @@
-Bezpieczny, deduplikowany backup aplikacji i plików przy użyciu silnika restic.
+Kompleksowa, szyfrowana i deduplikowana kopia zapasowa danych na Androida napędzana przez restic.
