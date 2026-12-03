@@ -172,7 +172,6 @@ internal object GitHubReleaseClient {
             standaloneApks.firstOrNull { it.name.lowercase().contains(token) }?.let { return it }
         }
         return standaloneApks.firstOrNull { it.name.lowercase().contains("-universal-") }
-            ?: standaloneApks.firstOrNull()
     }
 
     internal fun extractHighlights(releaseBody: String): List<String> {
@@ -224,6 +223,7 @@ internal object GitHubReleaseClient {
         onProgress: (bytesDownloaded: Long, totalBytes: Long) -> Unit
     ) = withContext(Dispatchers.IO) {
         val connection = openConnection(url, readTimeoutMs = DOWNLOAD_READ_TIMEOUT_MS, acceptJson = false)
+        var tempFile: File? = null
         try {
             val responseCode = connection.responseCode
             if (responseCode !in 200..299) {
@@ -231,11 +231,12 @@ internal object GitHubReleaseClient {
             }
             val totalBytes = connection.contentLengthLong.coerceAtLeast(0L)
             destination.parentFile?.mkdirs()
-            val tempFile = File(destination.parentFile, "${destination.name}.part")
-            if (tempFile.exists()) tempFile.delete()
+            val partFile = File(destination.parentFile, "${destination.name}.part")
+            tempFile = partFile
+            if (partFile.exists()) partFile.delete()
 
             connection.inputStream.use { input ->
-                tempFile.outputStream().use { output ->
+                partFile.outputStream().use { output ->
                     val buffer = ByteArray(16 * 1024)
                     var downloaded = 0L
                     var lastReportTime = 0L
@@ -256,11 +257,14 @@ internal object GitHubReleaseClient {
             }
 
             if (destination.exists()) destination.delete()
-            if (!tempFile.renameTo(destination)) {
-                tempFile.copyTo(destination, overwrite = true)
-                tempFile.delete()
+            if (!partFile.renameTo(destination)) {
+                partFile.copyTo(destination, overwrite = true)
+                partFile.delete()
             }
         } finally {
+            if (tempFile?.exists() == true) {
+                tempFile.delete()
+            }
             connection.disconnect()
         }
     }

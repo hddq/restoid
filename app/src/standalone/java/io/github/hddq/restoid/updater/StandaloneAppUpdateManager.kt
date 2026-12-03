@@ -70,12 +70,8 @@ internal class StandaloneAppUpdateManager(
         if (!manual && !isAutoCheckDue()) return
 
         val current = _state.value
-        if (current is UpdateCheckState.Downloading || current is UpdateCheckState.Verifying) {
+        if (isActiveDownloadOrInstall(current)) {
             if (manual) _showDialog.value = true
-            return
-        }
-        if (current is UpdateCheckState.ReadyToInstall && manual) {
-            _showDialog.value = true
             return
         }
         if (checkJob?.isActive == true) return
@@ -93,6 +89,7 @@ internal class StandaloneAppUpdateManager(
             }
             result.onSuccess { update ->
                 preferencesRepository.saveLastUpdateCheckMs(System.currentTimeMillis())
+                if (isActiveDownloadOrInstall(_state.value)) return@onSuccess
                 if (update == null) {
                     if (manual || _state.value is UpdateCheckState.UpdateAvailable) {
                         _state.value = UpdateCheckState.UpToDate
@@ -106,7 +103,7 @@ internal class StandaloneAppUpdateManager(
                 }
             }.onFailure { error ->
                 if (error is CancellationException) throw error
-                if (manual) {
+                if (manual && !isActiveDownloadOrInstall(_state.value)) {
                     val detail = error.message?.takeIf { it.isNotBlank() } ?: error.javaClass.simpleName
                     _state.value = UpdateCheckState.Error(
                         context.getString(R.string.updates_error_check_failed, detail)
@@ -118,27 +115,34 @@ internal class StandaloneAppUpdateManager(
 
     override suspend fun checkForUpdatesInBackgroundIfDue() {
         if (!isAutoCheckDue()) return
-        val current = _state.value
-        if (current is UpdateCheckState.Downloading || current is UpdateCheckState.Verifying) return
+        if (isActiveDownloadOrInstall(_state.value)) return
 
-        val update = withTimeoutOrNull(BACKGROUND_CHECK_TIMEOUT_MS) {
+        val result = withTimeoutOrNull(BACKGROUND_CHECK_TIMEOUT_MS) {
             runCatching {
                 GitHubReleaseClient.fetchLatestUpdate(
                     currentVersionName = BuildConfig.VERSION_NAME,
                     includePrereleases = _includePrereleases.value,
                     supportedAbis = Build.SUPPORTED_ABIS.toList()
                 )
-            }.getOrNull()
+            }
         } ?: return
 
+        val update = result.getOrNull()
+        if (result.isFailure) return
+
         preferencesRepository.saveLastUpdateCheckMs(System.currentTimeMillis())
-        _state.value = UpdateCheckState.UpdateAvailable(update)
+        if (update == null) return
+
+        if (!isActiveDownloadOrInstall(_state.value)) {
+            _state.value = UpdateCheckState.UpdateAvailable(update)
+        }
 
         val notifiedTag = preferencesRepository.loadNotifiedUpdateTag()
         val dismissedTag = preferencesRepository.loadDismissedUpdateTag()
         if (notifiedTag != update.tagName && dismissedTag != update.tagName) {
-            preferencesRepository.saveNotifiedUpdateTag(update.tagName)
-            showUpdateAvailableNotification(update)
+            if (showUpdateAvailableNotification(update)) {
+                preferencesRepository.saveNotifiedUpdateTag(update.tagName)
+            }
         }
     }
 
@@ -202,20 +206,26 @@ internal class StandaloneAppUpdateManager(
                 }
 
                 val sha256Url = update.sha256Url
-                if (sha256Url != null) {
-                    _state.value = UpdateCheckState.Verifying(update)
-                    val verified = GitHubReleaseClient.verifySha256(
-                        apkFile = destination,
-                        apkName = update.apkName,
-                        sha256Url = sha256Url
+                if (sha256Url == null) {
+                    destination.delete()
+                    _state.value = UpdateCheckState.Error(
+                        context.getString(R.string.updates_error_verification_failed)
                     )
-                    if (!verified) {
-                        destination.delete()
-                        _state.value = UpdateCheckState.Error(
-                            context.getString(R.string.updates_error_verification_failed)
-                        )
-                        return@launch
-                    }
+                    return@launch
+                }
+
+                _state.value = UpdateCheckState.Verifying(update)
+                val verified = GitHubReleaseClient.verifySha256(
+                    apkFile = destination,
+                    apkName = update.apkName,
+                    sha256Url = sha256Url
+                )
+                if (!verified) {
+                    destination.delete()
+                    _state.value = UpdateCheckState.Error(
+                        context.getString(R.string.updates_error_verification_failed)
+                    )
+                    return@launch
                 }
 
                 _state.value = UpdateCheckState.ReadyToInstall(
@@ -289,6 +299,11 @@ internal class StandaloneAppUpdateManager(
         }
     }
 
+    private fun isActiveDownloadOrInstall(state: UpdateCheckState): Boolean =
+        state is UpdateCheckState.Downloading ||
+            state is UpdateCheckState.Verifying ||
+            state is UpdateCheckState.ReadyToInstall
+
     private fun isAutoCheckDue(): Boolean {
         if (!_autoCheckEnabled.value) return false
         val lastCheck = preferencesRepository.loadLastUpdateCheckMs()
@@ -314,14 +329,14 @@ internal class StandaloneAppUpdateManager(
         notificationManager.createNotificationChannel(channel)
     }
 
-    private fun showUpdateAvailableNotification(update: UpdateInfo) {
+    private fun showUpdateAvailableNotification(update: UpdateInfo): Boolean {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
             ActivityCompat.checkSelfPermission(
                 context,
                 Manifest.permission.POST_NOTIFICATIONS
             ) != PackageManager.PERMISSION_GRANTED
         ) {
-            return
+            return false
         }
 
         val intent = Intent(context, MainActivity::class.java).apply {
@@ -345,6 +360,7 @@ internal class StandaloneAppUpdateManager(
             .build()
 
         NotificationManagerCompat.from(context).notify(UPDATE_NOTIFICATION_ID, notification)
+        return true
     }
 
     private companion object {

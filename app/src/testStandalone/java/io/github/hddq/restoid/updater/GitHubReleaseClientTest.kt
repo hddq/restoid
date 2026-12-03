@@ -44,6 +44,17 @@ class GitHubReleaseClientTest {
     }
 
     @Test
+    fun selectStandaloneApkAsset_returnsNullWhenOnlyIncompatibleAbisExist() {
+        val assets = listOf(
+            GitHubAssetDto("app-standard-arm64-v8a-release.apk", "https://example/std-arm64.apk", 10),
+            GitHubAssetDto("app-standalone-x86_64-release.apk", "https://example/sta-x86_64.apk", 11)
+        )
+
+        val selected = GitHubReleaseClient.selectStandaloneApkAsset(assets, listOf("arm64-v8a"))
+        assertNull(selected)
+    }
+
+    @Test
     fun selectBestUpdate_respectsPrereleaseToggle() {
         val assets = listOf(
             GitHubAssetDto("app-standalone-arm64-v8a-release.apk", "https://example/apk", 100),

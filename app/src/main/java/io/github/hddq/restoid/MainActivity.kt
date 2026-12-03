@@ -486,10 +486,18 @@ class MainActivity : FragmentActivity() {
                         )
                     }
 
-                    LaunchedEffect(startDestination, isNavigationAllowed) {
-                        if (startDestination == TOP_LEVEL_ROUTE && isNavigationAllowed) {
-                            app.appUpdateManager.checkForUpdates(manual = false)
+                    val activityLifecycleOwner = LocalLifecycleOwner.current
+                    DisposableEffect(activityLifecycleOwner, startDestination, isNavigationAllowed) {
+                        val observer = LifecycleEventObserver { _, event ->
+                            if (event == Lifecycle.Event.ON_START &&
+                                startDestination == TOP_LEVEL_ROUTE &&
+                                isNavigationAllowed
+                            ) {
+                                app.appUpdateManager.checkForUpdates(manual = false)
+                            }
                         }
+                        activityLifecycleOwner.lifecycle.addObserver(observer)
+                        onDispose { activityLifecycleOwner.lifecycle.removeObserver(observer) }
                     }
 
                     if (openAppUpdateOnLaunch && isNavigationAllowed) {

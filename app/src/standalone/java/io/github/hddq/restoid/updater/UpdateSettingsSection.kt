@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.NewReleases
 import androidx.compose.material.icons.outlined.Science
 import androidx.compose.material.icons.outlined.SystemUpdate
@@ -173,6 +174,53 @@ internal fun UpdateDialogHostContent(
     }
 
     if (!showDialog || !allowShowing) return
+
+    if (state is UpdateCheckState.Error) {
+        val errorState = state as UpdateCheckState.Error
+        AlertDialog(
+            onDismissRequest = {
+                waitingForInstallPermission = false
+                updateManager.dismissUpdateDialog(rememberDismissedVersion = false)
+            },
+            icon = {
+                Icon(
+                    imageVector = Icons.Outlined.ErrorOutline,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.error
+                )
+            },
+            title = {
+                Text(text = stringResource(R.string.updates_section_title))
+            },
+            text = {
+                Text(
+                    text = errorState.message,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = {
+                        waitingForInstallPermission = false
+                        updateManager.dismissUpdateDialog(rememberDismissedVersion = false)
+                    },
+                    shapes = ButtonDefaults.shapes()
+                ) {
+                    Text(text = stringResource(R.string.action_ok))
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = { updateManager.checkForUpdates(manual = true) },
+                    shapes = ButtonDefaults.shapes()
+                ) {
+                    Text(text = stringResource(R.string.updates_check_now))
+                }
+            }
+        )
+        return
+    }
 
     val update = when (val current = state) {
         is UpdateCheckState.UpdateAvailable -> current.update

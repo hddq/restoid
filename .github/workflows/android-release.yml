@@ -283,14 +283,14 @@ jobs:
               echo ""
             fi
             cat <<'FOOTER'
----
+          ---
 
-### Which APK should I download?
+          ### Which APK should I download?
 
-- **`standalone` (`app-standalone-*.apk`)**: Includes a built-in in-app updater. Recommended if you install APKs directly from GitHub.
-- **`standard` (`app-standard-*.apk`)**: No built-in updater. Recommended for **F-Droid** and **Obtainium** users (Obtainium APK filter regex: `app-standard-.*\.apk`).
-- **Architecture**: Choose `arm64-v8a` for most modern phones, `x86_64` for emulators/x86 devices, or `universal` if unsure.
-FOOTER
+          - **`standalone` (`app-standalone-*.apk`)**: Includes a built-in in-app updater. Recommended if you install APKs directly from GitHub.
+          - **`standard` (`app-standard-*.apk`)**: No built-in updater. Recommended for **F-Droid** and **Obtainium** users (Obtainium APK filter regex: `app-standard-.*\.apk`).
+          - **Architecture**: Choose `arm64-v8a` for most modern phones, `x86_64` for emulators/x86 devices, or `universal` if unsure.
+          FOOTER
           } > "$RELEASE_BODY_FILE"
           echo "path=$RELEASE_BODY_FILE" >> "$GITHUB_OUTPUT"
 
