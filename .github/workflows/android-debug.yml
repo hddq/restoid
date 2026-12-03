@@ -79,6 +79,11 @@ jobs:
             app/build/reports/tests/
             app/build/test-results/
 
+      - name: Run release lint
+        run: |
+          set -euo pipefail
+          ./gradlew --no-daemon lintVitalRelease
+
       - name: Build debug APKs
         run: |
           set -euo pipefail
