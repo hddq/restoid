@@ -19,3 +19,8 @@
 # If you keep the line number information, uncomment this to
 # hide the original source file name.
 #-renamesourcefileattribute SourceFile
+
+# libsu instantiates RootService subclasses via reflection in its root process.
+-keep class * extends com.topjohnwu.superuser.ipc.RootService {
+    public <init>();
+}
