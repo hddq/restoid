@@ -89,13 +89,19 @@ internal class StandaloneAppUpdateManager(
             }
             result.onSuccess { update ->
                 preferencesRepository.saveLastUpdateCheckMs(System.currentTimeMillis())
-                if (isActiveDownloadOrInstall(_state.value)) return@onSuccess
+                val liveState = _state.value
+                if (isActiveDownloadOrInstall(liveState)) return@onSuccess
                 if (update == null) {
-                    if (manual || _state.value is UpdateCheckState.UpdateAvailable) {
+                    if (manual || liveState is UpdateCheckState.UpdateAvailable || liveState is UpdateCheckState.ReadyToInstall) {
                         _state.value = UpdateCheckState.UpToDate
                     }
                 } else {
-                    _state.value = UpdateCheckState.UpdateAvailable(update)
+                    val keepDownloaded = liveState is UpdateCheckState.ReadyToInstall &&
+                        liveState.update.tagName == update.tagName &&
+                        File(liveState.apkFilePath).exists()
+                    if (!keepDownloaded) {
+                        _state.value = UpdateCheckState.UpdateAvailable(update)
+                    }
                     val dismissedTag = preferencesRepository.loadDismissedUpdateTag()
                     if (manual || dismissedTag != update.tagName) {
                         _showDialog.value = true
@@ -133,8 +139,14 @@ internal class StandaloneAppUpdateManager(
         preferencesRepository.saveLastUpdateCheckMs(System.currentTimeMillis())
         if (update == null) return
 
-        if (!isActiveDownloadOrInstall(_state.value)) {
-            _state.value = UpdateCheckState.UpdateAvailable(update)
+        val liveState = _state.value
+        if (!isActiveDownloadOrInstall(liveState)) {
+            val keepDownloaded = liveState is UpdateCheckState.ReadyToInstall &&
+                liveState.update.tagName == update.tagName &&
+                File(liveState.apkFilePath).exists()
+            if (!keepDownloaded) {
+                _state.value = UpdateCheckState.UpdateAvailable(update)
+            }
         }
 
         val notifiedTag = preferencesRepository.loadNotifiedUpdateTag()
@@ -302,7 +314,7 @@ internal class StandaloneAppUpdateManager(
     private fun isActiveDownloadOrInstall(state: UpdateCheckState): Boolean =
         state is UpdateCheckState.Downloading ||
             state is UpdateCheckState.Verifying ||
-            state is UpdateCheckState.ReadyToInstall
+            (state is UpdateCheckState.ReadyToInstall && _showDialog.value)
 
     private fun isAutoCheckDue(): Boolean {
         if (!_autoCheckEnabled.value) return false
