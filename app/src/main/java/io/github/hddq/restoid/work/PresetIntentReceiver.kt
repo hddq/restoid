@@ -93,6 +93,7 @@ class PresetIntentWorker(
                     return if (runAttemptCount < MAX_ENQUEUE_RETRY_ATTEMPTS) Result.retry() else Result.failure()
                 }
                 app.taskPresetRepository.updateLastRunTimestamp(repoId, resolution.preset.id)
+                runCatching { app.appUpdateManager.checkForUpdatesInBackgroundIfDue() }
                 Result.success()
             }
 

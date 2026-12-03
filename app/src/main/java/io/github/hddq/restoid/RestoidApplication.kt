@@ -2,6 +2,8 @@ package io.github.hddq.restoid
 
 import android.app.Application
 import io.github.hddq.restoid.data.*
+import io.github.hddq.restoid.updater.AppUpdateManager
+import io.github.hddq.restoid.updater.AppUpdateProvider
 import io.github.hddq.restoid.work.OperationRequestStore
 import io.github.hddq.restoid.work.OperationWorkRepository
 import com.topjohnwu.superuser.Shell
@@ -56,6 +58,8 @@ class RestoidApplication : Application() {
         private set
     lateinit var operationWorkRepository: OperationWorkRepository
         private set
+    lateinit var appUpdateManager: AppUpdateManager
+        private set
 
     override fun onCreate() {
         super.onCreate()
@@ -108,6 +112,11 @@ class RestoidApplication : Application() {
         tagRepository = TagRepository(
             metadataRepository = metadataRepository,
             taskPresetRepository = taskPresetRepository
+        )
+        appUpdateManager = AppUpdateProvider.createManager(
+            context = applicationContext,
+            preferencesRepository = preferencesRepository,
+            scope = applicationScope
         )
 
         passwordManager.clearTemporaryPasswords()

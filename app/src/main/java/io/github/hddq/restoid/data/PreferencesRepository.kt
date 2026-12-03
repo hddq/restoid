@@ -24,6 +24,11 @@ class PreferencesRepository(private val context: Context) {
         const val KEY_HAS_ROOT = "has_root"
         const val KEY_ONBOARDING_COMPLETED = "onboarding_completed"
         const val KEY_LAST_SEEN_CHANGELOG_VERSION_CODE = "last_seen_changelog_version_code"
+        const val KEY_AUTO_CHECK_UPDATES = "auto_check_updates"
+        const val KEY_INCLUDE_PRERELEASE_UPDATES = "include_prerelease_updates"
+        const val KEY_LAST_UPDATE_CHECK_MS = "last_update_check_ms"
+        const val KEY_DISMISSED_UPDATE_TAG = "dismissed_update_tag"
+        const val KEY_NOTIFIED_UPDATE_TAG = "notified_update_tag"
     }
 
     // Maintenance Preferences
@@ -405,5 +410,49 @@ class PreferencesRepository(private val context: Context) {
         } else {
             prefs.edit().putString(KEY_DEVICE_HOSTNAME, sanitized).apply()
         }
+    }
+
+    fun loadAutoCheckUpdates(): Boolean {
+        return prefs.getBoolean(KEY_AUTO_CHECK_UPDATES, true)
+    }
+
+    fun saveAutoCheckUpdates(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_AUTO_CHECK_UPDATES, enabled).apply()
+    }
+
+    fun loadIncludePrereleaseUpdates(): Boolean {
+        return prefs.getBoolean(KEY_INCLUDE_PRERELEASE_UPDATES, false)
+    }
+
+    fun saveIncludePrereleaseUpdates(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_INCLUDE_PRERELEASE_UPDATES, enabled).apply()
+    }
+
+    fun loadLastUpdateCheckMs(): Long {
+        return prefs.getLong(KEY_LAST_UPDATE_CHECK_MS, 0L)
+    }
+
+    fun saveLastUpdateCheckMs(timestampMs: Long) {
+        prefs.edit().putLong(KEY_LAST_UPDATE_CHECK_MS, timestampMs).apply()
+    }
+
+    fun loadDismissedUpdateTag(): String? {
+        return prefs.getString(KEY_DISMISSED_UPDATE_TAG, null)
+    }
+
+    fun saveDismissedUpdateTag(tag: String?) {
+        prefs.edit().apply {
+            if (tag == null) remove(KEY_DISMISSED_UPDATE_TAG) else putString(KEY_DISMISSED_UPDATE_TAG, tag)
+        }.apply()
+    }
+
+    fun loadNotifiedUpdateTag(): String? {
+        return prefs.getString(KEY_NOTIFIED_UPDATE_TAG, null)
+    }
+
+    fun saveNotifiedUpdateTag(tag: String?) {
+        prefs.edit().apply {
+            if (tag == null) remove(KEY_NOTIFIED_UPDATE_TAG) else putString(KEY_NOTIFIED_UPDATE_TAG, tag)
+        }.apply()
     }
 }

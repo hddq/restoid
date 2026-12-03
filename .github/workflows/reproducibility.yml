@@ -34,7 +34,7 @@ jobs:
         if: failure()
         run: |
           mkdir -p out/diffoscope
-          for apk in app-arm64-v8a-release-unsigned.apk app-x86_64-release-unsigned.apk app-universal-release-unsigned.apk; do
+          for apk in app-standard-arm64-v8a-release-unsigned.apk app-standard-x86_64-release-unsigned.apk app-standard-universal-release-unsigned.apk; do
             u_apk="out/restoid-repro-ubuntu/$apk"
             d_apk="out/restoid-repro-debian/$apk"
             if [ -f "$u_apk" ] && [ -f "$d_apk" ]; then

@@ -76,6 +76,17 @@ android {
         }
     }
 
+    flavorDimensions += "distribution"
+    productFlavors {
+        create("standard") {
+            dimension = "distribution"
+            isDefault = true
+        }
+        create("standalone") {
+            dimension = "distribution"
+        }
+    }
+
     splits {
         abi {
             isEnable = true

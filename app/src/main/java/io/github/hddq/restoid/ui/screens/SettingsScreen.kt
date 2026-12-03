@@ -37,11 +37,14 @@ import android.widget.Toast
 import io.github.hddq.restoid.R
 import io.github.hddq.restoid.ui.screens.settings.*
 import io.github.hddq.restoid.ui.settings.SettingsViewModel
+import io.github.hddq.restoid.updater.AppUpdateManager
+import io.github.hddq.restoid.updater.AppUpdateProvider
 import io.github.hddq.restoid.util.StorageUtils
 
 @Composable
 fun SettingsScreen(
     viewModel: SettingsViewModel, // Passed directly
+    updateManager: AppUpdateManager,
     onNavigateToLicenses: () -> Unit,
     modifier: Modifier = Modifier,
     contentPadding: PaddingValues = PaddingValues(0.dp)
@@ -213,6 +216,9 @@ fun SettingsScreen(
         item { DependencySettings(viewModel = viewModel) }
         item { RepositorySettings(viewModel = viewModel) }
         item { OptionsSettings(viewModel = viewModel) }
+        if (updateManager.isSupported) {
+            item { AppUpdateProvider.UpdateSettingsSection(updateManager = updateManager) }
+        }
         item { AboutSettings(onNavigateToLicenses = onNavigateToLicenses) }
     }
 }

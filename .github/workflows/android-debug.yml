@@ -88,4 +88,4 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: restoid-debug-apks
-          path: app/build/outputs/apk/debug/*.apk
+          path: app/build/outputs/apk/*/debug/*.apk
