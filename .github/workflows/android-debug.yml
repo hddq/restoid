@@ -82,7 +82,7 @@ jobs:
       - name: Run release lint
         run: |
           set -euo pipefail
-          ./gradlew --no-daemon lintVitalRelease
+          ./gradlew --no-daemon lintVitalStandardRelease lintVitalStandaloneRelease
 
       - name: Build debug APKs
         run: |
