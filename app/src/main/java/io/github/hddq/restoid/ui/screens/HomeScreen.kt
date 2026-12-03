@@ -119,8 +119,10 @@ import io.github.hddq.restoid.model.AppInfo
 import io.github.hddq.restoid.model.BackupTagRules
 import io.github.hddq.restoid.ui.components.ExpressiveEmptyState
 import io.github.hddq.restoid.ui.components.ExpressiveSectionHeader
+import io.github.hddq.restoid.ui.components.ExpressiveSwipeActionRow
 import io.github.hddq.restoid.ui.components.PasswordDialog
 import io.github.hddq.restoid.ui.components.SshPrivateKeyField
+import io.github.hddq.restoid.ui.components.SwipeAction
 import io.github.hddq.restoid.ui.components.TagColorDot
 import io.github.hddq.restoid.ui.components.UsernamePasswordDialog
 import io.github.hddq.restoid.ui.components.expressiveListItemColors
@@ -922,17 +924,38 @@ internal fun SnapshotItem(
     }
 
     Box(modifier = modifier.fillMaxWidth()) {
-        SegmentedListItem(
-            onClick = onClick,
-            onLongClick = if (hasContextMenu) {
-                { menuExpanded = true }
-            } else {
-                null
+        ExpressiveSwipeActionRow(
+            shape = shapes.shape,
+            startToEndAction = onRestoreClick?.let { onRestore ->
+                SwipeAction(
+                    icon = Icons.Outlined.Restore,
+                    label = stringResource(R.string.screen_restore),
+                    containerColor = MaterialTheme.colorScheme.primaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                    onTrigger = onRestore
+                )
             },
-            shapes = shapes,
-            colors = colors,
-            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp)
+            endToStartAction = onForgetClick?.let { onForget ->
+                SwipeAction(
+                    icon = Icons.Outlined.Delete,
+                    label = stringResource(R.string.action_forget),
+                    containerColor = MaterialTheme.colorScheme.errorContainer,
+                    contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                    onTrigger = onForget
+                )
+            }
         ) {
+            SegmentedListItem(
+                onClick = onClick,
+                onLongClick = if (hasContextMenu) {
+                    { menuExpanded = true }
+                } else {
+                    null
+                },
+                shapes = shapes,
+                colors = colors,
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp)
+            ) {
             Column(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -1097,6 +1120,7 @@ internal fun SnapshotItem(
                 )
             }
             }
+        }
         }
 
         if (hasContextMenu) {
