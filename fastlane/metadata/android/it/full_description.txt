@@ -2,7 +2,7 @@ Restoid è una soluzione di backup moderna e incentrata sulla privacy per Androi
 
 Che tu voglia eseguire il backup delle foto su un NAS domestico, archiviare snapshot crittografati nel cloud o preservare i dati completi delle app su un dispositivo con root, Restoid ti offre il controllo completo senza tracker, annunci o vincoli proprietari.
 
-I permessi di root sono completamente facoltativi: esegui il backup di cartelle personalizzate, foto, documenti, contatti e registri chiamate senza root; l'accesso root è necessario solo per eseguire il backup dei dati privati delle app.
+Root access is completely optional: back up custom folders, photos, documents, contacts, and call logs without root; root access is only needed to back up private app data and Health Connect (Android 14+).
 
 Funzionalità principali:
 
@@ -21,7 +21,7 @@ Backend di archiviazione flessibili
 
 Backup completo di app e dati (richiesti permessi di root)
 • Esegui selettivamente il backup delle applicazioni utente installate.
-• Granular control: Choose whether to include APKs, app data, device-protected data, external files, or OBB caches, and exclude specific paths inside app data (such as large caches or re-downloadable media) while preserving core databases and settings.
+• Controllo granulare: scegli se includere APK, dati delle app, dati protetti del dispositivo, file esterni o cache OBB, ed escludi percorsi specifici all'interno dei dati delle app (come cache di grandi dimensioni o file multimediali riscaricabili) preservando database e impostazioni principali.
 
 File e file multimediali personalizzati
 • Esegui il backup delle cartelle personali: DCIM, Documenti, Download o qualsiasi directory sul tuo dispositivo.
@@ -29,12 +29,15 @@ File e file multimediali personalizzati
 Contatti e registri chiamate
 • Esegui il backup e il ripristino di contatti (inclusi gruppi e foto) e registri chiamate senza richiedere i permessi di root; i backup possono essere eseguiti manualmente o secondo pianificazioni automatiche.
 
+Health Connect (Root Required, Android 14+)
+• Lossless backup and live restore of Health Connect data without rebooting or relying on cloud storage providers.
+
 Pianificazioni automatiche in background
 • Configura pianificazioni ricorrenti (giornaliere, settimanali o a intervalli personalizzati).
 • Vincoli di attivazione intelligenti: esegui solo durante la ricarica, su Wi-Fi non a consumo o quando vengono soddisfatte le condizioni della batteria.
 
 Ripristino chirurgico e sicuro
-• Ripristina intere app o parti specifiche (ad es. ripristina i dati senza sovrascrivere l'APK installato), directory personalizzate, contatti e registri chiamate.
+• Ripristina intere app o parti specifiche (ad es. restore data without overwriting the installed APK), custom directories, contacts, call logs, and Health Connect.
 • La protezione dai downgrade impedisce il ripristino accidentale di versioni meno recenti su quelle più recenti.
 
 Zero vincoli con il produttore

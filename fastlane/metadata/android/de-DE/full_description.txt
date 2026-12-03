@@ -2,7 +2,7 @@ Restoid ist eine moderne, datenschutzfreundliche Backup-Lösung für Android, an
 
 Egal, ob du Fotos auf einem Heim-NAS sichern, verschlüsselte Snapshots in der Cloud speichern oder vollständige App-Daten auf einem gerooteten Gerät bewahren möchtest: Restoid gibt dir die volle Kontrolle – ganz ohne Tracker, Werbung oder proprietäre Bindung.
 
-Root-Zugriff ist völlig optional: Sichern Sie benutzerdefinierte Ordner, Fotos, Dokumente, Kontakte und Anruflisten ohne Root; ein Root-Zugriff ist nur erforderlich, um private App-Daten zu sichern.
+Root access is completely optional: back up custom folders, photos, documents, contacts, and call logs without root; root access is only needed to back up private app data and Health Connect (Android 14+).
 
 Hauptfunktionen:
 
@@ -21,7 +21,7 @@ Flexible Speicher-Backends
 
 Vollständiges App- & Daten-Backup (Root erforderlich)
 • Sichere installierte Benutzeranwendungen selektiv.
-• Granular control: Choose whether to include APKs, app data, device-protected data, external files, or OBB caches, and exclude specific paths inside app data (such as large caches or re-downloadable media) while preserving core databases and settings.
+• Detaillierte Steuerung: Wählen Sie, ob APKs, App-Daten, gerätegeschützte Daten, externe Dateien oder OBB-Caches einbezogen werden sollen, und schließen Sie bestimmte Pfade innerhalb von App-Daten (wie große Caches oder erneut herunterladbare Medien) aus, während Kern-Datenbanken und -Einstellungen erhalten bleiben.
 
 Benutzerdefinierte Dateien & Medien
 • Sichere persönliche Ordner: DCIM, Dokumente, Downloads oder ein beliebiges Verzeichnis auf deinem Gerät.
@@ -29,12 +29,15 @@ Benutzerdefinierte Dateien & Medien
 Kontakte & Anruflisten
 • Sichern und wiederherstellen Sie Ihre Kontakte (einschließlich Gruppen und Fotos) sowie Anruflisten ohne Root-Anforderung; Backups können manuell oder nach automatisierten Zeitplänen ausgeführt werden.
 
+Health Connect (Root Required, Android 14+)
+• Lossless backup and live restore of Health Connect data without rebooting or relying on cloud storage providers.
+
 Automatisierte Zeitpläne im Hintergrund
 • Konfiguriere wiederkehrende Zeitpläne (täglich, wöchentlich oder benutzerdefinierte Intervalle).
 • Intelligente Auslöser: Führe Backups nur beim Laden, in unlimitierten WLAN-Netzwerken oder bei erfüllten Akkubedingungen aus.
 
 Gezielte & sichere Wiederherstellung
-• Stelle ganze Apps oder bestimmte Teile wieder her (z. B. Daten wiederherstellen, ohne die installierte APK zu überschreiben), benutzerdefinierte Verzeichnisse, Kontakte und Anruflisten.
+• Stelle ganze Apps oder bestimmte Teile wieder her (z. B. restore data without overwriting the installed APK), custom directories, contacts, call logs, and Health Connect.
 • Der Downgrade-Schutz verhindert das versehentliche Wiederherstellen älterer Versionen über neuere.
 
 Keine Anbieterbindung

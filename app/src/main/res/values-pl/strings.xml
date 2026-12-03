@@ -109,6 +109,17 @@
         <item quantity="other">%1$d połączeń</item>
     </plurals>
     <string name="device_data_call_logs_count_size">%1$s – Rozmiar: %2$s</string>
+    <string name="device_data_health_connect">Health Connect</string>
+    <string name="device_data_health_connect_root_required">Wymagany dostęp do roota</string>
+    <string name="device_data_health_connect_android_14_required">Wymaga systemu Android 14 lub nowszego</string>
+    <string name="device_data_health_connect_primary_user_required">Wymagany użytkownik główny</string>
+    <plurals name="device_data_health_connect_records_count">
+        <item quantity="one">%1$d rekord</item>
+        <item quantity="few">%1$d rekordy</item>
+        <item quantity="many">%1$d rekordów</item>
+        <item quantity="other">%1$d rekordów</item>
+    </plurals>
+    <string name="device_data_health_connect_count_size">%1$s – Rozmiar: %2$s</string>
     <string name="device_data_calendar">Kalendarz</string>
     <string name="device_data_calendar_permission_required">Wymagane uprawnienie do kalendarza</string>
     <string name="device_data_calendar_all">Wszystkie kalendarze</string>
@@ -182,6 +193,8 @@
     <string name="error_contacts_write_permission_required">Do przywracania kontaktów wymagane jest uprawnienie do kontaktów.</string>
     <string name="error_call_logs_read_permission_required">Do utworzenia kopii zapasowej rejestru połączeń wymagane jest uprawnienie do jego odczytu.</string>
     <string name="summary_call_logs_read_permission_required">Przyznaj uprawnienie do odczytu rejestru połączeń, a następnie spróbuj ponownie.</string>
+    <string name="error_health_connect_root_required">Do kopii zapasowej i przywracania Health Connect wymagany jest dostęp do roota.</string>
+    <string name="summary_health_connect_root_required">Przyznaj dostęp do roota, a następnie spróbuj ponownie.</string>
     <string name="error_call_logs_read_permission_restore_required">Do przywrócenia rejestru połączeń wymagane jest uprawnienie READ_CALL_LOG.</string>
     <string name="error_call_logs_write_permission_required">Do przywrócenia rejestru połączeń wymagane jest uprawnienie do jego odczytu.</string>
     <string name="error_calendar_read_permission_required">Do tworzenia kopii zapasowych kalendarzy wymagane jest uprawnienie do kalendarza.</string>
@@ -492,6 +505,7 @@
     <string name="version_label">Wersja</string>
     <string name="open_source_licenses">Licencje Open Source</string>
     <string name="translate">Tłumaczenie</string>
+    <string name="issues_and_feedback">Problemy &amp; opinie</string>
     <string name="notifications_enabled">Powiadomienia włączone</string>
     <string name="battery_optimization_description">Wyłącz to, żeby polepszyć niezawodność długich operacji w tle.</string>
     <string name="require_app_unlock_on_start">Wymagaj odblokowania aplikacji przy starcie</string>
@@ -633,6 +647,8 @@
     <string name="restore_failure_call_logs_missing">Nie znaleziono danych kopii zapasowej rejestru połączeń w snapshot.</string>
     <string name="restore_failure_calendar">Nie udało się przywrócić %1$d wydarzeń kalendarza.</string>
     <string name="restore_failure_calendar_missing">Nie znaleziono danych kopii zapasowej kalendarza w snapshocie.</string>
+    <string name="restore_failure_health_connect">Nie udało się przywrócić %1$d rekordów Health Connect.</string>
+    <string name="restore_failure_health_connect_missing">Nie znaleziono danych kopii zapasowej Health Connect w snapshot.</string>
     <string name="restore_failure_calendar_selection_not_found">Żaden z wybranych kalendarzy nie został znaleziony w tej migawce.</string>
     <string name="restore_summary_finished_in">Przywracanie zakończone w %1$s.</string>
     <plurals name="restore_summary_processed_items">
@@ -1005,4 +1021,31 @@
     <string name="action_clear_filters">Wyczyść filtry</string>
     <string name="changelog_dialog_title">Co nowego w v%1$s</string>
     <string name="action_got_it">Rozumiem</string>
+    <!-- App Updates (standalone flavor) -->
+    <string name="updates_section_title">Aktualizacje</string>
+    <string name="updates_check_now">Sprawdź aktualizacje</string>
+    <string name="updates_auto_check">Automatyczne sprawdzanie aktualizacji</string>
+    <string name="updates_include_prereleases">Uwzględniaj wersje wstępne</string>
+    <string name="updates_status_checking">Sprawdzanie aktualizacji…</string>
+    <string name="updates_status_up_to_date">Masz najnowszą wersję</string>
+    <string name="updates_status_available">Dostępna aktualizacja: v%1$s</string>
+    <string name="updates_status_downloading">Pobieranie aktualizacji…</string>
+    <string name="updates_status_verifying">Weryfikowanie aktualizacji…</string>
+    <string name="updates_status_ready">Gotowe do instalacji v%1$s</string>
+    <string name="updates_dialog_title">Dostępna aktualizacja</string>
+    <string name="updates_dialog_version_transition">v%1$s → v%2$s</string>
+    <string name="updates_dialog_prerelease_badge">Wersja wstępna</string>
+    <string name="updates_dialog_action_update">Aktualizuj</string>
+    <string name="updates_dialog_action_install">Zainstaluj</string>
+    <string name="updates_dialog_action_later">Później</string>
+    <string name="updates_dialog_action_grant_permission">Zezwól na instalację</string>
+    <string name="updates_dialog_permission_hint">Zezwól aplikacji Restoid na instalowanie aplikacji z nieznanych źródeł, aby dokończyć aktualizację.</string>
+    <string name="updates_error_check_failed">Nie udało się sprawdzić aktualizacji: %1$s</string>
+    <string name="updates_error_download_failed">Pobieranie nie powiodło się: %1$s</string>
+    <string name="updates_error_verification_failed">Weryfikacja sumy kontrolnej nie powiodła się. Aktualizacja została przerwana.</string>
+    <string name="updates_error_install_failed">Nie udało się uruchomić instalatora pakietów.</string>
+    <string name="updates_channel_name">Aktualizacje aplikacji</string>
+    <string name="updates_channel_description">Powiadomienia o dostępności nowej wersji Restoid</string>
+    <string name="updates_notification_title">Dostępna wersja Restoid v%1$s</string>
+    <string name="updates_notification_text">Stuknij, aby zobaczyć nowości i zaktualizować.</string>
 </resources>

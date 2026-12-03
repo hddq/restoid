@@ -2,7 +2,7 @@ Restoid adalah solusi pencadangan modern yang berfokus pada privasi untuk Androi
 
 Baik Anda ingin mencadangkan foto ke NAS rumah, menyimpan snapshot terenkripsi di cloud, atau melestarikan data aplikasi lengkap di perangkat yang telah di-root, Restoid memberi Anda kendali penuh tanpa pelacak, iklan, atau penguncian kepemilikan.
 
-Akses root bersifat opsional: cadangkan folder kustom, foto, dokumen, kontak, dan riwayat panggilan tanpa root; akses root hanya diperlukan untuk mencadangkan data aplikasi pribadi.
+Root access is completely optional: back up custom folders, photos, documents, contacts, and call logs without root; root access is only needed to back up private app data and Health Connect (Android 14+).
 
 Fitur Utama:
 
@@ -21,7 +21,7 @@ Backend Penyimpanan yang Fleksibel
 
 Pencadangan Aplikasi & Data Penuh (Membutuhkan Root)
 • Pilih secara selektif aplikasi pengguna yang diinstal.
-• Granular control: Choose whether to include APKs, app data, device-protected data, external files, or OBB caches, and exclude specific paths inside app data (such as large caches or re-downloadable media) while preserving core databases and settings.
+• Kontrol mendetail: Pilih apakah akan menyertakan APK, data aplikasi, data yang dilindungi perangkat, file eksternal, atau tembolok OBB, dan kecualikan jalur tertentu di dalam data aplikasi (seperti tembolok besar atau media yang dapat diunduh ulang) sekaligus mempertahankan database dan pengaturan inti.
 
 File & Media Kustom
 • Cadangkan folder pribadi: DCIM, Dokumen, Unduhan, atau direktori apa pun di perangkat Anda.
@@ -29,12 +29,15 @@ File & Media Kustom
 Kontak & Riwayat Panggilan
 • Cadangkan dan pulihkan kontak Anda (termasuk grup dan foto) serta riwayat panggilan tanpa memerlukan root; cadangan dapat berjalan secara manual atau sesuai jadwal otomatis.
 
+Health Connect (Root Required, Android 14+)
+• Lossless backup and live restore of Health Connect data without rebooting or relying on cloud storage providers.
+
 Jadwal Latar Belakang Otomatis
 • Konfigurasikan jadwal berulang (harian, mingguan, atau interval kustom).
 • Batasan pemicu cerdas: Jalankan hanya saat mengisi daya, menggunakan Wi-Fi nirbatas, atau saat ketentuan baterai terpenuhi.
 
 Pemulihan Bedah & Aman
-• Pulihkan seluruh aplikasi atau bagian tertentu (mis. pulihkan data tanpa menimpa APK yang terinstal), direktori kustom, kontak, dan riwayat panggilan.
+• Pulihkan seluruh aplikasi atau bagian tertentu (mis. restore data without overwriting the installed APK), custom directories, contacts, call logs, and Health Connect.
 • Perlindungan penurunan versi mencegah pemulihan versi lama yang tidak disengaja di atas versi yang lebih baru.
 
 Tanpa Penguncian Vendor

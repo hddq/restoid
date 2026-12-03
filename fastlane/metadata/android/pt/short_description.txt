@@ -1,1 +1,1 @@
-Backup seguro e desduplicado para aplicativos e arquivos com o motor do restic.
+Backup de dados do Android completo, criptografado e deduplicado com o restic.

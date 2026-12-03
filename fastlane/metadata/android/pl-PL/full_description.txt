@@ -2,7 +2,7 @@ Restoid to nowoczesne, skupione na prywatności rozwiązanie do tworzenia kopii 
 
 Niezależnie od tego, czy chcesz tworzyć kopie zapasowe zdjęć na domowym NASie, przechowywać zaszyfrowane migawki w chmurze, czy zachować pełne dane aplikacji na urządzeniu z rootem, Restoid daje Ci pełną kontrolę bez trackerów, reklam i blokady dostawcy.
 
-Dostęp root jest całkowicie opcjonalny: twórz kopie zapasowe niestandardowych folderów, zdjęć, dokumentów, kontaktów i rejestrów połączeń bez konta root; dostęp root jest wymagany tylko do tworzenia kopii zapasowych prywatnych danych aplikacji.
+Dostęp z uprawnieniami root jest całkowicie opcjonalny: twórz kopie zapasowe własnych folderów, zdjęć, dokumentów, kontaktów i rejestrów połączeń bez uprawnień root; dostęp z uprawnieniami root jest wymagany tylko do tworzenia kopii zapasowych prywatnych danych aplikacji oraz Health Connect (Android 14+).
 
 Kluczowe funkcje:
 
@@ -29,12 +29,15 @@ Własne pliki i media
 Kontakty i rejestry połączeń
 • Twórz kopie zapasowe i przywracaj kontakty (w tym grupy i zdjęcia) oraz rejestry połączeń bez wymagania dostępu root; kopie zapasowe mogą być wykonywane ręcznie lub zgodnie z zautomatyzowanym harmonogramem.
 
+Health Connect (wymagany root, Android 14+)
+• Bezstratna kopia zapasowa i przywracanie danych Health Connect na żywo bez konieczności ponownego uruchamiania urządzenia ani polegania na dostawcach pamięci masowej w chmurze.
+
 Zautomatyzowane harmonogramy w tle
 • Skonfiguruj harmonogramy cykliczne (codzienne, tygodniowe lub niestandardowe interwały).
 • Inteligentne ograniczenia wyzwalaczy: uruchamiaj tylko podczas ładowania, w nielimitowanej sieci Wi-Fi lub po spełnieniu warunków baterii.
 
 Precyzyjne i bezpieczne przywracanie
-• Przywracaj całe aplikacje lub ich konkretne części (np. przywracaj dane bez zastępowania zainstalowanego pakietu APK), niestandardowe katalogi, kontakty i rejestry połączeń.
+• Przywracaj całe aplikacje lub ich konkretne części (np. przywracaj dane bez zastępowania zainstalowanego pakietu APK), niestandardowe katalogi, kontakty, rejestry połączeń i Health Connect.
 • Ochrona przed starszą wersją zapobiega przypadkowemu przywróceniu starszych wersji zamiast nowszych.
 
 Brak uzależnienia od dostawcy

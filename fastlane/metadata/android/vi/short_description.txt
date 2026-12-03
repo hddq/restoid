@@ -1,1 +1,1 @@
-Sao lưu an toàn, chống trùng lặp cho ứng dụng và tệp được cung cấp bởi công cụ restic.
+Sao lưu dữ liệu Android được mã hóa, khử trùng lặp và tất cả trong một do restic cung cấp.

@@ -2,7 +2,7 @@ Restoid, güçlü ve açık kaynaklı restic motoruyla güçlendirilmiş, Androi
 
 İster fotoğraflarınızı evdeki bir NAS'a yedeklemek, ister bulutta şifrelenmiş anlık görüntüler saklamak veya root'lu bir cihazda tam uygulama verilerini korumak isteyin; Restoid, izleyiciler, reklamlar veya mülkî kısıtlamalar olmadan size tam kontrol sağlar.
 
-Root erişimi tamamen isteğe bağlıdır: Özel klasörleri, fotoğrafları, belgeleri, rehberi ve arama geçmişini root olmadan yedekleyin; root erişimi yalnızca özel uygulama verilerini yedeklemek için gereklidir.
+Root access is completely optional: back up custom folders, photos, documents, contacts, and call logs without root; root access is only needed to back up private app data and Health Connect (Android 14+).
 
 Önemli Özellikler:
 
@@ -21,7 +21,7 @@ Esnek Depolama Altyapıları
 
 Tam Uygulama ve Veri Yedekleme (Root Gerekir)
 • Yüklenen kullanıcı uygulamalarını seçici olarak yedekleyin.
-• Granular control: Choose whether to include APKs, app data, device-protected data, external files, or OBB caches, and exclude specific paths inside app data (such as large caches or re-downloadable media) while preserving core databases and settings.
+• Ayrıntılı kontrol: Çekirdek veritabanlarını ve ayarları korurken; APK'ları, uygulama verilerini, cihaz korumalı verileri, harici dosyaları veya OBB önbelleklerini dahil edip etmemeyi seçin ve uygulama verilerindeki belirli yolları (büyük önbellekler veya yeniden indirilebilir medya gibi) hariç tutun.
 
 Özel Dosyalar ve Medya
 • Kişisel klasörlerinizi yedekleyin: DCIM, Belgeler, İndirilenler veya cihazınızdaki herhangi bir dizin.
@@ -29,12 +29,15 @@ Tam Uygulama ve Veri Yedekleme (Root Gerekir)
 Rehber ve Arama Geçmişi
 • Root gerektirmeden rehberinizi (gruplar ve fotoğraflar dahil) ve arama geçmişinizi yedekleyin ve geri yükleyin; yedeklemeler manuel olarak veya otomatik zamanlamalarla çalıştırılabilir.
 
+Health Connect (Root Required, Android 14+)
+• Lossless backup and live restore of Health Connect data without rebooting or relying on cloud storage providers.
+
 Otomatik Arka Plan Zamanlamaları
 • Yinelenen zamanlamaları yapılandırın (günlük, haftalık veya özel aralıklar).
 • Akıllı tetikleyici kısıtlamaları: Yalnızca şarj olurken, tarifesiz Wi-Fi ağındayken veya pil koşulları karşılandığında çalıştırın.
 
 Hassas ve Güvenli Geri Yükleme
-• Tüm uygulamaları veya belirli parçaları geri yükleyin (örn. yüklü APK'nın üzerine yazmadan verileri geri yükleyin), özel dizinler, rehber ve arama geçmişi.
+• Tüm uygulamaları veya belirli parçaları geri yükleyin (örn. restore data without overwriting the installed APK), custom directories, contacts, call logs, and Health Connect.
 • Sürüm düşürme koruması, daha eski sürümlerin daha yeni sürümlerin üzerine yanlışlıkla geri yüklenmesini engeller.
 
 Sıfır Satıcı Bağımlılığı

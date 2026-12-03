@@ -1,1 +1,1 @@
-Restic altyapısıyla çalışan uygulamalar ve dosyalar için güvenli ve tekilleştirilmiş yedekleme.
+All-in-one encrypted, deduplicated Android data backup powered by restic.

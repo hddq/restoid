@@ -1,1 +1,1 @@
-Backup seguro e desduplicado para aplicativos e arquivos com a tecnologia do motor restic.
+All-in-one encrypted, deduplicated Android data backup powered by restic.
