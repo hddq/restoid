@@ -24,3 +24,8 @@
 -keep class * extends com.topjohnwu.superuser.ipc.RootService {
     public <init>();
 }
+
+# Shizuku instantiates UserService classes via reflection in its privileged process.
+-keep class io.github.hddq.restoid.data.PrivilegedShizukuService {
+    public <init>();
+}

@@ -33,6 +33,8 @@ import androidx.compose.material.icons.outlined.Android
 import androidx.compose.material.icons.outlined.Apps
 import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.MonitorHeart
+import androidx.compose.material.icons.outlined.Tune
+import androidx.compose.material.icons.outlined.Wifi
 import androidx.compose.material.icons.outlined.Call
 import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.Contacts
@@ -75,6 +77,7 @@ import kotlinx.coroutines.withContext
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -94,6 +97,7 @@ import io.github.hddq.restoid.ui.components.expressiveListItemColors
 import io.github.hddq.restoid.ui.restore.RestoreTypes
 import io.github.hddq.restoid.ui.restore.RestoreUiEvent
 import io.github.hddq.restoid.ui.restore.RestoreViewModel
+import io.github.hddq.restoid.ui.shared.AndroidSettingsOptionsBottomSheet
 import io.github.hddq.restoid.ui.shared.CalendarOptionsBottomSheet
 import io.github.hddq.restoid.ui.shared.ContactsOptionsBottomSheet
 import io.github.hddq.restoid.ui.shared.TaskRow
@@ -121,6 +125,10 @@ fun RestoreScreen(
     val callLogsMetadata by viewModel.callLogsMetadata.collectAsStateWithLifecycle()
     val calendarMetadata by viewModel.calendarMetadata.collectAsStateWithLifecycle()
     val healthConnectMetadata by viewModel.healthConnectMetadata.collectAsStateWithLifecycle()
+    val androidSettingsMetadata by viewModel.androidSettingsMetadata.collectAsStateWithLifecycle()
+    val wifiNetworksMetadata by viewModel.wifiNetworksMetadata.collectAsStateWithLifecycle()
+    val selectAllSettingsCategories by viewModel.selectAllSettingsCategories.collectAsStateWithLifecycle()
+    val selectedSettingsCategoryKeys by viewModel.selectedSettingsCategoryKeys.collectAsStateWithLifecycle()
     val selectAllContactAccounts by viewModel.selectAllContactAccounts.collectAsStateWithLifecycle()
     val selectedContactAccountKeys by viewModel.selectedContactAccountKeys.collectAsStateWithLifecycle()
     val availableContactAccounts by viewModel.availableContactAccounts.collectAsStateWithLifecycle()
@@ -135,6 +143,10 @@ fun RestoreScreen(
     val restoreCallLogsEnabled by viewModel.restoreCallLogsEnabled.collectAsStateWithLifecycle()
     val restoreCalendarEnabled by viewModel.restoreCalendarEnabled.collectAsStateWithLifecycle()
     val restoreHealthConnectEnabled by viewModel.restoreHealthConnectEnabled.collectAsStateWithLifecycle()
+    val restoreAndroidSettingsEnabled by viewModel.restoreAndroidSettingsEnabled.collectAsStateWithLifecycle()
+    val restoreWifiNetworksEnabled by viewModel.restoreWifiNetworksEnabled.collectAsStateWithLifecycle()
+    val shizukuAccessState by viewModel.shizukuAccessState.collectAsStateWithLifecycle()
+    val hasShizuku = shizukuAccessState == io.github.hddq.restoid.data.ShizukuAccessState.Granted
     val restoreTypes by viewModel.restoreTypes.collectAsState()
     val appRestoreTypes by viewModel.appRestoreTypes.collectAsState()
 
@@ -227,11 +239,21 @@ fun RestoreScreen(
             val hasCallLogsInSnapshot = callLogsMetadata != null
             val hasCalendarInSnapshot = calendarMetadata != null
             val hasHealthConnectInSnapshot = healthConnectMetadata != null
-            val hasDeviceDataInSnapshot = hasContactsInSnapshot || hasCallLogsInSnapshot || hasCalendarInSnapshot || hasHealthConnectInSnapshot
+            val hasAndroidSettingsInSnapshot = androidSettingsMetadata != null
+            val hasWifiNetworksInSnapshot = wifiNetworksMetadata != null
+            val hasDeviceDataInSnapshot = hasContactsInSnapshot ||
+                hasCallLogsInSnapshot ||
+                hasCalendarInSnapshot ||
+                hasHealthConnectInSnapshot ||
+                hasAndroidSettingsInSnapshot ||
+                hasWifiNetworksInSnapshot
+            val hasPrivilegedAccess = hasRoot || hasShizuku
             val contactsActive = hasContactsInSnapshot && restoreContactsEnabled
             val callLogsActive = hasCallLogsInSnapshot && restoreCallLogsEnabled
             val calendarActive = hasCalendarInSnapshot && restoreCalendarEnabled
             val healthConnectActive = hasHealthConnectInSnapshot && restoreHealthConnectEnabled && hasRoot && io.github.hddq.restoid.data.HealthConnectBackupRepository.isSupportedEnvironment()
+            val androidSettingsActive = hasAndroidSettingsInSnapshot && restoreAndroidSettingsEnabled && hasPrivilegedAccess
+            val wifiNetworksActive = hasWifiNetworksInSnapshot && restoreWifiNetworksEnabled && hasPrivilegedAccess
             val missingContacts = contactsActive && !hasContactsPermissions
             val missingCallLogs = callLogsActive && !hasCallLogsPermissions
             val missingCalendar = calendarActive && !hasCalendarPermissions
@@ -241,7 +263,7 @@ fun RestoreScreen(
                     (if (missingCalendar) 1 else 0)
             val deviceDataSubtitle = when {
                 !hasDeviceDataInSnapshot -> stringResource(R.string.device_data_not_in_snapshot)
-                !contactsActive && !callLogsActive && !calendarActive && !healthConnectActive -> stringResource(R.string.device_data_none_selected)
+                !contactsActive && !callLogsActive && !calendarActive && !healthConnectActive && !androidSettingsActive && !wifiNetworksActive -> stringResource(R.string.device_data_none_selected)
                 restoreDeviceDataEnabled && missingPermissionsCount > 1 -> stringResource(R.string.device_data_permissions_required)
                 restoreDeviceDataEnabled && missingContacts -> stringResource(R.string.device_data_contacts_permission_required)
                 restoreDeviceDataEnabled && missingCallLogs -> stringResource(R.string.device_data_call_logs_permission_required)
@@ -276,6 +298,8 @@ fun RestoreScreen(
                         )
                     }
                     if (healthConnectActive) add(formatHealthConnectSummary(context, healthConnectMetadata!!))
+                    if (androidSettingsActive) add(formatAndroidSettingsSummary(context, androidSettingsMetadata!!))
+                    if (wifiNetworksActive) add(formatWifiNetworksSummary(context, wifiNetworksMetadata!!))
                 }.joinToString(" • ")
             }
 
@@ -527,11 +551,19 @@ fun RestoreDeviceDataConfigScreen(
     val callLogsMetadata by viewModel.callLogsMetadata.collectAsStateWithLifecycle()
     val calendarMetadata by viewModel.calendarMetadata.collectAsStateWithLifecycle()
     val healthConnectMetadata by viewModel.healthConnectMetadata.collectAsStateWithLifecycle()
+    val androidSettingsMetadata by viewModel.androidSettingsMetadata.collectAsStateWithLifecycle()
+    val wifiNetworksMetadata by viewModel.wifiNetworksMetadata.collectAsStateWithLifecycle()
     val hasRoot by viewModel.hasRoot.collectAsStateWithLifecycle()
+    val shizukuAccessState by viewModel.shizukuAccessState.collectAsStateWithLifecycle()
+    val hasShizuku = shizukuAccessState == io.github.hddq.restoid.data.ShizukuAccessState.Granted
     val restoreContactsEnabled by viewModel.restoreContactsEnabled.collectAsStateWithLifecycle()
     val restoreCallLogsEnabled by viewModel.restoreCallLogsEnabled.collectAsStateWithLifecycle()
     val restoreCalendarEnabled by viewModel.restoreCalendarEnabled.collectAsStateWithLifecycle()
     val restoreHealthConnectEnabled by viewModel.restoreHealthConnectEnabled.collectAsStateWithLifecycle()
+    val restoreAndroidSettingsEnabled by viewModel.restoreAndroidSettingsEnabled.collectAsStateWithLifecycle()
+    val restoreWifiNetworksEnabled by viewModel.restoreWifiNetworksEnabled.collectAsStateWithLifecycle()
+    val selectAllSettingsCategories by viewModel.selectAllSettingsCategories.collectAsStateWithLifecycle()
+    val selectedSettingsCategoryKeys by viewModel.selectedSettingsCategoryKeys.collectAsStateWithLifecycle()
     val selectAllContactAccounts by viewModel.selectAllContactAccounts.collectAsStateWithLifecycle()
     val selectedContactAccountKeys by viewModel.selectedContactAccountKeys.collectAsStateWithLifecycle()
     val availableContactAccounts by viewModel.availableContactAccounts.collectAsStateWithLifecycle()
@@ -564,11 +596,18 @@ fun RestoreDeviceDataConfigScreen(
         callLogsMetadata = callLogsMetadata,
         calendarMetadata = calendarMetadata,
         healthConnectMetadata = healthConnectMetadata,
+        androidSettingsMetadata = androidSettingsMetadata,
+        wifiNetworksMetadata = wifiNetworksMetadata,
         hasRoot = hasRoot,
+        hasShizuku = hasShizuku,
         restoreContactsEnabled = restoreContactsEnabled,
         restoreCallLogsEnabled = restoreCallLogsEnabled,
         restoreCalendarEnabled = restoreCalendarEnabled,
         restoreHealthConnectEnabled = restoreHealthConnectEnabled,
+        restoreAndroidSettingsEnabled = restoreAndroidSettingsEnabled,
+        restoreWifiNetworksEnabled = restoreWifiNetworksEnabled,
+        selectAllSettingsCategories = selectAllSettingsCategories,
+        selectedSettingsCategoryKeys = selectedSettingsCategoryKeys,
         hasContactsPermission = hasWriteContactsPermission,
         hasCallLogsPermission = hasWriteCallLogPermission,
         hasCalendarPermission = hasWriteCalendarPermission,
@@ -586,6 +625,10 @@ fun RestoreDeviceDataConfigScreen(
         onCallLogsEnabledChange = viewModel::setRestoreCallLogsEnabled,
         onCalendarEnabledChange = viewModel::setRestoreCalendarEnabled,
         onHealthConnectEnabledChange = viewModel::setRestoreHealthConnectEnabled,
+        onAndroidSettingsEnabledChange = viewModel::setRestoreAndroidSettingsEnabled,
+        onToggleAllSettingsCategories = viewModel::toggleAllSettingsCategories,
+        onToggleSettingsCategory = viewModel::toggleSettingsCategory,
+        onWifiNetworksEnabledChange = viewModel::setRestoreWifiNetworksEnabled,
         onRequestContactsPermission = requestContactsPermissions,
         onRequestCallLogsPermission = requestCallLogsPermissions,
         onRequestCalendarPermission = requestCalendarPermissions,
@@ -609,11 +652,18 @@ internal fun RestoreDeviceDataConfigContent(
     callLogsMetadata: CallLogsBackupMetadata?,
     calendarMetadata: CalendarBackupMetadata?,
     healthConnectMetadata: HealthConnectBackupMetadata? = null,
+    androidSettingsMetadata: io.github.hddq.restoid.model.AndroidSettingsBackupMetadata? = null,
+    wifiNetworksMetadata: io.github.hddq.restoid.model.WifiNetworksBackupMetadata? = null,
     hasRoot: Boolean = true,
+    hasShizuku: Boolean = false,
     restoreContactsEnabled: Boolean,
     restoreCallLogsEnabled: Boolean,
     restoreCalendarEnabled: Boolean,
     restoreHealthConnectEnabled: Boolean = false,
+    restoreAndroidSettingsEnabled: Boolean = false,
+    restoreWifiNetworksEnabled: Boolean = false,
+    selectAllSettingsCategories: Boolean = true,
+    selectedSettingsCategoryKeys: Set<String> = emptySet(),
     hasContactsPermission: Boolean = true,
     hasCallLogsPermission: Boolean = true,
     hasCalendarPermission: Boolean = true,
@@ -631,6 +681,10 @@ internal fun RestoreDeviceDataConfigContent(
     onCallLogsEnabledChange: (Boolean) -> Unit = {},
     onCalendarEnabledChange: (Boolean) -> Unit = {},
     onHealthConnectEnabledChange: (Boolean) -> Unit = {},
+    onAndroidSettingsEnabledChange: (Boolean) -> Unit = {},
+    onToggleAllSettingsCategories: (Set<String>) -> Unit = {},
+    onToggleSettingsCategory: (String, Set<String>) -> Unit = { _, _ -> },
+    onWifiNetworksEnabledChange: (Boolean) -> Unit = {},
     onRequestContactsPermission: () -> Unit = {},
     onRequestCallLogsPermission: () -> Unit = {},
     onRequestCalendarPermission: () -> Unit = {},
@@ -648,6 +702,7 @@ internal fun RestoreDeviceDataConfigContent(
     val context = LocalContext.current
     var showContactsOptionsSheet by rememberSaveable { mutableStateOf(false) }
     var showCalendarOptionsSheet by rememberSaveable { mutableStateOf(false) }
+    var showAndroidSettingsOptionsSheet by rememberSaveable { mutableStateOf(false) }
 
     val latestLoadSnapshotContactAccounts by rememberUpdatedState(onLoadSnapshotContactAccounts)
     val latestLoadSnapshotCalendars by rememberUpdatedState(onLoadSnapshotCalendars)
@@ -700,6 +755,46 @@ internal fun RestoreDeviceDataConfigContent(
         else -> formatHealthConnectSummary(context, healthConnectMetadata)
     }
 
+    val hasPrivilegedAccess = hasRoot || hasShizuku
+    val snapshotSettingsCategories = remember(androidSettingsMetadata) {
+        val raw = androidSettingsMetadata?.categories
+        if (!raw.isNullOrEmpty()) {
+            raw.mapNotNull { io.github.hddq.restoid.data.AndroidSettingsCategory.fromKey(it) }
+        } else {
+            io.github.hddq.restoid.data.AndroidSettingsCategory.entries
+        }
+    }
+    val snapshotSettingsCategoryKeys = remember(snapshotSettingsCategories) {
+        snapshotSettingsCategories.mapTo(linkedSetOf()) { it.key }
+    }
+    val androidSettingsAvailable = androidSettingsMetadata != null && hasPrivilegedAccess
+    val androidSettingsChecked = androidSettingsAvailable && restoreAndroidSettingsEnabled
+    val androidSettingsSubtitle = when {
+        androidSettingsMetadata == null -> stringResource(R.string.device_data_not_in_snapshot)
+        !hasPrivilegedAccess -> stringResource(R.string.device_data_privileged_access_required)
+        selectAllSettingsCategories -> formatAndroidSettingsSummary(context, androidSettingsMetadata)
+        else -> {
+            val selectedCount = snapshotSettingsCategoryKeys.count { it in selectedSettingsCategoryKeys }
+            if (selectedCount == 0) {
+                stringResource(R.string.device_data_android_settings_none_selected)
+            } else {
+                pluralStringResource(
+                    R.plurals.device_data_android_settings_categories_selected_count,
+                    selectedCount,
+                    selectedCount
+                )
+            }
+        }
+    }
+
+    val wifiNetworksAvailable = wifiNetworksMetadata != null && hasPrivilegedAccess
+    val wifiNetworksChecked = wifiNetworksAvailable && restoreWifiNetworksEnabled
+    val wifiNetworksSubtitle = when {
+        wifiNetworksMetadata == null -> stringResource(R.string.device_data_not_in_snapshot)
+        !hasPrivilegedAccess -> stringResource(R.string.device_data_privileged_access_required)
+        else -> formatWifiNetworksSummary(context, wifiNetworksMetadata)
+    }
+
     LaunchedEffect(showContactsOptionsSheet, contactsAvailable) {
         if (showContactsOptionsSheet && contactsAvailable) {
             latestLoadSnapshotContactAccounts()
@@ -743,7 +838,7 @@ internal fun RestoreDeviceDataConfigContent(
                         null
                     },
                     enabled = contactsAvailable,
-                    shapes = ListItemDefaults.segmentedShapes(index = 0, count = 4)
+                    shapes = ListItemDefaults.segmentedShapes(index = 0, count = 6)
                 )
                 TaskRow(
                     title = stringResource(R.string.device_data_call_logs),
@@ -758,7 +853,7 @@ internal fun RestoreDeviceDataConfigContent(
                         }
                     },
                     enabled = callLogsAvailable,
-                    shapes = ListItemDefaults.segmentedShapes(index = 1, count = 4)
+                    shapes = ListItemDefaults.segmentedShapes(index = 1, count = 6)
                 )
                 TaskRow(
                     title = stringResource(R.string.device_data_calendar),
@@ -779,7 +874,7 @@ internal fun RestoreDeviceDataConfigContent(
                         null
                     },
                     enabled = calendarAvailable,
-                    shapes = ListItemDefaults.segmentedShapes(index = 2, count = 4)
+                    shapes = ListItemDefaults.segmentedShapes(index = 2, count = 6)
                 )
                 TaskRow(
                     title = stringResource(R.string.device_data_health_connect),
@@ -788,7 +883,30 @@ internal fun RestoreDeviceDataConfigContent(
                     checked = healthConnectChecked,
                     onCheckedChange = onHealthConnectEnabledChange,
                     enabled = healthConnectAvailable,
-                    shapes = ListItemDefaults.segmentedShapes(index = 3, count = 4)
+                    shapes = ListItemDefaults.segmentedShapes(index = 3, count = 6)
+                )
+                TaskRow(
+                    title = stringResource(R.string.device_data_android_settings),
+                    subtitle = androidSettingsSubtitle,
+                    icon = Icons.Outlined.Tune,
+                    checked = androidSettingsChecked,
+                    onCheckedChange = onAndroidSettingsEnabledChange,
+                    onNavigate = if (androidSettingsAvailable) {
+                        { showAndroidSettingsOptionsSheet = true }
+                    } else {
+                        null
+                    },
+                    enabled = androidSettingsAvailable,
+                    shapes = ListItemDefaults.segmentedShapes(index = 4, count = 6)
+                )
+                TaskRow(
+                    title = stringResource(R.string.device_data_wifi_networks),
+                    subtitle = wifiNetworksSubtitle,
+                    icon = Icons.Outlined.Wifi,
+                    checked = wifiNetworksChecked,
+                    onCheckedChange = onWifiNetworksEnabledChange,
+                    enabled = wifiNetworksAvailable,
+                    shapes = ListItemDefaults.segmentedShapes(index = 5, count = 6)
                 )
             }
         }
@@ -825,6 +943,18 @@ internal fun RestoreDeviceDataConfigContent(
             errorMessage = calendarsError,
             onRetry = onRetrySnapshotCalendars,
             emptyMessage = stringResource(R.string.device_data_calendar_snapshot_empty)
+        )
+    }
+
+    if (showAndroidSettingsOptionsSheet && androidSettingsAvailable) {
+        AndroidSettingsOptionsBottomSheet(
+            categories = snapshotSettingsCategories,
+            selectAllCategories = selectAllSettingsCategories,
+            selectedCategoryKeys = selectedSettingsCategoryKeys,
+            onToggleAllCategories = { onToggleAllSettingsCategories(snapshotSettingsCategoryKeys) },
+            onToggleCategory = { key -> onToggleSettingsCategory(key, snapshotSettingsCategoryKeys) },
+            onDismissRequest = { showAndroidSettingsOptionsSheet = false },
+            categoryCounts = androidSettingsMetadata?.categoryCounts
         )
     }
 }
@@ -909,6 +1039,32 @@ private fun formatHealthConnectSummary(context: Context, metadata: HealthConnect
     )
     val sizeText = Formatter.formatShortFileSize(context, metadata.size)
     return context.getString(R.string.device_data_health_connect_count_size, countText, sizeText)
+}
+
+private fun formatAndroidSettingsSummary(
+    context: Context,
+    metadata: io.github.hddq.restoid.model.AndroidSettingsBackupMetadata
+): String {
+    val countText = context.resources.getQuantityString(
+        R.plurals.device_data_android_settings_count,
+        metadata.count,
+        metadata.count
+    )
+    val sizeText = Formatter.formatShortFileSize(context, metadata.size)
+    return context.getString(R.string.device_data_android_settings_count_size, countText, sizeText)
+}
+
+private fun formatWifiNetworksSummary(
+    context: Context,
+    metadata: io.github.hddq.restoid.model.WifiNetworksBackupMetadata
+): String {
+    val countText = context.resources.getQuantityString(
+        R.plurals.device_data_wifi_networks_count,
+        metadata.count,
+        metadata.count
+    )
+    val sizeText = Formatter.formatShortFileSize(context, metadata.size)
+    return context.getString(R.string.device_data_wifi_networks_count_size, countText, sizeText)
 }
 
 private fun formatCalendarSummary(context: Context, metadata: CalendarBackupMetadata): String {

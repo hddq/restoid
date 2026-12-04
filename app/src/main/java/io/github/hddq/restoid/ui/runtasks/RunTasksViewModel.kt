@@ -5,6 +5,7 @@ import android.widget.Toast
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import io.github.hddq.restoid.R
+import io.github.hddq.restoid.data.AndroidSettingsCategory
 import io.github.hddq.restoid.data.AppInfoRepository
 import io.github.hddq.restoid.data.OperationType
 import io.github.hddq.restoid.data.PreferencesRepository
@@ -12,6 +13,8 @@ import io.github.hddq.restoid.data.RepositoriesRepository
 import io.github.hddq.restoid.data.ResticBinaryManager
 import io.github.hddq.restoid.data.ResticRepository
 import io.github.hddq.restoid.data.RootRepository
+import io.github.hddq.restoid.data.ShizukuAccessState
+import io.github.hddq.restoid.data.ShizukuRepository
 import io.github.hddq.restoid.data.TagRepository
 import io.github.hddq.restoid.data.TaskPresetRepository
 import io.github.hddq.restoid.model.BackupTag
@@ -60,10 +63,14 @@ class RunTasksViewModel(
     private val preferencesRepository: PreferencesRepository,
     private val operationWorkRepository: OperationWorkRepository,
     private val taskPresetRepository: TaskPresetRepository,
-    private val tagRepository: TagRepository
+    private val tagRepository: TagRepository,
+    private val shizukuRepository: ShizukuRepository =
+        (application as? io.github.hddq.restoid.RestoidApplication)?.shizukuRepository
+            ?: ShizukuRepository(registerListeners = false)
 ) : ViewModel() {
 
     val hasRoot = rootRepository.hasRoot
+    val shizukuAccessState = shizukuRepository.accessState
 
     private val _uiState = MutableStateFlow(
         RunTasksUiState(
@@ -140,6 +147,10 @@ class RunTasksViewModel(
             selectAllCalendars = preferencesRepository.loadDeviceDataSelectAllCalendars(),
             selectedCalendarKeys = preferencesRepository.loadDeviceDataSelectedCalendarKeys(),
             healthConnectBackupEnabled = preferencesRepository.loadDeviceDataHealthConnectEnabled(),
+            androidSettingsBackupEnabled = preferencesRepository.loadDeviceDataAndroidSettingsEnabled(),
+            selectAllSettingsCategories = preferencesRepository.loadDeviceDataSelectAllSettingsCategories(),
+            selectedSettingsCategoryKeys = preferencesRepository.loadDeviceDataSelectedSettingsCategoryKeys(),
+            wifiNetworksBackupEnabled = preferencesRepository.loadDeviceDataWifiNetworksEnabled(),
             customDirectories = preferencesRepository.loadCustomDirectoriesAll().map { uri ->
                 CustomDirectory(uri = uri, isSelected = selectedCustomDirs.contains(uri))
             },
@@ -267,7 +278,10 @@ class RunTasksViewModel(
         val startEditVersion = editVersion
         val newPreset = TaskPreset(
             name = trimmedName,
-            config = currentEditor.toRunTasksConfig(hasRoot.value)
+            config = currentEditor.toRunTasksConfig(
+                hasRoot = hasRoot.value,
+                hasShizuku = shizukuAccessState.value == ShizukuAccessState.Granted
+            )
         )
 
         viewModelScope.launch {
@@ -358,6 +372,12 @@ class RunTasksViewModel(
             editor.selectedCalendarKeys
         )
         preferencesRepository.saveDeviceDataHealthConnectEnabled(editor.healthConnectBackupEnabled)
+        preferencesRepository.saveDeviceDataAndroidSettingsEnabled(editor.androidSettingsBackupEnabled)
+        preferencesRepository.saveDeviceDataAndroidSettingsSelection(
+            editor.selectAllSettingsCategories,
+            editor.selectedSettingsCategoryKeys
+        )
+        preferencesRepository.saveDeviceDataWifiNetworksEnabled(editor.wifiNetworksBackupEnabled)
 
         val allCustomDirs = editor.customDirectories.map { it.uri }.toSet()
         val selectedCustomDirs = editor.customDirectories.filter { it.isSelected }.map { it.uri }.toSet()
@@ -391,11 +411,17 @@ class RunTasksViewModel(
             persistCustomEditorToPreferences(state.editor)
         }
 
+        val hasShizuku = shizukuAccessState.value == ShizukuAccessState.Granted
         val config = state.editor.toRunTasksConfig(
             hasRoot = hasRoot.value,
-            supportsHealthConnect = io.github.hddq.restoid.data.HealthConnectBackupRepository.isSupportedEnvironment()
+            supportsHealthConnect = io.github.hddq.restoid.data.HealthConnectBackupRepository.isSupportedEnvironment(),
+            hasShizuku = hasShizuku
         )
-        val errorState = editorController.validateForExecution(config, hasRoot.value)
+        val errorState = editorController.validateForExecution(
+            config = config,
+            hasRoot = hasRoot.value,
+            hasShizuku = hasShizuku
+        )
         if (errorState != null) {
             errorState.error?.let { Toast.makeText(application, it, Toast.LENGTH_LONG).show() }
             _uiState.update { it.copy(isRunning = false, progress = errorState) }
@@ -468,6 +494,12 @@ class RunTasksViewModel(
     fun setCallLogsBackupEnabled(enabled: Boolean) = editorController.setCallLogsBackupEnabled(enabled)
     fun setCalendarBackupEnabled(enabled: Boolean) = editorController.setCalendarBackupEnabled(enabled)
     fun setHealthConnectBackupEnabled(enabled: Boolean) = editorController.setHealthConnectBackupEnabled(enabled)
+    fun setAndroidSettingsBackupEnabled(enabled: Boolean) = editorController.setAndroidSettingsBackupEnabled(enabled)
+    fun toggleAllSettingsCategories(availableKeys: Set<String> = AndroidSettingsCategory.allKeys) =
+        editorController.toggleAllSettingsCategories(availableKeys)
+    fun toggleSettingsCategory(categoryKey: String, availableKeys: Set<String> = AndroidSettingsCategory.allKeys) =
+        editorController.toggleSettingsCategory(categoryKey, availableKeys)
+    fun setWifiNetworksBackupEnabled(enabled: Boolean) = editorController.setWifiNetworksBackupEnabled(enabled)
     fun refreshCalendars() = editorController.refreshCalendars()
     fun toggleAllCalendars() = editorController.toggleAllCalendars()
     fun toggleCalendar(selectionKey: String) = editorController.toggleCalendar(selectionKey)

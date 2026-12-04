@@ -13,7 +13,10 @@ import io.github.hddq.restoid.data.RepositoriesRepository
 import io.github.hddq.restoid.data.RepositoryBackendType
 import io.github.hddq.restoid.data.ResticBinaryManager
 import io.github.hddq.restoid.data.ResticRepository
+import io.github.hddq.restoid.data.ShizukuAccessState
+import io.github.hddq.restoid.data.ShizukuRepository
 import io.github.hddq.restoid.data.SnapshotInfo
+import io.github.hddq.restoid.model.AndroidSettingsBackupMetadata
 import io.github.hddq.restoid.model.AppInfo
 import io.github.hddq.restoid.model.BackupDetail
 import io.github.hddq.restoid.model.CalendarBackupMetadata
@@ -24,6 +27,7 @@ import io.github.hddq.restoid.model.ContactsBackupMetadata
 import io.github.hddq.restoid.model.CustomDirectoryMetadata
 import io.github.hddq.restoid.model.HealthConnectBackupMetadata
 import io.github.hddq.restoid.model.RestoidMetadata
+import io.github.hddq.restoid.model.WifiNetworksBackupMetadata
 import io.github.hddq.restoid.model.toCalendarInfo
 import io.github.hddq.restoid.model.toContactAccountInfo
 import io.github.hddq.restoid.ui.shared.AppSortOrder
@@ -111,7 +115,10 @@ class RestoreViewModel(
     private val metadataRepository: MetadataRepository,
     private val preferencesRepository: io.github.hddq.restoid.data.PreferencesRepository,
     private val operationWorkRepository: OperationWorkRepository,
-    val snapshotId: String
+    val snapshotId: String,
+    private val shizukuRepository: ShizukuRepository =
+        (application as? io.github.hddq.restoid.RestoidApplication)?.shizukuRepository
+            ?: ShizukuRepository(registerListeners = false)
 ) : ViewModel() {
 
     private var snapshotMetadata: RestoidMetadata? = null
@@ -149,6 +156,18 @@ class RestoreViewModel(
 
     private val _healthConnectMetadata = MutableStateFlow<HealthConnectBackupMetadata?>(null)
     val healthConnectMetadata = _healthConnectMetadata.asStateFlow()
+
+    private val _androidSettingsMetadata = MutableStateFlow<AndroidSettingsBackupMetadata?>(null)
+    val androidSettingsMetadata = _androidSettingsMetadata.asStateFlow()
+
+    private val _wifiNetworksMetadata = MutableStateFlow<WifiNetworksBackupMetadata?>(null)
+    val wifiNetworksMetadata = _wifiNetworksMetadata.asStateFlow()
+
+    private val _selectAllSettingsCategories = MutableStateFlow(true)
+    val selectAllSettingsCategories = _selectAllSettingsCategories.asStateFlow()
+
+    private val _selectedSettingsCategoryKeys = MutableStateFlow<Set<String>>(emptySet())
+    val selectedSettingsCategoryKeys = _selectedSettingsCategoryKeys.asStateFlow()
 
     private val _selectAllContactAccounts = MutableStateFlow(true)
     val selectAllContactAccounts = _selectAllContactAccounts.asStateFlow()
@@ -216,6 +235,12 @@ class RestoreViewModel(
     private val _restoreHealthConnectEnabled = MutableStateFlow(false)
     val restoreHealthConnectEnabled = _restoreHealthConnectEnabled.asStateFlow()
 
+    private val _restoreAndroidSettingsEnabled = MutableStateFlow(false)
+    val restoreAndroidSettingsEnabled = _restoreAndroidSettingsEnabled.asStateFlow()
+
+    private val _restoreWifiNetworksEnabled = MutableStateFlow(false)
+    val restoreWifiNetworksEnabled = _restoreWifiNetworksEnabled.asStateFlow()
+
     private val _isRestoring = MutableStateFlow(false)
     val isRestoring = _isRestoring.asStateFlow()
 
@@ -228,6 +253,7 @@ class RestoreViewModel(
     val uiEvents: SharedFlow<RestoreUiEvent> = _uiEvents.asSharedFlow()
 
     val hasRoot = rootRepository.hasRoot
+    val shizukuAccessState = shizukuRepository.accessState
 
     init {
         _restoreTypes.value = preferencesRepository.loadRestoreTypes()
@@ -385,16 +411,30 @@ class RestoreViewModel(
         val callLogsMeta = metadata?.deviceData?.callLogs
         val calendarMeta = metadata?.deviceData?.calendar
         val healthConnectMeta = metadata?.deviceData?.healthConnect
+        val androidSettingsMeta = metadata?.deviceData?.androidSettings
+        val wifiNetworksMeta = metadata?.deviceData?.wifiNetworks
         _contactsMetadata.value = contactsMeta
         _callLogsMetadata.value = callLogsMeta
         _calendarMetadata.value = calendarMeta
         _healthConnectMetadata.value = healthConnectMeta
+        _androidSettingsMetadata.value = androidSettingsMeta
+        _wifiNetworksMetadata.value = wifiNetworksMeta
         val isHealthConnectSupported = io.github.hddq.restoid.data.HealthConnectBackupRepository.isSupportedEnvironment()
+        val hasPrivilegedAccess = hasRoot.value || shizukuAccessState.value == ShizukuAccessState.Granted
         _restoreContactsEnabled.value = contactsMeta != null
         _restoreCallLogsEnabled.value = callLogsMeta != null
         _restoreCalendarEnabled.value = calendarMeta != null
         _restoreHealthConnectEnabled.value = healthConnectMeta != null && hasRoot.value && isHealthConnectSupported
-        _restoreDeviceDataEnabled.value = contactsMeta != null || callLogsMeta != null || calendarMeta != null || (healthConnectMeta != null && hasRoot.value && isHealthConnectSupported)
+        _restoreAndroidSettingsEnabled.value = androidSettingsMeta != null && hasPrivilegedAccess
+        _restoreWifiNetworksEnabled.value = wifiNetworksMeta != null && hasPrivilegedAccess
+        _selectAllSettingsCategories.value = true
+        _selectedSettingsCategoryKeys.value = emptySet()
+        _restoreDeviceDataEnabled.value = contactsMeta != null ||
+            callLogsMeta != null ||
+            calendarMeta != null ||
+            (healthConnectMeta != null && hasRoot.value && isHealthConnectSupported) ||
+            (androidSettingsMeta != null && hasPrivilegedAccess) ||
+            (wifiNetworksMeta != null && hasPrivilegedAccess)
 
         contactAccountsLoadRequestId++
         calendarsLoadRequestId++
@@ -462,6 +502,29 @@ class RestoreViewModel(
 
     fun setRestoreHealthConnectEnabled(enabled: Boolean) {
         _restoreHealthConnectEnabled.value = enabled
+    }
+
+    fun setRestoreAndroidSettingsEnabled(enabled: Boolean) {
+        _restoreAndroidSettingsEnabled.value = enabled
+    }
+
+    fun setRestoreWifiNetworksEnabled(enabled: Boolean) {
+        _restoreWifiNetworksEnabled.value = enabled
+    }
+
+    fun toggleAllSettingsCategories(availableKeys: Set<String>) {
+        val allSelected = _selectAllSettingsCategories.value ||
+            (availableKeys.isNotEmpty() && availableKeys.all { it in _selectedSettingsCategoryKeys.value })
+        _selectAllSettingsCategories.value = !allSelected
+        _selectedSettingsCategoryKeys.value = emptySet()
+    }
+
+    fun toggleSettingsCategory(categoryKey: String, availableKeys: Set<String>) {
+        val current = if (_selectAllSettingsCategories.value) availableKeys else _selectedSettingsCategoryKeys.value
+        val updated = if (categoryKey in current) current - categoryKey else current + categoryKey
+        val allSelected = availableKeys.isNotEmpty() && availableKeys.all { it in updated }
+        _selectAllSettingsCategories.value = allSelected
+        _selectedSettingsCategoryKeys.value = if (allSelected) emptySet() else updated
     }
 
     fun loadSnapshotContactAccounts(force: Boolean = false) {
@@ -841,7 +904,10 @@ class RestoreViewModel(
         val restoreCallLogs = _restoreDeviceDataEnabled.value && _callLogsMetadata.value != null && _restoreCallLogsEnabled.value
         val restoreCalendar = _restoreDeviceDataEnabled.value && _calendarMetadata.value != null && _restoreCalendarEnabled.value
         val isHealthConnectSupported = io.github.hddq.restoid.data.HealthConnectBackupRepository.isSupportedEnvironment()
+        val hasPrivilegedAccess = hasRoot.value || shizukuAccessState.value == ShizukuAccessState.Granted
         val restoreHealthConnect = _restoreDeviceDataEnabled.value && _healthConnectMetadata.value != null && _restoreHealthConnectEnabled.value && hasRoot.value && isHealthConnectSupported
+        val restoreAndroidSettings = _restoreDeviceDataEnabled.value && _androidSettingsMetadata.value != null && _restoreAndroidSettingsEnabled.value && hasPrivilegedAccess
+        val restoreWifiNetworks = _restoreDeviceDataEnabled.value && _wifiNetworksMetadata.value != null && _restoreWifiNetworksEnabled.value && hasPrivilegedAccess
 
         fun failPreflight(error: String, summary: String = error) {
             _restoreProgress.value = OperationProgress(
@@ -857,8 +923,16 @@ class RestoreViewModel(
             return
         }
 
-        if (selectedApps.isEmpty() && selectedCustomDirectories.isEmpty() && !restoreContacts && !restoreCallLogs && !restoreCalendar && !restoreHealthConnect) {
+        if (selectedApps.isEmpty() && selectedCustomDirectories.isEmpty() && !restoreContacts && !restoreCallLogs && !restoreCalendar && !restoreHealthConnect && !restoreAndroidSettings && !restoreWifiNetworks) {
             failPreflight(application.getString(R.string.restore_error_no_items_selected))
+            return
+        }
+
+        if (restoreAndroidSettings && !_selectAllSettingsCategories.value && _selectedSettingsCategoryKeys.value.isEmpty()) {
+            failPreflight(
+                application.getString(R.string.restore_error_android_settings_none_selected),
+                application.getString(R.string.restore_summary_android_settings_none_selected)
+            )
             return
         }
 
@@ -967,7 +1041,11 @@ class RestoreViewModel(
                 calendar = restoreCalendar,
                 selectAllCalendars = _selectAllCalendars.value,
                 selectedCalendarKeys = if (_selectAllCalendars.value) emptySet() else _selectedCalendarKeys.value,
-                healthConnect = restoreHealthConnect
+                healthConnect = restoreHealthConnect,
+                androidSettings = restoreAndroidSettings,
+                selectAllSettingsCategories = _selectAllSettingsCategories.value,
+                selectedSettingsCategoryKeys = if (_selectAllSettingsCategories.value) emptySet() else _selectedSettingsCategoryKeys.value,
+                wifiNetworks = restoreWifiNetworks
             )
         )
 
