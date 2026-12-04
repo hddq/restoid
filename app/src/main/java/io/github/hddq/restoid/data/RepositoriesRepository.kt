@@ -61,9 +61,7 @@ class RepositoriesRepository(
     }
 
     private val prefs = context.getSharedPreferences("repositories", Context.MODE_PRIVATE)
-    private val LEGACY_REPOS_KEY = "repositories_json_v1"
     private val REPOS_KEY = "repositories_json_v2"
-    private val LEGACY_SELECTED_REPO_PATH_KEY = "selected_repo_path"
     private val SELECTED_REPO_KEY = "selected_repo_key"
 
     private val _repositories = MutableStateFlow<List<LocalRepository>>(emptyList())
@@ -74,18 +72,8 @@ class RepositoriesRepository(
 
     private val json = Json { ignoreUnknownKeys = true }
 
-    private fun readStoredRepositoryJsonSet(): Pair<Set<String>?, Set<String>> {
-        val reposV2 = prefs.getStringSet(REPOS_KEY, null)
-        val reposV1 = prefs.getStringSet(LEGACY_REPOS_KEY, emptySet()) ?: emptySet()
-        val combined = mutableSetOf<String>().apply {
-            if (reposV2 != null) addAll(reposV2)
-            addAll(reposV1)
-        }
-        return reposV2 to combined
-    }
-
-    private fun decodeRepositories(repoJsonSet: Set<String>): List<LocalRepository> {
-        return repoJsonSet.mapNotNull { jsonString ->
+    private fun readStoredRepositories(): List<LocalRepository> {
+        return prefs.getStringSet(REPOS_KEY, emptySet()).orEmpty().mapNotNull { jsonString ->
             try {
                 json.decodeFromString<LocalRepository>(jsonString)
             } catch (_: Exception) {
@@ -94,35 +82,14 @@ class RepositoriesRepository(
         }.sortedBy { it.name }
     }
 
-    fun hasAnyConfiguredRepositories(): Boolean {
-        val (_, repoJsonSet) = readStoredRepositoryJsonSet()
-        return decodeRepositories(repoJsonSet).isNotEmpty()
-    }
+    fun hasAnyConfiguredRepositories(): Boolean = readStoredRepositories().isNotEmpty()
 
     fun loadRepositories() {
-        val (reposV2, repoJsonSet) = readStoredRepositoryJsonSet()
-        _repositories.value = decodeRepositories(repoJsonSet)
-
-        if (reposV2 == null && repoJsonSet.isNotEmpty()) {
-            prefs.edit().putStringSet(REPOS_KEY, repoJsonSet).apply()
-        }
+        _repositories.value = readStoredRepositories()
 
         val selectedKey = prefs.getString(SELECTED_REPO_KEY, null)
-            ?: prefs.getString(LEGACY_SELECTED_REPO_PATH_KEY, null)
-
         if (selectedKey != null && _repositories.value.any { repositoryKey(it) == selectedKey }) {
             _selectedRepository.value = selectedKey
-            prefs.edit().putString(SELECTED_REPO_KEY, selectedKey).remove(LEGACY_SELECTED_REPO_PATH_KEY).apply()
-        } else if (selectedKey != null) {
-            val legacySelectedRepository = _repositories.value.find { it.path == selectedKey }
-            if (legacySelectedRepository != null) {
-                val migratedKey = repositoryKey(legacySelectedRepository)
-                _selectedRepository.value = migratedKey
-                prefs.edit().putString(SELECTED_REPO_KEY, migratedKey).remove(LEGACY_SELECTED_REPO_PATH_KEY).apply()
-            } else {
-                _selectedRepository.value = null
-                prefs.edit().remove(SELECTED_REPO_KEY).remove(LEGACY_SELECTED_REPO_PATH_KEY).apply()
-            }
         } else {
             _selectedRepository.value = null
             prefs.edit().remove(SELECTED_REPO_KEY).apply()
