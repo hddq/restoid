@@ -2,7 +2,7 @@
 
 چه بخواهید از عکس‌ها روی یک NAS خانگی پشتیبان‌گیری کنید، اسنپ‌شات‌های رمزنگاری‌شده را در ابر ذخیره کنید، یا داده‌های کامل برنامه را روی یک دستگاه روت‌شده حفظ کنید، Restoid کنترل کاملی را بدون ردیاب‌ها، تبلیغات یا انحصار مالکیتی در اختیار شما قرار می‌دهد.
 
-Root access is completely optional: back up custom folders, photos, documents, contacts, and call logs without root; root access is only needed to back up private app data and Health Connect (Android 14+).
+Root and Shizuku access are optional: back up custom folders, photos, documents, contacts, and call logs without them. Root is only needed for private app data; Root or Shizuku is needed for Health Connect (Android 16+), Android settings, and Wi-Fi networks.
 
 ویژگی‌های کلیدی:
 
@@ -29,15 +29,18 @@ Root access is completely optional: back up custom folders, photos, documents, c
 مخاطبین و سیاهه تماس‌ها
 • پشتیبان‌گیری و بازیابی مخاطبین (شامل گروه‌ها و عکس‌ها) و سیاهه تماس‌ها بدون نیاز به root؛ پشتیبان‌گیری‌ها می‌توانند به صورت دستی یا در زمان‌بندی‌های خودکار اجرا شوند.
 
-Health Connect (Root Required, Android 14+)
+Health Connect (Root or Shizuku, Android 16+)
 • Lossless backup and live restore of Health Connect data without rebooting or relying on cloud storage providers.
+
+Android Settings & Wi-Fi Networks (Root or Shizuku)
+• Back up and restore categorized Android settings and saved Wi-Fi networks.
 
 زمان‌بندی‌های خودکار پس‌زمینه
 • پیکربندی زمان‌بندی‌های تکرارپذیر (روزانه، هفتگی یا فواصل سفارشی).
 • محدودیت‌های محرک هوشمند: اجرا فقط در حین شارژ، در Wi-Fi بدون محدودیت ترافیک، یا زمانی که شرایط باتری فراهم است.
 
 بازیابی دقیق و ایمن
-• بازیابی برنامه‌های کامل یا بخش‌های خاص (به عنوان مثال، restore data without overwriting the installed APK), custom directories, contacts, call logs, and Health Connect.
+• بازیابی برنامه‌های کامل یا بخش‌های خاص (به عنوان مثال، restore data without overwriting the installed APK), custom directories, contacts, call logs, Android settings, Wi-Fi networks, and Health Connect.
 • محافظت در برابر دانگ‌گرید از بازیابی تصادفی نسخه‌های قدیمی‌تر روی نسخه‌های جدیدتر جلوگیری می‌کند.
 
 بدون وابستگی به ارائه‌دهنده خاص (Zero Vendor Lock-in)

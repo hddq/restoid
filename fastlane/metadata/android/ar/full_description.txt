@@ -2,7 +2,7 @@ Restoid هو تطبيق نسخ احتياطي حديث يركز على الخص�
 
 سواء كنت تريد نسخ الصور احتياطياً إلى جهاز تخزين متصل بشبكة المنزل (NAS)، أو تخزين لقطات مشفرة في السحابة، أو الاحتفاظ ببيانات التطبيق بالكامل على جهاز بجذور (root)، يمنحك Restoid تحكماً كاملاً بدون متعقبات، أو إعلانات، أو قيود احتكار ملكية.
 
-Root access is completely optional: back up custom folders, photos, documents, contacts, and call logs without root; root access is only needed to back up private app data and Health Connect (Android 14+).
+Root and Shizuku access are optional: back up custom folders, photos, documents, contacts, and call logs without them. Root is only needed for private app data; Root or Shizuku is needed for Health Connect (Android 16+), Android settings, and Wi-Fi networks.
 
 الميزات الرئيسية:
 
@@ -29,15 +29,18 @@ Root access is completely optional: back up custom folders, photos, documents, c
 جهات الاتصال وسجلات المكالمات
 • نسخ احتياطي واستعادة جهات الاتصال الخاصة بك (بما في ذلك المجموعات والصور) وسجلات المكالمات دون الحاجة إلى صلاحية root؛ ويمكن تشغيل النسخ الاحتياطي يدويًا أو وفقًا لجداول زمنية تلقائية.
 
-Health Connect (Root Required, Android 14+)
+Health Connect (Root or Shizuku, Android 16+)
 • Lossless backup and live restore of Health Connect data without rebooting or relying on cloud storage providers.
+
+Android Settings & Wi-Fi Networks (Root or Shizuku)
+• Back up and restore categorized Android settings and saved Wi-Fi networks.
 
 جداول زمنية تلقائية في الخلفية
 • تكوين جداول زمنية متكررة (يومياً، أسبوعياً، أو فترات مخصصة).
 • قيود تشغيل ذكية: العمل فقط أثناء الشحن، أو على شبكة Wi-Fi غير محدودة البيانات، أو عند استيفاء شروط البطارية.
 
 استعادة دقيقة وآمنة
-• استعادة تطبيقات كاملة أو أجزاء محددة (مثل restore data without overwriting the installed APK), custom directories, contacts, call logs, and Health Connect.
+• استعادة تطبيقات كاملة أو أجزاء محددة (مثل restore data without overwriting the installed APK), custom directories, contacts, call logs, Android settings, Wi-Fi networks, and Health Connect.
 • حماية الرجوع لإصدار أقدم تمنع الاستعادة العرضية لإصدارات أقدم فوق الإصدارات الأحدث.
 
 بدون قيود احتكار للمورد

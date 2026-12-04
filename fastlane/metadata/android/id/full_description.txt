@@ -2,7 +2,7 @@ Restoid adalah solusi pencadangan modern yang berfokus pada privasi untuk Androi
 
 Baik Anda ingin mencadangkan foto ke NAS rumah, menyimpan snapshot terenkripsi di cloud, atau melestarikan data aplikasi lengkap di perangkat yang telah di-root, Restoid memberi Anda kendali penuh tanpa pelacak, iklan, atau penguncian kepemilikan.
 
-Root access is completely optional: back up custom folders, photos, documents, contacts, and call logs without root; root access is only needed to back up private app data and Health Connect (Android 14+).
+Root and Shizuku access are optional: back up custom folders, photos, documents, contacts, and call logs without them. Root is only needed for private app data; Root or Shizuku is needed for Health Connect (Android 16+), Android settings, and Wi-Fi networks.
 
 Fitur Utama:
 
@@ -29,15 +29,18 @@ File & Media Kustom
 Kontak & Riwayat Panggilan
 • Cadangkan dan pulihkan kontak Anda (termasuk grup dan foto) serta riwayat panggilan tanpa memerlukan root; cadangan dapat berjalan secara manual atau sesuai jadwal otomatis.
 
-Health Connect (Root Required, Android 14+)
+Health Connect (Root or Shizuku, Android 16+)
 • Lossless backup and live restore of Health Connect data without rebooting or relying on cloud storage providers.
+
+Android Settings & Wi-Fi Networks (Root or Shizuku)
+• Back up and restore categorized Android settings and saved Wi-Fi networks.
 
 Jadwal Latar Belakang Otomatis
 • Konfigurasikan jadwal berulang (harian, mingguan, atau interval kustom).
 • Batasan pemicu cerdas: Jalankan hanya saat mengisi daya, menggunakan Wi-Fi nirbatas, atau saat ketentuan baterai terpenuhi.
 
 Pemulihan Bedah & Aman
-• Pulihkan seluruh aplikasi atau bagian tertentu (mis. restore data without overwriting the installed APK), custom directories, contacts, call logs, and Health Connect.
+• Pulihkan seluruh aplikasi atau bagian tertentu (mis. restore data without overwriting the installed APK), custom directories, contacts, call logs, Android settings, Wi-Fi networks, and Health Connect.
 • Perlindungan penurunan versi mencegah pemulihan versi lama yang tidak disengaja di atas versi yang lebih baru.
 
 Tanpa Penguncian Vendor

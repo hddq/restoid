@@ -2,7 +2,7 @@ Restoid ist eine moderne, datenschutzfreundliche Backup-Lösung für Android, an
 
 Egal, ob du Fotos auf einem Heim-NAS sichern, verschlüsselte Snapshots in der Cloud speichern oder vollständige App-Daten auf einem gerooteten Gerät bewahren möchtest: Restoid gibt dir die volle Kontrolle – ganz ohne Tracker, Werbung oder proprietäre Bindung.
 
-Root access is completely optional: back up custom folders, photos, documents, contacts, and call logs without root; root access is only needed to back up private app data and Health Connect (Android 14+).
+Root and Shizuku access are optional: back up custom folders, photos, documents, contacts, and call logs without them. Root is only needed for private app data; Root or Shizuku is needed for Health Connect (Android 16+), Android settings, and Wi-Fi networks.
 
 Hauptfunktionen:
 
@@ -29,15 +29,18 @@ Benutzerdefinierte Dateien & Medien
 Kontakte & Anruflisten
 • Sichern und wiederherstellen Sie Ihre Kontakte (einschließlich Gruppen und Fotos) sowie Anruflisten ohne Root-Anforderung; Backups können manuell oder nach automatisierten Zeitplänen ausgeführt werden.
 
-Health Connect (Root Required, Android 14+)
+Health Connect (Root or Shizuku, Android 16+)
 • Lossless backup and live restore of Health Connect data without rebooting or relying on cloud storage providers.
+
+Android Settings & Wi-Fi Networks (Root or Shizuku)
+• Back up and restore categorized Android settings and saved Wi-Fi networks.
 
 Automatisierte Zeitpläne im Hintergrund
 • Konfiguriere wiederkehrende Zeitpläne (täglich, wöchentlich oder benutzerdefinierte Intervalle).
 • Intelligente Auslöser: Führe Backups nur beim Laden, in unlimitierten WLAN-Netzwerken oder bei erfüllten Akkubedingungen aus.
 
 Gezielte & sichere Wiederherstellung
-• Stelle ganze Apps oder bestimmte Teile wieder her (z. B. restore data without overwriting the installed APK), custom directories, contacts, call logs, and Health Connect.
+• Stelle ganze Apps oder bestimmte Teile wieder her (z. B. restore data without overwriting the installed APK), custom directories, contacts, call logs, Android settings, Wi-Fi networks, and Health Connect.
 • Der Downgrade-Schutz verhindert das versehentliche Wiederherstellen älterer Versionen über neuere.
 
 Keine Anbieterbindung

@@ -2,7 +2,7 @@ Restoid — это современное приложение для резер
 
 Хотите ли вы создавать резервные копии фотографий на домашний NAS, хранить зашифрованные снимки в облаке или сохранять полные данные приложений на рутированном устройстве — Restoid предоставляет вам полный контроль без трекеров, рекламы и привязки к проприетарным сервисам.
 
-Root access is completely optional: back up custom folders, photos, documents, contacts, and call logs without root; root access is only needed to back up private app data and Health Connect (Android 14+).
+Root and Shizuku access are optional: back up custom folders, photos, documents, contacts, and call logs without them. Root is only needed for private app data; Root or Shizuku is needed for Health Connect (Android 16+), Android settings, and Wi-Fi networks.
 
 Основные функции:
 
@@ -29,15 +29,18 @@ Root access is completely optional: back up custom folders, photos, documents, c
 Контакты и история звонков
 • Создание резервных копий и восстановление контактов (включая группы и фотографии) и истории звонков без необходимости получения root-прав; бэкенды могут запускаться вручную или по автоматическому расписанию.
 
-Health Connect (Root Required, Android 14+)
+Health Connect (Root or Shizuku, Android 16+)
 • Lossless backup and live restore of Health Connect data without rebooting or relying on cloud storage providers.
+
+Android Settings & Wi-Fi Networks (Root or Shizuku)
+• Back up and restore categorized Android settings and saved Wi-Fi networks.
 
 Автоматическое расписание в фоне
 • Настройка регулярного расписания (ежедневно, еженедельно или с пользовательскими интервалами).
 • Умные условия срабатывания: запуск только во время зарядки, при использовании безлимитного Wi-Fi или при соблюдении условий заряда батареи.
 
 Точное и безопасное восстановление
-• Восстановление приложений целиком или их отдельных частей (например, restore data without overwriting the installed APK), custom directories, contacts, call logs, and Health Connect.
+• Восстановление приложений целиком или их отдельных частей (например, restore data without overwriting the installed APK), custom directories, contacts, call logs, Android settings, Wi-Fi networks, and Health Connect.
 • Защита от понижения версии предотвращает случайное восстановление более старой версии приложения поверх более новой.
 
 Никакой привязки к поставщику
