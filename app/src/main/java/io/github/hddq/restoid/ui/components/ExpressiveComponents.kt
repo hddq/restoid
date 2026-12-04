@@ -1,5 +1,6 @@
 package io.github.hddq.restoid.ui.components
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -8,6 +9,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItemColors
@@ -19,9 +22,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import io.github.hddq.restoid.R
 
 /**
  * Default Material 3 Expressive colors for [androidx.compose.material3.SegmentedListItem]
@@ -130,4 +137,45 @@ fun ExpressiveEmptyState(
             action()
         }
     }
+}
+
+/**
+ * Quiet informational footer displayed below a list or card group, styled after
+ * Android Settings Material 3 footers (outlined info icon above muted body text).
+ */
+@Composable
+fun ExpressiveInfoFooter(
+    text: String,
+    modifier: Modifier = Modifier
+) {
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(start = 4.dp, end = 4.dp, top = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Icon(
+            imageVector = Icons.Outlined.Info,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(20.dp)
+        )
+        Text(
+            text = text,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
+}
+
+/**
+ * Formats a swipe hint string whose `%1$s` is the start-to-end swipe direction and `%2$s` is
+ * the end-to-start swipe direction, adapting to the current [LocalLayoutDirection].
+ */
+@Composable
+fun swipeActionHint(@StringRes hintRes: Int): String {
+    val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    val startToEndDirection = stringResource(if (isRtl) R.string.direction_left else R.string.direction_right)
+    val endToStartDirection = stringResource(if (isRtl) R.string.direction_right else R.string.direction_left)
+    return stringResource(hintRes, startToEndDirection, endToStartDirection)
 }
