@@ -2,7 +2,7 @@ O Restoid é uma solução de backup moderna e com foco em privacidade para Andr
 
 Quer você queira fazer backup de fotos para um NAS doméstico, armazenar snapshots criptografados na nuvem ou preservar dados completos de aplicativos em um dispositivo com root, o Restoid oferece controle total sem rastreadores, anúncios ou bloqueio de proprietário.
 
-Root access is completely optional: back up custom folders, photos, documents, contacts, and call logs without root; root access is only needed to back up private app data and Health Connect (Android 14+).
+Root and Shizuku access are optional: back up custom folders, photos, documents, contacts, and call logs without them. Root is only needed for private app data; Root or Shizuku is needed for Health Connect (Android 16+), Android settings, and Wi-Fi networks.
 
 Principais Recursos:
 
@@ -29,15 +29,18 @@ Arquivos e Mídia Personalizados
 Contatos e registros de chamadas
 • Faça backup e restaure seus contatos (incluindo grupos e fotos) e registros de chamadas sem precisar de root; os backups podem ser executados manualmente ou em horários automatizados.
 
-Health Connect (Root Required, Android 14+)
+Health Connect (Root or Shizuku, Android 16+)
 • Lossless backup and live restore of Health Connect data without rebooting or relying on cloud storage providers.
+
+Android Settings & Wi-Fi Networks (Root or Shizuku)
+• Back up and restore categorized Android settings and saved Wi-Fi networks.
 
 Agendamentos Automatizados em Segundo Plano
 • Configure agendamentos recorrentes (diários, semanais ou intervalos personalizados).
 • Restrições de gatilho inteligente: Execute apenas durante o carregamento, em Wi-Fi não metrificado ou quando as condições da bateria forem atendidas.
 
 Restauração Cirúrgica e Segura
-• Restaure aplicativos inteiros ou partes específicas (ex.: restore data without overwriting the installed APK), custom directories, contacts, call logs, and Health Connect.
+• Restaure aplicativos inteiros ou partes específicas (ex.: restore data without overwriting the installed APK), custom directories, contacts, call logs, Android settings, Wi-Fi networks, and Health Connect.
 • A proteção contra downgrade evita a restauração acidental de versões mais antigas sobre as mais novas.
 
 Zero Restrição de Fornecedor (Vendor Lock-in)

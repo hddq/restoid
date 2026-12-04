@@ -2,7 +2,7 @@ Restoid là ứng dụng sao lưu hiện đại, tập trung vào quyền riêng
 
 Cho dù bạn muốn sao lưu ảnh vào NAS gia đình, lưu trữ các bản snapshot được mã hóa trên đám mây hay bảo toàn toàn bộ dữ liệu ứng dụng trên thiết bị đã root, Restoid mang đến cho bạn quyền kiểm soát hoàn toàn mà không có trình theo dõi, quảng cáo hay sự ràng buộc độc quyền.
 
-Root access is completely optional: back up custom folders, photos, documents, contacts, and call logs without root; root access is only needed to back up private app data and Health Connect (Android 14+).
+Root and Shizuku access are optional: back up custom folders, photos, documents, contacts, and call logs without them. Root is only needed for private app data; Root or Shizuku is needed for Health Connect (Android 16+), Android settings, and Wi-Fi networks.
 
 Tính năng chính:
 
@@ -29,15 +29,18 @@ Tệp tùy chỉnh & Phương tiện
 Danh bạ & Nhật ký cuộc gọi
 • Sao lưu và khôi phục danh bạ (bao gồm cả nhóm và ảnh) và nhật ký cuộc gọi của bạn mà không cần yêu cầu root; bản sao lưu có thể chạy thủ công hoặc theo lịch tự động.
 
-Health Connect (Root Required, Android 14+)
+Health Connect (Root or Shizuku, Android 16+)
 • Lossless backup and live restore of Health Connect data without rebooting or relying on cloud storage providers.
+
+Android Settings & Wi-Fi Networks (Root or Shizuku)
+• Back up and restore categorized Android settings and saved Wi-Fi networks.
 
 Lịch trình nền tự động
 • Định cấu hình lịch trình định kỳ (hàng ngày, hàng tuần hoặc khoảng thời gian tùy chỉnh).
 • Ràng buộc kích hoạt thông minh: Chỉ chạy khi đang sạc, trên Wi-Fi không giới hạn dung lượng hoặc khi đáp ứng các điều kiện về pin.
 
 Khôi phục chính xác & An toàn
-• Khôi phục toàn bộ ứng dụng hoặc các phần cụ thể (ví dụ: restore data without overwriting the installed APK), custom directories, contacts, call logs, and Health Connect.
+• Khôi phục toàn bộ ứng dụng hoặc các phần cụ thể (ví dụ: restore data without overwriting the installed APK), custom directories, contacts, call logs, Android settings, Wi-Fi networks, and Health Connect.
 • Bảo vệ hạ cấp giúp ngăn chặn việc vô tình khôi phục các phiên bản cũ hơn đè lên phiên bản mới hơn.
 
 Không bị ràng buộc nhà cung cấp

@@ -53,6 +53,9 @@
     <string name="backup_type_special_access_desc">所有文件访问权限、悬浮窗权限、设备管理权限、通知访问权限、不受限制的电池使用权限等。</string>
     <string name="backup_type_accessibility">无障碍功能</string>
     <string name="backup_type_accessibility_desc">已启用的无障碍服务</string>
+    <string name="backup_type_ssaid">SSAID</string>
+    <string name="backup_type_ssaid_desc">Per-app Android ID</string>
+    <string name="restore_type_ssaid_desc">Per-app Android ID (reboot required to take effect)</string>
     <string name="apps_title">应用</string>
     <string name="toggle_all">全选/反选</string>
     <string name="backup_include_new_apps_title">包含新安装的应用</string>
@@ -62,6 +65,7 @@
     <string name="backup_types_mixed">混合</string>
     <string name="restore_options_title">恢复选项</string>
     <string name="allow_downgrade">允许降级</string>
+    <string name="restore_install_source">Restore Install Source</string>
     <string name="apps_to_restore_title">待恢复应用</string>
     <string name="no_app_data_found_in_snapshot">此快照中未找到应用数据。</string>
     <string name="restore_backup_version_with_installed">备份: %1$s -&gt; 已安装: %2$s</string>
@@ -103,11 +107,60 @@
     <string name="device_data_health_connect">健康数据共享</string>
     <string name="device_data_health_connect_root_required">需要 Root 权限</string>
     <string name="device_data_health_connect_android_14_required">需要 Android 14 或更高版本</string>
+    <string name="device_data_health_connect_android_16_required">Requires Android 16 or newer</string>
     <string name="device_data_health_connect_primary_user_required">仅限主用户使用</string>
     <plurals name="device_data_health_connect_records_count">
         <item quantity="other">%1$d 条记录</item>
     </plurals>
     <string name="device_data_health_connect_count_size">%1$s - 大小：%2$s</string>
+    <string name="device_data_android_settings">Android settings</string>
+    <string name="device_data_wifi_networks">Wi-Fi networks</string>
+    <string name="device_data_privileged_access_required">Root or Shizuku access required</string>
+    <string name="device_data_android_settings_options_title">Settings categories</string>
+    <string name="device_data_android_settings_all_categories">All categories</string>
+    <string name="device_data_android_settings_none_selected">No categories selected</string>
+    <plurals name="device_data_android_settings_categories_selected_count">
+        <item quantity="other">%1$d categories selected</item>
+    </plurals>
+    <plurals name="device_data_android_settings_count">
+        <item quantity="other">%1$d settings</item>
+    </plurals>
+    <string name="device_data_android_settings_count_size">%1$s - 大小：%2$s</string>
+    <plurals name="device_data_wifi_networks_count">
+        <item quantity="other">%1$d networks</item>
+    </plurals>
+    <plurals name="device_data_wifi_networks_skipped_count">
+        <item quantity="other">%1$d unsupported skipped</item>
+    </plurals>
+    <string name="device_data_wifi_networks_count_size">%1$s - 大小：%2$s</string>
+    <string name="settings_category_display">Display &amp; appearance</string>
+    <string name="settings_category_display_desc">Dark theme, Night Light, timeout, rotation, font scale, and ambient display</string>
+    <string name="settings_category_sound">Sound &amp; vibration</string>
+    <string name="settings_category_sound_desc">Volumes, haptics, UI sounds, and vibration intensities</string>
+    <string name="settings_category_navigation">Navigation &amp; system UI</string>
+    <string name="settings_category_navigation_desc">Gesture/button nav, Quick Settings tiles, status bar icons, and gestures</string>
+    <string name="settings_category_lockscreen_notifications">Lock screen &amp; notifications</string>
+    <string name="settings_category_lockscreen_notifications_desc">Lock timeout, lock screen visibility, dots, bubbles, and notification history</string>
+    <string name="settings_category_network">Network &amp; connectivity</string>
+    <string name="settings_category_network_desc">Private DNS, captive portal, Wi-Fi/BLE scanning, and roaming defaults</string>
+    <string name="settings_category_date_time_input">Date, time &amp; input</string>
+    <string name="settings_category_date_time_input_desc">24-hour clock, auto time/zone, spell check, and pointer speed</string>
+    <string name="settings_category_accessibility">无障碍功能</string>
+    <string name="settings_category_accessibility_desc">High contrast, color correction, extra dim, captions, mono audio, and timing</string>
+    <string name="settings_category_developer">Developer options</string>
+    <string name="settings_category_developer_desc">Animation scales, stay awake, show taps, and multi-window toggles</string>
+    <string name="settings_category_lineage_extras">LineageOS extras</string>
+    <string name="settings_category_lineage_extras_desc">Status bar clock/battery, traffic monitor, buttons, LiveDisplay, and charging control</string>
+    <string name="error_privileged_access_required">Root or Shizuku access is required.</string>
+    <string name="summary_privileged_access_required">Root or Shizuku access required</string>
+    <string name="error_android_settings_none_selected">Select at least one Android settings category to back up.</string>
+    <string name="summary_android_settings_none_selected">No settings categories selected</string>
+    <string name="restore_error_android_settings_none_selected">Select at least one Android settings category to restore.</string>
+    <string name="restore_summary_android_settings_none_selected">No settings categories selected</string>
+    <string name="restore_failure_android_settings">Android settings: Failed to restore %1$d setting(s).</string>
+    <string name="restore_failure_android_settings_missing">Android settings: Backup data was not found in this snapshot.</string>
+    <string name="restore_failure_wifi_networks">Wi-Fi networks: Failed to restore %1$d network(s).</string>
+    <string name="restore_failure_wifi_networks_missing">Wi-Fi networks: Backup data was not found in this snapshot.</string>
     <string name="device_data_calendar">日历</string>
     <string name="device_data_calendar_permission_required">需要日历访问权限</string>
     <string name="device_data_calendar_all">所有日历</string>
@@ -188,6 +241,11 @@
     <string name="run_tasks_forget_subtitle">保留最新 %1$d，每天 %2$d，每周 %3$d，每月 %4$d</string>
     <string name="forget_section_retention_policy">保留策略</string>
     <string name="forget_section_hosts">主机</string>
+    <string name="forget_section_grouping">Grouping</string>
+    <string name="forget_group_by_host_title">Group by host</string>
+    <string name="forget_group_by_host_desc">Apply retention rules separately for each device host</string>
+    <string name="forget_group_by_tags_title">Group by tags</string>
+    <string name="forget_group_by_tags_desc">Apply retention rules separately for each tag combination</string>
     <string name="forget_hosts_all_title">所有主机</string>
     <string name="forget_hosts_this_device">此设备</string>
     <string name="forget_hosts_manual_entry">手动添加</string>
@@ -224,6 +282,8 @@
     <string name="forget_dry_run_status_remove">将移除</string>
     <string name="forget_dry_run_status_keep">保留</string>
     <string name="forget_dry_run_status_keep_with_reasons">保留 · %1$s</string>
+    <string name="forget_dry_run_group_all">All snapshots</string>
+    <string name="forget_dry_run_group_untagged">Untagged</string>
     <string name="forget_hosts_sheet_title">选择主机</string>
     <string name="forget_hosts_sheet_empty">暂无可用主机。请刷新主机列表或手动添加主机名。</string>
     <string name="forget_hosts_toggle_all_title">全选/取消全选设备</string>
@@ -315,6 +375,17 @@
     <string name="dialog_forget_snapshot_title">移除快照？</string>
     <string name="dialog_forget_snapshot_failed_title">移除快照失败</string>
     <string name="dialog_forget_snapshot_message">这会移除该快照记录。实际数据只有在运行清理 (Prune) 后才会被删除。确定继续？</string>
+    <plurals name="dialog_forget_snapshots_title">
+        <item quantity="other">Forget %1$d snapshots?</item>
+    </plurals>
+    <plurals name="dialog_forget_snapshots_message">
+        <item quantity="other">This will remove %1$d snapshot entries. The actual data will only be deleted after running a prune. Are you sure?</item>
+    </plurals>
+    <string name="action_select_all">Select all</string>
+    <string name="action_clear_selection">Clear selection</string>
+    <plurals name="snapshots_selected_count">
+        <item quantity="other">%1$d selected</item>
+    </plurals>
     <string name="label_password">密码</string>
     <string name="label_repository_password">存储库密码</string>
     <string name="repository_password_explanation">加密和还原此 Restic 仓库所必需。不同于您的 SFTP 登录密码。请妥善保管：一旦丢失，您将无法还原备份。</string>
@@ -408,17 +479,25 @@
     <string name="root_access_denied">Root 权限被拒绝</string>
     <string name="permissions_and_access_title">权限与访问</string>
     <string name="permissions_summary_root_all_ready">Root 权限已启用 • 核心权限已授予</string>
+    <string name="permissions_summary_shizuku_all_ready">Shizuku active • Core permissions granted</string>
     <string name="permissions_summary_standard_all_ready">标准模式 • 核心权限已授予</string>
     <plurals name="permissions_summary_root_recommended">
         <item quantity="other">Root 权限已启用 • %1$d 项建议授权</item>
+    </plurals>
+    <plurals name="permissions_summary_shizuku_recommended">
+        <item quantity="other">Shizuku active • %1$d recommended</item>
     </plurals>
     <plurals name="permissions_summary_standard_recommended">
         <item quantity="other">标准模式 • %1$d 项建议授权</item>
     </plurals>
     <string name="permissions_mode_root_title">Root 权限已启用</string>
     <string name="permissions_mode_root_desc">已获得应用、应用数据和存储空间的完整访问权限。</string>
+    <string name="permissions_mode_shizuku_title">Shizuku access active</string>
+    <string name="permissions_mode_shizuku_desc">Shizuku access is granted for privileged features that don\'t require root.</string>
+    <string name="permissions_mode_shizuku_available_desc">Shizuku is running. Grant Shizuku access, or grant root to also back up apps and app data.</string>
+    <string name="permissions_mode_shizuku_denied_desc">Shizuku access was denied. Allow Restoid in your Shizuku app, then check again.</string>
     <string name="permissions_mode_standard_title">标准模式（无 Root 权限）</string>
-    <string name="permissions_mode_standard_desc">备份文件夹、联系人、通话记录和日历无需 Root 权限。授予 Root 权限后，还可以备份应用及其数据。</string>
+    <string name="permissions_mode_standard_desc">Folders, contacts, call logs, and calendar work without root. Grant root or start Shizuku for additional access.</string>
     <string name="permissions_section_device_data">设备数据</string>
     <string name="permissions_status_granted">已授权</string>
     <string name="permissions_status_covered_by_root">已通过 Root 获得权限</string>
@@ -434,6 +513,8 @@
     <string name="permissions_calendar_title">日历</string>
     <string name="permissions_calendar_description">可选。备份和恢复日历需要此权限。</string>
     <string name="action_check_again">重新检查</string>
+    <string name="action_check_root">Check root</string>
+    <string name="action_grant_shizuku">Grant Shizuku</string>
     <string name="action_allow">允许</string>
     <string name="storage_permission_disabled">需要所有文件访问权限</string>
     <string name="storage_permission_description">在无 Root 权限下备份自定义目录所必需。</string>
@@ -506,6 +587,7 @@
     <string name="backup_item_permissions">权限</string>
     <string name="backup_item_special_access">特殊应用权限</string>
     <string name="backup_item_accessibility">无障碍功能</string>
+    <string name="backup_item_ssaid">SSAID</string>
     <string name="backup_item_unknown">未知项目</string>
     <string name="backup_item_obb">OBB</string>
     <string name="backup_item_media">媒体</string>
@@ -568,6 +650,10 @@
     <string name="restore_failure_special_access_partial">%1$s：部分特殊访问权限恢复失败：%2$s</string>
     <string name="restore_failure_accessibility_app_not_installed">%1$s：应用未安装，无法恢复无障碍服务。</string>
     <string name="restore_failure_accessibility_partial">%1$s：部分无障碍服务恢复失败：%2$s</string>
+    <string name="restore_failure_ssaid_app_not_installed">%1$s: Failed to restore SSAID because the app is not installed.</string>
+    <string name="restore_failure_ssaid_missing">%1$s: No SSAID found in snapshot.</string>
+    <string name="restore_failure_ssaid_app">%1$s: Failed to restore SSAID (%2$s).</string>
+    <string name="restore_failure_ssaid_batch">Failed to restore SSAIDs: %1$s</string>
     <string name="restore_stage_processing_custom_directories">正在处理自定义目录…</string>
     <string name="restore_failure_custom_directory">无法恢复自定义目录 %1$s</string>
     <string name="restore_stage_processing_device_data">正在处理设备数据</string>
@@ -591,6 +677,7 @@
     <plurals name="restore_summary_failed_items">
         <item quantity="other">还原 %1$d 个项目失败。</item>
     </plurals>
+    <string name="restore_summary_ssaid_reboot_required">\n\nReboot required: SSAID was restored. Restart your device before opening restored apps for the change to take effect.</string>
     <string name="restore_summary_details">\n\n详情:\n- %1$s</string>
     <string name="maintenance_task_unlock">解锁</string>
     <string name="maintenance_task_forget">移除</string>
@@ -801,7 +888,7 @@
     <string name="forget_guide_tags_title">目标标签</string>
     <string name="forget_guide_tags_desc">限定策略适用的快照范围。将目标标签设为“所有标签”时，策略适用于所有备份快照。选择多个标签时，包含其中任意一个标签的快照均符合条件。</string>
     <string name="forget_guide_grouping_title">快照分组</string>
-    <string name="forget_guide_grouping_desc">选择“所有标签”时，快照按主机和标签组合分组，以避免不同标签的备份集合在执行保留策略时相互影响。指定目标标签时，符合条件的快照按主机分组。</string>
+    <string name="forget_guide_grouping_desc">Controls how matching snapshots are partitioned before retention rules are applied. Enable Group by host to evaluate each device separately, and Group by tags to keep different tag combinations from evicting each other. If you use multiple backup presets with different contents on the same device, assign a distinct tag to each preset so Forget evaluates them separately. Turn both off to evaluate all matching snapshots in a single group.</string>
     <string name="forget_guide_forget_vs_prune_desc">移除 (Forget) 仅从存储库的历史记录中移除快照记录。之后运行清理 (Prune)，才能删除未被引用的数据块，实际释放存储空间。</string>
     <string name="forget_guide_docs_button">Restic 移除 (Forget) 文档</string>
     <!-- Operation Logs -->
@@ -886,7 +973,7 @@
     <string name="condition_chip_battery">电量充足</string>
     <string name="welcome_title">欢迎使用 Restoid</string>
     <string name="welcome_subtitle">由 Restic 提供支持，为您的设备提供加密、去重备份功能。</string>
-    <string name="welcome_access_mode_hint">您可以立即检查 Root 权限，也可以稍后随时在设置中检查。</string>
+    <string name="welcome_access_mode_hint">You can check for root or Shizuku access now or anytime later in Settings.</string>
     <string name="welcome_permissions_title">选择权限</string>
     <string name="welcome_permissions_subtitle">无需授予任何权限即可继续。请根据您要备份的内容，仅授予所需权限。</string>
     <string name="welcome_repo_title">备份存储库</string>
@@ -949,4 +1036,10 @@
     <string name="updates_channel_description">Notifications when a new Restoid version is available</string>
     <string name="updates_notification_title">Restoid v%1$s available</string>
     <string name="updates_notification_text">Tap to view release highlights and update.</string>
+    <!-- Swipe action hints -->
+    <string name="direction_left">left</string>
+    <string name="direction_right">right</string>
+    <string name="home_swipe_hint">Swipe %1$s on a snapshot to restore, or %2$s to forget.</string>
+    <string name="presets_swipe_hint">Swipe %1$s on a preset to run it now, or %2$s to delete.</string>
+    <string name="schedules_swipe_hint">Swipe %1$s on a schedule to run it now, or %2$s to delete.</string>
 </resources>

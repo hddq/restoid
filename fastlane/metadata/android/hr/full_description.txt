@@ -2,7 +2,7 @@ Restoid je moderno rješenje za sigurnosno kopiranje na Androidu usmjereno na pr
 
 Bilo da želite sigurnosno kopirati fotografije na kućni NAS, pohraniti šifrirane snimke u oblak ili sačuvati potpune podatke aplikacija na rootanom uređaju, Restoid vam daje potpunu kontrolu bez pratitelja, oglasa ili vlasničkog zaključavanja.
 
-Root access is completely optional: back up custom folders, photos, documents, contacts, and call logs without root; root access is only needed to back up private app data and Health Connect (Android 14+).
+Root and Shizuku access are optional: back up custom folders, photos, documents, contacts, and call logs without them. Root is only needed for private app data; Root or Shizuku is needed for Health Connect (Android 16+), Android settings, and Wi-Fi networks.
 
 Ključne značajke:
 
@@ -29,15 +29,18 @@ Prilagođene datoteke i mediji
 Kontakti i zapisi poziva
 • Sigurnosno kopirajte i vratite svoje kontakte (uključujući grupe i fotografije) i zapise poziva bez potrebe za root-om; sigurnosne kopije mogu se pokretati ručno ili po automatskom rasporedu.
 
-Health Connect (Root Required, Android 14+)
+Health Connect (Root or Shizuku, Android 16+)
 • Lossless backup and live restore of Health Connect data without rebooting or relying on cloud storage providers.
+
+Android Settings & Wi-Fi Networks (Root or Shizuku)
+• Back up and restore categorized Android settings and saved Wi-Fi networks.
 
 Automatski rasporedi u pozadini
 • Konfigurirajte ponavljajuće rasporede (dnevno, tjedno ili prilagođeni intervali).
 • Pametna ograničenja okidača: Pokrećite samo tijekom punjenja, na Wi-Fi mreži bez ograničenja prometa ili kada su ispunjeni uvjeti baterije.
 
 Precizno i sigurno vraćanje
-• Vratite cijele aplikacije ili određene dijelove (npr. restore data without overwriting the installed APK), custom directories, contacts, call logs, and Health Connect.
+• Vratite cijele aplikacije ili određene dijelove (npr. restore data without overwriting the installed APK), custom directories, contacts, call logs, Android settings, Wi-Fi networks, and Health Connect.
 • Zaštita od vraćanja na stariju verziju sprječava slučajno vraćanje starijih verzija preko novijih.
 
 Bez vezivanja uz dobavljača
