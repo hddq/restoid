@@ -213,6 +213,9 @@ class RestoreViewModel(
 
     private val _allowDowngrade = MutableStateFlow(false)
     val allowDowngrade = _allowDowngrade.asStateFlow()
+
+    private val _restoreInstallSource = MutableStateFlow(true)
+    val restoreInstallSource = _restoreInstallSource.asStateFlow()
     
     private val _restoreAppsEnabled = MutableStateFlow(true)
     val restoreAppsEnabled = _restoreAppsEnabled.asStateFlow()
@@ -258,6 +261,7 @@ class RestoreViewModel(
     init {
         _restoreTypes.value = preferencesRepository.loadRestoreTypes()
         _allowDowngrade.value = preferencesRepository.loadAllowDowngrade()
+        _restoreInstallSource.value = preferencesRepository.loadRestoreInstallSource()
         observeOperationState()
         if (snapshotId.isNotBlank()) {
             loadSnapshotDetails(snapshotId)
@@ -882,6 +886,7 @@ class RestoreViewModel(
         if (_isRestoring.value) return
         preferencesRepository.saveRestoreTypes(_restoreTypes.value)
         preferencesRepository.saveAllowDowngrade(_allowDowngrade.value)
+        preferencesRepository.saveRestoreInstallSource(_restoreInstallSource.value)
 
         val selectedRepoKey = repositoriesRepository.selectedRepository.value
         val selectedRepository = selectedRepoKey?.let { repositoriesRepository.getRepositoryByKey(it) }
@@ -1033,6 +1038,7 @@ class RestoreViewModel(
             snapshotId = currentSnapshot.id,
             restoreTypes = _restoreTypes.value.toSelection(),
             allowDowngrade = _allowDowngrade.value,
+            restoreInstallSource = _restoreInstallSource.value,
             selectedApps = selectedApps.map {
                 RestoreAppSelection(
                     packageName = it.appInfo.packageName,
@@ -1138,6 +1144,10 @@ class RestoreViewModel(
                 }
             }
         }
+    }
+
+    fun setRestoreInstallSource(value: Boolean) {
+        _restoreInstallSource.value = value
     }
 
     fun setRestoreApk(value: Boolean) = _restoreTypes.update { it.copy(apk = value) }

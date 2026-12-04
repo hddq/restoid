@@ -3,6 +3,7 @@ package io.github.hddq.restoid.data
 import android.content.Context
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageInfo
+import android.content.pm.PackageInstaller
 import android.content.pm.PackageManager
 import android.content.pm.PermissionInfo
 import android.os.Build
@@ -238,4 +239,35 @@ class AppInfoRepository(private val context: Context) {
             if (permissionInfo.protection == PermissionInfo.PROTECTION_DANGEROUS) permission else null
         }.distinct().sorted()
     }
+
+    /**
+     * Returns the recorded install source for a package (installer package name and,
+     * on Android 13+, the PackageInstaller packageSource constant).
+     */
+    suspend fun getInstallSource(packageName: String): AppInstallSource = withContext(Dispatchers.IO) {
+        val pm = context.packageManager
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                val info = pm.getInstallSourceInfo(packageName)
+                val installer = info.installingPackageName?.takeIf { it.isNotBlank() }
+                val source = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    info.packageSource.takeIf { it != PackageInstaller.PACKAGE_SOURCE_UNSPECIFIED }
+                } else {
+                    null
+                }
+                AppInstallSource(installerPackageName = installer, packageSource = source)
+            } else {
+                @Suppress("DEPRECATION")
+                val installer = pm.getInstallerPackageName(packageName)?.takeIf { it.isNotBlank() }
+                AppInstallSource(installerPackageName = installer, packageSource = null)
+            }
+        } catch (_: Exception) {
+            AppInstallSource()
+        }
+    }
 }
+
+data class AppInstallSource(
+    val installerPackageName: String? = null,
+    val packageSource: Int? = null
+)

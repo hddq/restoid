@@ -48,6 +48,7 @@ import androidx.compose.material.icons.outlined.SdCard
 import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material.icons.outlined.Smartphone
 import androidx.compose.material.icons.outlined.Storage
+import androidx.compose.material.icons.outlined.Storefront
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -385,6 +386,7 @@ fun RestoreAppsConfigScreen(
     val backupDetails by viewModel.backupDetails.collectAsState()
     val isLoading by viewModel.isLoading.collectAsState()
     val allowDowngrade by viewModel.allowDowngrade.collectAsState()
+    val restoreInstallSource by viewModel.restoreInstallSource.collectAsState()
     val restoreTypes by viewModel.restoreTypes.collectAsState()
     val appRestoreTypes by viewModel.appRestoreTypes.collectAsState()
     val hasRoot by viewModel.hasRoot.collectAsState()
@@ -415,13 +417,22 @@ fun RestoreAppsConfigScreen(
         item(key = "options_section") {
             Column(modifier = Modifier.padding(bottom = 14.dp)) {
                 ExpressiveSectionHeader(title = stringResource(R.string.restore_options_title))
-                TaskRow(
-                    title = stringResource(R.string.allow_downgrade),
-                    icon = Icons.Outlined.History,
-                    checked = allowDowngrade,
-                    onCheckedChange = viewModel::setAllowDowngrade,
-                    shapes = ListItemDefaults.segmentedShapes(index = 0, count = 1)
-                )
+                Column(verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
+                    TaskRow(
+                        title = stringResource(R.string.allow_downgrade),
+                        icon = Icons.Outlined.History,
+                        checked = allowDowngrade,
+                        onCheckedChange = viewModel::setAllowDowngrade,
+                        shapes = ListItemDefaults.segmentedShapes(index = 0, count = 2)
+                    )
+                    TaskRow(
+                        title = stringResource(R.string.restore_install_source),
+                        icon = Icons.Outlined.Storefront,
+                        checked = restoreInstallSource,
+                        onCheckedChange = viewModel::setRestoreInstallSource,
+                        shapes = ListItemDefaults.segmentedShapes(index = 1, count = 2)
+                    )
+                }
             }
         }
 

@@ -525,6 +525,7 @@ class BackupOperationRunner(
             }
 
             throwIfCancelled()
+            val installSource = appInfoRepository.getInstallSource(app.packageName)
             val grantedRuntimePermissions = if (effectiveBackupTypes.permissions) {
                 appInfoRepository.getGrantedRuntimePermissions(app.packageName)
             } else {
@@ -546,6 +547,8 @@ class BackupOperationRunner(
                 versionCode = app.versionCode,
                 versionName = app.versionName,
                 appName = app.name,
+                installerPackageName = installSource.installerPackageName,
+                packageSource = installSource.packageSource,
                 grantedRuntimePermissions = grantedRuntimePermissions,
                 specialAccess = specialAccess,
                 enabledAccessibilityServices = accessibilityServices,

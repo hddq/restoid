@@ -96,6 +96,7 @@ data class RestoreWorkRequest(
     val snapshotId: String,
     val restoreTypes: RestoreTypeSelection,
     val allowDowngrade: Boolean,
+    val restoreInstallSource: Boolean = true,
     val selectedApps: List<RestoreAppSelection>,
     val appRestoreTypes: Map<String, RestoreTypeSelection> = emptyMap(),
     val selectedCustomDirectories: List<String> = emptyList(),

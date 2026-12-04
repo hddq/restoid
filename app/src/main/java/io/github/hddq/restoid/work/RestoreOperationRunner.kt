@@ -403,6 +403,7 @@ class RestoreOperationRunner(
                     onProgress(progressState)
 
                     val appRestoreTypes = effectiveRestoreTypes[packageName] ?: request.restoreTypes
+                    val appMeta = metadata?.apps?.get(packageName)
 
                     if (appRestoreTypes.apk) {
                         throwIfCancelled()
@@ -412,14 +413,19 @@ class RestoreOperationRunner(
 
                         if (apkFiles.isNotEmpty()) {
                             val targetUserId = getCurrentUserId()
-                            val installFlags = buildString {
-                                append("--user $targetUserId ")
-                                if (request.allowDowngrade) append("-r -d") else append("-r")
-                            }
-                            val createResult = Shell.cmd("pm install-create $installFlags").exec()
-                            val sessionId = createResult.out.firstOrNull()?.substringAfterLast('[')?.substringBefore(']')
+                            val installCreateCommands = buildInstallCreateCommands(
+                                targetUserId = targetUserId,
+                                allowDowngrade = request.allowDowngrade,
+                                restoreInstallSource = request.restoreInstallSource,
+                                installerPackageName = appMeta?.installerPackageName,
+                                packageSource = appMeta?.packageSource
+                            )
+                            val sessionId = createInstallSession(
+                                commands = installCreateCommands,
+                                packageName = packageName
+                            )
 
-                            if (createResult.isSuccess && sessionId != null) {
+                            if (sessionId != null) {
                                 var allWritesSucceeded = true
                                 apkFiles.forEachIndexed { splitIndex, apkFile ->
                                     val writeCmd = "pm install-write -S ${apkFile.length()} $sessionId '${splitIndex}_${apkFile.name}' '${apkFile.absolutePath}'"
@@ -463,7 +469,6 @@ class RestoreOperationRunner(
                         }
                     }
 
-                    val appMeta = metadata?.apps?.get(packageName)
                     val permissionsToRestore = if (appRestoreTypes.permissions) {
                         appMeta?.grantedRuntimePermissions.orEmpty()
                     } else {
@@ -1282,4 +1287,63 @@ class RestoreOperationRunner(
             String.format(Locale.US, "%02d:%02d", minutes, secs)
         }
     }
+}
+
+internal fun buildInstallCreateCommands(
+    targetUserId: Int,
+    allowDowngrade: Boolean,
+    restoreInstallSource: Boolean,
+    installerPackageName: String?,
+    packageSource: Int?,
+    sdkInt: Int = Build.VERSION.SDK_INT
+): List<String> {
+    val baseCommand = buildString {
+        append("pm install-create --user ")
+        append(targetUserId)
+        append(if (allowDowngrade) " -r -d" else " -r")
+    }
+    if (!restoreInstallSource) {
+        return listOf(baseCommand)
+    }
+
+    val installer = installerPackageName?.trim()?.takeIf { it.isNotEmpty() }
+    val validPackageSource = packageSource?.takeIf { sdkInt >= Build.VERSION_CODES.TIRAMISU && it > 0 }
+
+    return buildList {
+        if (installer != null && validPackageSource != null) {
+            add("$baseCommand -i ${shellQuote(installer)} --package-source $validPackageSource")
+            add("$baseCommand -i ${shellQuote(installer)}")
+        } else if (installer != null) {
+            add("$baseCommand -i ${shellQuote(installer)}")
+        } else if (validPackageSource != null) {
+            add("$baseCommand --package-source $validPackageSource")
+        }
+        add(baseCommand)
+    }
+}
+
+internal fun createInstallSession(
+    commands: List<String>,
+    packageName: String,
+    runCommand: (String) -> Pair<Boolean, List<String>> = { cmd ->
+        Shell.cmd(cmd).exec().let { it.isSuccess to it.out }
+    }
+): String? {
+    for ((attemptIndex, createCmd) in commands.withIndex()) {
+        val (isSuccess, output) = runCommand(createCmd)
+        val parsedSessionId = output.firstOrNull()
+            ?.substringAfterLast('[')
+            ?.substringBefore(']')
+            ?.takeIf { it.isNotBlank() }
+        if (isSuccess && parsedSessionId != null) {
+            return parsedSessionId
+        }
+        if (attemptIndex < commands.lastIndex) {
+            Log.w(
+                "RestoreOperationRunner",
+                "Failed to create install session for $packageName with '$createCmd'; retrying with fallback"
+            )
+        }
+    }
+    return null
 }
