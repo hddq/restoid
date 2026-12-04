@@ -58,6 +58,9 @@
     <string name="backup_type_special_access_desc">All files access, overlay, device admin, notification access, unrestricted battery, etc.</string>
     <string name="backup_type_accessibility">Accessibility</string>
     <string name="backup_type_accessibility_desc">Enabled accessibility services</string>
+    <string name="backup_type_ssaid">SSAID</string>
+    <string name="backup_type_ssaid_desc">Per-app Android ID</string>
+    <string name="restore_type_ssaid_desc">Per-app Android ID (reboot required to take effect)</string>
     <string name="apps_title">Apps</string>
     <string name="toggle_all">Toggle All</string>
     <string name="backup_include_new_apps_title">Include newly installed apps</string>
@@ -648,6 +651,7 @@
     <string name="backup_item_permissions">Permissions</string>
     <string name="backup_item_special_access">Special access</string>
     <string name="backup_item_accessibility">Accessibility</string>
+    <string name="backup_item_ssaid">SSAID</string>
     <string name="backup_item_unknown">Unknown items</string>
     <string name="backup_item_obb">OBB</string>
     <string name="backup_item_media">Media</string>
@@ -714,6 +718,10 @@
     <string name="restore_failure_special_access_partial">%1$s: Failed to restore some special access: %2$s</string>
     <string name="restore_failure_accessibility_app_not_installed">%1$s: Failed to restore accessibility services because the app is not installed.</string>
     <string name="restore_failure_accessibility_partial">%1$s: Failed to restore some accessibility services: %2$s</string>
+    <string name="restore_failure_ssaid_app_not_installed">%1$s: Failed to restore SSAID because the app is not installed.</string>
+    <string name="restore_failure_ssaid_missing">%1$s: No SSAID found in snapshot.</string>
+    <string name="restore_failure_ssaid_app">%1$s: Failed to restore SSAID (%2$s).</string>
+    <string name="restore_failure_ssaid_batch">Failed to restore SSAIDs: %1$s</string>
     <string name="restore_stage_processing_custom_directories">Processing Custom Directories…</string>
     <string name="restore_failure_custom_directory">Failed to restore custom directory %1$s</string>
     <string name="restore_stage_processing_device_data">Processing Device Data</string>
@@ -739,6 +747,7 @@
         <item quantity="one"> Failed to restore %1$d item.</item>
         <item quantity="other"> Failed to restore %1$d items.</item>
     </plurals>
+    <string name="restore_summary_ssaid_reboot_required">\n\nReboot required: SSAID was restored. Restart your device before opening restored apps for the change to take effect.</string>
     <string name="restore_summary_details">\n\nDetails:\n- %1$s</string>
 
     <string name="maintenance_task_unlock">Unlock</string>

@@ -66,6 +66,7 @@ import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.Dns
+import androidx.compose.material.icons.outlined.Fingerprint
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.FolderOff
 import androidx.compose.material.icons.outlined.History
@@ -555,7 +556,7 @@ fun BackupTypesBottomSheet(
                     description = stringResource(R.string.backup_type_apk_desc),
                     icon = Icons.Outlined.Android,
                     checked = backupTypes.apk,
-                    shapes = ListItemDefaults.segmentedShapes(index = 0, count = 9)
+                    shapes = ListItemDefaults.segmentedShapes(index = 0, count = 10)
                 ) {
                     onBackupTypesChange(backupTypes.copy(apk = it))
                 }
@@ -564,7 +565,7 @@ fun BackupTypesBottomSheet(
                     description = stringResource(R.string.backup_type_data_desc),
                     icon = Icons.Outlined.Storage,
                     checked = backupTypes.data,
-                    shapes = ListItemDefaults.segmentedShapes(index = 1, count = 9)
+                    shapes = ListItemDefaults.segmentedShapes(index = 1, count = 10)
                 ) {
                     onBackupTypesChange(backupTypes.copy(data = it))
                 }
@@ -573,7 +574,7 @@ fun BackupTypesBottomSheet(
                     description = stringResource(R.string.backup_type_device_protected_data_desc),
                     icon = Icons.Outlined.Shield,
                     checked = backupTypes.deviceProtectedData,
-                    shapes = ListItemDefaults.segmentedShapes(index = 2, count = 9)
+                    shapes = ListItemDefaults.segmentedShapes(index = 2, count = 10)
                 ) {
                     onBackupTypesChange(backupTypes.copy(deviceProtectedData = it))
                 }
@@ -582,7 +583,7 @@ fun BackupTypesBottomSheet(
                     description = stringResource(R.string.backup_type_external_data_desc),
                     icon = Icons.Outlined.SdCard,
                     checked = backupTypes.externalData,
-                    shapes = ListItemDefaults.segmentedShapes(index = 3, count = 9)
+                    shapes = ListItemDefaults.segmentedShapes(index = 3, count = 10)
                 ) {
                     onBackupTypesChange(backupTypes.copy(externalData = it))
                 }
@@ -591,7 +592,7 @@ fun BackupTypesBottomSheet(
                     description = stringResource(R.string.backup_type_obb_data_desc),
                     icon = Icons.Outlined.Inventory2,
                     checked = backupTypes.obb,
-                    shapes = ListItemDefaults.segmentedShapes(index = 4, count = 9)
+                    shapes = ListItemDefaults.segmentedShapes(index = 4, count = 10)
                 ) {
                     onBackupTypesChange(backupTypes.copy(obb = it))
                 }
@@ -600,7 +601,7 @@ fun BackupTypesBottomSheet(
                     description = stringResource(R.string.backup_type_media_data_desc),
                     icon = Icons.Outlined.PermMedia,
                     checked = backupTypes.media,
-                    shapes = ListItemDefaults.segmentedShapes(index = 5, count = 9)
+                    shapes = ListItemDefaults.segmentedShapes(index = 5, count = 10)
                 ) {
                     onBackupTypesChange(backupTypes.copy(media = it))
                 }
@@ -609,7 +610,7 @@ fun BackupTypesBottomSheet(
                     description = stringResource(R.string.backup_type_permissions_desc),
                     icon = Icons.Outlined.Key,
                     checked = backupTypes.permissions,
-                    shapes = ListItemDefaults.segmentedShapes(index = 6, count = 9)
+                    shapes = ListItemDefaults.segmentedShapes(index = 6, count = 10)
                 ) {
                     onBackupTypesChange(backupTypes.copy(permissions = it))
                 }
@@ -618,7 +619,7 @@ fun BackupTypesBottomSheet(
                     description = stringResource(R.string.backup_type_special_access_desc),
                     icon = Icons.Outlined.AdminPanelSettings,
                     checked = backupTypes.specialAccess,
-                    shapes = ListItemDefaults.segmentedShapes(index = 7, count = 9)
+                    shapes = ListItemDefaults.segmentedShapes(index = 7, count = 10)
                 ) {
                     onBackupTypesChange(backupTypes.copy(specialAccess = it))
                 }
@@ -627,9 +628,18 @@ fun BackupTypesBottomSheet(
                     description = stringResource(R.string.backup_type_accessibility_desc),
                     icon = Icons.Outlined.AccessibilityNew,
                     checked = backupTypes.accessibility,
-                    shapes = ListItemDefaults.segmentedShapes(index = 8, count = 9)
+                    shapes = ListItemDefaults.segmentedShapes(index = 8, count = 10)
                 ) {
                     onBackupTypesChange(backupTypes.copy(accessibility = it))
+                }
+                BackupTypeToggle(
+                    label = stringResource(R.string.backup_type_ssaid),
+                    description = stringResource(R.string.backup_type_ssaid_desc),
+                    icon = Icons.Outlined.Fingerprint,
+                    checked = backupTypes.ssaid,
+                    shapes = ListItemDefaults.segmentedShapes(index = 9, count = 10)
+                ) {
+                    onBackupTypesChange(backupTypes.copy(ssaid = it))
                 }
             }
         }
@@ -1979,6 +1989,7 @@ fun buildBackupTypesSummary(backupTypes: BackupTypes, context: android.content.C
         if (backupTypes.permissions) add(context.getString(R.string.backup_type_permissions))
         if (backupTypes.specialAccess) add(context.getString(R.string.backup_type_special_access))
         if (backupTypes.accessibility) add(context.getString(R.string.backup_type_accessibility))
+        if (backupTypes.ssaid) add(context.getString(R.string.backup_type_ssaid))
     }.joinToString(", ")
 
     return types.ifBlank { context.getString(R.string.backup_types_none) }

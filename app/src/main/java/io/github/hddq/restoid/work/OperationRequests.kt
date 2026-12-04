@@ -13,7 +13,8 @@ data class BackupTypeSelection(
     val media: Boolean = false,
     val permissions: Boolean = true,
     val specialAccess: Boolean = true,
-    val accessibility: Boolean = true
+    val accessibility: Boolean = true,
+    val ssaid: Boolean = true
 )
 
 @Serializable
@@ -26,7 +27,8 @@ data class RestoreTypeSelection(
     val media: Boolean = false,
     val permissions: Boolean = true,
     val specialAccess: Boolean = true,
-    val accessibility: Boolean = true
+    val accessibility: Boolean = true,
+    val ssaid: Boolean = false
 )
 
 @Serializable

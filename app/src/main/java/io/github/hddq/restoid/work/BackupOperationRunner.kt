@@ -19,6 +19,7 @@ import io.github.hddq.restoid.data.RepositoryBackendType
 import io.github.hddq.restoid.data.ResticBinaryManager
 import io.github.hddq.restoid.data.ResticRepository
 import io.github.hddq.restoid.data.SpecialPermissionsManager
+import io.github.hddq.restoid.data.SsaidManager
 import io.github.hddq.restoid.data.WifiNetworksBackupRepository
 import io.github.hddq.restoid.model.AndroidSettingsBackupMetadata
 import io.github.hddq.restoid.model.AppInfo
@@ -487,6 +488,9 @@ class BackupOperationRunner(
         val anyAccessibility = selectedApps.any {
             (appBackupTypes[it.packageName] ?: backupTypes).accessibility
         }
+        val anySsaid = selectedApps.any {
+            (appBackupTypes[it.packageName] ?: backupTypes).ssaid
+        }
         val specialPermissionsManager = if (anySpecialAccess || anyAccessibility) {
             SpecialPermissionsManager(context)
         } else {
@@ -497,6 +501,11 @@ class BackupOperationRunner(
             includeSpecialAccess = anySpecialAccess,
             includeAccessibility = anyAccessibility
         )
+        val ssaidByPackage = if (anySsaid) {
+            SsaidManager(context).readSsaidMap(currentUserId)
+        } else {
+            emptyMap()
+        }
 
         selectedApps.forEach { app ->
             throwIfCancelled()
@@ -511,6 +520,7 @@ class BackupOperationRunner(
                 if (effectiveBackupTypes.permissions) add("permissions")
                 if (effectiveBackupTypes.specialAccess) add("special_access")
                 if (effectiveBackupTypes.accessibility) add("accessibility")
+                if (effectiveBackupTypes.ssaid) add("ssaid")
             }
             val appPaths = generateFilePathsForApp(app, effectiveBackupTypes)
             val existingAppPaths = appPaths.filter { Shell.cmd("[ -e ${shellQuote(it)} ]").exec().isSuccess }
@@ -541,6 +551,11 @@ class BackupOperationRunner(
             } else {
                 emptyList()
             }
+            val ssaid = if (effectiveBackupTypes.ssaid) {
+                ssaidByPackage[app.packageName]
+            } else {
+                null
+            }
             appMetadataMap[app.packageName] = AppMetadata(
                 size = 0L,
                 types = backupTypesList,
@@ -552,6 +567,7 @@ class BackupOperationRunner(
                 grantedRuntimePermissions = grantedRuntimePermissions,
                 specialAccess = specialAccess,
                 enabledAccessibilityServices = accessibilityServices,
+                ssaid = ssaid,
                 detailedSizes = emptyMap()
             )
         }
@@ -832,7 +848,8 @@ class BackupOperationRunner(
                     backupOptions.media ||
                     backupOptions.permissions ||
                     backupOptions.specialAccess ||
-                    backupOptions.accessibility
+                    backupOptions.accessibility ||
+                    backupOptions.ssaid
         } || request.customDirectories.isNotEmpty() || request.deviceData.anyEnabled()
         if (!hasAnyBackupType) {
             return OperationProgress(

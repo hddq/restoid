@@ -179,7 +179,8 @@ class SnapshotDetailsViewModel(
                 pkg = packageName,
                 hasPermissionBackup = appMeta.grantedRuntimePermissions.isNotEmpty(),
                 hasSpecialAccessBackup = appMeta.hasSpecialAccessBackup(),
-                hasAccessibilityBackup = appMeta.hasAccessibilityBackup()
+                hasAccessibilityBackup = appMeta.hasAccessibilityBackup(),
+                hasSsaidBackup = appMeta.hasSsaidBackup()
             )
 
             val isInstalled = appInfo != null
@@ -218,7 +219,8 @@ class SnapshotDetailsViewModel(
         pkg: String,
         hasPermissionBackup: Boolean,
         hasSpecialAccessBackup: Boolean,
-        hasAccessibilityBackup: Boolean
+        hasAccessibilityBackup: Boolean,
+        hasSsaidBackup: Boolean
     ): List<String> {
         val items = mutableListOf<String>()
         snapshot.paths.forEach { path ->
@@ -239,6 +241,9 @@ class SnapshotDetailsViewModel(
         }
         if (hasAccessibilityBackup && !items.contains(application.getString(R.string.backup_item_accessibility))) {
             items.add(application.getString(R.string.backup_item_accessibility))
+        }
+        if (hasSsaidBackup && !items.contains(application.getString(R.string.backup_item_ssaid))) {
+            items.add(application.getString(R.string.backup_item_ssaid))
         }
         return if (items.isNotEmpty()) items else listOf(application.getString(R.string.backup_item_unknown))
     }
