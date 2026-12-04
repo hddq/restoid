@@ -111,6 +111,7 @@ import io.github.hddq.restoid.model.TaskPreset
 import io.github.hddq.restoid.model.TriggerConditions
 import io.github.hddq.restoid.ui.components.ExpressiveCardGroup
 import io.github.hddq.restoid.ui.components.ExpressiveEmptyState
+import io.github.hddq.restoid.ui.components.ExpressiveInfoFooter
 import io.github.hddq.restoid.ui.components.ExpressiveSectionHeader
 import io.github.hddq.restoid.ui.components.ExpressiveSwipeActionRow
 import io.github.hddq.restoid.ui.components.SwipeAction
@@ -178,6 +179,9 @@ fun SchedulesScreen(
                         }
                     }
                 }
+                ExpressiveInfoFooter(
+                    text = stringResource(R.string.schedules_swipe_hint)
+                )
                 Spacer(Modifier.height(88.dp + contentPadding.calculateBottomPadding()))
             }
         }

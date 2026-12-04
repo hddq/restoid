@@ -132,6 +132,7 @@ import io.github.hddq.restoid.data.ResticState
 import io.github.hddq.restoid.model.AppInfo
 import io.github.hddq.restoid.model.BackupTagRules
 import io.github.hddq.restoid.ui.components.ExpressiveEmptyState
+import io.github.hddq.restoid.ui.components.ExpressiveInfoFooter
 import io.github.hddq.restoid.ui.components.ExpressiveSectionHeader
 import io.github.hddq.restoid.ui.components.ExpressiveSwipeActionRow
 import io.github.hddq.restoid.ui.components.PasswordDialog
@@ -543,6 +544,11 @@ fun HomeScreen(
                                 modifier = Modifier
                                     .animateItem()
                                     .padding(bottom = if (index < filteredSnapshots.size - 1) ListItemDefaults.SegmentedGap else 0.dp)
+                            )
+                        }
+                        item(key = "swipe_hint_footer", contentType = "swipe_hint_footer") {
+                            ExpressiveInfoFooter(
+                                text = stringResource(R.string.home_swipe_hint)
                             )
                         }
                     }

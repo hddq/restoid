@@ -1135,4 +1135,9 @@
     <string name="updates_channel_description">Notifications when a new Restoid version is available</string>
     <string name="updates_notification_title">Restoid v%1$s available</string>
     <string name="updates_notification_text">Tap to view release highlights and update.</string>
+
+    <!-- Swipe action hints -->
+    <string name="home_swipe_hint">Swipe right on a snapshot to restore, or left to forget.</string>
+    <string name="presets_swipe_hint">Swipe right on a preset to run it now, or left to delete.</string>
+    <string name="schedules_swipe_hint">Swipe right on a schedule to run it now, or left to delete.</string>
 </resources>
