@@ -671,6 +671,7 @@ class MainActivity : FragmentActivity() {
                                 factory = SettingsViewModelFactory(
                                     applicationContext,
                                     app.rootRepository,
+                                    app.shizukuRepository,
                                     app.resticBinaryManager,
                                     app.resticRepository,
                                     app.repositoriesRepository,
@@ -921,6 +922,7 @@ class MainActivity : FragmentActivity() {
                                                     factory = SettingsViewModelFactory(
                                                         applicationContext,
                                                         app.rootRepository,
+                                                        app.shizukuRepository,
                                                         app.resticBinaryManager,
                                                         app.resticRepository,
                                                         app.repositoriesRepository,

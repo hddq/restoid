@@ -79,6 +79,7 @@ private data class PendingSftpTrustRequest(
 class SettingsViewModel(
     private val context: android.content.Context,
     private val rootRepository: RootRepository,
+    private val shizukuRepository: ShizukuRepository,
     private val resticBinaryManager: ResticBinaryManager, // Injected Manager
     private val resticRepository: ResticRepository,
     private val repositoriesRepository: RepositoriesRepository,
@@ -90,6 +91,7 @@ class SettingsViewModel(
 ) : ViewModel() {
 
     val hasRoot = rootRepository.hasRoot
+    val shizukuAccessState = shizukuRepository.accessState
     val resticState = resticBinaryManager.resticState
     val rcloneState = resticBinaryManager.rcloneState
 
@@ -201,12 +203,26 @@ class SettingsViewModel(
         }
     }
 
+    fun refreshShizukuAccess() {
+        shizukuRepository.refreshStatus()
+    }
+
+    fun requestShizukuPermission() {
+        shizukuRepository.requestPermission()
+    }
+
+    fun refreshAccess() {
+        shizukuRepository.refreshStatus()
+        refreshRootAccess()
+    }
+
     fun refreshDeviceHostnameState() {
         _customDeviceHostname.value = preferencesRepository.getCustomDeviceHostname()
         _deviceHostname.value = preferencesRepository.getDeviceHostname()
     }
 
     fun refreshSystemState() {
+        shizukuRepository.refreshStatus()
         if (hasRoot.value) {
             viewModelScope.launch {
                 rootRepository.checkRootAccess()

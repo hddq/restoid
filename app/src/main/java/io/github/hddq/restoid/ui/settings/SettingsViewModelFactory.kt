@@ -10,12 +10,14 @@ import io.github.hddq.restoid.data.ResticBinaryManager
 import io.github.hddq.restoid.data.ResticRepository
 import io.github.hddq.restoid.data.RootRepository
 import io.github.hddq.restoid.data.ScheduleRepository
+import io.github.hddq.restoid.data.ShizukuRepository
 import io.github.hddq.restoid.data.StoragePermissionRepository
 import io.github.hddq.restoid.data.LocalNetworkPermissionRepository
 
 class SettingsViewModelFactory(
     private val context: Context,
     private val rootRepository: RootRepository,
+    private val shizukuRepository: ShizukuRepository,
     private val resticBinaryManager: ResticBinaryManager, // New dependency
     private val resticRepository: ResticRepository,
     private val repositoriesRepository: RepositoriesRepository,
@@ -31,6 +33,7 @@ class SettingsViewModelFactory(
             return SettingsViewModel(
                 context,
                 rootRepository,
+                shizukuRepository,
                 resticBinaryManager,
                 resticRepository,
                 repositoriesRepository,

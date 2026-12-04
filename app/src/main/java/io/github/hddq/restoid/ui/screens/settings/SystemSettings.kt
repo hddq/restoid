@@ -46,6 +46,7 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SegmentedListItem
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -64,6 +65,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.hddq.restoid.R
 import io.github.hddq.restoid.data.LocalNetworkPermissionState
 import io.github.hddq.restoid.data.NotificationPermissionState
+import io.github.hddq.restoid.data.ShizukuAccessState
 import io.github.hddq.restoid.data.StoragePermissionState
 import io.github.hddq.restoid.ui.components.ExpressiveCardGroup
 import io.github.hddq.restoid.ui.components.ExpressiveSectionHeader
@@ -81,6 +83,8 @@ fun SystemSettings(
     modifier: Modifier = Modifier
 ) {
     val hasRoot by viewModel.hasRoot.collectAsStateWithLifecycle()
+    val shizukuAccessState by viewModel.shizukuAccessState.collectAsStateWithLifecycle()
+    val hasShizuku = shizukuAccessState == ShizukuAccessState.Granted
     val storagePermissionState by viewModel.storagePermissionState.collectAsStateWithLifecycle()
     val localNetworkPermissionState by viewModel.localNetworkPermissionState.collectAsStateWithLifecycle()
     val notificationPermissionState by viewModel.notificationPermissionState.collectAsStateWithLifecycle()
@@ -107,6 +111,10 @@ fun SystemSettings(
             stringResource(R.string.permissions_summary_root_all_ready)
         hasRoot ->
             pluralStringResource(R.plurals.permissions_summary_root_recommended, missingRecommendedCount, missingRecommendedCount)
+        hasShizuku && missingRecommendedCount == 0 ->
+            stringResource(R.string.permissions_summary_shizuku_all_ready)
+        hasShizuku ->
+            pluralStringResource(R.plurals.permissions_summary_shizuku_recommended, missingRecommendedCount, missingRecommendedCount)
         missingRecommendedCount == 0 ->
             stringResource(R.string.permissions_summary_standard_all_ready)
         else ->
@@ -116,6 +124,7 @@ fun SystemSettings(
     if (showPermissionsSheet) {
         PermissionsBottomSheet(
             hasRoot = hasRoot,
+            shizukuAccessState = shizukuAccessState,
             storagePermissionState = storagePermissionState,
             notificationPermissionState = notificationPermissionState,
             localNetworkPermissionState = localNetworkPermissionState,
@@ -125,6 +134,8 @@ fun SystemSettings(
             showNotificationRow = showNotificationRow,
             showLocalNetworkRow = showLocalNetworkRow,
             onRefreshRoot = { viewModel.refreshRootAccess() },
+            onRequestShizuku = { viewModel.requestShizukuPermission() },
+            onRefreshAccess = { viewModel.refreshAccess() },
             onRequestStorage = {
                 val intent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                     Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION).apply {
@@ -157,6 +168,7 @@ fun SystemSettings(
     SystemSettingsCard(
         hasRoot = hasRoot,
         summaryText = summaryText,
+        hasShizuku = hasShizuku,
         onClick = { showPermissionsSheet = true },
         modifier = modifier
     )
@@ -167,9 +179,11 @@ fun SystemSettings(
 internal fun SystemSettingsCard(
     hasRoot: Boolean,
     summaryText: String,
+    hasShizuku: Boolean = false,
     onClick: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
+    val hasPrivilegedAccess = hasRoot || hasShizuku
     Column(modifier = modifier.fillMaxWidth()) {
         ExpressiveSectionHeader(title = stringResource(R.string.system_title))
         ExpressiveCardGroup {
@@ -180,9 +194,9 @@ internal fun SystemSettingsCard(
                 colors = expressiveListItemColors(),
                 leadingContent = {
                     Icon(
-                        imageVector = if (hasRoot) Icons.Outlined.AdminPanelSettings else Icons.Outlined.Security,
+                        imageVector = if (hasPrivilegedAccess) Icons.Outlined.AdminPanelSettings else Icons.Outlined.Security,
                         contentDescription = null,
-                        tint = if (hasRoot) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                        tint = if (hasPrivilegedAccess) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 },
                 supportingContent = { Text(text = summaryText) },
@@ -202,6 +216,7 @@ internal fun SystemSettingsCard(
 @Composable
 private fun PermissionsBottomSheet(
     hasRoot: Boolean,
+    shizukuAccessState: ShizukuAccessState,
     storagePermissionState: StoragePermissionState,
     notificationPermissionState: NotificationPermissionState,
     localNetworkPermissionState: LocalNetworkPermissionState,
@@ -211,6 +226,8 @@ private fun PermissionsBottomSheet(
     showNotificationRow: Boolean,
     showLocalNetworkRow: Boolean,
     onRefreshRoot: () -> Unit,
+    onRequestShizuku: () -> Unit,
+    onRefreshAccess: () -> Unit,
     onRequestStorage: () -> Unit,
     onRequestNotification: () -> Unit,
     onOpenNotificationSettings: () -> Unit,
@@ -244,7 +261,10 @@ private fun PermissionsBottomSheet(
 
             AccessModeCard(
                 hasRoot = hasRoot,
-                onRefreshRoot = onRefreshRoot
+                shizukuAccessState = shizukuAccessState,
+                onRefreshRoot = onRefreshRoot,
+                onRequestShizuku = onRequestShizuku,
+                onRefreshAccess = onRefreshAccess
             )
 
             Spacer(modifier = Modifier.height(20.dp))
@@ -455,23 +475,42 @@ internal fun PermissionsSectionsContent(
 @Composable
 internal fun AccessModeCard(
     hasRoot: Boolean,
+    shizukuAccessState: ShizukuAccessState = ShizukuAccessState.Unavailable,
     onRefreshRoot: () -> Unit,
+    onRequestShizuku: () -> Unit = {},
+    onRefreshAccess: () -> Unit = onRefreshRoot,
     modifier: Modifier = Modifier
 ) {
-    val containerColor = if (hasRoot) {
+    val hasShizuku = !hasRoot && shizukuAccessState == ShizukuAccessState.Granted
+    val hasPrivilegedAccess = hasRoot || hasShizuku
+
+    val containerColor = if (hasPrivilegedAccess) {
         MaterialTheme.colorScheme.primaryContainer
     } else {
         MaterialTheme.colorScheme.surfaceContainerHigh
     }
-    val contentColor = if (hasRoot) {
+    val contentColor = if (hasPrivilegedAccess) {
         MaterialTheme.colorScheme.onPrimaryContainer
     } else {
         MaterialTheme.colorScheme.onSurface
     }
-    val secondaryTextColor = if (hasRoot) {
+    val secondaryTextColor = if (hasPrivilegedAccess) {
         MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f)
     } else {
         MaterialTheme.colorScheme.onSurfaceVariant
+    }
+
+    val titleRes = when {
+        hasRoot -> R.string.permissions_mode_root_title
+        hasShizuku -> R.string.permissions_mode_shizuku_title
+        else -> R.string.permissions_mode_standard_title
+    }
+    val descriptionRes = when {
+        hasRoot -> R.string.permissions_mode_root_desc
+        hasShizuku -> R.string.permissions_mode_shizuku_desc
+        shizukuAccessState == ShizukuAccessState.PermissionRequired -> R.string.permissions_mode_shizuku_available_desc
+        shizukuAccessState == ShizukuAccessState.Denied -> R.string.permissions_mode_shizuku_denied_desc
+        else -> R.string.permissions_mode_standard_desc
     }
 
     Surface(
@@ -483,27 +522,23 @@ internal fun AccessModeCard(
         Column(modifier = Modifier.padding(16.dp)) {
             Row(verticalAlignment = Alignment.Top) {
                 Icon(
-                    imageVector = if (hasRoot) Icons.Outlined.AdminPanelSettings else Icons.Outlined.Security,
+                    imageVector = if (hasPrivilegedAccess) Icons.Outlined.AdminPanelSettings else Icons.Outlined.Security,
                     contentDescription = null,
-                    tint = if (hasRoot) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.primary,
+                    tint = if (hasPrivilegedAccess) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.primary,
                     modifier = Modifier
                         .padding(end = 12.dp, top = 2.dp)
                         .size(24.dp)
                 )
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = stringResource(
-                            if (hasRoot) R.string.permissions_mode_root_title else R.string.permissions_mode_standard_title
-                        ),
+                        text = stringResource(titleRes),
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.SemiBold,
                         color = contentColor
                     )
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
-                        text = stringResource(
-                            if (hasRoot) R.string.permissions_mode_root_desc else R.string.permissions_mode_standard_desc
-                        ),
+                        text = stringResource(descriptionRes),
                         style = MaterialTheme.typography.bodySmall,
                         color = secondaryTextColor
                     )
@@ -511,12 +546,45 @@ internal fun AccessModeCard(
             }
             if (!hasRoot) {
                 Spacer(modifier = Modifier.height(12.dp))
-                FilledTonalButton(
-                    onClick = onRefreshRoot,
+                Row(
                     modifier = Modifier.align(Alignment.End),
-                    shapes = ButtonDefaults.shapes()
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(stringResource(R.string.action_check_again))
+                    when (shizukuAccessState) {
+                        ShizukuAccessState.Granted -> {
+                            TextButton(
+                                onClick = onRefreshRoot,
+                                colors = ButtonDefaults.textButtonColors(contentColor = contentColor),
+                                shapes = ButtonDefaults.shapes()
+                            ) {
+                                Text(stringResource(R.string.action_check_root))
+                            }
+                        }
+                        ShizukuAccessState.PermissionRequired -> {
+                            TextButton(
+                                onClick = onRefreshRoot,
+                                shapes = ButtonDefaults.shapes()
+                            ) {
+                                Text(stringResource(R.string.action_check_root))
+                            }
+                            FilledTonalButton(
+                                onClick = onRequestShizuku,
+                                shapes = ButtonDefaults.shapes()
+                            ) {
+                                Text(stringResource(R.string.action_grant_shizuku))
+                            }
+                        }
+                        ShizukuAccessState.Denied,
+                        ShizukuAccessState.Unavailable -> {
+                            FilledTonalButton(
+                                onClick = onRefreshAccess,
+                                shapes = ButtonDefaults.shapes()
+                            ) {
+                                Text(stringResource(R.string.action_check_again))
+                            }
+                        }
+                    }
                 }
             }
         }

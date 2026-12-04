@@ -202,6 +202,8 @@ dependencies {
     implementation(libs.androidx.compose.material.icons.extended)
     implementation(libs.libsu.core)
     implementation(libs.libsu.service)
+    implementation(libs.shizuku.api)
+    implementation(libs.shizuku.provider)
     implementation(libs.androidx.lifecycle.viewmodel.compose)
     implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(libs.coil.compose)
