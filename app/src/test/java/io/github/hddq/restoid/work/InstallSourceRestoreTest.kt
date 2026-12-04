@@ -131,4 +131,60 @@ class InstallSourceRestoreTest {
         val decoded = json.decodeFromString<RestoreWorkRequest>(legacyJson)
         assertTrue(decoded.restoreInstallSource)
     }
+
+    @Test
+    fun createInstallSession_immediateSuccess_stopsAfterFirstCommand() {
+        val commands = listOf(
+            "pm install-create --user 0 -r -i 'com.android.vending' --package-source 2",
+            "pm install-create --user 0 -r -i 'com.android.vending'",
+            "pm install-create --user 0 -r"
+        )
+        val executed = mutableListOf<String>()
+
+        val sessionId = createInstallSession(commands, "com.example.app") { cmd ->
+            executed.add(cmd)
+            true to listOf("Success: created install session [12345]")
+        }
+
+        assertEquals("12345", sessionId)
+        assertEquals(listOf(commands[0]), executed)
+    }
+
+    @Test
+    fun createInstallSession_failureThenSuccess_fallsBackAndStopsOnSuccess() {
+        val commands = listOf(
+            "pm install-create --user 0 -r -i 'com.android.vending' --package-source 2",
+            "pm install-create --user 0 -r -i 'com.android.vending'",
+            "pm install-create --user 0 -r"
+        )
+        val executed = mutableListOf<String>()
+
+        val sessionId = createInstallSession(commands, "com.example.app") { cmd ->
+            executed.add(cmd)
+            when (executed.size) {
+                1 -> false to listOf("Error: unknown option --package-source")
+                else -> true to listOf("Success: created install session [67890]")
+            }
+        }
+
+        assertEquals("67890", sessionId)
+        assertEquals(commands.take(2), executed)
+    }
+
+    @Test
+    fun createInstallSession_allAttemptsFail_returnsNullAfterTryingAll() {
+        val commands = listOf(
+            "pm install-create --user 0 -r -i 'com.android.vending'",
+            "pm install-create --user 0 -r"
+        )
+        val executed = mutableListOf<String>()
+
+        val sessionId = createInstallSession(commands, "com.example.app") { cmd ->
+            executed.add(cmd)
+            false to emptyList()
+        }
+
+        assertNull(sessionId)
+        assertEquals(commands, executed)
+    }
 }

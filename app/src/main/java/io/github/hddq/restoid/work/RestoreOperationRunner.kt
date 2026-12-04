@@ -420,24 +420,10 @@ class RestoreOperationRunner(
                                 installerPackageName = appMeta?.installerPackageName,
                                 packageSource = appMeta?.packageSource
                             )
-                            var sessionId: String? = null
-                            for ((attemptIndex, createCmd) in installCreateCommands.withIndex()) {
-                                val createResult = Shell.cmd(createCmd).exec()
-                                val parsedSessionId = createResult.out.firstOrNull()
-                                    ?.substringAfterLast('[')
-                                    ?.substringBefore(']')
-                                    ?.takeIf { it.isNotBlank() }
-                                if (createResult.isSuccess && parsedSessionId != null) {
-                                    sessionId = parsedSessionId
-                                    break
-                                }
-                                if (attemptIndex < installCreateCommands.lastIndex) {
-                                    Log.w(
-                                        "RestoreOperationRunner",
-                                        "Failed to create install session for $packageName with '$createCmd'; retrying with fallback"
-                                    )
-                                }
-                            }
+                            val sessionId = createInstallSession(
+                                commands = installCreateCommands,
+                                packageName = packageName
+                            )
 
                             if (sessionId != null) {
                                 var allWritesSucceeded = true
@@ -1334,4 +1320,30 @@ internal fun buildInstallCreateCommands(
         }
         add(baseCommand)
     }
+}
+
+internal fun createInstallSession(
+    commands: List<String>,
+    packageName: String,
+    runCommand: (String) -> Pair<Boolean, List<String>> = { cmd ->
+        Shell.cmd(cmd).exec().let { it.isSuccess to it.out }
+    }
+): String? {
+    for ((attemptIndex, createCmd) in commands.withIndex()) {
+        val (isSuccess, output) = runCommand(createCmd)
+        val parsedSessionId = output.firstOrNull()
+            ?.substringAfterLast('[')
+            ?.substringBefore(']')
+            ?.takeIf { it.isNotBlank() }
+        if (isSuccess && parsedSessionId != null) {
+            return parsedSessionId
+        }
+        if (attemptIndex < commands.lastIndex) {
+            Log.w(
+                "RestoreOperationRunner",
+                "Failed to create install session for $packageName with '$createCmd'; retrying with fallback"
+            )
+        }
+    }
+    return null
 }
