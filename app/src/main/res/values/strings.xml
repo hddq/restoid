@@ -139,6 +139,10 @@
         <item quantity="one">%1$d network</item>
         <item quantity="other">%1$d networks</item>
     </plurals>
+    <plurals name="device_data_wifi_networks_skipped_count">
+        <item quantity="one">%1$d unsupported skipped</item>
+        <item quantity="other">%1$d unsupported skipped</item>
+    </plurals>
     <string name="device_data_wifi_networks_count_size">%1$s - Size: %2$s</string>
     <string name="settings_category_display">Display &amp; appearance</string>
     <string name="settings_category_display_desc">Dark theme, Night Light, timeout, rotation, font scale, and ambient display</string>

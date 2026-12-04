@@ -1,6 +1,7 @@
 package io.github.hddq.restoid.data
 
 import android.content.Context
+import android.os.Process
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
@@ -69,11 +70,14 @@ class AndroidSettingsBackupRepository(
         }
 
         val requestJson = JSONObject().apply {
+            put("userId", currentAndroidUserId())
             put("categories", JSONArray(targetCategories.toList()))
         }.toString()
 
         val rawResponse = bridgeClient.withBridge { bridge ->
-            bridge.exportSettings(requestJson)
+            runPrivilegedBridgeCallWithCancellation(bridge, shouldStop) {
+                bridge.exportSettings(requestJson)
+            }
         }
         if (shouldStop()) {
             throw IllegalStateException("Android settings export cancelled")
@@ -131,12 +135,15 @@ class AndroidSettingsBackupRepository(
         }
 
         val wrapper = JSONObject().apply {
+            put("userId", currentAndroidUserId())
             put("payload", inputFile.readText())
             put("categories", JSONArray(targetCategories.toList()))
         }.toString()
 
         val rawResponse = bridgeClient.withBridge { bridge ->
-            bridge.importSettings(wrapper)
+            runPrivilegedBridgeCallWithCancellation(bridge, shouldStop) {
+                bridge.importSettings(wrapper)
+            }
         }
         if (shouldStop()) {
             throw IllegalStateException("Android settings restore cancelled")
@@ -155,7 +162,10 @@ class AndroidSettingsBackupRepository(
     }
 
     companion object {
+        private const val PER_USER_RANGE = 100_000
         const val SETTINGS_FILE_NAME = "settings.json"
         const val SETTINGS_RELATIVE_STAGING_PATH = "device-data/android-settings"
+
+        fun currentAndroidUserId(): Int = Process.myUid() / PER_USER_RANGE
     }
 }

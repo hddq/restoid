@@ -147,10 +147,10 @@ fun TaskConfigEditorState.toRunTasksConfig(
             selectAllCalendars = selectAllCalendars,
             selectedCalendarKeys = selectedCalendarKeys,
             healthConnect = deviceDataBackupEnabled && healthConnectBackupEnabled && hasRoot && supportsHealthConnect,
-            androidSettings = deviceDataBackupEnabled && androidSettingsBackupEnabled && hasPrivilegedAccess,
+            androidSettings = deviceDataBackupEnabled && androidSettingsBackupEnabled,
             selectAllSettingsCategories = selectAllSettingsCategories,
             selectedSettingsCategoryKeys = selectedSettingsCategoryKeys,
-            wifiNetworks = deviceDataBackupEnabled && wifiNetworksBackupEnabled && hasPrivilegedAccess
+            wifiNetworks = deviceDataBackupEnabled && wifiNetworksBackupEnabled
         ),
         unlockRepo = maintenance.unlockRepo,
         forgetSnapshots = maintenance.forgetSnapshots,

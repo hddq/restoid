@@ -6,4 +6,5 @@ interface IPrivilegedBridge {
     String importSettings(String payloadJson);
     String exportWifiNetworks();
     String importWifiNetworks(String payloadJson);
+    void cancelCurrentOperation();
 }

@@ -13,6 +13,8 @@ import java.io.BufferedReader
 import java.io.File
 import java.io.InputStreamReader
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicReference
 
 /**
  * Shared privileged bridge implementation used by both [PrivilegedRootService] (libsu)
@@ -25,8 +27,16 @@ class PrivilegedBridgeImpl : IPrivilegedBridge.Stub() {
         encodeDefaults = true
     }
 
+    private val cancelled = AtomicBoolean(false)
+    private val activeProcess = AtomicReference<Process?>(null)
+
     @Volatile
     private var cachedHasLineage: Boolean? = null
+
+    override fun cancelCurrentOperation() {
+        cancelled.set(true)
+        activeProcess.getAndSet(null)?.destroyForcibly()
+    }
 
     override fun hasLineageSettings(): Boolean {
         cachedHasLineage?.let { return it }
@@ -36,8 +46,10 @@ class PrivilegedBridgeImpl : IPrivilegedBridge.Stub() {
     }
 
     override fun exportSettings(requestJson: String): String {
+        cancelled.set(false)
         return try {
             val req = JSONObject(requestJson)
+            val userId = req.optInt("userId", 0)
             val categoriesArray = req.optJSONArray("categories")
             val requestedCategories = linkedSetOf<AndroidSettingsCategory>()
             if (categoriesArray != null) {
@@ -64,15 +76,14 @@ class PrivilegedBridgeImpl : IPrivilegedBridge.Stub() {
             val exportedEntries = mutableListOf<SettingEntry>()
 
             for (ns in namespaces) {
-                val cmd = if (ns.isLineage) {
-                    listOf("settings", "--lineage", "list", ns.cliNamespace)
-                } else {
-                    listOf("settings", "list", ns.cliNamespace)
-                }
+                if (cancelled.get()) return errorJson(ERR_CANCELLED)
+                val cmd = buildSettingsListCommand(ns, userId)
                 val proc = runProcess(cmd)
+                if (cancelled.get()) return errorJson(ERR_CANCELLED)
                 if (proc.exitCode != 0) {
-                    Log.w(TAG, "Failed to list ${ns.wireName} settings: ${proc.stderr}")
-                    continue
+                    val reason = proc.stderr.trim().ifEmpty { "exit code ${proc.exitCode}" }
+                    Log.w(TAG, "Failed to list ${ns.wireName} settings: $reason")
+                    return errorJson("Failed to read ${ns.wireName} settings: $reason")
                 }
                 parseSettingsListOutput(proc.stdout).forEach { (key, value) ->
                     val spec = AndroidSettingsCatalog.findSpec(ns, key) ?: return@forEach
@@ -89,6 +100,7 @@ class PrivilegedBridgeImpl : IPrivilegedBridge.Stub() {
                 }
             }
 
+            if (cancelled.get()) return errorJson(ERR_CANCELLED)
             val lineageVersion = runProcess(listOf("getprop", "ro.lineage.version"))
                 .stdout.trim().takeIf { it.isNotEmpty() }
 
@@ -110,8 +122,10 @@ class PrivilegedBridgeImpl : IPrivilegedBridge.Stub() {
     }
 
     override fun importSettings(payloadJson: String): String {
+        cancelled.set(false)
         return try {
             val wrapper = JSONObject(payloadJson)
+            val userId = wrapper.optInt("userId", 0)
             val rawPayload = wrapper.getString("payload")
             val payload = json.decodeFromString(AndroidSettingsBackupPayload.serializer(), rawPayload)
 
@@ -138,6 +152,7 @@ class PrivilegedBridgeImpl : IPrivilegedBridge.Stub() {
             var failed = 0
 
             for (entry in payload.entries) {
+                if (cancelled.get()) return errorJson(ERR_CANCELLED)
                 val ns = SettingsNamespace.fromWireName(entry.namespace)
                 if (ns == null) {
                     skipped++
@@ -153,15 +168,12 @@ class PrivilegedBridgeImpl : IPrivilegedBridge.Stub() {
                     continue
                 }
 
-                val cmd = if (ns.isLineage) {
-                    listOf("settings", "--lineage", "put", ns.cliNamespace, entry.key, entry.value)
-                } else {
-                    listOf("settings", "put", ns.cliNamespace, entry.key, entry.value)
-                }
+                val cmd = buildSettingsPutCommand(ns, userId, entry.key, entry.value)
                 val proc = runProcess(cmd)
+                if (cancelled.get()) return errorJson(ERR_CANCELLED)
                 if (proc.exitCode == 0) {
                     restored++
-                    applySideEffectsForSetting(ns, entry.key, entry.value)
+                    applySideEffectsForSetting(ns, userId, entry.key, entry.value)
                 } else {
                     Log.w(TAG, "Failed to restore ${entry.namespace}/${entry.key}: ${proc.stderr}")
                     failed++
@@ -180,7 +192,7 @@ class PrivilegedBridgeImpl : IPrivilegedBridge.Stub() {
         }
     }
 
-    private fun applySideEffectsForSetting(ns: SettingsNamespace, key: String, value: String) {
+    private fun applySideEffectsForSetting(ns: SettingsNamespace, userId: Int, key: String, value: String) {
         if (ns == SettingsNamespace.SECURE && key == "ui_night_mode") {
             val modeArg = when (value) {
                 "2" -> "yes"
@@ -199,13 +211,15 @@ class PrivilegedBridgeImpl : IPrivilegedBridge.Stub() {
                 else -> null
             }
             if (overlay != null) {
-                runProcess(listOf("cmd", "overlay", "enable-exclusive", "--category", overlay))
+                runProcess(listOf("cmd", "overlay", "enable-exclusive", "--user", userId.toString(), "--category", overlay))
             }
         }
     }
 
     override fun exportWifiNetworks(): String {
+        cancelled.set(false)
         return try {
+            if (cancelled.get()) return errorJson(ERR_CANCELLED)
             val (networks, skippedCount) = exportWifiViaService()
                 ?: exportWifiFromStoreXml()
                 ?: return errorJson("Unable to read saved Wi-Fi networks")
@@ -227,6 +241,7 @@ class PrivilegedBridgeImpl : IPrivilegedBridge.Stub() {
     }
 
     override fun importWifiNetworks(payloadJson: String): String {
+        cancelled.set(false)
         return try {
             val payload = json.decodeFromString(WifiNetworksBackupPayload.serializer(), payloadJson)
             var restored = 0
@@ -234,6 +249,7 @@ class PrivilegedBridgeImpl : IPrivilegedBridge.Stub() {
             var failed = 0
 
             for (network in payload.networks) {
+                if (cancelled.get()) return errorJson(ERR_CANCELLED)
                 if (network.ssid.isEmpty()) {
                     skipped++
                     continue
@@ -244,6 +260,7 @@ class PrivilegedBridgeImpl : IPrivilegedBridge.Stub() {
                     continue
                 }
                 val proc = runProcess(cmd)
+                if (cancelled.get()) return errorJson(ERR_CANCELLED)
                 if (proc.exitCode == 0) {
                     restored++
                 } else {
@@ -404,39 +421,65 @@ class PrivilegedBridgeImpl : IPrivilegedBridge.Stub() {
     )
 
     private fun runProcess(command: List<String>, timeoutSeconds: Long = 15L): ProcessResult {
+        var process: Process? = null
         return try {
-            val process = ProcessBuilder(command).start()
+            val started = ProcessBuilder(command).start()
+            process = started
+            activeProcess.set(started)
+            if (cancelled.get()) {
+                started.destroyForcibly()
+                return ProcessResult(-1, "", ERR_CANCELLED)
+            }
             val stdout = StringBuilder()
             val stderr = StringBuilder()
             val outThread = Thread {
-                BufferedReader(InputStreamReader(process.inputStream)).use { reader ->
+                BufferedReader(InputStreamReader(started.inputStream)).use { reader ->
                     reader.forEachLine { line -> stdout.appendLine(line) }
                 }
             }
             val errThread = Thread {
-                BufferedReader(InputStreamReader(process.errorStream)).use { reader ->
+                BufferedReader(InputStreamReader(started.errorStream)).use { reader ->
                     reader.forEachLine { line -> stderr.appendLine(line) }
                 }
             }
             outThread.start()
             errThread.start()
-            val finished = process.waitFor(timeoutSeconds, TimeUnit.SECONDS)
+            val finished = started.waitFor(timeoutSeconds, TimeUnit.SECONDS)
             if (!finished) {
-                process.destroyForcibly()
+                started.destroyForcibly()
                 outThread.join(500)
                 errThread.join(500)
                 return ProcessResult(-1, stdout.toString(), "Command timed out: ${command.firstOrNull()}")
             }
             outThread.join(1000)
             errThread.join(1000)
-            ProcessResult(process.exitValue(), stdout.toString(), stderr.toString())
+            ProcessResult(started.exitValue(), stdout.toString(), stderr.toString())
         } catch (t: Throwable) {
             ProcessResult(-1, "", t.message ?: t.javaClass.simpleName)
+        } finally {
+            if (process != null) {
+                activeProcess.compareAndSet(process, null)
+            }
         }
     }
 
     companion object {
         private const val TAG = "PrivilegedBridge"
+        const val ERR_CANCELLED = "Operation cancelled"
+
+        internal fun buildSettingsListCommand(ns: SettingsNamespace, userId: Int): List<String> =
+            if (ns.isLineage) {
+                listOf("settings", "--lineage", "--user", userId.toString(), "list", ns.cliNamespace)
+            } else {
+                listOf("settings", "--user", userId.toString(), "list", ns.cliNamespace)
+            }
+
+        internal fun buildSettingsPutCommand(ns: SettingsNamespace, userId: Int, key: String, value: String): List<String> =
+            if (ns.isLineage) {
+                listOf("settings", "--lineage", "--user", userId.toString(), "put", ns.cliNamespace, key, value)
+            } else {
+                listOf("settings", "--user", userId.toString(), "put", ns.cliNamespace, key, value)
+            }
 
         internal fun parseSettingsListOutput(output: String): Map<String, String> {
             val result = linkedMapOf<String, String>()
@@ -487,6 +530,8 @@ class PrivilegedBridgeImpl : IPrivilegedBridge.Stub() {
             val boolTagRegex = Regex("<boolean name=\"([^\"]+)\" value=\"(true|false)\"\\s*/>")
             val intTagRegex = Regex("<int name=\"([^\"]+)\" value=\"(-?\\d+)\"\\s*/>")
             val byteArrayTagRegex = Regex("<byte-array name=\"([^\"]+)\"[^>]*>([0-9a-fA-F]*)</byte-array>")
+            val wepArrayRegex = Regex("<string-array name=\"WEPKeys\"[^>]*>(.*?)</string-array>", RegexOption.DOT_MATCHES_ALL)
+            val itemValueRegex = Regex("<item\\s+value=\"([^\"]*)\"\\s*/>")
 
             val networks = mutableListOf<WifiNetworkEntry>()
             var skipped = 0
@@ -510,20 +555,40 @@ class PrivilegedBridgeImpl : IPrivilegedBridge.Stub() {
                     continue
                 }
 
+                val wepKeys = wepArrayRegex.find(block)?.groupValues?.get(1)?.let { arrayBody ->
+                    itemValueRegex.findAll(arrayBody)
+                        .map { decodeXmlEntities(it.groupValues[1]) }
+                        .toList()
+                }.orEmpty()
+                val wepTxIndex = ints["WEPTxKeyIndex"] ?: 0
+                val activeWepKey = wepKeys.getOrNull(wepTxIndex)
+                    ?.let { unquoteWifiValue(it) }
+                    ?.takeIf { it.isNotEmpty() && it != "*" }
+                    ?: wepKeys.firstNotNullOfOrNull { unquoteWifiValue(it).takeIf { k -> k.isNotEmpty() && k != "*" } }
+                val hasWepMarker = activeWepKey != null || wepKeys.any { it.isNotEmpty() }
+
                 val psk = strings["PreSharedKey"]?.let { unquoteWifiValue(it) }?.takeIf { it.isNotEmpty() }
                 val securityType = when {
                     8 in keyMgmtBits -> "wpa3"
                     1 in keyMgmtBits || 4 in keyMgmtBits -> "wpa2"
                     9 in keyMgmtBits -> "owe"
+                    0 in keyMgmtBits && hasWepMarker -> "wep"
                     0 in keyMgmtBits -> "open"
                     else -> {
                         skipped++
                         continue
                     }
                 }
-                if ((securityType == "wpa2" || securityType == "wpa3") && psk == null) {
-                    skipped++
-                    continue
+                val secret = when (securityType) {
+                    "wpa2", "wpa3" -> psk ?: run {
+                        skipped++
+                        continue
+                    }
+                    "wep" -> activeWepKey ?: run {
+                        skipped++
+                        continue
+                    }
+                    else -> null
                 }
 
                 val macRand = when (ints["MacRandomizationSetting"]) {
@@ -538,7 +603,7 @@ class PrivilegedBridgeImpl : IPrivilegedBridge.Stub() {
                     WifiNetworkEntry(
                         ssid = ssid,
                         securityType = securityType,
-                        preSharedKey = if (securityType == "wpa2" || securityType == "wpa3") psk else null,
+                        preSharedKey = secret,
                         hiddenSsid = bools["HiddenSSID"] ?: false,
                         metered = ints["MeteredOverride"] == 1,
                         autoJoin = bools["AutoJoinEnabled"] ?: true,

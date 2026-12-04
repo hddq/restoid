@@ -81,7 +81,8 @@ data class AndroidSettingsBackupMetadata(
 data class WifiNetworksBackupMetadata(
     val count: Int,
     val size: Long,
-    val path: String
+    val path: String,
+    val skippedCount: Int = 0
 )
 
 @Serializable

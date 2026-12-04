@@ -49,7 +49,9 @@ class WifiNetworksBackupRepository(
         }
 
         val rawResponse = bridgeClient.withBridge { bridge ->
-            bridge.exportWifiNetworks()
+            runPrivilegedBridgeCallWithCancellation(bridge, shouldStop) {
+                bridge.exportWifiNetworks()
+            }
         }
         if (shouldStop()) {
             throw IllegalStateException("Wi-Fi networks export cancelled")
@@ -90,7 +92,9 @@ class WifiNetworksBackupRepository(
         }
 
         val rawResponse = bridgeClient.withBridge { bridge ->
-            bridge.importWifiNetworks(inputFile.readText())
+            runPrivilegedBridgeCallWithCancellation(bridge, shouldStop) {
+                bridge.importWifiNetworks(inputFile.readText())
+            }
         }
         if (shouldStop()) {
             throw IllegalStateException("Wi-Fi networks restore cancelled")

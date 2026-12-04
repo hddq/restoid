@@ -674,10 +674,17 @@ class BackupOperationRunner(
                 shouldStop = shouldStop
             )
             pathsToBackup.add(exported.outputDir.absolutePath)
+            if (exported.skippedCount > 0) {
+                Log.i(
+                    "BackupOperationRunner",
+                    "Skipped ${exported.skippedCount} unsupported/enterprise Wi-Fi network(s) during export"
+                )
+            }
             WifiNetworksBackupMetadata(
                 count = exported.networkCount,
                 size = exported.totalSizeBytes,
-                path = exported.outputDir.absolutePath
+                path = exported.outputDir.absolutePath,
+                skippedCount = exported.skippedCount
             )
         } else {
             null

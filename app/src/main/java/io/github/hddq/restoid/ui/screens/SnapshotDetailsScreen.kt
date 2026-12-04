@@ -1173,6 +1173,17 @@ fun BackedUpWifiNetworksItem(
     val context = LocalContext.current
     val countText = pluralStringResource(R.plurals.device_data_wifi_networks_count, metadata.count, metadata.count)
     val sizeText = Formatter.formatShortFileSize(context, metadata.size)
+    val baseSummary = stringResource(R.string.device_data_wifi_networks_count_size, countText, sizeText)
+    val summaryText = if (metadata.skippedCount > 0) {
+        val skippedText = pluralStringResource(
+            R.plurals.device_data_wifi_networks_skipped_count,
+            metadata.skippedCount,
+            metadata.skippedCount
+        )
+        "$baseSummary • $skippedText"
+    } else {
+        baseSummary
+    }
     SegmentedListItem(
         shapes = shapes,
         modifier = modifier,
@@ -1187,7 +1198,7 @@ fun BackedUpWifiNetworksItem(
         },
         supportingContent = {
             Text(
-                stringResource(R.string.device_data_wifi_networks_count_size, countText, sizeText),
+                summaryText,
                 style = MaterialTheme.typography.bodySmall
             )
         },

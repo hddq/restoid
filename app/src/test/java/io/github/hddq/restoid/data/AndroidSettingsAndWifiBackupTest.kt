@@ -141,4 +141,58 @@ class AndroidSettingsAndWifiBackupTest {
         assertEquals("open", open!!.securityType)
         assertNull(open.preSharedKey)
     }
+
+    @Test
+    fun parseWifiConfigStoreXml_preservesWepAndNeverDowngradesToOpen() {
+        val xml = """
+            <WifiConfigStoreData>
+              <NetworkList>
+                <Network>
+                  <WifiConfiguration>
+                    <string name="SSID">&quot;LegacyWep&quot;</string>
+                    <int name="WEPTxKeyIndex" value="1" />
+                    <string-array name="WEPKeys" num="4">
+                      <item value="" />
+                      <item value="&quot;wepsecret&quot;" />
+                      <item value="" />
+                      <item value="" />
+                    </string-array>
+                    <byte-array name="AllowedKeyMgmt" num="1">01</byte-array>
+                  </WifiConfiguration>
+                </Network>
+                <Network>
+                  <WifiConfiguration>
+                    <string name="SSID">&quot;MaskedWep&quot;</string>
+                    <string-array name="WEPKeys" num="4">
+                      <item value="*" />
+                      <item value="" />
+                      <item value="" />
+                      <item value="" />
+                    </string-array>
+                    <byte-array name="AllowedKeyMgmt" num="1">01</byte-array>
+                  </WifiConfiguration>
+                </Network>
+              </NetworkList>
+            </WifiConfigStoreData>
+        """.trimIndent()
+
+        val (networks, skipped) = PrivilegedBridgeImpl.parseWifiConfigStoreXml(xml)
+        assertEquals(1, skipped)
+        assertEquals(1, networks.size)
+        assertEquals("LegacyWep", networks[0].ssid)
+        assertEquals("wep", networks[0].securityType)
+        assertEquals("wepsecret", networks[0].preSharedKey)
+    }
+
+    @Test
+    fun buildSettingsCommands_includeUserIdForAospAndLineage() {
+        assertEquals(
+            listOf("settings", "--user", "10", "list", "secure"),
+            PrivilegedBridgeImpl.buildSettingsListCommand(SettingsNamespace.SECURE, 10)
+        )
+        assertEquals(
+            listOf("settings", "--lineage", "--user", "10", "put", "system", "double_tap_sleep_gesture", "1"),
+            PrivilegedBridgeImpl.buildSettingsPutCommand(SettingsNamespace.LINEAGE_SYSTEM, 10, "double_tap_sleep_gesture", "1")
+        )
+    }
 }

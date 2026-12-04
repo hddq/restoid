@@ -12,11 +12,19 @@ import com.topjohnwu.superuser.ipc.RootService
 import io.github.hddq.restoid.BuildConfig
 import io.github.hddq.restoid.privileged.IPrivilegedBridge
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.job
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import rikka.shizuku.Shizuku
+import kotlin.coroutines.coroutineContext
 
 class PrivilegedRootService : RootService() {
     override fun onBind(intent: Intent): IBinder = PrivilegedBridgeImpl()
@@ -31,6 +39,7 @@ class PrivilegedShizukuService : IPrivilegedBridge.Stub() {
     override fun importSettings(payloadJson: String): String = delegate.importSettings(payloadJson)
     override fun exportWifiNetworks(): String = delegate.exportWifiNetworks()
     override fun importWifiNetworks(payloadJson: String): String = delegate.importWifiNetworks(payloadJson)
+    override fun cancelCurrentOperation() = delegate.cancelCurrentOperation()
 }
 
 interface PrivilegedBridgeClient {
@@ -169,5 +178,50 @@ class DefaultPrivilegedBridgeClient(
 
     companion object {
         private const val BIND_TIMEOUT_MS = 15_000L
+    }
+}
+
+internal suspend fun <T> runPrivilegedBridgeCallWithCancellation(
+    bridge: IPrivilegedBridge,
+    shouldStop: () -> Boolean,
+    call: () -> T
+): T = coroutineScope {
+    val parentJob = coroutineContext.job
+    val cancelWatcher = launch(Dispatchers.Default, start = CoroutineStart.UNDISPATCHED) {
+        try {
+            while (isActive) {
+                if (shouldStop()) {
+                    try {
+                        bridge.cancelCurrentOperation()
+                    } catch (_: Throwable) {
+                        // Best-effort cancellation.
+                    }
+                    break
+                }
+                delay(150L)
+            }
+            awaitCancellation()
+        } finally {
+            if (parentJob.isCancelled || shouldStop()) {
+                try {
+                    bridge.cancelCurrentOperation()
+                } catch (_: Throwable) {
+                    // Best-effort cancellation.
+                }
+            }
+        }
+    }
+    try {
+        if (shouldStop()) {
+            try {
+                bridge.cancelCurrentOperation()
+            } catch (_: Throwable) {
+                // Best-effort cancellation.
+            }
+            throw IllegalStateException(PrivilegedBridgeImpl.ERR_CANCELLED)
+        }
+        call()
+    } finally {
+        cancelWatcher.cancel()
     }
 }

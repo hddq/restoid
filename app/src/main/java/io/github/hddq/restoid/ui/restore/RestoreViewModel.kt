@@ -906,8 +906,8 @@ class RestoreViewModel(
         val isHealthConnectSupported = io.github.hddq.restoid.data.HealthConnectBackupRepository.isSupportedEnvironment()
         val hasPrivilegedAccess = hasRoot.value || shizukuAccessState.value == ShizukuAccessState.Granted
         val restoreHealthConnect = _restoreDeviceDataEnabled.value && _healthConnectMetadata.value != null && _restoreHealthConnectEnabled.value && hasRoot.value && isHealthConnectSupported
-        val restoreAndroidSettings = _restoreDeviceDataEnabled.value && _androidSettingsMetadata.value != null && _restoreAndroidSettingsEnabled.value && hasPrivilegedAccess
-        val restoreWifiNetworks = _restoreDeviceDataEnabled.value && _wifiNetworksMetadata.value != null && _restoreWifiNetworksEnabled.value && hasPrivilegedAccess
+        val restoreAndroidSettings = _restoreDeviceDataEnabled.value && _androidSettingsMetadata.value != null && _restoreAndroidSettingsEnabled.value
+        val restoreWifiNetworks = _restoreDeviceDataEnabled.value && _wifiNetworksMetadata.value != null && _restoreWifiNetworksEnabled.value
 
         fun failPreflight(error: String, summary: String = error) {
             _restoreProgress.value = OperationProgress(
@@ -925,6 +925,14 @@ class RestoreViewModel(
 
         if (selectedApps.isEmpty() && selectedCustomDirectories.isEmpty() && !restoreContacts && !restoreCallLogs && !restoreCalendar && !restoreHealthConnect && !restoreAndroidSettings && !restoreWifiNetworks) {
             failPreflight(application.getString(R.string.restore_error_no_items_selected))
+            return
+        }
+
+        if ((restoreAndroidSettings || restoreWifiNetworks) && !hasPrivilegedAccess) {
+            failPreflight(
+                application.getString(R.string.error_privileged_access_required),
+                application.getString(R.string.summary_privileged_access_required)
+            )
             return
         }
 
