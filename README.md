@@ -53,8 +53,9 @@ Whether you want to back up photos to a home NAS, store encrypted snapshots in t
 * 📁 **Custom Files & Media**: Back up personal folders and files (DCIM, Documents, Downloads, or any directory) without requiring root.
 * 👤 **Contacts & Call Logs**: Back up and restore your contacts (including groups and photos) and call logs without requiring root; backups can run manually or on automated schedules.
 * ❤️ **Health Connect (Root or Shizuku Required, Android 16+)**: Lossless backup and live restore of Health Connect data without rebooting or relying on cloud storage providers.
+* ⚙️ **Android Settings & Wi-Fi Networks (Root or Shizuku Required)**: Back up and restore categorized Android system settings and saved Wi-Fi networks.
 * ⏰ **Automated Schedules**: Set up recurring backups with customizable intervals and smart trigger constraints (charging only, unmetered Wi-Fi).
-* 🔄 **Surgical & Safe Restore**: Restore entire apps or specific parts (like app data without overwriting the installed APK), custom directories, or device data (contacts, call logs, and Health Connect), with downgrade protection to prevent version conflicts.
+* 🔄 **Surgical & Safe Restore**: Restore entire apps or specific parts (like app data without overwriting the installed APK), custom directories, or device data (contacts, call logs, Android settings, Wi-Fi networks, and Health Connect), with downgrade protection to prevent version conflicts.
 * 🔓 **Zero Vendor Lock-in**: Restoid uses the standard, native `restic` repository format. You can always access, inspect, mount (`restic mount`), or restore your data on any computer (Linux, macOS, Windows) using the official `restic` CLI—no proprietary container or phone required.
 * 🧹 **Maintenance & Repository Health**: Automated snapshot retention policies (prune old snapshots by day, week, month), repository integrity checks, and stale lock management.
 * 🎨 **Material 3 Expressive UI**: Built with modern Jetpack Compose and Material 3 Expressive design, featuring dynamic theming, smooth animations, and edge-to-edge layout.
@@ -62,7 +63,7 @@ Whether you want to back up photos to a home NAS, store encrypted snapshots in t
 
 ## ⚠️ Requirements
 
-* **Root Access (Optional)**: Root access is only required to back up installed apps and their private data (Health Connect requires Root or Shizuku on Android 16+). Custom folders, photos, documents, contacts, and call logs can be backed up completely without root.
+* **Root & Shizuku Access (Optional)**: Root access is only required to back up installed apps and their private data. Root or [Shizuku](https://shizuku.rikka.app/) is required for Android settings, Wi-Fi networks, and Health Connect (Android 16+). Custom folders, photos, documents, contacts, and call logs can be backed up completely without root or Shizuku.
 * **Android Version**: Minimum SDK 29 (Android 10), with SDK 37 (Android 17) recommended.
 
 ## 🤝 How to Contribute
