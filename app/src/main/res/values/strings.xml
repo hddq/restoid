@@ -978,7 +978,7 @@
     <string name="forget_guide_tags_title">Target tags</string>
     <string name="forget_guide_tags_desc">Scopes which snapshots the policy evaluates. Leaving Target tags set to All tags applies the policy to all backup snapshots. Selecting multiple tags matches snapshots that have any of those tags.</string>
     <string name="forget_guide_grouping_title">Snapshot grouping</string>
-    <string name="forget_guide_grouping_desc">Controls how matching snapshots are partitioned before retention rules are applied. Enable Group by host to evaluate each device separately, and Group by tags to keep different tag combinations from evicting each other. Turn both off to evaluate all matching snapshots in a single group.</string>
+    <string name="forget_guide_grouping_desc">Controls how matching snapshots are partitioned before retention rules are applied. Enable Group by host to evaluate each device separately, and Group by tags to keep different tag combinations from evicting each other. If you use multiple backup presets with different contents on the same device, assign a distinct tag to each preset so Forget evaluates them separately. Turn both off to evaluate all matching snapshots in a single group.</string>
     <string name="forget_guide_forget_vs_prune_desc">Forget only removes snapshot entries from repository history. Run Prune afterward to delete unreferenced data chunks and actually reclaim storage space.</string>
     <string name="forget_guide_docs_button">Restic Forget Documentation</string>
 
