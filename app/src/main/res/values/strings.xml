@@ -68,6 +68,7 @@
 
     <string name="restore_options_title">Restore Options</string>
     <string name="allow_downgrade">Allow Downgrade</string>
+    <string name="restore_install_source">Restore Install Source</string>
     <string name="apps_to_restore_title">Apps to Restore</string>
     <string name="no_app_data_found_in_snapshot">No app data found in this snapshot.</string>
     <string name="restore_backup_version_with_installed">Backup: %1$s -&gt; Installed: %2$s</string>

@@ -387,6 +387,14 @@ class PreferencesRepository(private val context: Context) {
         return prefs.getBoolean("restore_allowDowngrade", false)
     }
 
+    fun saveRestoreInstallSource(restore: Boolean) {
+        prefs.edit().putBoolean("restore_installSource", restore).apply()
+    }
+
+    fun loadRestoreInstallSource(): Boolean {
+        return prefs.getBoolean("restore_installSource", true)
+    }
+
     fun saveRequireAppUnlock(required: Boolean) {
         prefs.edit().putBoolean(KEY_REQUIRE_APP_UNLOCK, required).apply()
     }

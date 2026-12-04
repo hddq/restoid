@@ -143,6 +143,10 @@ data class SpecialAccessMetadata(
  * (e.g., "apk", "data", "user_de").
  * @param versionCode The version code of the app at the time of backup.
  * @param versionName The version name of the app at the time of backup.
+ * @param installerPackageName The package name of the installer that originally installed this app
+ * (e.g., "com.android.vending", "org.fdroid.fdroid"), or null if unavailable.
+ * @param packageSource The Android 13+ PackageInstaller.PACKAGE_SOURCE_* value recorded at backup time,
+ * or null if unavailable/unspecified.
  * @param grantedRuntimePermissions A list of dangerous/runtime permissions that were granted
  * for this app at backup time (e.g., camera, location).
  * @param specialAccess Special app access grants (AppOps, device admin, notification listeners,
@@ -158,6 +162,8 @@ data class AppMetadata(
     val versionCode: Long,
     val versionName: String,
     val appName: String? = null,
+    val installerPackageName: String? = null,
+    val packageSource: Int? = null,
     val grantedRuntimePermissions: List<String> = emptyList(),
     val specialAccess: SpecialAccessMetadata? = null,
     val enabledAccessibilityServices: List<String> = emptyList(),
