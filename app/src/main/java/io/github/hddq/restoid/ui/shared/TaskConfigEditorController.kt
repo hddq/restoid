@@ -1107,6 +1107,7 @@ class TaskConfigEditorController(
     fun setBackupPermissions(value: Boolean) = mutateConfig { recomputeConflicts(it.copy(backupTypes = it.backupTypes.copy(permissions = value))) }
     fun setBackupSpecialAccess(value: Boolean) = mutateConfig { recomputeConflicts(it.copy(backupTypes = it.backupTypes.copy(specialAccess = value))) }
     fun setBackupAccessibility(value: Boolean) = mutateConfig { recomputeConflicts(it.copy(backupTypes = it.backupTypes.copy(accessibility = value))) }
+    fun setBackupSsaid(value: Boolean) = mutateConfig { recomputeConflicts(it.copy(backupTypes = it.backupTypes.copy(ssaid = value))) }
 
     private var loadTagsJob: Job? = null
 

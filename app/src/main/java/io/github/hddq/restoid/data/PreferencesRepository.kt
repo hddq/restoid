@@ -331,6 +331,7 @@ class PreferencesRepository(private val context: Context) {
             putBoolean("backup_permissions", types.permissions)
             putBoolean("backup_specialAccess", types.specialAccess)
             putBoolean("backup_accessibility", types.accessibility)
+            putBoolean("backup_ssaid", types.ssaid)
             apply()
         }
     }
@@ -345,7 +346,8 @@ class PreferencesRepository(private val context: Context) {
             media = prefs.getBoolean("backup_media", false),
             permissions = prefs.getBoolean("backup_permissions", true),
             specialAccess = prefs.getBoolean("backup_specialAccess", true),
-            accessibility = prefs.getBoolean("backup_accessibility", true)
+            accessibility = prefs.getBoolean("backup_accessibility", true),
+            ssaid = prefs.getBoolean("backup_ssaid", true)
         )
     }
 
@@ -361,6 +363,7 @@ class PreferencesRepository(private val context: Context) {
             putBoolean("restore_permissions", types.permissions)
             putBoolean("restore_specialAccess", types.specialAccess)
             putBoolean("restore_accessibility", types.accessibility)
+            putBoolean("restore_ssaid", types.ssaid)
             apply()
         }
     }
@@ -375,7 +378,8 @@ class PreferencesRepository(private val context: Context) {
             media = prefs.getBoolean("restore_media", false),
             permissions = prefs.getBoolean("restore_permissions", true),
             specialAccess = prefs.getBoolean("restore_specialAccess", true),
-            accessibility = prefs.getBoolean("restore_accessibility", true)
+            accessibility = prefs.getBoolean("restore_accessibility", true),
+            ssaid = prefs.getBoolean("restore_ssaid", false)
         )
     }
 

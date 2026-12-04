@@ -21,6 +21,7 @@ import io.github.hddq.restoid.data.ResticBinaryManager
 import io.github.hddq.restoid.data.ResticRepository
 import io.github.hddq.restoid.data.SnapshotInfo
 import io.github.hddq.restoid.data.SpecialPermissionsManager
+import io.github.hddq.restoid.data.SsaidManager
 import io.github.hddq.restoid.data.WifiNetworksBackupRepository
 import io.github.hddq.restoid.ui.shared.OperationProgress
 import io.github.hddq.restoid.util.ResticOutputParser
@@ -71,6 +72,7 @@ class RestoreOperationRunner(
         var passwordFile: File? = null
         var successes = 0
         var failures = 0
+        var ssaidRestoredCount = 0
         val failureDetails = mutableListOf<String>()
 
         val selectedAppPackages = request.selectedApps.map { it.packageName }
@@ -82,7 +84,7 @@ class RestoreOperationRunner(
         val apkRestoreSelected = effectiveRestoreTypes.values.any { it.apk }
         val anyDataRestoreSelected = effectiveRestoreTypes.values.any { it.data || it.deviceProtectedData || it.externalData || it.obb || it.media }
         val metadataRestoreSelected = effectiveRestoreTypes.values.any {
-            it.permissions || it.specialAccess || it.accessibility
+            it.permissions || it.specialAccess || it.accessibility || it.ssaid
         }
         val deviceDataItemCount = (if (request.deviceData.contacts) 1 else 0) +
             (if (request.deviceData.callLogs) 1 else 0) +
@@ -381,6 +383,8 @@ class RestoreOperationRunner(
             if (processingAppsStageIndex != -1) {
                 currentStageNum = processingAppsStageIndex + 1
                 val processingStageTitle = context.getString(R.string.restore_stage_processing_template_apps, currentStageNum, totalStages)
+                val pendingSsaidRestores = linkedMapOf<String, String>()
+                val appSucceededBeforeSsaid = mutableSetOf<String>()
 
                 for ((index, packageName) in selectedAppPackages.withIndex()) {
                     throwIfCancelled()
@@ -479,8 +483,13 @@ class RestoreOperationRunner(
                     } else {
                         emptyList()
                     }
+                    val ssaidToRestore = if (appRestoreTypes.ssaid) {
+                        appMeta?.ssaid?.takeIf { it.isNotBlank() }
+                    } else {
+                        null
+                    }
 
-                    if (permissionsToRestore.isNotEmpty() || specialAccessToRestore != null || accessibilityToRestore.isNotEmpty()) {
+                    if (permissionsToRestore.isNotEmpty() || specialAccessToRestore != null || accessibilityToRestore.isNotEmpty() || ssaidToRestore != null) {
                         val specialPermissionsManager = if (specialAccessToRestore != null || accessibilityToRestore.isNotEmpty()) {
                             SpecialPermissionsManager(context)
                         } else {
@@ -530,9 +539,49 @@ class RestoreOperationRunner(
                         ) {
                             appProcessSuccess = false
                         }
+
+                        if (ssaidToRestore != null) {
+                            if (!installed) {
+                                appProcessSuccess = false
+                                failureDetails.add(context.getString(R.string.restore_failure_ssaid_app_not_installed, appName))
+                            } else {
+                                pendingSsaidRestores[packageName] = ssaidToRestore
+                            }
+                        }
                     }
 
-                    if (appProcessSuccess) successes++ else failures++
+                    if (appProcessSuccess) {
+                        successes++
+                        appSucceededBeforeSsaid.add(packageName)
+                    } else {
+                        failures++
+                    }
+                }
+
+                // Patch settings_ssaid.xml once after all package installs finish so final UIDs exist
+                // and SettingsProvider does not overwrite our edits during subsequent installs.
+                if (pendingSsaidRestores.isNotEmpty()) {
+                    throwIfCancelled()
+                    val ssaidResult = SsaidManager(context).restoreSsaids(getCurrentUserId(), pendingSsaidRestores)
+                    ssaidRestoredCount = ssaidResult.restoredPackages.size
+
+                    for ((pkg, reason) in ssaidResult.failuresByPackage) {
+                        val failedAppName = selectedAppNames[pkg] ?: pkg
+                        failureDetails.add(context.getString(R.string.restore_failure_ssaid_app, failedAppName, reason))
+                        if (appSucceededBeforeSsaid.remove(pkg)) {
+                            successes--
+                            failures++
+                        }
+                    }
+                    if (ssaidResult.globalError != null) {
+                        failureDetails.add(context.getString(R.string.restore_failure_ssaid_batch, ssaidResult.globalError))
+                        for (pkg in pendingSsaidRestores.keys) {
+                            if (pkg !in ssaidResult.restoredPackages && appSucceededBeforeSsaid.remove(pkg)) {
+                                successes--
+                                failures++
+                            }
+                        }
+                    }
                 }
             } else {
                 successes = selectedAppPackages.size
@@ -930,6 +979,9 @@ class RestoreOperationRunner(
                             failures
                         )
                     )
+                }
+                if (ssaidRestoredCount > 0) {
+                    append(context.getString(R.string.restore_summary_ssaid_reboot_required))
                 }
                 if (failureDetails.isNotEmpty()) {
                     append(context.getString(R.string.restore_summary_details, failureDetails.joinToString("\n- ")))

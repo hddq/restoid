@@ -148,6 +148,7 @@ data class SpecialAccessMetadata(
  * @param specialAccess Special app access grants (AppOps, device admin, notification listeners,
  * DND policy access, unrestricted battery) recorded for this app at backup time.
  * @param enabledAccessibilityServices Enabled accessibility service components belonging to this app.
+ * @param ssaid Per-app Settings Secure Android ID (SSAID) recorded at backup time.
  * @param detailedSizes A map detailing the specific sizes of backed up components (e.g. "apk" to bytes)
  * calculated from the restic snapshot.
  */
@@ -161,17 +162,21 @@ data class AppMetadata(
     val grantedRuntimePermissions: List<String> = emptyList(),
     val specialAccess: SpecialAccessMetadata? = null,
     val enabledAccessibilityServices: List<String> = emptyList(),
+    val ssaid: String? = null,
     val detailedSizes: Map<String, Long> = emptyMap()
 ) {
     fun hasSpecialAccessBackup(): Boolean = specialAccess?.isEmpty() == false
 
     fun hasAccessibilityBackup(): Boolean = enabledAccessibilityServices.isNotEmpty()
 
+    fun hasSsaidBackup(): Boolean = !ssaid.isNullOrBlank()
+
     companion object {
         val METADATA_ONLY_BACKUP_TYPES = setOf(
             "permissions",
             "special_access",
-            "accessibility"
+            "accessibility",
+            "ssaid"
         )
     }
 }
