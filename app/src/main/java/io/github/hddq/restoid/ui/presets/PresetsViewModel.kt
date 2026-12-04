@@ -585,6 +585,8 @@ class PresetsViewModel(
     fun refreshAppsList() = editorController.refreshAppsList()
     fun toggleBackupTag(tagName: String) = editorController.toggleBackupTag(tagName)
     fun toggleForgetTag(tagName: String) = editorController.toggleForgetTag(tagName)
+    fun setForgetGroupByHost(enabled: Boolean) = editorController.setForgetGroupByHost(enabled)
+    fun setForgetGroupByTags(enabled: Boolean) = editorController.setForgetGroupByTags(enabled)
 
     suspend fun createTag(name: String, colorArgb: Int): Result<BackupTag> {
         val repoId = currentSelectedRepoId()

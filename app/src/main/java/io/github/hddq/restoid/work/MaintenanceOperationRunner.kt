@@ -95,6 +95,8 @@ class MaintenanceOperationRunner(
                             forgetAllHosts = request.forgetAllHosts,
                             forgetHosts = request.forgetHosts,
                             forgetTags = request.forgetTags,
+                            forgetGroupByHost = request.forgetGroupByHost,
+                            forgetGroupByTags = request.forgetGroupByTags,
                             environmentVariables = repositoryEnvironment,
                             resticOptions = repositoryResticOptions
                         )
