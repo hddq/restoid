@@ -1015,6 +1015,7 @@ private fun RestoreAppListItem(
             Image(
                 painter = rememberAsyncImagePainter(model = app.icon),
                 contentDescription = app.name,
+                alpha = if (isEnabled) 1f else 0.38f,
                 modifier = Modifier.size(48.dp)
             )
         },
@@ -1060,7 +1061,13 @@ private fun RestoreAppListItem(
                     modifier = Modifier
                         .height(24.dp)
                         .width(1.dp)
-                        .background(MaterialTheme.colorScheme.outlineVariant)
+                        .background(
+                            if (isEnabled) {
+                                MaterialTheme.colorScheme.outlineVariant
+                            } else {
+                                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.38f)
+                            }
+                        )
                 )
                 Spacer(Modifier.width(16.dp))
                 Switch(

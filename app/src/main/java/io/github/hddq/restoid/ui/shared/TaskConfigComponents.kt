@@ -99,6 +99,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.ListItemShapes
 import androidx.compose.material3.LoadingIndicator
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
@@ -191,7 +192,7 @@ fun TaskRow(
                 Icon(
                     imageVector = it,
                     contentDescription = null,
-                    tint = if (checked && enabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                    tint = if (checked && enabled) MaterialTheme.colorScheme.primary else LocalContentColor.current
                 )
             }
         },
@@ -221,7 +222,13 @@ fun TaskRow(
                         modifier = Modifier
                             .height(24.dp)
                             .width(1.dp)
-                            .background(MaterialTheme.colorScheme.outlineVariant)
+                            .background(
+                                if (enabled) {
+                                    MaterialTheme.colorScheme.outlineVariant
+                                } else {
+                                    MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.38f)
+                                }
+                            )
                     )
                     Spacer(Modifier.width(16.dp))
                 }

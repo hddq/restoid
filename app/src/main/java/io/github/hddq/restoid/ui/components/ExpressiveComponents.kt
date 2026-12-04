@@ -35,6 +35,7 @@ fun expressiveListItemColors(
     leadingContentColor: Color = MaterialTheme.colorScheme.onSurfaceVariant,
     trailingContentColor: Color = MaterialTheme.colorScheme.onSurfaceVariant,
     supportingContentColor: Color = MaterialTheme.colorScheme.onSurfaceVariant,
+    disabledContainerColor: Color = containerColor,
     selectedContainerColor: Color = MaterialTheme.colorScheme.secondaryContainer,
     selectedContentColor: Color = MaterialTheme.colorScheme.onSecondaryContainer
 ): ListItemColors = ListItemDefaults.segmentedColors(
@@ -43,6 +44,7 @@ fun expressiveListItemColors(
     leadingContentColor = leadingContentColor,
     trailingContentColor = trailingContentColor,
     supportingContentColor = supportingContentColor,
+    disabledContainerColor = disabledContainerColor,
     selectedContainerColor = selectedContainerColor,
     selectedContentColor = selectedContentColor,
     selectedLeadingContentColor = selectedContentColor,
