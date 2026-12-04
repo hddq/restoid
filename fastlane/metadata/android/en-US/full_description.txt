@@ -2,7 +2,7 @@ Restoid is a modern, privacy-focused backup solution for Android powered by the 
 
 Whether you want to back up photos to a home NAS, store encrypted snapshots in the cloud, or preserve full app data on a rooted device, Restoid gives you complete control without trackers, ads, or proprietary lock-in.
 
-Root access is completely optional: back up custom folders, photos, documents, contacts, and call logs without root; root access is only needed to back up private app data and Health Connect (Android 14+).
+Root and Shizuku access are optional: back up custom folders, photos, documents, contacts, and call logs without them. Root is only needed for private app data; Root or Shizuku is needed for Health Connect (Android 16+), Android settings, and Wi-Fi networks.
 
 Key Features:
 
@@ -29,15 +29,18 @@ Custom Files & Media
 Contacts & Call Logs
 • Back up and restore your contacts (including groups and photos) and call logs without requiring root; backups can run manually or on automated schedules.
 
-Health Connect (Root Required, Android 14+)
+Health Connect (Root or Shizuku, Android 16+)
 • Lossless backup and live restore of Health Connect data without rebooting or relying on cloud storage providers.
+
+Android Settings & Wi-Fi Networks (Root or Shizuku)
+• Back up and restore categorized Android settings and saved Wi-Fi networks.
 
 Automated Background Schedules
 • Configure recurring schedules (daily, weekly, or custom intervals).
 • Smart trigger constraints: Run only while charging, on unmetered Wi-Fi, or when battery conditions are met.
 
 Surgical & Safe Restore
-• Restore entire apps or specific parts (e.g. restore data without overwriting the installed APK), custom directories, contacts, call logs, and Health Connect.
+• Restore entire apps or specific parts (e.g. restore data without overwriting the installed APK), custom directories, contacts, call logs, Android settings, Wi-Fi networks, and Health Connect.
 • Downgrade protection prevents accidental restoration of older versions over newer ones.
 
 Zero Vendor Lock-in
