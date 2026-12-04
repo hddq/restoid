@@ -258,27 +258,7 @@ class HealthConnectBackupBridgeImpl : IHealthConnectBackupBridge.Stub() {
             val userHandle = UserHandle.getUserHandleForUid(userId * PER_USER_RANGE)
             val uri = Uri.fromFile(zipFile)
 
-            invokeAidlWithCallback(
-                cbInterface = CB_EMPTY,
-                resultParcelableClass = null
-            ) { cb ->
-                svc.javaClass.getMethod(
-                    "runImport",
-                    UserHandle::class.java,
-                    Uri::class.java,
-                    Class.forName(CB_EMPTY)
-                ).invoke(svc, userHandle, uri, cb)
-            }
-
-            val importState = queryImportState(svc, userHandle)
-            if (importState != 0) {
-                val reason = when (importState) {
-                    2 -> "Invalid Health Connect backup file"
-                    3 -> "Backup database version is newer than this device's Health Connect version"
-                    else -> "Health Connect import failed (state=$importState)"
-                }
-                return errorJson(reason)
-            }
+            runImportAndVerify(svc, userHandle, uri)?.let { return errorJson(it) }
 
             JSONObject().apply {
                 put("ok", true)
@@ -305,27 +285,7 @@ class HealthConnectBackupBridgeImpl : IHealthConnectBackupBridge.Stub() {
             val userHandle = UserHandle.getUserHandleForUid(userId * PER_USER_RANGE)
             val uri = Uri.parse(contentUriString)
 
-            invokeAidlWithCallback(
-                cbInterface = CB_EMPTY,
-                resultParcelableClass = null
-            ) { cb ->
-                svc.javaClass.getMethod(
-                    "runImport",
-                    UserHandle::class.java,
-                    Uri::class.java,
-                    Class.forName(CB_EMPTY)
-                ).invoke(svc, userHandle, uri, cb)
-            }
-
-            val importState = queryImportState(svc, userHandle)
-            if (importState != 0) {
-                val reason = when (importState) {
-                    2 -> "Invalid Health Connect backup file"
-                    3 -> "Backup database version is newer than this device's Health Connect version"
-                    else -> "Health Connect import failed (state=$importState)"
-                }
-                return errorJson(reason)
-            }
+            runImportAndVerify(svc, userHandle, uri)?.let { return errorJson(it) }
 
             JSONObject().apply {
                 put("ok", true)
@@ -415,7 +375,42 @@ class HealthConnectBackupBridgeImpl : IHealthConnectBackupBridge.Stub() {
         return ctor.newInstance(uri, periodInDays)
     }
 
-    private fun queryImportState(svc: Any, userHandle: UserHandle): Int {
+    private fun runImportAndVerify(svc: Any, userHandle: UserHandle, uri: Uri): String? {
+        invokeAidlWithCallback(
+            cbInterface = CB_EMPTY,
+            resultParcelableClass = null,
+            startupCheckSeconds = IMPORT_START_CHECK_SECONDS,
+            onStartupCheck = {
+                val status = runCatching { queryImportStatus(svc, userHandle, STATUS_TIMEOUT_SECONDS) }.getOrNull()
+                if (status != null && !status.second) {
+                    throw IllegalStateException(ERR_IMPORT_NOT_ENABLED)
+                }
+            }
+        ) { cb ->
+            svc.javaClass.getMethod(
+                "runImport",
+                UserHandle::class.java,
+                Uri::class.java,
+                Class.forName(CB_EMPTY)
+            ).invoke(svc, userHandle, uri, cb)
+        }
+
+        val importState = queryImportStatus(svc, userHandle)?.first ?: 0
+        if (importState != 0) {
+            return when (importState) {
+                2 -> "Invalid Health Connect backup file"
+                3 -> "Backup database version is newer than this device's Health Connect version"
+                else -> "Health Connect import failed (state=$importState)"
+            }
+        }
+        return null
+    }
+
+    private fun queryImportStatus(
+        svc: Any,
+        userHandle: UserHandle,
+        timeoutSeconds: Long = CALLBACK_TIMEOUT_SECONDS
+    ): Pair<Int, Boolean>? {
         val getImportStatusMethod = try {
             svc.javaClass.getMethod(
                 "getImportStatus",
@@ -423,19 +418,26 @@ class HealthConnectBackupBridgeImpl : IHealthConnectBackupBridge.Stub() {
                 Class.forName(CB_IMPORT_STATUS)
             )
         } catch (_: NoSuchMethodException) {
-            return 0
+            return null
         } catch (_: ClassNotFoundException) {
-            return 0
+            return null
         }
 
         val status = invokeAidlWithCallback(
             cbInterface = CB_IMPORT_STATUS,
-            resultParcelableClass = CLS_IMPORT_STATUS
+            resultParcelableClass = CLS_IMPORT_STATUS,
+            timeoutSeconds = timeoutSeconds
         ) { cb ->
             getImportStatusMethod.invoke(svc, userHandle, cb)
         } ?: throw IllegalStateException("Health Connect returned null import status")
 
-        return status.javaClass.getMethod("getDataImportState").invoke(status) as Int
+        val stateMethod = runCatching { status.javaClass.getMethod("getDataImportState") }.getOrNull()
+            ?: status.javaClass.getMethod("getDataImportError")
+        val state = stateMethod.invoke(status) as Int
+        val ongoing = runCatching {
+            status.javaClass.getMethod("isImportOngoing").invoke(status) as? Boolean
+        }.getOrNull() ?: true
+        return state to ongoing
     }
 
     private fun getHealthConnectService(): Any? {
@@ -449,6 +451,9 @@ class HealthConnectBackupBridgeImpl : IHealthConnectBackupBridge.Stub() {
     private fun invokeAidlWithCallback(
         cbInterface: String,
         resultParcelableClass: String?,
+        timeoutSeconds: Long = CALLBACK_TIMEOUT_SECONDS,
+        startupCheckSeconds: Long = 0L,
+        onStartupCheck: (() -> Unit)? = null,
         invoke: (Any) -> Unit
     ): Any? {
         val out = AtomicReference<Any?>()
@@ -492,7 +497,18 @@ class HealthConnectBackupBridgeImpl : IHealthConnectBackupBridge.Stub() {
         val cbProxy = stub.getMethod("asInterface", IBinder::class.java).invoke(null, binder)!!
         invoke(cbProxy)
 
-        if (!latch.await(CALLBACK_TIMEOUT_SECONDS, TimeUnit.SECONDS)) {
+        val completed = if (startupCheckSeconds > 0L && onStartupCheck != null && startupCheckSeconds < timeoutSeconds) {
+            if (latch.await(startupCheckSeconds, TimeUnit.SECONDS)) {
+                true
+            } else {
+                onStartupCheck()
+                latch.await(timeoutSeconds - startupCheckSeconds, TimeUnit.SECONDS)
+            }
+        } else {
+            latch.await(timeoutSeconds, TimeUnit.SECONDS)
+        }
+
+        if (!completed) {
             throw IllegalStateException("Timed out waiting for Health Connect service response")
         }
         errOut.get()?.let { throw IllegalStateException(it) }
@@ -519,6 +535,8 @@ class HealthConnectBackupBridgeImpl : IHealthConnectBackupBridge.Stub() {
         private const val SYSTEM_UID = 1000
         private const val PER_USER_RANGE = 100_000
         private const val CALLBACK_TIMEOUT_SECONDS = 300L
+        private const val IMPORT_START_CHECK_SECONDS = 5L
+        private const val STATUS_TIMEOUT_SECONDS = 5L
 
         private const val STAGED_IMPORT_ZIP_NAME = "restoid_import.zip"
 
@@ -528,6 +546,8 @@ class HealthConnectBackupBridgeImpl : IHealthConnectBackupBridge.Stub() {
         private const val ERR_PRIMARY_USER_ONLY = "Health Connect backup and restore is only supported for the primary Android user"
         private const val ERR_SCHEDULED_EXPORT_ACTIVE =
             "Disable Health Connect scheduled export in system settings before backing up with Shizuku, or use root access"
+        private const val ERR_IMPORT_NOT_ENABLED =
+            "Health Connect import is not enabled on this Android build"
 
         private const val CB_EMPTY = "android.health.connect.aidl.IEmptyResponseCallback"
         private const val CB_IMPORT_STATUS = "android.health.connect.exportimport.IImportStatusCallback"
