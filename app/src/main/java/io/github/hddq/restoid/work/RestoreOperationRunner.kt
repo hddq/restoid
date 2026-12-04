@@ -818,11 +818,8 @@ class RestoreOperationRunner(
                     val settingsSourceDir = androidSettingsBackupPath
                         ?.let { File(tempRestoreDir, it.trimStart('/')) }
                         ?.takeIf { File(it, AndroidSettingsBackupRepository.SETTINGS_FILE_NAME).exists() }
-                        ?: tempRestoreDir.walkTopDown().firstOrNull {
-                            it.isFile && it.name == AndroidSettingsBackupRepository.SETTINGS_FILE_NAME
-                        }?.parentFile
 
-                    if (settingsSourceDir != null && File(settingsSourceDir, AndroidSettingsBackupRepository.SETTINGS_FILE_NAME).exists()) {
+                    if (settingsSourceDir != null) {
                         val stageFraction = completedDeviceDataItems.toFloat() / totalDeviceDataItems.toFloat()
                         progressState = progressState.copy(
                             stageTitle = processingStageTitle,
@@ -863,11 +860,8 @@ class RestoreOperationRunner(
                     val wifiSourceDir = wifiNetworksBackupPath
                         ?.let { File(tempRestoreDir, it.trimStart('/')) }
                         ?.takeIf { File(it, WifiNetworksBackupRepository.WIFI_NETWORKS_FILE_NAME).exists() }
-                        ?: tempRestoreDir.walkTopDown().firstOrNull {
-                            it.isFile && it.name == WifiNetworksBackupRepository.WIFI_NETWORKS_FILE_NAME
-                        }?.parentFile
 
-                    if (wifiSourceDir != null && File(wifiSourceDir, WifiNetworksBackupRepository.WIFI_NETWORKS_FILE_NAME).exists()) {
+                    if (wifiSourceDir != null) {
                         val stageFraction = completedDeviceDataItems.toFloat() / totalDeviceDataItems.toFloat()
                         progressState = progressState.copy(
                             stageTitle = processingStageTitle,

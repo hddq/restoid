@@ -1,6 +1,8 @@
 package io.github.hddq.restoid.data
 
+import android.content.AttributionSource
 import android.net.wifi.WifiConfiguration
+import android.net.wifi.WifiManager
 import android.os.Build
 import android.os.Bundle
 import android.os.IBinder
@@ -261,10 +263,11 @@ class PrivilegedBridgeImpl : IPrivilegedBridge.Stub() {
                 }
                 val proc = runProcess(cmd)
                 if (cancelled.get()) return errorJson(ERR_CANCELLED)
-                if (proc.exitCode == 0) {
+                if (proc.exitCode == 0 && !outputIndicatesWifiFailure(proc.stdout, proc.stderr)) {
                     restored++
                 } else {
-                    Log.w(TAG, "Failed to restore Wi-Fi network '${network.ssid}': ${proc.stderr}")
+                    val detail = (proc.stderr.ifBlank { proc.stdout }).trim()
+                    Log.w(TAG, "Failed to restore Wi-Fi network '${network.ssid}': $detail")
                     failed++
                 }
             }
@@ -317,13 +320,24 @@ class PrivilegedBridgeImpl : IPrivilegedBridge.Stub() {
 
     private fun invokeGetPrivilegedConfiguredNetworks(wifiManager: Any, callingPackage: String): Any? {
         val methods = wifiManager.javaClass.methods.filter { it.name == "getPrivilegedConfiguredNetworks" }
+        val extras = Bundle().apply {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                val key = runCatching {
+                    WifiManager::class.java.getField("EXTRA_PARAM_KEY_ATTRIBUTION_SOURCE").get(null) as? String
+                }.getOrNull() ?: "EXTRA_PARAM_KEY_ATTRIBUTION_SOURCE"
+                val attributionSource = AttributionSource.Builder(android.os.Process.myUid())
+                    .setPackageName(callingPackage)
+                    .build()
+                putParcelable(key, attributionSource)
+            }
+        }
         for (method in methods) {
             val params = method.parameterTypes
             val result = runCatching {
                 when (params.size) {
                     2 -> method.invoke(wifiManager, callingPackage, null)
                     3 -> {
-                        val third = if (params[2] == Bundle::class.java) Bundle() else null
+                        val third = if (params[2] == Bundle::class.java) extras else null
                         method.invoke(wifiManager, callingPackage, null, third)
                     }
                     else -> null
@@ -373,6 +387,11 @@ class PrivilegedBridgeImpl : IPrivilegedBridge.Stub() {
             field.getBoolean(config)
         }.getOrDefault(true)
 
+        val shared = runCatching {
+            val field = WifiConfiguration::class.java.getField("shared")
+            field.getBoolean(config)
+        }.getOrDefault(true)
+
         val macRand = runCatching {
             val field = WifiConfiguration::class.java.getField("macRandomizationSetting")
             when (field.getInt(config)) {
@@ -391,21 +410,43 @@ class PrivilegedBridgeImpl : IPrivilegedBridge.Stub() {
             hiddenSsid = config.hiddenSSID,
             metered = metered,
             autoJoin = autoJoin,
+            shared = shared,
             macRandomization = macRand
         )
     }
 
     private fun exportWifiFromStoreXml(): Pair<List<WifiNetworkEntry>, Int>? {
-        val candidates = listOf(
+        val userId = android.os.Binder.getCallingUid() / 100_000
+        val sharedStore = listOf(
             File("/data/misc/apexdata/com.android.wifi/WifiConfigStore.xml"),
             File("/data/misc/wifi/WifiConfigStore.xml")
-        )
-        val xmlFile = candidates.firstOrNull { it.isFile && it.canRead() } ?: return null
-        return runCatching {
-            parseWifiConfigStoreXml(xmlFile.readText())
-        }.onFailure { e ->
-            Log.w(TAG, "Failed to parse ${xmlFile.absolutePath}: ${e.message}")
-        }.getOrNull()
+        ).firstOrNull { it.isFile && it.canRead() }
+        val userStore = listOf(
+            File("/data/misc_ce/$userId/apexdata/com.android.wifi/WifiConfigStore.xml"),
+            File("/data/misc_ce/$userId/wifi/WifiConfigStore.xml")
+        ).firstOrNull { it.isFile && it.canRead() }
+
+        if (sharedStore == null && userStore == null) return null
+
+        val merged = linkedMapOf<Pair<String, String>, WifiNetworkEntry>()
+        var totalSkipped = 0
+        sharedStore?.let { file ->
+            runCatching { parseWifiConfigStoreXml(file.readText(), defaultShared = true) }
+                .onSuccess { (nets, skipped) ->
+                    totalSkipped += skipped
+                    nets.forEach { merged[it.ssid to it.securityType] = it }
+                }
+                .onFailure { e -> Log.w(TAG, "Failed to parse ${file.absolutePath}: ${e.message}") }
+        }
+        userStore?.let { file ->
+            runCatching { parseWifiConfigStoreXml(file.readText(), defaultShared = false) }
+                .onSuccess { (nets, skipped) ->
+                    totalSkipped += skipped
+                    nets.forEach { merged[it.ssid to it.securityType] = it }
+                }
+                .onFailure { e -> Log.w(TAG, "Failed to parse ${file.absolutePath}: ${e.message}") }
+        }
+        return merged.values.toList() to totalSkipped
     }
 
     private fun errorJson(message: String): String =
@@ -517,6 +558,7 @@ class PrivilegedBridgeImpl : IPrivilegedBridge.Stub() {
             if (network.metered) cmd.add("-m")
             if (!network.autoJoin) cmd.add("-d")
             if (network.hiddenSsid) cmd.add("-h")
+            if (!network.shared) cmd.add("-p")
             network.macRandomization?.takeIf { it in setOf("auto", "none", "persistent", "non_persistent") }?.let {
                 cmd.add("-r")
                 cmd.add(it)
@@ -524,7 +566,19 @@ class PrivilegedBridgeImpl : IPrivilegedBridge.Stub() {
             return cmd
         }
 
-        internal fun parseWifiConfigStoreXml(xml: String): Pair<List<WifiNetworkEntry>, Int> {
+        internal fun outputIndicatesWifiFailure(stdout: String, stderr: String): Boolean {
+            val combined = "$stdout\n$stderr"
+            return combined.contains("Save failed", ignoreCase = true) ||
+                combined.contains("Failed", ignoreCase = true) ||
+                combined.contains("Error", ignoreCase = true) ||
+                combined.contains("Invalid", ignoreCase = true) ||
+                combined.contains("Exception", ignoreCase = true)
+        }
+
+        internal fun parseWifiConfigStoreXml(
+            xml: String,
+            defaultShared: Boolean = true
+        ): Pair<List<WifiNetworkEntry>, Int> {
             val networkBlockRegex = Regex("<WifiConfiguration>(.*?)</WifiConfiguration>", RegexOption.DOT_MATCHES_ALL)
             val stringTagRegex = Regex("<string name=\"([^\"]+)\">(.*?)</string>")
             val boolTagRegex = Regex("<boolean name=\"([^\"]+)\" value=\"(true|false)\"\\s*/>")
@@ -607,6 +661,7 @@ class PrivilegedBridgeImpl : IPrivilegedBridge.Stub() {
                         hiddenSsid = bools["HiddenSSID"] ?: false,
                         metered = ints["MeteredOverride"] == 1,
                         autoJoin = bools["AutoJoinEnabled"] ?: true,
+                        shared = bools["Shared"] ?: defaultShared,
                         macRandomization = macRand
                     )
                 )

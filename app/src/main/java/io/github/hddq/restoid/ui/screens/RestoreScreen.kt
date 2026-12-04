@@ -768,7 +768,7 @@ internal fun RestoreDeviceDataConfigContent(
         snapshotSettingsCategories.mapTo(linkedSetOf()) { it.key }
     }
     val androidSettingsAvailable = androidSettingsMetadata != null && hasPrivilegedAccess
-    val androidSettingsChecked = androidSettingsAvailable && restoreAndroidSettingsEnabled
+    val androidSettingsChecked = androidSettingsMetadata != null && restoreAndroidSettingsEnabled
     val androidSettingsSubtitle = when {
         androidSettingsMetadata == null -> stringResource(R.string.device_data_not_in_snapshot)
         !hasPrivilegedAccess -> stringResource(R.string.device_data_privileged_access_required)
@@ -788,7 +788,7 @@ internal fun RestoreDeviceDataConfigContent(
     }
 
     val wifiNetworksAvailable = wifiNetworksMetadata != null && hasPrivilegedAccess
-    val wifiNetworksChecked = wifiNetworksAvailable && restoreWifiNetworksEnabled
+    val wifiNetworksChecked = wifiNetworksMetadata != null && restoreWifiNetworksEnabled
     val wifiNetworksSubtitle = when {
         wifiNetworksMetadata == null -> stringResource(R.string.device_data_not_in_snapshot)
         !hasPrivilegedAccess -> stringResource(R.string.device_data_privileged_access_required)
@@ -890,13 +890,17 @@ internal fun RestoreDeviceDataConfigContent(
                     subtitle = androidSettingsSubtitle,
                     icon = Icons.Outlined.Tune,
                     checked = androidSettingsChecked,
-                    onCheckedChange = onAndroidSettingsEnabledChange,
+                    onCheckedChange = { enabled ->
+                        if (!enabled || androidSettingsAvailable) {
+                            onAndroidSettingsEnabledChange(enabled)
+                        }
+                    },
                     onNavigate = if (androidSettingsAvailable) {
                         { showAndroidSettingsOptionsSheet = true }
                     } else {
                         null
                     },
-                    enabled = androidSettingsAvailable,
+                    enabled = androidSettingsAvailable || androidSettingsChecked,
                     shapes = ListItemDefaults.segmentedShapes(index = 4, count = 6)
                 )
                 TaskRow(
@@ -904,8 +908,12 @@ internal fun RestoreDeviceDataConfigContent(
                     subtitle = wifiNetworksSubtitle,
                     icon = Icons.Outlined.Wifi,
                     checked = wifiNetworksChecked,
-                    onCheckedChange = onWifiNetworksEnabledChange,
-                    enabled = wifiNetworksAvailable,
+                    onCheckedChange = { enabled ->
+                        if (!enabled || wifiNetworksAvailable) {
+                            onWifiNetworksEnabledChange(enabled)
+                        }
+                    },
+                    enabled = wifiNetworksAvailable || wifiNetworksChecked,
                     shapes = ListItemDefaults.segmentedShapes(index = 5, count = 6)
                 )
             }

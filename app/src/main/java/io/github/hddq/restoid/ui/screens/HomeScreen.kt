@@ -1013,13 +1013,14 @@ internal fun SnapshotItem(
                     if (hasWifiNetworks) addDeviceBadge(Icons.Outlined.Wifi, R.string.device_data_wifi_networks)
                 }
 
-                val displayableAppCount = if (apps != null && apps.isNotEmpty()) appCount else 0
-                val totalSlotsNeeded = displayableAppCount + fixedBadges.size
-                val hasOverflow = totalSlotsNeeded > maxIconsPossible
+                val availableAppIcons = apps?.size ?: 0
+                val unshownInstalledOrMissingApps = (appCount - availableAppIcons).coerceAtLeast(0)
+                val totalSlotsNeeded = availableAppIcons + fixedBadges.size + (if (unshownInstalledOrMissingApps > 0) 1 else 0)
+                val hasOverflow = totalSlotsNeeded > maxIconsPossible || unshownInstalledOrMissingApps > 0
                 val visibleSlots = if (hasOverflow) (maxIconsPossible - 1).coerceAtLeast(0) else maxIconsPossible
-                val shownAppsCount = displayableAppCount.coerceAtMost(visibleSlots)
+                val shownAppsCount = availableAppIcons.coerceAtMost(visibleSlots)
                 val shownFixedCount = (visibleSlots - shownAppsCount).coerceAtLeast(0).coerceAtMost(fixedBadges.size)
-                val overflowCount = (displayableAppCount - shownAppsCount) + (fixedBadges.size - shownFixedCount)
+                val overflowCount = (appCount - shownAppsCount).coerceAtLeast(0) + (fixedBadges.size - shownFixedCount)
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),

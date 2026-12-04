@@ -75,10 +75,11 @@ class AndroidSettingsAndWifiBackupTest {
             hiddenSsid = true,
             metered = true,
             autoJoin = false,
+            shared = false,
             macRandomization = "persistent"
         )
         assertEquals(
-            listOf("cmd", "wifi", "add-network", "My Home WiFi", "wpa3", "s3cr3t!pass", "-m", "-d", "-h", "-r", "persistent"),
+            listOf("cmd", "wifi", "add-network", "My Home WiFi", "wpa3", "s3cr3t!pass", "-m", "-d", "-h", "-p", "-r", "persistent"),
             PrivilegedBridgeImpl.buildWifiAddNetworkCommand(wpa3)
         )
 
@@ -194,5 +195,12 @@ class AndroidSettingsAndWifiBackupTest {
             listOf("settings", "--lineage", "--user", "10", "put", "system", "double_tap_sleep_gesture", "1"),
             PrivilegedBridgeImpl.buildSettingsPutCommand(SettingsNamespace.LINEAGE_SYSTEM, 10, "double_tap_sleep_gesture", "1")
         )
+    }
+
+    @Test
+    fun outputIndicatesWifiFailure_detectsSaveFailedWithZeroExitCode() {
+        assertTrue(PrivilegedBridgeImpl.outputIndicatesWifiFailure("Save failed\n", ""))
+        assertTrue(PrivilegedBridgeImpl.outputIndicatesWifiFailure("", "Error: invalid passphrase"))
+        assertEquals(false, PrivilegedBridgeImpl.outputIndicatesWifiFailure("Successfully added network\n", ""))
     }
 }

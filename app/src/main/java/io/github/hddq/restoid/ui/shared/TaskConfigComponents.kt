@@ -2820,14 +2820,18 @@ fun DeviceDataConfigScreen(
                     title = stringResource(R.string.device_data_android_settings),
                     subtitle = androidSettingsSubtitle,
                     icon = Icons.Outlined.Tune,
-                    checked = hasPrivilegedAccess && androidSettingsEnabled,
-                    onCheckedChange = onAndroidSettingsEnabledChange,
+                    checked = androidSettingsEnabled,
+                    onCheckedChange = { enabled ->
+                        if (!enabled || hasPrivilegedAccess) {
+                            onAndroidSettingsEnabledChange(enabled)
+                        }
+                    },
                     onNavigate = if (hasPrivilegedAccess) {
                         { showAndroidSettingsOptionsSheet = true }
                     } else {
                         null
                     },
-                    enabled = hasPrivilegedAccess,
+                    enabled = hasPrivilegedAccess || androidSettingsEnabled,
                     shapes = ListItemDefaults.segmentedShapes(index = 4, count = 6)
                 )
                 TaskRow(
@@ -2838,9 +2842,13 @@ fun DeviceDataConfigScreen(
                         null
                     },
                     icon = Icons.Outlined.Wifi,
-                    checked = hasPrivilegedAccess && wifiNetworksEnabled,
-                    onCheckedChange = onWifiNetworksEnabledChange,
-                    enabled = hasPrivilegedAccess,
+                    checked = wifiNetworksEnabled,
+                    onCheckedChange = { enabled ->
+                        if (!enabled || hasPrivilegedAccess) {
+                            onWifiNetworksEnabledChange(enabled)
+                        }
+                    },
+                    enabled = hasPrivilegedAccess || wifiNetworksEnabled,
                     shapes = ListItemDefaults.segmentedShapes(index = 5, count = 6)
                 )
             }

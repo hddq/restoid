@@ -69,7 +69,23 @@ class DefaultPrivilegedBridgeClient(
 
     override suspend fun <T> withBridge(block: suspend (IPrivilegedBridge) -> T): T {
         return when {
-            hasRoot() -> withRootBridge(block)
+            hasRoot() -> {
+                var blockStarted = false
+                try {
+                    withRootBridge { bridge ->
+                        blockStarted = true
+                        block(bridge)
+                    }
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (e: Throwable) {
+                    if (!blockStarted && hasShizuku()) {
+                        withShizukuBridge(block)
+                    } else {
+                        throw e
+                    }
+                }
+            }
             hasShizuku() -> withShizukuBridge(block)
             else -> throw IllegalStateException("Root or Shizuku access is required")
         }

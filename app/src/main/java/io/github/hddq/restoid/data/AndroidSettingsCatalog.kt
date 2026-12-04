@@ -70,6 +70,7 @@ data class WifiNetworkEntry(
     val hiddenSsid: Boolean = false,
     val metered: Boolean = false,
     val autoJoin: Boolean = true,
+    val shared: Boolean = true,
     val macRandomization: String? = null
 )
 
