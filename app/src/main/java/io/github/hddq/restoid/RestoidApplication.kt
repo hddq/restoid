@@ -19,6 +19,8 @@ class RestoidApplication : Application() {
 
     lateinit var rootRepository: RootRepository
         private set
+    lateinit var shizukuRepository: ShizukuRepository
+        private set
     lateinit var storagePermissionRepository: io.github.hddq.restoid.data.StoragePermissionRepository
     lateinit var localNetworkPermissionRepository: LocalNetworkPermissionRepository
         private set
@@ -97,6 +99,7 @@ class RestoidApplication : Application() {
             isShellBusy = { operationRuntimeRepository.state.value.isRunning },
             checkMutex = shellOperationMutex
         )
+        shizukuRepository = ShizukuRepository()
         operationLogRepository = OperationLogRepository(applicationContext)
         operationWorkRepository = OperationWorkRepository(
             applicationContext,

@@ -458,10 +458,15 @@
 
     <string name="permissions_and_access_title">Permissions &amp; access</string>
     <string name="permissions_summary_root_all_ready">Root active • Core permissions granted</string>
+    <string name="permissions_summary_shizuku_all_ready">Shizuku active • Core permissions granted</string>
     <string name="permissions_summary_standard_all_ready">Standard mode • Core permissions granted</string>
     <plurals name="permissions_summary_root_recommended">
         <item quantity="one">Root active • %1$d recommended</item>
         <item quantity="other">Root active • %1$d recommended</item>
+    </plurals>
+    <plurals name="permissions_summary_shizuku_recommended">
+        <item quantity="one">Shizuku active • %1$d recommended</item>
+        <item quantity="other">Shizuku active • %1$d recommended</item>
     </plurals>
     <plurals name="permissions_summary_standard_recommended">
         <item quantity="one">Standard mode • %1$d recommended</item>
@@ -469,8 +474,12 @@
     </plurals>
     <string name="permissions_mode_root_title">Root access active</string>
     <string name="permissions_mode_root_desc">Full access enabled for apps, app data, and storage.</string>
+    <string name="permissions_mode_shizuku_title">Shizuku access active</string>
+    <string name="permissions_mode_shizuku_desc">Shizuku access is granted for privileged features that don\'t require root.</string>
+    <string name="permissions_mode_shizuku_available_desc">Shizuku is running. Grant Shizuku access, or grant root to also back up apps and app data.</string>
+    <string name="permissions_mode_shizuku_denied_desc">Shizuku access was denied. Allow Restoid in your Shizuku app, then check again.</string>
     <string name="permissions_mode_standard_title">Standard mode (No root)</string>
-    <string name="permissions_mode_standard_desc">Folders, contacts, call logs, and calendar work without root. Grant root to also back up apps and app data.</string>
+    <string name="permissions_mode_standard_desc">Folders, contacts, call logs, and calendar work without root. Grant root or start Shizuku for additional access.</string>
     <string name="permissions_section_device_data">Device data</string>
     <string name="permissions_status_granted">Granted</string>
     <string name="permissions_status_covered_by_root">Covered by root access</string>
@@ -486,6 +495,8 @@
     <string name="permissions_calendar_title">Calendar</string>
     <string name="permissions_calendar_description">Optional. Needed to back up and restore calendars.</string>
     <string name="action_check_again">Check again</string>
+    <string name="action_check_root">Check root</string>
+    <string name="action_grant_shizuku">Grant Shizuku</string>
     <string name="action_allow">Allow</string>
 
     <string name="storage_permission_disabled">All files access required</string>
@@ -986,7 +997,7 @@
 
     <string name="welcome_title">Welcome to Restoid</string>
     <string name="welcome_subtitle">Encrypted, deduplicated backups for your device, powered by Restic.</string>
-    <string name="welcome_access_mode_hint">You can check for root access now or anytime later in Settings.</string>
+    <string name="welcome_access_mode_hint">You can check for root or Shizuku access now or anytime later in Settings.</string>
     <string name="welcome_permissions_title">Choose permissions</string>
     <string name="welcome_permissions_subtitle">None of these are required to continue. Grant only what you need for the things you want to back up.</string>
     <string name="welcome_repo_title">Backup repository</string>

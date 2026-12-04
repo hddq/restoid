@@ -76,6 +76,7 @@ import io.github.hddq.restoid.R
 import io.github.hddq.restoid.data.LocalNetworkPermissionState
 import io.github.hddq.restoid.data.LocalRepository
 import io.github.hddq.restoid.data.ResticState
+import io.github.hddq.restoid.data.ShizukuAccessState
 import io.github.hddq.restoid.data.StoragePermissionState
 import io.github.hddq.restoid.ui.components.FolderPickerSheet
 import io.github.hddq.restoid.ui.screens.settings.AccessModeCard
@@ -96,6 +97,7 @@ fun WelcomeScreen(
     modifier: Modifier = Modifier
 ) {
     val hasRoot by viewModel.hasRoot.collectAsStateWithLifecycle()
+    val shizukuAccessState by viewModel.shizukuAccessState.collectAsStateWithLifecycle()
     val storagePermissionState by viewModel.storagePermissionState.collectAsStateWithLifecycle()
     val notificationPermissionState by viewModel.notificationPermissionState.collectAsStateWithLifecycle()
     val localNetworkPermissionState by viewModel.localNetworkPermissionState.collectAsStateWithLifecycle()
@@ -307,7 +309,10 @@ fun WelcomeScreen(
             when (page) {
                 0 -> WelcomeIntroStep(
                     hasRoot = hasRoot,
-                    onRefreshRoot = { viewModel.refreshRootAccess() }
+                    shizukuAccessState = shizukuAccessState,
+                    onRefreshRoot = { viewModel.refreshRootAccess() },
+                    onRequestShizuku = { viewModel.requestShizukuPermission() },
+                    onRefreshAccess = { viewModel.refreshAccess() }
                 )
                 1 -> WelcomePermissionsStep(
                     hasRoot = hasRoot,
@@ -378,7 +383,10 @@ fun WelcomeScreen(
 @Composable
 private fun WelcomeIntroStep(
     hasRoot: Boolean,
+    shizukuAccessState: ShizukuAccessState,
     onRefreshRoot: () -> Unit,
+    onRequestShizuku: () -> Unit,
+    onRefreshAccess: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     Column(
@@ -419,7 +427,10 @@ private fun WelcomeIntroStep(
 
         AccessModeCard(
             hasRoot = hasRoot,
-            onRefreshRoot = onRefreshRoot
+            shizukuAccessState = shizukuAccessState,
+            onRefreshRoot = onRefreshRoot,
+            onRequestShizuku = onRequestShizuku,
+            onRefreshAccess = onRefreshAccess
         )
 
         Spacer(modifier = Modifier.height(12.dp))
