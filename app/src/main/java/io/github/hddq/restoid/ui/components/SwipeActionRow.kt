@@ -19,7 +19,9 @@ import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
@@ -82,8 +84,23 @@ fun ExpressiveSwipeActionRow(
         }
     )
 
-    LaunchedEffect(dismissState.targetValue) {
-        if (dismissState.targetValue != SwipeToDismissBoxValue.Settled) {
+    val armedDirection by remember(dismissState) {
+        derivedStateOf {
+            val direction = dismissState.dismissDirection
+            if (
+                dismissState.currentValue == SwipeToDismissBoxValue.Settled &&
+                direction != SwipeToDismissBoxValue.Settled &&
+                dismissState.progress >= SWIPE_TRIGGER_THRESHOLD_FRACTION
+            ) {
+                direction
+            } else {
+                SwipeToDismissBoxValue.Settled
+            }
+        }
+    }
+
+    LaunchedEffect(armedDirection) {
+        if (armedDirection != SwipeToDismissBoxValue.Settled) {
             hapticFeedback.performHapticFeedback(HapticFeedbackType.GestureThresholdActivate)
         }
     }
@@ -125,7 +142,7 @@ fun ExpressiveSwipeActionRow(
             }
 
             if (action != null && direction != SwipeToDismissBoxValue.Settled) {
-                val isArmed = dismissState.targetValue == direction
+                val isArmed = armedDirection == direction
                 val motionScheme = MaterialTheme.motionScheme
                 val backgroundColor by animateColorAsState(
                     targetValue = if (isArmed) {
