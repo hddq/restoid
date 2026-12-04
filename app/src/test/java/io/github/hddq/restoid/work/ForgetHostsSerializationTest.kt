@@ -28,7 +28,9 @@ class ForgetHostsSerializationTest {
             keepMonthly = 6,
             forgetAllHosts = false,
             forgetHosts = listOf("Pixel 8", "Galaxy Tab"),
-            forgetTags = listOf("daily", "photos")
+            forgetTags = listOf("daily", "photos"),
+            forgetGroupByHost = false,
+            forgetGroupByTags = true
         )
 
         val encoded = json.encodeToString(config)
@@ -37,6 +39,8 @@ class ForgetHostsSerializationTest {
         assertFalse(decoded.forgetAllHosts)
         assertEquals(listOf("Pixel 8", "Galaxy Tab"), decoded.forgetHosts)
         assertEquals(listOf("daily", "photos"), decoded.forgetTags)
+        assertFalse(decoded.forgetGroupByHost)
+        assertTrue(decoded.forgetGroupByTags)
     }
 
     @Test
@@ -62,6 +66,8 @@ class ForgetHostsSerializationTest {
 
         assertTrue(decoded.forgetAllHosts)
         assertTrue(decoded.forgetHosts.isEmpty())
+        assertTrue(decoded.forgetGroupByHost)
+        assertTrue(decoded.forgetGroupByTags)
     }
 
     @Test
@@ -88,6 +94,8 @@ class ForgetHostsSerializationTest {
 
         assertTrue(decoded.forgetAllHosts)
         assertTrue(decoded.forgetHosts.isEmpty())
+        assertTrue(decoded.forgetGroupByHost)
+        assertTrue(decoded.forgetGroupByTags)
     }
 
     @Test
@@ -104,12 +112,16 @@ class ForgetHostsSerializationTest {
             keepWeekly = 0,
             keepMonthly = 0,
             forgetAllHosts = false,
-            forgetHosts = listOf("Pixel-8")
+            forgetHosts = listOf("Pixel-8"),
+            forgetGroupByHost = true,
+            forgetGroupByTags = false
         )
 
         val decoded = json.decodeFromString<MaintenanceWorkRequest>(json.encodeToString(request))
         assertFalse(decoded.forgetAllHosts)
         assertEquals(listOf("Pixel-8"), decoded.forgetHosts)
+        assertTrue(decoded.forgetGroupByHost)
+        assertFalse(decoded.forgetGroupByTags)
 
         val legacyJson = """
             {
@@ -130,5 +142,7 @@ class ForgetHostsSerializationTest {
         assertTrue(legacyDecoded.forgetAllHosts)
         assertTrue(legacyDecoded.forgetHosts.isEmpty())
         assertTrue(legacyDecoded.forgetTags.isEmpty())
+        assertTrue(legacyDecoded.forgetGroupByHost)
+        assertTrue(legacyDecoded.forgetGroupByTags)
     }
 }

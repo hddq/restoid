@@ -203,6 +203,11 @@
     <string name="run_tasks_forget_subtitle">Keep last %1$d, daily %2$d, weekly %3$d, monthly %4$d</string>
     <string name="forget_section_retention_policy">Retention policy</string>
     <string name="forget_section_hosts">Hosts</string>
+    <string name="forget_section_grouping">Grouping</string>
+    <string name="forget_group_by_host_title">Group by host</string>
+    <string name="forget_group_by_host_desc">Apply retention rules separately for each device host</string>
+    <string name="forget_group_by_tags_title">Group by tags</string>
+    <string name="forget_group_by_tags_desc">Apply retention rules separately for each tag combination</string>
     <string name="forget_hosts_all_title">All hosts</string>
     <string name="forget_hosts_this_device">This device</string>
     <string name="forget_hosts_manual_entry">Added manually</string>
@@ -242,6 +247,8 @@
     <string name="forget_dry_run_status_remove">Would remove</string>
     <string name="forget_dry_run_status_keep">Keep</string>
     <string name="forget_dry_run_status_keep_with_reasons">Keep · %1$s</string>
+    <string name="forget_dry_run_group_all">All snapshots</string>
+    <string name="forget_dry_run_group_untagged">Untagged</string>
     <string name="forget_hosts_sheet_title">Select hosts</string>
     <string name="forget_hosts_sheet_empty">No hosts available yet. Refresh hosts or add a hostname manually.</string>
     <string name="forget_hosts_toggle_all_title">Toggle all devices</string>
@@ -894,7 +901,7 @@
     <string name="forget_guide_tags_title">Target tags</string>
     <string name="forget_guide_tags_desc">Scopes which snapshots the policy evaluates. Leaving Target tags set to All tags applies the policy to all backup snapshots. Selecting multiple tags matches snapshots that have any of those tags.</string>
     <string name="forget_guide_grouping_title">Snapshot grouping</string>
-    <string name="forget_guide_grouping_desc">When All tags is selected, snapshots are grouped by host and tag combination so separate tagged backup sets do not evict each other. When specific Target tags are selected, matching snapshots are grouped by host.</string>
+    <string name="forget_guide_grouping_desc">Controls how matching snapshots are partitioned before retention rules are applied. Enable Group by host to evaluate each device separately, and Group by tags to keep different tag combinations from evicting each other. Turn both off to evaluate all matching snapshots in a single group.</string>
     <string name="forget_guide_forget_vs_prune_desc">Forget only removes snapshot entries from repository history. Run Prune afterward to delete unreferenced data chunks and actually reclaim storage space.</string>
     <string name="forget_guide_docs_button">Restic Forget Documentation</string>
 

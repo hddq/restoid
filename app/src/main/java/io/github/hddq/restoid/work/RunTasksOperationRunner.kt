@@ -155,7 +155,9 @@ class RunTasksOperationRunner(
                     keepMonthly = request.keepMonthly,
                     forgetAllHosts = request.forgetAllHosts,
                     forgetHosts = request.forgetHosts,
-                    forgetTags = request.forgetTags
+                    forgetTags = request.forgetTags,
+                    forgetGroupByHost = request.forgetGroupByHost,
+                    forgetGroupByTags = request.forgetGroupByTags
                 )
 
                 val result = maintenanceRunner.run(

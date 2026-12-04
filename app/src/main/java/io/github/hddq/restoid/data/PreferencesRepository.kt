@@ -52,6 +52,8 @@ class PreferencesRepository(private val context: Context) {
                 "maintenance_forgetTags",
                 io.github.hddq.restoid.model.BackupTagRules.sanitizeBackupTags(state.forgetTags).joinToString(",")
             )
+            putBoolean("maintenance_forgetGroupByHost", state.forgetGroupByHost)
+            putBoolean("maintenance_forgetGroupByTags", state.forgetGroupByTags)
             apply()
         }
     }
@@ -93,7 +95,9 @@ class PreferencesRepository(private val context: Context) {
             keepMonthly = prefs.getInt("maintenance_keepMonthly", 6),
             forgetAllHosts = forgetAllHosts,
             forgetHosts = forgetHosts,
-            forgetTags = forgetTags
+            forgetTags = forgetTags,
+            forgetGroupByHost = prefs.getBoolean("maintenance_forgetGroupByHost", true),
+            forgetGroupByTags = prefs.getBoolean("maintenance_forgetGroupByTags", true)
         )
     }
 

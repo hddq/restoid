@@ -106,7 +106,9 @@ data class MaintenanceWorkRequest(
     val keepMonthly: Int,
     val forgetAllHosts: Boolean = true,
     val forgetHosts: List<String> = emptyList(),
-    val forgetTags: List<String> = emptyList()
+    val forgetTags: List<String> = emptyList(),
+    val forgetGroupByHost: Boolean = true,
+    val forgetGroupByTags: Boolean = true
 )
 
 @Serializable
@@ -132,7 +134,9 @@ data class RunTasksConfig(
     val keepMonthly: Int = 0,
     val forgetAllHosts: Boolean = true,
     val forgetHosts: List<String> = emptyList(),
-    val forgetTags: List<String> = emptyList()
+    val forgetTags: List<String> = emptyList(),
+    val forgetGroupByHost: Boolean = true,
+    val forgetGroupByTags: Boolean = true
 )
 
 @Serializable
@@ -160,6 +164,8 @@ data class RunTasksWorkRequest(
     val forgetAllHosts: Boolean = true,
     val forgetHosts: List<String> = emptyList(),
     val forgetTags: List<String> = emptyList(),
+    val forgetGroupByHost: Boolean = true,
+    val forgetGroupByTags: Boolean = true,
     val presetName: String? = null,
     val scheduleName: String? = null,
     val requireUnmeteredNetwork: Boolean = false
@@ -205,6 +211,8 @@ fun RunTasksConfig.toWorkRequest(
         forgetAllHosts = forgetAllHosts,
         forgetHosts = normalizedForgetHosts,
         forgetTags = BackupTagRules.sanitizeBackupTags(forgetTags),
+        forgetGroupByHost = forgetGroupByHost,
+        forgetGroupByTags = forgetGroupByTags,
         presetName = presetName,
         scheduleName = scheduleName,
         requireUnmeteredNetwork = requireUnmeteredNetwork

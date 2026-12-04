@@ -88,7 +88,71 @@ class ResticRepositoryForgetCommandTest {
 
         assertTrue(result.isSuccess)
         assertEquals(
-            "forget --keep-last 5 --group-by host --tag 'restoid,backup,daily' --tag 'restoid,backup,Bob'\"'\"'s Tag'",
+            "forget --keep-last 5 --group-by host,tags --tag 'restoid,backup,daily' --tag 'restoid,backup,Bob'\"'\"'s Tag'",
+            result.getOrNull()
+        )
+    }
+
+    @Test
+    fun buildForgetCommand_groupByHostOnly_emitsHostGrouping() {
+        val repository = createRepository()
+
+        val result = repository.buildForgetCommand(
+            keepLast = 5,
+            keepDaily = 0,
+            keepWeekly = 0,
+            keepMonthly = 0,
+            forgetAllHosts = true,
+            forgetTags = listOf("daily"),
+            forgetGroupByHost = true,
+            forgetGroupByTags = false
+        )
+
+        assertTrue(result.isSuccess)
+        assertEquals(
+            "forget --keep-last 5 --group-by host --tag 'restoid,backup,daily'",
+            result.getOrNull()
+        )
+    }
+
+    @Test
+    fun buildForgetCommand_groupByTagsOnly_emitsTagsGrouping() {
+        val repository = createRepository()
+
+        val result = repository.buildForgetCommand(
+            keepLast = 5,
+            keepDaily = 0,
+            keepWeekly = 0,
+            keepMonthly = 0,
+            forgetAllHosts = true,
+            forgetGroupByHost = false,
+            forgetGroupByTags = true
+        )
+
+        assertTrue(result.isSuccess)
+        assertEquals(
+            "forget --keep-last 5 --group-by tags --tag 'restoid,backup'",
+            result.getOrNull()
+        )
+    }
+
+    @Test
+    fun buildForgetCommand_groupByNone_emitsEmptyGroupBy() {
+        val repository = createRepository()
+
+        val result = repository.buildForgetCommand(
+            keepLast = 5,
+            keepDaily = 0,
+            keepWeekly = 0,
+            keepMonthly = 0,
+            forgetAllHosts = true,
+            forgetGroupByHost = false,
+            forgetGroupByTags = false
+        )
+
+        assertTrue(result.isSuccess)
+        assertEquals(
+            "forget --keep-last 5 --group-by '' --tag 'restoid,backup'",
             result.getOrNull()
         )
     }
@@ -146,7 +210,7 @@ class ResticRepositoryForgetCommandTest {
 
         assertTrue(result.isSuccess)
         assertEquals(
-            "forget --keep-last 2 --host 'Pixel-8' --group-by host --tag 'restoid,backup,daily' --dry-run --json --no-lock",
+            "forget --keep-last 2 --host 'Pixel-8' --group-by host,tags --tag 'restoid,backup,daily' --dry-run --json --no-lock",
             result.getOrNull()
         )
     }

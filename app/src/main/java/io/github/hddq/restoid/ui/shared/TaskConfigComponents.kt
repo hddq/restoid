@@ -776,6 +776,8 @@ fun ForgetConfigScreen(
     onAutoLoadHosts: () -> Unit,
     availableTags: List<BackupTag>,
     onToggleForgetTag: (String) -> Unit,
+    onForgetGroupByHostChange: (Boolean) -> Unit = {},
+    onForgetGroupByTagsChange: (Boolean) -> Unit = {},
     onCreateForgetTag: suspend (name: String, colorArgb: Int) -> Result<BackupTag>,
     onUpdateTagColor: suspend (name: String, colorArgb: Int) -> Result<BackupTag>,
     onDeleteTag: suspend (name: String) -> Result<Unit>,
@@ -1021,6 +1023,96 @@ fun ForgetConfigScreen(
             }
         }
 
+        item(key = "grouping_section", contentType = "grouping") {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                ExpressiveSectionHeader(title = stringResource(R.string.forget_section_grouping))
+                ExpressiveCardGroup {
+                    SegmentedListItem(
+                        onClick = { onForgetGroupByHostChange(!maintenance.forgetGroupByHost) },
+                        shapes = ListItemDefaults.segmentedShapes(index = 0, count = 2),
+                        verticalAlignment = Alignment.CenterVertically,
+                        colors = expressiveListItemColors(),
+                        leadingContent = {
+                            Icon(
+                                imageVector = Icons.Outlined.Dns,
+                                contentDescription = null,
+                                tint = if (maintenance.forgetGroupByHost) {
+                                    MaterialTheme.colorScheme.primary
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                }
+                            )
+                        },
+                        supportingContent = {
+                            Text(
+                                text = stringResource(R.string.forget_group_by_host_desc),
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                        },
+                        trailingContent = {
+                            Switch(
+                                checked = maintenance.forgetGroupByHost,
+                                onCheckedChange = onForgetGroupByHostChange,
+                                thumbContent = if (maintenance.forgetGroupByHost) {
+                                    {
+                                        Icon(
+                                            imageVector = Icons.Filled.Check,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(SwitchDefaults.IconSize)
+                                        )
+                                    }
+                                } else {
+                                    null
+                                }
+                            )
+                        },
+                        content = { Text(text = stringResource(R.string.forget_group_by_host_title)) }
+                    )
+                    SegmentedListItem(
+                        onClick = { onForgetGroupByTagsChange(!maintenance.forgetGroupByTags) },
+                        shapes = ListItemDefaults.segmentedShapes(index = 1, count = 2),
+                        verticalAlignment = Alignment.CenterVertically,
+                        colors = expressiveListItemColors(),
+                        leadingContent = {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Outlined.Label,
+                                contentDescription = null,
+                                tint = if (maintenance.forgetGroupByTags) {
+                                    MaterialTheme.colorScheme.primary
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                }
+                            )
+                        },
+                        supportingContent = {
+                            Text(
+                                text = stringResource(R.string.forget_group_by_tags_desc),
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                        },
+                        trailingContent = {
+                            Switch(
+                                checked = maintenance.forgetGroupByTags,
+                                onCheckedChange = onForgetGroupByTagsChange,
+                                thumbContent = if (maintenance.forgetGroupByTags) {
+                                    {
+                                        Icon(
+                                            imageVector = Icons.Filled.Check,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(SwitchDefaults.IconSize)
+                                        )
+                                    }
+                                } else {
+                                    null
+                                }
+                            )
+                        },
+                        content = { Text(text = stringResource(R.string.forget_group_by_tags_title)) }
+                    )
+                }
+            }
+        }
+
         item(key = "dry_run_action", contentType = "dry_run_action") {
             FilledTonalButton(
                 onClick = onOpenDryRun,
@@ -1219,12 +1311,13 @@ fun ForgetDryRunScreen(
                                 .sortedByDescending { parseSnapshotTimeInstant(it.first.time) ?: java.time.Instant.MIN }
 
                             item(key = "group_header_$groupIdx", contentType = "dry_run_header") {
-                                val groupTitle = buildString {
-                                    append(group.host.ifBlank { stringResource(R.string.restic_unknown) })
-                                    if (userTags.isNotEmpty()) {
-                                        append(" · ")
-                                        append(userTags.joinToString(", "))
-                                    }
+                                val groupTitle = when {
+                                    group.host.isNotBlank() && userTags.isNotEmpty() ->
+                                        "${group.host} · ${userTags.joinToString(", ")}"
+                                    group.host.isNotBlank() -> group.host
+                                    userTags.isNotEmpty() -> userTags.joinToString(", ")
+                                    group.tags.isNotEmpty() -> stringResource(R.string.forget_dry_run_group_untagged)
+                                    else -> stringResource(R.string.forget_dry_run_group_all)
                                 }
                                 ExpressiveSectionHeader(
                                     title = groupTitle,

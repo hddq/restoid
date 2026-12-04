@@ -153,6 +153,8 @@ fun TaskConfigEditorState.toRunTasksConfig(
         forgetAllHosts = maintenance.forgetAllHosts,
         forgetHosts = if (maintenance.forgetAllHosts) emptyList() else normalizeForgetHosts(maintenance.forgetHosts),
         forgetTags = BackupTagRules.sanitizeBackupTags(maintenance.forgetTags),
+        forgetGroupByHost = maintenance.forgetGroupByHost,
+        forgetGroupByTags = maintenance.forgetGroupByTags,
         backupTags = BackupTagRules.sanitizeBackupTags(backupTags)
     )
 }
@@ -228,7 +230,9 @@ fun TaskConfigEditorState.withAppliedRunTasksConfig(
             keepMonthly = config.keepMonthly,
             forgetAllHosts = config.forgetAllHosts,
             forgetHosts = normalizedHosts,
-            forgetTags = BackupTagRules.sanitizeBackupTags(config.forgetTags)
+            forgetTags = BackupTagRules.sanitizeBackupTags(config.forgetTags),
+            forgetGroupByHost = config.forgetGroupByHost,
+            forgetGroupByTags = config.forgetGroupByTags
         ),
         customDirectoriesBackupEnabled = config.customDirectories.isNotEmpty() || config.excludedCustomDirectories.isNotEmpty(),
         deviceDataBackupEnabled = config.deviceData.anyEnabled(),
@@ -922,6 +926,8 @@ class TaskConfigEditorController(
                     forgetAllHosts = maintenance.forgetAllHosts,
                     forgetHosts = maintenance.forgetHosts,
                     forgetTags = maintenance.forgetTags,
+                    forgetGroupByHost = maintenance.forgetGroupByHost,
+                    forgetGroupByTags = maintenance.forgetGroupByTags,
                     environmentVariables = env,
                     resticOptions = resticOptions
                 )
@@ -1098,6 +1104,20 @@ class TaskConfigEditorController(
                 current + normalized
             }
             state.copy(maintenance = state.maintenance.copy(forgetTags = updated))
+        }
+    }
+
+    fun setForgetGroupByHost(enabled: Boolean) {
+        clearForgetDryRun()
+        mutateConfig { state ->
+            state.copy(maintenance = state.maintenance.copy(forgetGroupByHost = enabled))
+        }
+    }
+
+    fun setForgetGroupByTags(enabled: Boolean) {
+        clearForgetDryRun()
+        mutateConfig { state ->
+            state.copy(maintenance = state.maintenance.copy(forgetGroupByTags = enabled))
         }
     }
 

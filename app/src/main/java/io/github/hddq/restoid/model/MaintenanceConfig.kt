@@ -12,5 +12,7 @@ data class MaintenanceConfig(
     val keepMonthly: Int = 6,
     val forgetAllHosts: Boolean = false,
     val forgetHosts: List<String> = emptyList(),
-    val forgetTags: List<String> = emptyList()
+    val forgetTags: List<String> = emptyList(),
+    val forgetGroupByHost: Boolean = true,
+    val forgetGroupByTags: Boolean = true
 )

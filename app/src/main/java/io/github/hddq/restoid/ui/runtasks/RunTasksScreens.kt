@@ -501,6 +501,8 @@ fun ForgetConfigScreen(
         onAutoLoadHosts = { viewModel.refreshForgetHosts(userInitiated = false) },
         availableTags = editor.availableTags,
         onToggleForgetTag = viewModel::toggleForgetTag,
+        onForgetGroupByHostChange = viewModel::setForgetGroupByHost,
+        onForgetGroupByTagsChange = viewModel::setForgetGroupByTags,
         onCreateForgetTag = viewModel::createForgetTag,
         onUpdateTagColor = viewModel::updateTagColor,
         onDeleteTag = viewModel::deleteTag,

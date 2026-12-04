@@ -513,6 +513,8 @@ class ResticRepository(
         forgetAllHosts: Boolean = true,
         forgetHosts: List<String> = emptyList(),
         forgetTags: List<String> = emptyList(),
+        forgetGroupByHost: Boolean = true,
+        forgetGroupByTags: Boolean = true,
         environmentVariables: Map<String, String> = emptyMap(),
         resticOptions: Map<String, String> = emptyMap()
     ): Result<String> {
@@ -523,7 +525,9 @@ class ResticRepository(
             keepMonthly = keepMonthly,
             forgetAllHosts = forgetAllHosts,
             forgetHosts = forgetHosts,
-            forgetTags = forgetTags
+            forgetTags = forgetTags,
+            forgetGroupByHost = forgetGroupByHost,
+            forgetGroupByTags = forgetGroupByTags
         ).getOrElse { failure ->
             return Result.failure(failure)
         }
@@ -548,6 +552,8 @@ class ResticRepository(
         forgetAllHosts: Boolean = true,
         forgetHosts: List<String> = emptyList(),
         forgetTags: List<String> = emptyList(),
+        forgetGroupByHost: Boolean = true,
+        forgetGroupByTags: Boolean = true,
         environmentVariables: Map<String, String> = emptyMap(),
         resticOptions: Map<String, String> = emptyMap()
     ): Result<ForgetDryRunResult> = withContext(Dispatchers.IO) {
@@ -559,6 +565,8 @@ class ResticRepository(
             forgetAllHosts = forgetAllHosts,
             forgetHosts = forgetHosts,
             forgetTags = forgetTags,
+            forgetGroupByHost = forgetGroupByHost,
+            forgetGroupByTags = forgetGroupByTags,
             dryRun = true,
             jsonOutput = true,
             noLock = true
@@ -587,6 +595,8 @@ class ResticRepository(
         forgetAllHosts: Boolean = true,
         forgetHosts: List<String> = emptyList(),
         forgetTags: List<String> = emptyList(),
+        forgetGroupByHost: Boolean = true,
+        forgetGroupByTags: Boolean = true,
         dryRun: Boolean = false,
         jsonOutput: Boolean = false,
         noLock: Boolean = false
@@ -615,19 +625,27 @@ class ResticRepository(
             normalizedHosts.joinToString("") { " --host ${shellQuote(it)}" }
         }
 
-        val sanitizedTags = io.github.hddq.restoid.model.BackupTagRules.sanitizeBackupTags(forgetTags)
-        val groupingAndTagOptions = if (sanitizedTags.isEmpty()) {
-            " --group-by host,tags --tag 'restoid,backup'"
+        val groupByFields = buildList {
+            if (forgetGroupByHost) add("host")
+            if (forgetGroupByTags) add("tags")
+        }
+        val groupByOption = if (groupByFields.isEmpty()) {
+            " --group-by ''"
         } else {
-            val tagOptions = sanitizedTags.joinToString("") { " --tag ${shellQuote("restoid,backup,$it")}" }
-            " --group-by host$tagOptions"
+            " --group-by ${groupByFields.joinToString(",")}"
+        }
+        val sanitizedTags = io.github.hddq.restoid.model.BackupTagRules.sanitizeBackupTags(forgetTags)
+        val tagOptions = if (sanitizedTags.isEmpty()) {
+            " --tag 'restoid,backup'"
+        } else {
+            sanitizedTags.joinToString("") { " --tag ${shellQuote("restoid,backup,$it")}" }
         }
         val extraOptions = buildString {
             if (dryRun) append(" --dry-run")
             if (jsonOutput) append(" --json")
             if (noLock) append(" --no-lock")
         }
-        return Result.success("forget$forgetOptions$hostOptions$groupingAndTagOptions$extraOptions")
+        return Result.success("forget$forgetOptions$hostOptions$groupByOption$tagOptions$extraOptions")
     }
 
     internal fun parseForgetDryRunJson(output: String): Result<ForgetDryRunResult> {
