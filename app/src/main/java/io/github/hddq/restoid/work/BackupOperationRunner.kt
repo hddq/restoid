@@ -785,8 +785,8 @@ class BackupOperationRunner(
         if (request.deviceData.healthConnect && !healthConnectBackupRepository.hasBridgeAccess()) {
             return OperationProgress(
                 isFinished = true,
-                error = context.getString(R.string.error_health_connect_root_required),
-                finalSummary = context.getString(R.string.summary_health_connect_root_required)
+                error = context.getString(R.string.error_privileged_access_required),
+                finalSummary = context.getString(R.string.summary_privileged_access_required)
             )
         }
 

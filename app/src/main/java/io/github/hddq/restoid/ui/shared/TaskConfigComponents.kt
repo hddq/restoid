@@ -2623,9 +2623,9 @@ fun buildDeviceDataSubtitle(
     hasShizuku: Boolean = false,
     context: android.content.Context
 ): String {
-    val effectiveHealthConnect = healthConnectEnabled && hasRoot &&
-        io.github.hddq.restoid.data.HealthConnectBackupRepository.isSupportedEnvironment()
     val hasPrivilegedAccess = hasRoot || hasShizuku
+    val effectiveHealthConnect = healthConnectEnabled && hasPrivilegedAccess &&
+        io.github.hddq.restoid.data.HealthConnectBackupRepository.isSupportedEnvironment()
     val effectiveAndroidSettings = androidSettingsEnabled && hasPrivilegedAccess
     val effectiveWifiNetworks = wifiNetworksEnabled && hasPrivilegedAccess
     if (!contactsEnabled &&
@@ -2901,13 +2901,13 @@ fun DeviceDataConfigScreen(
                 )
                 val isHealthConnectSupportedSdk = android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.UPSIDE_DOWN_CAKE
                 val isHealthConnectSupportedEnv = io.github.hddq.restoid.data.HealthConnectBackupRepository.isSupportedEnvironment()
-                val healthConnectAvailable = hasRoot && isHealthConnectSupportedEnv
+                val healthConnectAvailable = hasPrivilegedAccess && isHealthConnectSupportedEnv
                 TaskRow(
                     title = stringResource(R.string.device_data_health_connect),
                     subtitle = when {
                         !isHealthConnectSupportedSdk -> stringResource(R.string.device_data_health_connect_android_14_required)
                         !isHealthConnectSupportedEnv -> stringResource(R.string.device_data_health_connect_primary_user_required)
-                        !hasRoot -> stringResource(R.string.device_data_health_connect_root_required)
+                        !hasPrivilegedAccess -> stringResource(R.string.device_data_privileged_access_required)
                         else -> null
                     },
                     icon = Icons.Outlined.MonitorHeart,

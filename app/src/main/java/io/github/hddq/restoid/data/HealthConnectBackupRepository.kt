@@ -1,8 +1,11 @@
 package io.github.hddq.restoid.data
 
 import android.content.Context
+import android.content.Intent
+import android.net.Uri
 import android.os.Build
 import android.os.Process
+import androidx.core.content.FileProvider
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.awaitCancellation
@@ -11,7 +14,14 @@ import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
+import java.io.BufferedInputStream
+import java.io.BufferedOutputStream
 import java.io.File
+import java.io.FileInputStream
+import java.io.FileOutputStream
+import java.util.zip.ZipEntry
+import java.util.zip.ZipInputStream
+import java.util.zip.ZipOutputStream
 import kotlin.coroutines.coroutineContext
 
 data class ExportedHealthConnectResult(
@@ -29,7 +39,17 @@ data class ImportedHealthConnectResult(
 
 class HealthConnectBackupRepository(
     private val context: Context,
-    private val bridgeClient: HealthConnectBridgeClient = RootHealthConnectBridgeClient(context)
+    private val bridgeClient: HealthConnectBridgeClient = DefaultHealthConnectBridgeClient(context),
+    private val inspectDatabase: (File) -> Pair<Int, Int> = HealthConnectBackupBridgeImpl::inspectExportedDatabase,
+    private val contentUriProvider: (File) -> Uri = { file ->
+        FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+    },
+    private val grantUriPermission: (Uri, Int) -> Unit = { uri, flags ->
+        context.grantUriPermission(SYSTEM_SERVER_PACKAGE, uri, flags)
+    },
+    private val revokeUriPermission: (Uri, Int) -> Unit = { uri, flags ->
+        context.revokeUriPermission(SYSTEM_SERVER_PACKAGE, uri, flags)
+    }
 ) {
 
     private val currentUserId: Int
@@ -51,7 +71,7 @@ class HealthConnectBackupRepository(
         shouldStop: () -> Boolean = { false }
     ): ExportedHealthConnectResult = withContext(Dispatchers.IO) {
         if (!hasBridgeAccess()) {
-            throw IllegalStateException("Root access is required to back up Health Connect data")
+            throw IllegalStateException("Root or Shizuku access is required to back up Health Connect data")
         }
         if (shouldStop()) {
             throw IllegalStateException(HealthConnectBackupBridgeImpl.ERR_CANCELLED)
@@ -64,24 +84,26 @@ class HealthConnectBackupRepository(
         }
 
         val userId = currentUserId
-        val rawResult = bridgeClient.withBridge { bridge ->
-            runBridgeCallWithCancellation(bridge, shouldStop) {
-                bridge.exportToDirectory(outputDir.absolutePath, userId)
+        bridgeClient.withBridge { bridge ->
+            if (bridge.isRootProcess()) {
+                val rawResult = runBridgeCallWithCancellation(bridge, shouldStop) {
+                    bridge.exportToDirectory(outputDir.absolutePath, userId)
+                }
+                val json = JSONObject(rawResult)
+                if (!json.optBoolean("ok", false)) {
+                    throw IllegalStateException(json.optString("error", "Health Connect export failed"))
+                }
+                ExportedHealthConnectResult(
+                    recordCount = json.optInt("recordCount", 0),
+                    chunkCount = json.optInt("chunkCount", 0),
+                    hcVersion = json.optInt("hcVersion", 0),
+                    totalSizeBytes = json.optLong("totalSizeBytes", 0L),
+                    outputDir = outputDir
+                )
+            } else {
+                exportViaContentUri(bridge, outputDir, userId, shouldStop)
             }
         }
-
-        val json = JSONObject(rawResult)
-        if (!json.optBoolean("ok", false)) {
-            throw IllegalStateException(json.optString("error", "Health Connect export failed"))
-        }
-
-        ExportedHealthConnectResult(
-            recordCount = json.optInt("recordCount", 0),
-            chunkCount = json.optInt("chunkCount", 0),
-            hcVersion = json.optInt("hcVersion", 0),
-            totalSizeBytes = json.optLong("totalSizeBytes", 0L),
-            outputDir = outputDir
-        )
     }
 
     suspend fun importHealthConnect(
@@ -89,28 +111,168 @@ class HealthConnectBackupRepository(
         shouldStop: () -> Boolean = { false }
     ): ImportedHealthConnectResult = withContext(Dispatchers.IO) {
         if (!hasBridgeAccess()) {
-            throw IllegalStateException("Root access is required to restore Health Connect data")
+            throw IllegalStateException("Root or Shizuku access is required to restore Health Connect data")
         }
         if (shouldStop()) {
             throw IllegalStateException(HealthConnectBackupBridgeImpl.ERR_CANCELLED)
         }
 
         val userId = currentUserId
-        val rawResult = bridgeClient.withBridge { bridge ->
-            runBridgeCallWithCancellation(bridge, shouldStop) {
-                bridge.importFromDirectory(inputDir.absolutePath, userId)
+        bridgeClient.withBridge { bridge ->
+            if (bridge.isRootProcess()) {
+                val rawResult = runBridgeCallWithCancellation(bridge, shouldStop) {
+                    bridge.importFromDirectory(inputDir.absolutePath, userId)
+                }
+                val json = JSONObject(rawResult)
+                if (!json.optBoolean("ok", false)) {
+                    throw IllegalStateException(json.optString("error", "Health Connect restore failed"))
+                }
+                ImportedHealthConnectResult(
+                    restoredCount = json.optInt("restoredCount", 0),
+                    failedCount = json.optInt("failedCount", 0)
+                )
+            } else {
+                importViaContentUri(bridge, inputDir, userId, shouldStop)
             }
         }
+    }
 
-        val json = JSONObject(rawResult)
-        if (!json.optBoolean("ok", false)) {
-            throw IllegalStateException(json.optString("error", "Health Connect restore failed"))
+    private suspend fun exportViaContentUri(
+        bridge: io.github.hddq.restoid.healthconnect.IHealthConnectBackupBridge,
+        outputDir: File,
+        userId: Int,
+        shouldStop: () -> Boolean
+    ): ExportedHealthConnectResult {
+        val transferDir = File(context.cacheDir, HEALTH_CONNECT_TRANSFER_RELATIVE_PATH)
+        if (!transferDir.exists() && !transferDir.mkdirs()) {
+            throw IllegalStateException("Failed to create Health Connect transfer directory: ${transferDir.absolutePath}")
+        }
+        val transferZip = File(transferDir, "export_${System.currentTimeMillis()}.zip")
+        if (transferZip.exists()) transferZip.delete()
+        if (!transferZip.createNewFile()) {
+            throw IllegalStateException("Failed to create Health Connect transfer file: ${transferZip.absolutePath}")
         }
 
-        ImportedHealthConnectResult(
-            restoredCount = json.optInt("restoredCount", 0),
-            failedCount = json.optInt("failedCount", 0)
-        )
+        val grantFlags = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+        val contentUri = contentUriProvider(transferZip)
+        try {
+            grantUriPermission(contentUri, grantFlags)
+            val rawResult = try {
+                runBridgeCallWithCancellation(bridge, shouldStop) {
+                    bridge.exportToContentUri(contentUri.toString(), userId)
+                }
+            } finally {
+                runCatching { revokeUriPermission(contentUri, grantFlags) }
+            }
+
+            val json = JSONObject(rawResult)
+            if (!json.optBoolean("ok", false)) {
+                throw IllegalStateException(json.optString("error", "Health Connect export failed"))
+            }
+
+            if (!transferZip.isFile || transferZip.length() == 0L) {
+                throw IllegalStateException("Health Connect export produced an empty archive")
+            }
+
+            val destDbFile = File(outputDir, HealthConnectBackupBridgeImpl.EXPORT_DB_FILE_NAME)
+            val extracted = extractSingleZipEntry(
+                zipFile = transferZip,
+                targetEntryName = HealthConnectBackupBridgeImpl.EXPORT_DB_FILE_NAME,
+                destFile = destDbFile,
+                shouldStop = shouldStop
+            )
+            if (!extracted) {
+                destDbFile.delete()
+                if (shouldStop()) {
+                    throw IllegalStateException(HealthConnectBackupBridgeImpl.ERR_CANCELLED)
+                }
+                throw IllegalStateException(
+                    "Health Connect export archive is missing ${HealthConnectBackupBridgeImpl.EXPORT_DB_FILE_NAME}"
+                )
+            }
+
+            val (dbVersion, recordCount) = inspectDatabase(destDbFile)
+            if (shouldStop()) {
+                destDbFile.delete()
+                throw IllegalStateException(HealthConnectBackupBridgeImpl.ERR_CANCELLED)
+            }
+
+            val manifest = JSONObject().apply {
+                put("formatVersion", HealthConnectBackupBridgeImpl.FORMAT_VERSION)
+                put("dbVersion", dbVersion)
+                put("recordCount", recordCount)
+                put("dbSizeBytes", destDbFile.length())
+            }
+            val manifestFile = File(outputDir, HealthConnectBackupBridgeImpl.MANIFEST_FILE_NAME)
+            manifestFile.writeText(manifest.toString(2))
+
+            val totalSizeBytes = outputDir.listFiles()?.sumOf { if (it.isFile) it.length() else 0L } ?: 0L
+            return ExportedHealthConnectResult(
+                recordCount = recordCount,
+                chunkCount = 1,
+                hcVersion = dbVersion,
+                totalSizeBytes = totalSizeBytes,
+                outputDir = outputDir
+            )
+        } finally {
+            transferZip.delete()
+        }
+    }
+
+    private suspend fun importViaContentUri(
+        bridge: io.github.hddq.restoid.healthconnect.IHealthConnectBackupBridge,
+        inputDir: File,
+        userId: Int,
+        shouldStop: () -> Boolean
+    ): ImportedHealthConnectResult {
+        val dbFile = File(inputDir, HealthConnectBackupBridgeImpl.EXPORT_DB_FILE_NAME)
+        if (!dbFile.isFile) {
+            throw IllegalStateException(
+                "Health Connect backup database (${HealthConnectBackupBridgeImpl.EXPORT_DB_FILE_NAME}) is missing"
+            )
+        }
+
+        val manifestFile = File(inputDir, HealthConnectBackupBridgeImpl.MANIFEST_FILE_NAME)
+        val expectedRecords = if (manifestFile.isFile) {
+            runCatching { JSONObject(manifestFile.readText()).optInt("recordCount", 0) }.getOrDefault(0)
+        } else {
+            0
+        }
+
+        val transferDir = File(context.cacheDir, HEALTH_CONNECT_TRANSFER_RELATIVE_PATH)
+        if (!transferDir.exists() && !transferDir.mkdirs()) {
+            throw IllegalStateException("Failed to create Health Connect transfer directory: ${transferDir.absolutePath}")
+        }
+        val transferZip = File(transferDir, "import_${System.currentTimeMillis()}.zip")
+        if (transferZip.exists()) transferZip.delete()
+
+        val grantFlags = Intent.FLAG_GRANT_READ_URI_PERMISSION
+        try {
+            if (!zipSingleEntry(dbFile, HealthConnectBackupBridgeImpl.EXPORT_DB_FILE_NAME, transferZip, shouldStop)) {
+                throw IllegalStateException(HealthConnectBackupBridgeImpl.ERR_CANCELLED)
+            }
+            val contentUri = contentUriProvider(transferZip)
+            grantUriPermission(contentUri, grantFlags)
+            val rawResult = try {
+                runBridgeCallWithCancellation(bridge, shouldStop) {
+                    bridge.importFromContentUri(contentUri.toString(), userId)
+                }
+            } finally {
+                runCatching { revokeUriPermission(contentUri, grantFlags) }
+            }
+
+            val json = JSONObject(rawResult)
+            if (!json.optBoolean("ok", false)) {
+                throw IllegalStateException(json.optString("error", "Health Connect restore failed"))
+            }
+
+            return ImportedHealthConnectResult(
+                restoredCount = expectedRecords,
+                failedCount = 0
+            )
+        } finally {
+            transferZip.delete()
+        }
     }
 
     private suspend fun <T> runBridgeCallWithCancellation(
@@ -141,12 +303,64 @@ class HealthConnectBackupRepository(
 
     companion object {
         private const val PER_USER_RANGE = 100_000
+        private const val SYSTEM_SERVER_PACKAGE = "android"
         const val HEALTH_CONNECT_MANIFEST_FILE_NAME = HealthConnectBackupBridgeImpl.MANIFEST_FILE_NAME
         const val HEALTH_CONNECT_RELATIVE_STAGING_PATH = "device-data/health-connect"
+        internal const val HEALTH_CONNECT_TRANSFER_RELATIVE_PATH = "device-data/health-connect-transfer"
 
         fun currentAndroidUserId(): Int = Process.myUid() / PER_USER_RANGE
 
         fun isSupportedEnvironment(): Boolean =
             Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE && currentAndroidUserId() == 0
+
+        internal fun zipSingleEntry(
+            sourceFile: File,
+            entryName: String,
+            destZip: File,
+            shouldStop: () -> Boolean = { false }
+        ): Boolean {
+            ZipOutputStream(BufferedOutputStream(FileOutputStream(destZip))).use { zos ->
+                zos.putNextEntry(ZipEntry(entryName))
+                BufferedInputStream(FileInputStream(sourceFile)).use { fis ->
+                    val buf = ByteArray(64 * 1024)
+                    while (true) {
+                        if (shouldStop()) return false
+                        val read = fis.read(buf)
+                        if (read <= 0) break
+                        zos.write(buf, 0, read)
+                    }
+                }
+                zos.closeEntry()
+            }
+            return !shouldStop()
+        }
+
+        internal fun extractSingleZipEntry(
+            zipFile: File,
+            targetEntryName: String,
+            destFile: File,
+            shouldStop: () -> Boolean = { false }
+        ): Boolean {
+            ZipInputStream(BufferedInputStream(FileInputStream(zipFile))).use { zis ->
+                while (true) {
+                    if (shouldStop()) return false
+                    val entry = zis.nextEntry ?: break
+                    val normalizedName = entry.name.substringAfterLast('/')
+                    if (!entry.isDirectory && normalizedName == targetEntryName) {
+                        BufferedOutputStream(FileOutputStream(destFile)).use { fos ->
+                            val buf = ByteArray(64 * 1024)
+                            while (true) {
+                                if (shouldStop()) return false
+                                val read = zis.read(buf)
+                                if (read <= 0) break
+                                fos.write(buf, 0, read)
+                            }
+                        }
+                        return !shouldStop() && destFile.isFile && destFile.length() > 0L
+                    }
+                }
+            }
+            return false
+        }
     }
 }

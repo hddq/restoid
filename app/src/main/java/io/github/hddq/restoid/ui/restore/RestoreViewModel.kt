@@ -424,7 +424,7 @@ class RestoreViewModel(
         _restoreContactsEnabled.value = contactsMeta != null
         _restoreCallLogsEnabled.value = callLogsMeta != null
         _restoreCalendarEnabled.value = calendarMeta != null
-        _restoreHealthConnectEnabled.value = healthConnectMeta != null && hasRoot.value && isHealthConnectSupported
+        _restoreHealthConnectEnabled.value = healthConnectMeta != null && hasPrivilegedAccess && isHealthConnectSupported
         _restoreAndroidSettingsEnabled.value = androidSettingsMeta != null && hasPrivilegedAccess
         _restoreWifiNetworksEnabled.value = wifiNetworksMeta != null && hasPrivilegedAccess
         _selectAllSettingsCategories.value = true
@@ -432,7 +432,7 @@ class RestoreViewModel(
         _restoreDeviceDataEnabled.value = contactsMeta != null ||
             callLogsMeta != null ||
             calendarMeta != null ||
-            (healthConnectMeta != null && hasRoot.value && isHealthConnectSupported) ||
+            (healthConnectMeta != null && hasPrivilegedAccess && isHealthConnectSupported) ||
             (androidSettingsMeta != null && hasPrivilegedAccess) ||
             (wifiNetworksMeta != null && hasPrivilegedAccess)
 
@@ -905,7 +905,7 @@ class RestoreViewModel(
         val restoreCalendar = _restoreDeviceDataEnabled.value && _calendarMetadata.value != null && _restoreCalendarEnabled.value
         val isHealthConnectSupported = io.github.hddq.restoid.data.HealthConnectBackupRepository.isSupportedEnvironment()
         val hasPrivilegedAccess = hasRoot.value || shizukuAccessState.value == ShizukuAccessState.Granted
-        val restoreHealthConnect = _restoreDeviceDataEnabled.value && _healthConnectMetadata.value != null && _restoreHealthConnectEnabled.value && hasRoot.value && isHealthConnectSupported
+        val restoreHealthConnect = _restoreDeviceDataEnabled.value && _healthConnectMetadata.value != null && _restoreHealthConnectEnabled.value && hasPrivilegedAccess && isHealthConnectSupported
         val restoreAndroidSettings = _restoreDeviceDataEnabled.value && _androidSettingsMetadata.value != null && _restoreAndroidSettingsEnabled.value
         val restoreWifiNetworks = _restoreDeviceDataEnabled.value && _wifiNetworksMetadata.value != null && _restoreWifiNetworksEnabled.value
 

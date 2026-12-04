@@ -251,7 +251,7 @@ fun RestoreScreen(
             val contactsActive = hasContactsInSnapshot && restoreContactsEnabled
             val callLogsActive = hasCallLogsInSnapshot && restoreCallLogsEnabled
             val calendarActive = hasCalendarInSnapshot && restoreCalendarEnabled
-            val healthConnectActive = hasHealthConnectInSnapshot && restoreHealthConnectEnabled && hasRoot && io.github.hddq.restoid.data.HealthConnectBackupRepository.isSupportedEnvironment()
+            val healthConnectActive = hasHealthConnectInSnapshot && restoreHealthConnectEnabled && hasPrivilegedAccess && io.github.hddq.restoid.data.HealthConnectBackupRepository.isSupportedEnvironment()
             val androidSettingsActive = hasAndroidSettingsInSnapshot && restoreAndroidSettingsEnabled && hasPrivilegedAccess
             val wifiNetworksActive = hasWifiNetworksInSnapshot && restoreWifiNetworksEnabled && hasPrivilegedAccess
             val missingContacts = contactsActive && !hasContactsPermissions
@@ -743,19 +743,18 @@ internal fun RestoreDeviceDataConfigContent(
         )
     }
 
+    val hasPrivilegedAccess = hasRoot || hasShizuku
     val isHealthConnectSupportedSdk = android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.UPSIDE_DOWN_CAKE
     val isHealthConnectSupportedEnv = io.github.hddq.restoid.data.HealthConnectBackupRepository.isSupportedEnvironment()
-    val healthConnectAvailable = healthConnectMetadata != null && hasRoot && isHealthConnectSupportedEnv
+    val healthConnectAvailable = healthConnectMetadata != null && hasPrivilegedAccess && isHealthConnectSupportedEnv
     val healthConnectChecked = healthConnectAvailable && restoreHealthConnectEnabled
     val healthConnectSubtitle = when {
         healthConnectMetadata == null -> stringResource(R.string.device_data_not_in_snapshot)
         !isHealthConnectSupportedSdk -> stringResource(R.string.device_data_health_connect_android_14_required)
         !isHealthConnectSupportedEnv -> stringResource(R.string.device_data_health_connect_primary_user_required)
-        !hasRoot -> stringResource(R.string.device_data_health_connect_root_required)
+        !hasPrivilegedAccess -> stringResource(R.string.device_data_privileged_access_required)
         else -> formatHealthConnectSummary(context, healthConnectMetadata)
     }
-
-    val hasPrivilegedAccess = hasRoot || hasShizuku
     val snapshotSettingsCategories = remember(androidSettingsMetadata) {
         val raw = androidSettingsMetadata?.categories
         if (!raw.isNullOrEmpty()) {
