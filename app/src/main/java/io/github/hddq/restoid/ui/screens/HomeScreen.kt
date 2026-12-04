@@ -1,8 +1,13 @@
 package io.github.hddq.restoid.ui.screens
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
@@ -33,18 +38,23 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.MonitorHeart
 import androidx.compose.material.icons.outlined.Call
 import androidx.compose.material.icons.outlined.ChevronRight
+import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Contacts
 import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.Deselect
 import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.FilterAltOff
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.RadioButtonUnchecked
 import androidx.compose.material.icons.outlined.Restore
+import androidx.compose.material.icons.outlined.SelectAll
 import androidx.compose.material.icons.outlined.Storage
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material.icons.outlined.VisibilityOff
@@ -54,9 +64,9 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.FloatingToolbarDefaults
+import androidx.compose.material3.HorizontalFloatingToolbar
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -91,9 +101,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -186,9 +198,13 @@ fun HomeScreen(
     onDismissS3CredentialsDialog: () -> Unit,
     onRestoreSnapshotClick: (String) -> Unit = {},
     onRequestForgetSnapshot: (String) -> Unit = {},
+    onRequestForgetSelectedSnapshots: () -> Unit = {},
     onConfirmForgetSnapshot: () -> Unit = {},
     onDismissForgetDialog: () -> Unit = {},
     onDismissForgetErrorDialog: () -> Unit = {},
+    onToggleSnapshotSelection: (String) -> Unit = {},
+    onSelectAllSnapshots: (Collection<String>) -> Unit = {},
+    onClearSnapshotSelection: () -> Unit = {},
     onOpenOperationProgress: () -> Unit = {},
     onForceStopOperation: () -> Unit = {},
     onToggleFilterTag: (String) -> Unit = {},
@@ -229,6 +245,12 @@ fun HomeScreen(
     }
     val activeOp = uiState.activeOperation
     val isOperationActive = activeOp.isRunning || activeOp.stopRequested
+    val isSelectionMode = uiState.selectedSnapshotIds.isNotEmpty()
+    val hapticFeedback = LocalHapticFeedback.current
+
+    BackHandler(enabled = isSelectionMode) {
+        onClearSnapshotSelection()
+    }
 
     LaunchedEffect(isOperationActive) {
         if (!isOperationActive) {
@@ -236,26 +258,28 @@ fun HomeScreen(
         }
     }
 
-    Column(modifier = modifier.fillMaxSize()) {
-        if (isOperationActive) {
-            ActiveOperationBanner(
-                activeOp = activeOp,
-                onOpenOperationProgress = onOpenOperationProgress,
-                onForceStopClick = { showForceStopDialog = true },
-                modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 8.dp)
-            )
-        }
+    val sortedSnapshots = remember(uiState.snapshotsWithMetadata) {
+        uiState.snapshotsWithMetadata.sortedByDescending { it.snapshotInfo.time }
+    }
+    val availableFilterTags = remember(uiState.snapshotsWithMetadata) {
+        extractAvailableFilterTags(uiState.snapshotsWithMetadata)
+    }
+    val filteredSnapshots = remember(sortedSnapshots, uiState.selectedFilterTags) {
+        filterSnapshotsByTags(sortedSnapshots, uiState.selectedFilterTags)
+    }
 
-        val sortedSnapshots = remember(uiState.snapshotsWithMetadata) {
-            uiState.snapshotsWithMetadata.sortedByDescending { it.snapshotInfo.time }
-        }
-        val availableFilterTags = remember(uiState.snapshotsWithMetadata) {
-            extractAvailableFilterTags(uiState.snapshotsWithMetadata)
-        }
-        val filteredSnapshots = remember(sortedSnapshots, uiState.selectedFilterTags) {
-            filterSnapshotsByTags(sortedSnapshots, uiState.selectedFilterTags)
-        }
-        val fallbackColorArgb = MaterialTheme.colorScheme.outline.toArgb()
+    Box(modifier = modifier.fillMaxSize()) {
+        Column(modifier = Modifier.fillMaxSize()) {
+            if (isOperationActive) {
+                ActiveOperationBanner(
+                    activeOp = activeOp,
+                    onOpenOperationProgress = onOpenOperationProgress,
+                    onForceStopClick = { showForceStopDialog = true },
+                    modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 8.dp)
+                )
+            }
+
+            val fallbackColorArgb = MaterialTheme.colorScheme.outline.toArgb()
 
         BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
             val emptyStateMinHeight = (maxHeight - 96.dp).coerceAtLeast(0.dp)
@@ -488,6 +512,7 @@ fun HomeScreen(
                                     uiState.repoTagsByName[tagName]?.colorArgb ?: fallbackColorArgb
                                 }
                             }
+                            val isSelected = item.snapshotInfo.id in uiState.selectedSnapshotIds
                             SnapshotItem(
                                 snapshotWithMetadata = item,
                                 apps = uiState.appInfoMap[item.snapshotInfo.id],
@@ -498,7 +523,19 @@ fun HomeScreen(
                                     index = index,
                                     count = filteredSnapshots.size
                                 ),
-                                onClick = { onSnapshotClick(item.snapshotInfo.id) },
+                                selected = isSelected,
+                                selectionMode = isSelectionMode,
+                                onClick = {
+                                    if (isSelectionMode) {
+                                        onToggleSnapshotSelection(item.snapshotInfo.id)
+                                    } else {
+                                        onSnapshotClick(item.snapshotInfo.id)
+                                    }
+                                },
+                                onLongClick = {
+                                    hapticFeedback.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    onToggleSnapshotSelection(item.snapshotInfo.id)
+                                },
                                 onRestoreClick = { onRestoreSnapshotClick(item.snapshotInfo.id) },
                                 onForgetClick = { onRequestForgetSnapshot(item.snapshotInfo.id) },
                                 modifier = Modifier
@@ -511,8 +548,86 @@ fun HomeScreen(
             }
         }
     }
-}
-}
+    }
+    }
+
+        val motionScheme = MaterialTheme.motionScheme
+        val selectedCount = uiState.selectedSnapshotIds.size
+        val filteredSnapshotIds = remember(filteredSnapshots) {
+            filteredSnapshots.map { it.snapshotInfo.id }
+        }
+        val allVisibleSelected = filteredSnapshotIds.isNotEmpty() &&
+            filteredSnapshotIds.all { it in uiState.selectedSnapshotIds }
+
+        AnimatedVisibility(
+            visible = isSelectionMode,
+            enter = slideInVertically(animationSpec = motionScheme.fastSpatialSpec()) { it } +
+                fadeIn(animationSpec = motionScheme.fastEffectsSpec()),
+            exit = slideOutVertically(animationSpec = motionScheme.fastSpatialSpec()) { it } +
+                fadeOut(animationSpec = motionScheme.fastEffectsSpec()),
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(
+                    bottom = contentPadding.calculateBottomPadding() + 16.dp,
+                    start = 16.dp,
+                    end = 16.dp
+                )
+        ) {
+            HorizontalFloatingToolbar(
+                expanded = true,
+                colors = FloatingToolbarDefaults.vibrantFloatingToolbarColors(),
+                floatingActionButton = {
+                    FloatingToolbarDefaults.VibrantFloatingActionButton(
+                        onClick = onRequestForgetSelectedSnapshots,
+                        containerColor = MaterialTheme.colorScheme.errorContainer,
+                        contentColor = MaterialTheme.colorScheme.onErrorContainer
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Delete,
+                            contentDescription = stringResource(R.string.action_forget)
+                        )
+                    }
+                }
+            ) {
+                IconButton(
+                    onClick = onClearSnapshotSelection,
+                    shapes = IconButtonDefaults.shapes()
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.Close,
+                        contentDescription = stringResource(R.string.action_clear_selection)
+                    )
+                }
+                Text(
+                    text = pluralStringResource(
+                        R.plurals.snapshots_selected_count,
+                        selectedCount,
+                        selectedCount
+                    ),
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.padding(horizontal = 8.dp)
+                )
+                IconButton(
+                    onClick = {
+                        if (allVisibleSelected) {
+                            onClearSnapshotSelection()
+                        } else {
+                            onSelectAllSnapshots(filteredSnapshotIds)
+                        }
+                    },
+                    shapes = IconButtonDefaults.shapes()
+                ) {
+                    Icon(
+                        imageVector = if (allVisibleSelected) Icons.Outlined.Deselect else Icons.Outlined.SelectAll,
+                        contentDescription = stringResource(
+                            if (allVisibleSelected) R.string.action_clear_selection else R.string.action_select_all
+                        )
+                    )
+                }
+            }
+        }
+    }
 
     if (showForceStopDialog && isOperationActive) {
         AlertDialog(
@@ -544,11 +659,12 @@ fun HomeScreen(
         )
     }
 
-    if (uiState.snapshotPendingForget != null) {
+    if (uiState.snapshotsPendingForget.isNotEmpty()) {
         ConfirmForgetDialog(
             isForgetting = uiState.isForgettingSnapshot,
             onConfirm = onConfirmForgetSnapshot,
-            onDismiss = onDismissForgetDialog
+            onDismiss = onDismissForgetDialog,
+            count = uiState.snapshotsPendingForget.size
         )
     }
 
@@ -876,14 +992,15 @@ internal fun SnapshotItem(
     modifier: Modifier = Modifier,
     shapes: ListItemShapes = ListItemDefaults.segmentedShapes(index = 0, count = 1),
     colors: ListItemColors = expressiveListItemColors(),
+    selected: Boolean = false,
+    selectionMode: Boolean = false,
+    onLongClick: (() -> Unit)? = null,
     onRestoreClick: (() -> Unit)? = null,
     onForgetClick: (() -> Unit)? = null,
     showMetadataStatusWhenMissing: Boolean = true,
     secondaryContentColor: Color = MaterialTheme.colorScheme.onSurfaceVariant,
     statusContent: (@Composable () -> Unit)? = null
 ) {
-    val hasContextMenu = onRestoreClick != null || onForgetClick != null
-    var menuExpanded by remember { mutableStateOf(false) }
     val snapshot = snapshotWithMetadata.snapshotInfo
     val context = androidx.compose.ui.platform.LocalContext.current
 
@@ -926,32 +1043,37 @@ internal fun SnapshotItem(
     Box(modifier = modifier.fillMaxWidth()) {
         ExpressiveSwipeActionRow(
             shape = shapes.shape,
-            startToEndAction = onRestoreClick?.let { onRestore ->
-                SwipeAction(
-                    icon = Icons.Outlined.Restore,
-                    label = stringResource(R.string.screen_restore),
-                    containerColor = MaterialTheme.colorScheme.primaryContainer,
-                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                    onTrigger = onRestore
-                )
+            startToEndAction = if (!selectionMode) {
+                onRestoreClick?.let { onRestore ->
+                    SwipeAction(
+                        icon = Icons.Outlined.Restore,
+                        label = stringResource(R.string.screen_restore),
+                        containerColor = MaterialTheme.colorScheme.primaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                        onTrigger = onRestore
+                    )
+                }
+            } else {
+                null
             },
-            endToStartAction = onForgetClick?.let { onForget ->
-                SwipeAction(
-                    icon = Icons.Outlined.Delete,
-                    label = stringResource(R.string.action_forget),
-                    containerColor = MaterialTheme.colorScheme.errorContainer,
-                    contentColor = MaterialTheme.colorScheme.onErrorContainer,
-                    onTrigger = onForget
-                )
+            endToStartAction = if (!selectionMode) {
+                onForgetClick?.let { onForget ->
+                    SwipeAction(
+                        icon = Icons.Outlined.Delete,
+                        label = stringResource(R.string.action_forget),
+                        containerColor = MaterialTheme.colorScheme.errorContainer,
+                        contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                        onTrigger = onForget
+                    )
+                }
+            } else {
+                null
             }
         ) {
             SegmentedListItem(
+                selected = selected,
                 onClick = onClick,
-                onLongClick = if (hasContextMenu) {
-                    { menuExpanded = true }
-                } else {
-                    null
-                },
+                onLongClick = onLongClick,
                 shapes = shapes,
                 colors = colors,
                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp)
@@ -965,7 +1087,9 @@ internal fun SnapshotItem(
                 hostname = snapshot.hostname,
                 timeText = timeText,
                 tagColors = tagColors,
-                secondaryContentColor = secondaryContentColor
+                secondaryContentColor = if (selected) MaterialTheme.colorScheme.onSecondaryContainer else secondaryContentColor,
+                selectionMode = selectionMode,
+                selected = selected
             )
 
             statusContent?.invoke()
@@ -1122,52 +1246,6 @@ internal fun SnapshotItem(
             }
         }
         }
-
-        if (hasContextMenu) {
-            DropdownMenu(
-                expanded = menuExpanded,
-                onDismissRequest = { menuExpanded = false }
-            ) {
-                if (onRestoreClick != null) {
-                    DropdownMenuItem(
-                        text = {
-                            Text(text = stringResource(R.string.screen_restore))
-                        },
-                        leadingIcon = {
-                            Icon(
-                                imageVector = Icons.Outlined.Restore,
-                                contentDescription = null
-                            )
-                        },
-                        onClick = {
-                            menuExpanded = false
-                            onRestoreClick()
-                        }
-                    )
-                }
-                if (onForgetClick != null) {
-                    DropdownMenuItem(
-                        text = {
-                            Text(
-                                text = stringResource(R.string.action_forget),
-                                color = MaterialTheme.colorScheme.error
-                            )
-                        },
-                        leadingIcon = {
-                            Icon(
-                                imageVector = Icons.Outlined.Delete,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.error
-                            )
-                        },
-                        onClick = {
-                            menuExpanded = false
-                            onForgetClick()
-                        }
-                    )
-                }
-            }
-        }
     }
 }
 
@@ -1256,7 +1334,9 @@ internal fun SnapshotHeader(
     timeText: String,
     tagColors: List<Int> = emptyList(),
     modifier: Modifier = Modifier,
-    secondaryContentColor: Color = MaterialTheme.colorScheme.onSurfaceVariant
+    secondaryContentColor: Color = MaterialTheme.colorScheme.onSurfaceVariant,
+    selectionMode: Boolean = false,
+    selected: Boolean = false
 ) {
     val density = LocalDensity.current
     val minHorizontalGapPx = with(density) { 8.dp.roundToPx() }
@@ -1322,14 +1402,25 @@ internal fun SnapshotHeader(
                 style = MaterialTheme.typography.bodyMedium,
                 color = secondaryContentColor
             )
-            Icon(
-                imageVector = Icons.Outlined.ChevronRight,
-                contentDescription = null,
-                tint = secondaryContentColor,
-                modifier = Modifier
-                    .size(18.dp)
-                    .testTag(SNAPSHOT_HEADER_CHEVRON_TAG)
-            )
+            if (selectionMode) {
+                Icon(
+                    imageVector = if (selected) Icons.Filled.CheckCircle else Icons.Outlined.RadioButtonUnchecked,
+                    contentDescription = null,
+                    tint = if (selected) MaterialTheme.colorScheme.primary else secondaryContentColor,
+                    modifier = Modifier
+                        .size(20.dp)
+                        .testTag(SNAPSHOT_HEADER_CHEVRON_TAG)
+                )
+            } else {
+                Icon(
+                    imageVector = Icons.Outlined.ChevronRight,
+                    contentDescription = null,
+                    tint = secondaryContentColor,
+                    modifier = Modifier
+                        .size(18.dp)
+                        .testTag(SNAPSHOT_HEADER_CHEVRON_TAG)
+                )
+            }
         }
     ) { measurables, constraints ->
         val idRowMeasurable = measurables[0]

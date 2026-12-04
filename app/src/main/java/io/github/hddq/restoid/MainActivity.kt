@@ -731,22 +731,24 @@ class MainActivity : FragmentActivity() {
                                                         }
                                                     },
                                                     floatingActionButton = {
-                                                        ExtendedFloatingActionButton(
-                                                            text = { Text(stringResource(R.string.screen_tasks)) },
-                                                            icon = { Icon(Icons.Outlined.PlayArrow, contentDescription = stringResource(R.string.screen_tasks)) },
-                                                            onClick = {
-                                                                if (isRepoReady) {
-                                                                    navigateFromTab(Screen.Home) {
-                                                                        navController.navigate(Screen.RunTasks.route) {
-                                                                            launchSingleTop = true
+                                                        if (homeUiState.selectedSnapshotIds.isEmpty()) {
+                                                            ExtendedFloatingActionButton(
+                                                                text = { Text(stringResource(R.string.screen_tasks)) },
+                                                                icon = { Icon(Icons.Outlined.PlayArrow, contentDescription = stringResource(R.string.screen_tasks)) },
+                                                                onClick = {
+                                                                    if (isRepoReady) {
+                                                                        navigateFromTab(Screen.Home) {
+                                                                            navController.navigate(Screen.RunTasks.route) {
+                                                                                launchSingleTop = true
+                                                                            }
                                                                         }
                                                                     }
-                                                                }
-                                                            },
-                                                            shape = RoundedCornerShape(20.dp),
-                                                            containerColor = if (isRepoReady) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
-                                                            contentColor = if (isRepoReady) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f)
-                                                        )
+                                                                },
+                                                                shape = RoundedCornerShape(20.dp),
+                                                                containerColor = if (isRepoReady) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
+                                                                contentColor = if (isRepoReady) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f)
+                                                            )
+                                                        }
                                                     }
                                                 ) { contentPadding ->
                                                     HomeScreen(
@@ -761,9 +763,13 @@ class MainActivity : FragmentActivity() {
                                                             }
                                                         },
                                                         onRequestForgetSnapshot = { snapshotId -> homeViewModel.requestForgetSnapshot(snapshotId) },
+                                                        onRequestForgetSelectedSnapshots = { homeViewModel.requestForgetSelectedSnapshots() },
                                                         onConfirmForgetSnapshot = { homeViewModel.confirmForgetSnapshot() },
                                                         onDismissForgetDialog = { homeViewModel.dismissForgetDialog() },
                                                         onDismissForgetErrorDialog = { homeViewModel.dismissForgetErrorDialog() },
+                                                        onToggleSnapshotSelection = { snapshotId -> homeViewModel.toggleSnapshotSelection(snapshotId) },
+                                                        onSelectAllSnapshots = { snapshotIds -> homeViewModel.selectAllSnapshots(snapshotIds) },
+                                                        onClearSnapshotSelection = { homeViewModel.clearSnapshotSelection() },
                                                         uiState = homeUiState,
                                                         onRefresh = { homeViewModel.refreshSnapshots() },
                                                         onCheckStoragePermission = { homeViewModel.checkStoragePermission() },

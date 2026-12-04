@@ -345,6 +345,20 @@
     <string name="dialog_forget_snapshot_title">Forget Snapshot?</string>
     <string name="dialog_forget_snapshot_failed_title">Failed to Forget Snapshot</string>
     <string name="dialog_forget_snapshot_message">This will remove the snapshot entry. The actual data will only be deleted after running a prune. Are you sure?</string>
+    <plurals name="dialog_forget_snapshots_title">
+        <item quantity="one">Forget %1$d snapshot?</item>
+        <item quantity="other">Forget %1$d snapshots?</item>
+    </plurals>
+    <plurals name="dialog_forget_snapshots_message">
+        <item quantity="one">This will remove %1$d snapshot entry. The actual data will only be deleted after running a prune. Are you sure?</item>
+        <item quantity="other">This will remove %1$d snapshot entries. The actual data will only be deleted after running a prune. Are you sure?</item>
+    </plurals>
+    <string name="action_select_all">Select all</string>
+    <string name="action_clear_selection">Clear selection</string>
+    <plurals name="snapshots_selected_count">
+        <item quantity="one">%1$d selected</item>
+        <item quantity="other">%1$d selected</item>
+    </plurals>
 
     <string name="label_password">Password</string>
     <string name="label_repository_password">Backup encryption password</string>
