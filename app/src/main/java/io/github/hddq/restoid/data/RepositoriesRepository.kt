@@ -1149,7 +1149,20 @@ class RepositoriesRepository(
         snapshotId: String,
         resticRepository: ResticRepository,
         metadataRepository: MetadataRepository
+    ): Result<Unit> = forgetSnapshots(
+        snapshotIds = listOf(snapshotId),
+        resticRepository = resticRepository,
+        metadataRepository = metadataRepository
+    )
+
+    suspend fun forgetSnapshots(
+        snapshotIds: Collection<String>,
+        resticRepository: ResticRepository,
+        metadataRepository: MetadataRepository
     ): Result<Unit> {
+        val ids = snapshotIds.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+        if (ids.isEmpty()) return Result.success(Unit)
+
         val selectedRepoKey = _selectedRepository.value
             ?: return Result.failure(Exception(context.getString(R.string.error_repository_password_or_id_not_found)))
         val repo = getRepositoryByKey(selectedRepoKey)
@@ -1163,19 +1176,21 @@ class RepositoriesRepository(
         val executionEnvironment = getExecutionEnvironmentVariables(selectedRepoKey)
         val resticOptions = getExecutionResticOptions(selectedRepoKey)
 
-        val result = resticRepository.forgetSnapshot(
+        val result = resticRepository.forgetSnapshots(
             repoPath,
             password,
-            snapshotId,
+            ids,
             executionEnvironment,
             resticOptions
         )
 
         return result.map {
-            try {
-                metadataRepository.deleteMetadataForSnapshot(repoId, snapshotId)
-            } catch (e: Exception) {
-                Log.w("RepoRepo", "Failed to delete metadata after forgetting snapshot $snapshotId", e)
+            ids.forEach { snapshotId ->
+                try {
+                    metadataRepository.deleteMetadataForSnapshot(repoId, snapshotId)
+                } catch (e: Exception) {
+                    Log.w("RepoRepo", "Failed to delete metadata after forgetting snapshot $snapshotId", e)
+                }
             }
         }
     }

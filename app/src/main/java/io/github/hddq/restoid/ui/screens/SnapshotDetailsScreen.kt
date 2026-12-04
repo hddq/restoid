@@ -775,9 +775,20 @@ fun ConfirmForgetDialog(
     isForgetting: Boolean,
     onConfirm: () -> Unit,
     onDismiss: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    count: Int = 1
 ) {
     val forgettingDescription = stringResource(R.string.snapshot_forgetting)
+    val titleText = if (count > 1) {
+        pluralStringResource(R.plurals.dialog_forget_snapshots_title, count, count)
+    } else {
+        stringResource(R.string.dialog_forget_snapshot_title)
+    }
+    val messageText = if (count > 1) {
+        pluralStringResource(R.plurals.dialog_forget_snapshots_message, count, count)
+    } else {
+        stringResource(R.string.dialog_forget_snapshot_message)
+    }
 
     AlertDialog(
         onDismissRequest = {
@@ -785,8 +796,8 @@ fun ConfirmForgetDialog(
                 onDismiss()
             }
         },
-        title = { Text(stringResource(R.string.dialog_forget_snapshot_title)) },
-        text = { Text(stringResource(R.string.dialog_forget_snapshot_message)) },
+        title = { Text(titleText) },
+        text = { Text(messageText) },
         confirmButton = {
             Button(
                 onClick = onConfirm,

@@ -77,7 +77,8 @@ data class HomeUiState(
     val showS3CredentialsDialogFor: String? = null,
     val isRepoReady: Boolean = false,
     val activeOperation: OperationRuntimeState = OperationRuntimeState(),
-    val snapshotPendingForget: String? = null,
+    val snapshotsPendingForget: List<String> = emptyList(),
+    val selectedSnapshotIds: Set<String> = emptySet(),
     val isForgettingSnapshot: Boolean = false,
     val forgetSnapshotError: String? = null,
     val repoTagsByName: Map<String, BackupTag> = emptyMap(),
@@ -247,7 +248,8 @@ class HomeViewModel(
                         showSftpPasswordDialogFor = null,
                         showRestCredentialsDialogFor = null,
                         showS3CredentialsDialogFor = null,
-                        snapshotPendingForget = null,
+                        snapshotsPendingForget = emptyList(),
+                        selectedSnapshotIds = emptySet(),
                         isForgettingSnapshot = false,
                         forgetSnapshotError = null,
                         repoTagsByName = emptyMap(),
@@ -276,7 +278,8 @@ class HomeViewModel(
                         showSftpPasswordDialogFor = null,
                         showRestCredentialsDialogFor = null,
                         showS3CredentialsDialogFor = null,
-                        snapshotPendingForget = null,
+                        snapshotsPendingForget = emptyList(),
+                        selectedSnapshotIds = emptySet(),
                         isForgettingSnapshot = false,
                         forgetSnapshotError = null,
                         repoTagsByName = emptyMap(),
@@ -341,12 +344,14 @@ class HomeViewModel(
             val tagSeq = ++tagReadSequence
             val repoTagsByName = tagRepository.getTags(repo.id).associateBy { it.name }
             val availableTags = extractAvailableFilterTags(snapshotsWithMetadata).toSet()
+            val availableSnapshotIds = snapshotsWithMetadata.mapTo(mutableSetOf()) { it.snapshotInfo.id }
 
             _uiState.update {
                 it.copy(
                     snapshotsWithMetadata = snapshotsWithMetadata,
                     repoTagsByName = if (tagSeq == tagReadSequence) repoTagsByName else it.repoTagsByName,
-                    selectedFilterTags = it.selectedFilterTags.filterTo(mutableSetOf()) { tag -> tag in availableTags }
+                    selectedFilterTags = it.selectedFilterTags.filterTo(mutableSetOf()) { tag -> tag in availableTags },
+                    selectedSnapshotIds = it.selectedSnapshotIds.filterTo(mutableSetOf()) { id -> id in availableSnapshotIds }
                 )
             }
             loadAppInfoForSnapshots(snapshotsWithMetadata)
@@ -1093,14 +1098,42 @@ class HomeViewModel(
         operationWorkRepository.forceStopCurrentOperation()
     }
 
+    fun toggleSnapshotSelection(snapshotId: String) {
+        if (_uiState.value.isForgettingSnapshot) return
+        _uiState.update { state ->
+            val updated = if (snapshotId in state.selectedSnapshotIds) {
+                state.selectedSnapshotIds - snapshotId
+            } else {
+                state.selectedSnapshotIds + snapshotId
+            }
+            state.copy(selectedSnapshotIds = updated)
+        }
+    }
+
+    fun selectAllSnapshots(snapshotIds: Collection<String>) {
+        if (_uiState.value.isForgettingSnapshot) return
+        _uiState.update { it.copy(selectedSnapshotIds = snapshotIds.toSet()) }
+    }
+
+    fun clearSnapshotSelection() {
+        if (_uiState.value.isForgettingSnapshot) return
+        _uiState.update { it.copy(selectedSnapshotIds = emptySet()) }
+    }
+
     fun requestForgetSnapshot(snapshotId: String) {
         if (_uiState.value.isForgettingSnapshot) return
-        _uiState.update { it.copy(snapshotPendingForget = snapshotId, forgetSnapshotError = null) }
+        _uiState.update { it.copy(snapshotsPendingForget = listOf(snapshotId), forgetSnapshotError = null) }
+    }
+
+    fun requestForgetSelectedSnapshots() {
+        val selectedIds = _uiState.value.selectedSnapshotIds.toList()
+        if (selectedIds.isEmpty() || _uiState.value.isForgettingSnapshot) return
+        _uiState.update { it.copy(snapshotsPendingForget = selectedIds, forgetSnapshotError = null) }
     }
 
     fun dismissForgetDialog() {
         if (_uiState.value.isForgettingSnapshot) return
-        _uiState.update { it.copy(snapshotPendingForget = null) }
+        _uiState.update { it.copy(snapshotsPendingForget = emptyList()) }
     }
 
     fun dismissForgetErrorDialog() {
@@ -1108,22 +1141,24 @@ class HomeViewModel(
     }
 
     fun confirmForgetSnapshot() {
-        val snapshotId = _uiState.value.snapshotPendingForget ?: return
-        if (_uiState.value.isForgettingSnapshot) return
+        val snapshotIds = _uiState.value.snapshotsPendingForget
+        if (snapshotIds.isEmpty() || _uiState.value.isForgettingSnapshot) return
 
         viewModelScope.launch {
             _uiState.update { it.copy(isForgettingSnapshot = true, forgetSnapshotError = null) }
             try {
-                val result = repositoriesRepository.forgetSnapshot(
-                    snapshotId = snapshotId,
+                val result = repositoriesRepository.forgetSnapshots(
+                    snapshotIds = snapshotIds,
                     resticRepository = resticRepository,
                     metadataRepository = metadataRepository
                 )
                 result.fold(
                     onSuccess = {
+                        val forgottenSet = snapshotIds.toSet()
                         _uiState.update {
                             it.copy(
-                                snapshotPendingForget = null,
+                                snapshotsPendingForget = emptyList(),
+                                selectedSnapshotIds = it.selectedSnapshotIds - forgottenSet,
                                 isForgettingSnapshot = false
                             )
                         }
@@ -1132,7 +1167,7 @@ class HomeViewModel(
                         val msg = error.message ?: context.getString(R.string.error_unknown)
                         _uiState.update {
                             it.copy(
-                                snapshotPendingForget = null,
+                                snapshotsPendingForget = emptyList(),
                                 isForgettingSnapshot = false,
                                 forgetSnapshotError = msg
                             )
@@ -1143,7 +1178,7 @@ class HomeViewModel(
                 val msg = e.message ?: context.getString(R.string.error_unknown)
                 _uiState.update {
                     it.copy(
-                        snapshotPendingForget = null,
+                        snapshotsPendingForget = emptyList(),
                         isForgettingSnapshot = false,
                         forgetSnapshotError = msg
                     )

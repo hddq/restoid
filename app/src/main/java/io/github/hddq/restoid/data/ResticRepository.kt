@@ -719,11 +719,28 @@ class ResticRepository(
         snapshotId: String,
         environmentVariables: Map<String, String> = emptyMap(),
         resticOptions: Map<String, String> = emptyMap()
+    ): Result<Unit> = forgetSnapshots(
+        repoPath = repoPath,
+        password = password,
+        snapshotIds = listOf(snapshotId),
+        environmentVariables = environmentVariables,
+        resticOptions = resticOptions
+    )
+
+    suspend fun forgetSnapshots(
+        repoPath: String,
+        password: String,
+        snapshotIds: Collection<String>,
+        environmentVariables: Map<String, String> = emptyMap(),
+        resticOptions: Map<String, String> = emptyMap()
     ): Result<Unit> {
+        val ids = snapshotIds.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+        if (ids.isEmpty()) return Result.success(Unit)
+
         return executor.execute(
             repoPath,
             password,
-            "forget $snapshotId",
+            "forget ${ids.joinToString(" ")}",
             context.getString(R.string.restic_failure_delete_snapshot),
             environmentVariables = environmentVariables,
             resticOptions = resticOptions
@@ -731,7 +748,11 @@ class ResticRepository(
             .map {
                 _snapshotsByRepoPath.update { currentMap ->
                     val existing = currentMap[repoPath] ?: return@update currentMap
-                    currentMap + (repoPath to existing.filterNot { it.id == snapshotId || it.id.startsWith(snapshotId) })
+                    currentMap + (
+                        repoPath to existing.filterNot { snapshot ->
+                            ids.any { id -> snapshot.id == id || snapshot.id.startsWith(id) }
+                        }
+                    )
                 }
             }
     }
