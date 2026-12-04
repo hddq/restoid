@@ -502,12 +502,7 @@ class BackupOperationRunner(
             includeAccessibility = anyAccessibility
         )
         val ssaidByPackage = if (anySsaid) {
-            try {
-                SsaidManager(context).readSsaidMap(currentUserId)
-            } catch (e: Exception) {
-                Log.w("BackupOperationRunner", "Failed to read SSAIDs for user $currentUserId: ${e.message}")
-                emptyMap()
-            }
+            SsaidManager(context).readSsaidMap(currentUserId)
         } else {
             emptyMap()
         }

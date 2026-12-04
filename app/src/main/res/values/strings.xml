@@ -718,6 +718,7 @@
     <string name="restore_failure_accessibility_app_not_installed">%1$s: Failed to restore accessibility services because the app is not installed.</string>
     <string name="restore_failure_accessibility_partial">%1$s: Failed to restore some accessibility services: %2$s</string>
     <string name="restore_failure_ssaid_app_not_installed">%1$s: Failed to restore SSAID because the app is not installed.</string>
+    <string name="restore_failure_ssaid_missing">%1$s: No SSAID found in snapshot.</string>
     <string name="restore_failure_ssaid_app">%1$s: Failed to restore SSAID (%2$s).</string>
     <string name="restore_failure_ssaid_batch">Failed to restore SSAIDs: %1$s</string>
     <string name="restore_stage_processing_custom_directories">Processing Custom Directories…</string>

@@ -379,12 +379,13 @@ class RestoreOperationRunner(
                 onProgress(progressState)
             }
 
+            val pendingSsaidRestores = linkedMapOf<String, String>()
+            val appSucceededBeforeSsaid = mutableSetOf<String>()
+
             val processingAppsStageIndex = stageList.indexOf(context.getString(R.string.restore_stage_processing_apps))
             if (processingAppsStageIndex != -1) {
                 currentStageNum = processingAppsStageIndex + 1
                 val processingStageTitle = context.getString(R.string.restore_stage_processing_template_apps, currentStageNum, totalStages)
-                val pendingSsaidRestores = linkedMapOf<String, String>()
-                val appSucceededBeforeSsaid = mutableSetOf<String>()
 
                 for ((index, packageName) in selectedAppPackages.withIndex()) {
                     throwIfCancelled()
@@ -550,37 +551,26 @@ class RestoreOperationRunner(
                         }
                     }
 
+                    val isSsaidOnlyRestore = appRestoreTypes.ssaid &&
+                        !appRestoreTypes.apk &&
+                        !appRestoreTypes.data &&
+                        !appRestoreTypes.deviceProtectedData &&
+                        !appRestoreTypes.externalData &&
+                        !appRestoreTypes.obb &&
+                        !appRestoreTypes.media &&
+                        !appRestoreTypes.permissions &&
+                        !appRestoreTypes.specialAccess &&
+                        !appRestoreTypes.accessibility
+                    if (isSsaidOnlyRestore && ssaidToRestore == null) {
+                        appProcessSuccess = false
+                        failureDetails.add(context.getString(R.string.restore_failure_ssaid_missing, appName))
+                    }
+
                     if (appProcessSuccess) {
                         successes++
                         appSucceededBeforeSsaid.add(packageName)
                     } else {
                         failures++
-                    }
-                }
-
-                // Patch settings_ssaid.xml once after all package installs finish so final UIDs exist
-                // and SettingsProvider does not overwrite our edits during subsequent installs.
-                if (pendingSsaidRestores.isNotEmpty()) {
-                    throwIfCancelled()
-                    val ssaidResult = SsaidManager(context).restoreSsaids(getCurrentUserId(), pendingSsaidRestores)
-                    ssaidRestoredCount = ssaidResult.restoredPackages.size
-
-                    for ((pkg, reason) in ssaidResult.failuresByPackage) {
-                        val failedAppName = selectedAppNames[pkg] ?: pkg
-                        failureDetails.add(context.getString(R.string.restore_failure_ssaid_app, failedAppName, reason))
-                        if (appSucceededBeforeSsaid.remove(pkg)) {
-                            successes--
-                            failures++
-                        }
-                    }
-                    if (ssaidResult.globalError != null) {
-                        failureDetails.add(context.getString(R.string.restore_failure_ssaid_batch, ssaidResult.globalError))
-                        for (pkg in pendingSsaidRestores.keys) {
-                            if (pkg !in ssaidResult.restoredPackages && appSucceededBeforeSsaid.remove(pkg)) {
-                                successes--
-                                failures++
-                            }
-                        }
                     }
                 }
             } else {
@@ -945,6 +935,32 @@ class RestoreOperationRunner(
                 }
             }
 
+            // Patch settings_ssaid.xml once at the very end (after all installs, custom dirs, and
+            // device data) so final UIDs exist and the window before reboot is as narrow as possible.
+            if (pendingSsaidRestores.isNotEmpty()) {
+                throwIfCancelled()
+                val ssaidResult = SsaidManager(context).restoreSsaids(getCurrentUserId(), pendingSsaidRestores)
+                ssaidRestoredCount = ssaidResult.restoredPackages.size
+
+                for ((pkg, reason) in ssaidResult.failuresByPackage) {
+                    val failedAppName = selectedAppNames[pkg] ?: pkg
+                    failureDetails.add(context.getString(R.string.restore_failure_ssaid_app, failedAppName, reason))
+                    if (appSucceededBeforeSsaid.remove(pkg)) {
+                        successes--
+                        failures++
+                    }
+                }
+                if (ssaidResult.globalError != null) {
+                    failureDetails.add(context.getString(R.string.restore_failure_ssaid_batch, ssaidResult.globalError))
+                    for (pkg in pendingSsaidRestores.keys) {
+                        if (pkg !in ssaidResult.restoredPackages && appSucceededBeforeSsaid.remove(pkg)) {
+                            successes--
+                            failures++
+                        }
+                    }
+                }
+            }
+
             currentStageNum = totalStages
             val cleanupStageTitle = "[${currentStageNum}/${totalStages}] ${context.getString(R.string.restore_stage_cleanup)}"
             progressState = progressState.copy(
@@ -999,18 +1015,30 @@ class RestoreOperationRunner(
 
             OperationRunResult(success = failures == 0, progress = finalProgress)
         } catch (e: OperationCancelledException) {
+            val interruptedMessage = context.getString(R.string.operation_interrupted)
+            val interruptedSummary = if (ssaidRestoredCount > 0) {
+                interruptedMessage + context.getString(R.string.restore_summary_ssaid_reboot_required)
+            } else {
+                interruptedMessage
+            }
             val finalProgress = progressState.copy(
                 isFinished = true,
-                error = context.getString(R.string.operation_interrupted),
-                finalSummary = context.getString(R.string.operation_interrupted),
+                error = interruptedMessage,
+                finalSummary = interruptedSummary,
                 elapsedTime = (SystemClock.elapsedRealtime() - startTime) / 1000
             )
             OperationRunResult(success = false, progress = finalProgress)
         } catch (e: Exception) {
+            val errorMessage = context.getString(R.string.error_fatal_with_message, e.message ?: "")
+            val errorSummary = if (ssaidRestoredCount > 0) {
+                errorMessage + context.getString(R.string.restore_summary_ssaid_reboot_required)
+            } else {
+                errorMessage
+            }
             val finalProgress = progressState.copy(
                 isFinished = true,
-                error = context.getString(R.string.error_fatal_with_message, e.message ?: ""),
-                finalSummary = context.getString(R.string.error_fatal_with_message, e.message ?: ""),
+                error = errorMessage,
+                finalSummary = errorSummary,
                 elapsedTime = (SystemClock.elapsedRealtime() - startTime) / 1000
             )
             OperationRunResult(success = false, progress = finalProgress)

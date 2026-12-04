@@ -84,13 +84,76 @@ class SsaidManagerTest {
     }
 
     @Test
-    fun isValidSsaid_accepts16And64HexAndRejectsMalformed() {
+    fun isValidSsaid_acceptsLegacy1To16And64HexAndRejectsMalformed() {
         assertTrue(SsaidXmlCodec.isValidSsaid("0123456789abcdef"))
+        assertTrue(SsaidXmlCodec.isValidSsaid("123456789abcdef")) // 15-char legacy Long.toHexString
+        assertTrue(SsaidXmlCodec.isValidSsaid("01234567"))
         assertTrue(SsaidXmlCodec.isValidSsaid("0123456789ABCDEF0123456789abcdef0123456789ABCDEF0123456789abcdef"))
         assertFalse(SsaidXmlCodec.isValidSsaid(null))
         assertFalse(SsaidXmlCodec.isValidSsaid(""))
         assertFalse(SsaidXmlCodec.isValidSsaid("not-hex-value!!!"))
-        assertFalse(SsaidXmlCodec.isValidSsaid("01234567"))
+        assertFalse(SsaidXmlCodec.isValidSsaid("0123456789abcdef0")) // 17 chars
+    }
+
+    @Test
+    fun multiRootAndroid11And12SettingsXml_parsesAndPreservesNamespaceHashes() {
+        val multiRootXml = """
+            <?xml version='1.0' encoding='UTF-8' standalone='yes' ?>
+            <settings version="-1">
+              <setting id="0" name="userkey" value="AABBCCDDEEFF00112233445566778899AABBCCDDEEFF00112233445566778899" package="android" defaultSysSet="false" />
+              <setting id="1" name="10123" value="123456789abcdef" package="com.example.legacy" defaultValue="123456789abcdef" defaultSysSet="true" />
+            </settings>
+            <namespaceHashes />
+        """.trimIndent()
+
+        val parsed = SsaidXmlCodec.parseSsaidMap(multiRootXml)
+        assertEquals("123456789abcdef", parsed["com.example.legacy"])
+
+        val patched = SsaidXmlCodec.patchSsaidXml(
+            xml = multiRootXml,
+            targets = mapOf("com.example.newapp" to SsaidPatchTarget(uid = 10555, ssaid = "abcdef0123456789"))
+        )
+        assertTrue(patched.contains("<namespaceHashes />"))
+        val reparsed = SsaidXmlCodec.parseSsaidMap(patched)
+        assertEquals("123456789abcdef", reparsed["com.example.legacy"])
+        assertEquals("abcdef0123456789", reparsed["com.example.newapp"])
+    }
+
+    @Test
+    fun resolvePackageSsaids_resolvesSharedUidSiblingPackages() {
+        val resolved = SsaidXmlCodec.resolvePackageSsaids(
+            xml = sampleSsaidXml,
+            installedPackageUids = mapOf(
+                "com.example.one" to 10123,
+                "com.example.one.sibling" to 10123,
+                "com.example.unmatched" to 10999
+            )
+        )
+
+        assertEquals("1a2b3c4d5e6f7081", resolved["com.example.one"])
+        assertEquals("1a2b3c4d5e6f7081", resolved["com.example.one.sibling"])
+        assertEquals("fedcba9876543210", resolved["com.example.two"])
+        assertNull(resolved["com.example.unmatched"])
+    }
+
+    @Test
+    fun resolvePatchTargets_handlesMatchingAndConflictingSharedUids() {
+        val resolved = SsaidXmlCodec.resolvePatchTargets(
+            mapOf(
+                // Shared UID with matching SSAID -> one patch target, both covered
+                "com.shared.ok1" to SsaidPatchTarget(uid = 10100, ssaid = "1111222233334444"),
+                "com.shared.ok2" to SsaidPatchTarget(uid = 10100, ssaid = "1111222233334444"),
+                // Shared UID with conflicting SSAIDs -> both rejected, UID skipped
+                "com.shared.bad1" to SsaidPatchTarget(uid = 10200, ssaid = "aaaaaaaaaaaaaaaa"),
+                "com.shared.bad2" to SsaidPatchTarget(uid = 10200, ssaid = "bbbbbbbbbbbbbbbb"),
+                // Unrelated UID -> proceeds normally
+                "com.solo.app" to SsaidPatchTarget(uid = 10300, ssaid = "cccccccccccccccc")
+            )
+        )
+
+        assertEquals(2, resolved.patchTargets.size)
+        assertEquals(setOf("com.shared.ok1", "com.shared.ok2", "com.solo.app"), resolved.coveredPackages)
+        assertEquals(setOf("com.shared.bad1", "com.shared.bad2"), resolved.conflictsByPackage.keys)
     }
 
     @Test
