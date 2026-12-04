@@ -381,9 +381,9 @@ class HealthConnectBackupBridgeImpl : IHealthConnectBackupBridge.Stub() {
             cbInterface = CB_EMPTY,
             resultParcelableClass = null,
             startupCheckSeconds = IMPORT_START_CHECK_SECONDS,
-            onStartupCheck = {
+            onStartupCheck = { isCompleted ->
                 val status = runCatching { queryImportStatus(svc, userHandle, STATUS_TIMEOUT_SECONDS) }.getOrNull()
-                if (status != null && !status.second) {
+                if (!isCompleted() && status != null && !status.second) {
                     throw IllegalStateException(ERR_IMPORT_NOT_ENABLED)
                 }
             }
@@ -454,7 +454,7 @@ class HealthConnectBackupBridgeImpl : IHealthConnectBackupBridge.Stub() {
         resultParcelableClass: String?,
         timeoutSeconds: Long = CALLBACK_TIMEOUT_SECONDS,
         startupCheckSeconds: Long = 0L,
-        onStartupCheck: (() -> Unit)? = null,
+        onStartupCheck: ((() -> Boolean) -> Unit)? = null,
         invoke: (Any) -> Unit
     ): Any? {
         val out = AtomicReference<Any?>()
@@ -502,7 +502,7 @@ class HealthConnectBackupBridgeImpl : IHealthConnectBackupBridge.Stub() {
             if (latch.await(startupCheckSeconds, TimeUnit.SECONDS)) {
                 true
             } else {
-                onStartupCheck()
+                onStartupCheck { latch.count == 0L }
                 latch.await(timeoutSeconds - startupCheckSeconds, TimeUnit.SECONDS)
             }
         } else {
