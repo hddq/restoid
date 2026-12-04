@@ -45,6 +45,8 @@ data class ImportedHealthConnectResult(
     val failedCount: Int
 )
 
+class HealthConnectFileProvider : FileProvider()
+
 class HealthConnectBackupRepository(
     private val context: Context,
     private val bridgeClient: HealthConnectBridgeClient = DefaultHealthConnectBridgeClient(context),
