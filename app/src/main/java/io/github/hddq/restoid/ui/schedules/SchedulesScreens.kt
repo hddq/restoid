@@ -79,6 +79,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -111,6 +112,8 @@ import io.github.hddq.restoid.model.TriggerConditions
 import io.github.hddq.restoid.ui.components.ExpressiveCardGroup
 import io.github.hddq.restoid.ui.components.ExpressiveEmptyState
 import io.github.hddq.restoid.ui.components.ExpressiveSectionHeader
+import io.github.hddq.restoid.ui.components.ExpressiveSwipeActionRow
+import io.github.hddq.restoid.ui.components.SwipeAction
 import io.github.hddq.restoid.ui.components.expressiveListItemColors
 import io.github.hddq.restoid.ui.shared.TaskRow
 import io.github.hddq.restoid.ui.shared.summarizeTaskConfig
@@ -162,15 +165,17 @@ fun SchedulesScreen(
                 val schedules = uiState.schedules
                 ExpressiveCardGroup {
                     schedules.forEachIndexed { index, schedule ->
-                        ScheduleItem(
-                            schedule = schedule,
-                            preset = uiState.presetsById[schedule.presetId],
-                            shapes = ListItemDefaults.segmentedShapes(index = index, count = schedules.size),
-                            onEdit = { onEditSchedule(schedule) },
-                            onDelete = { scheduleToDelete = schedule },
-                            onToggleEnabled = { viewModel.toggleScheduleEnabled(schedule) },
-                            onRunNow = { viewModel.runNow(schedule) }
-                        )
+                        key(schedule.id) {
+                            ScheduleItem(
+                                schedule = schedule,
+                                preset = uiState.presetsById[schedule.presetId],
+                                shapes = ListItemDefaults.segmentedShapes(index = index, count = schedules.size),
+                                onEdit = { onEditSchedule(schedule) },
+                                onDelete = { scheduleToDelete = schedule },
+                                onToggleEnabled = { viewModel.toggleScheduleEnabled(schedule) },
+                                onRunNow = { viewModel.runNow(schedule) }
+                            )
+                        }
                     }
                 }
                 Spacer(Modifier.height(88.dp + contentPadding.calculateBottomPadding()))
@@ -771,13 +776,30 @@ private fun ScheduleItem(
     }
 
     Box(modifier = modifier.fillMaxWidth()) {
-        SegmentedListItem(
-            onClick = onEdit,
-            onLongClick = { menuExpanded = true },
-            shapes = shapes,
-            verticalAlignment = Alignment.CenterVertically,
-            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
-            colors = expressiveListItemColors(),
+        ExpressiveSwipeActionRow(
+            shape = shapes.shape,
+            startToEndAction = SwipeAction(
+                icon = Icons.Outlined.PlayArrow,
+                label = stringResource(R.string.action_run_now),
+                containerColor = MaterialTheme.colorScheme.primaryContainer,
+                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                onTrigger = onRunNow
+            ),
+            endToStartAction = SwipeAction(
+                icon = Icons.Outlined.Delete,
+                label = stringResource(R.string.action_delete),
+                containerColor = MaterialTheme.colorScheme.errorContainer,
+                contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                onTrigger = onDelete
+            )
+        ) {
+            SegmentedListItem(
+                onClick = onEdit,
+                onLongClick = { menuExpanded = true },
+                shapes = shapes,
+                verticalAlignment = Alignment.CenterVertically,
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+                colors = expressiveListItemColors(),
             leadingContent = {
                 Icon(
                     imageVector = Icons.Outlined.EventRepeat,
@@ -895,6 +917,7 @@ private fun ScheduleItem(
                 }
             }
         )
+        }
 
         DropdownMenu(
             expanded = menuExpanded,

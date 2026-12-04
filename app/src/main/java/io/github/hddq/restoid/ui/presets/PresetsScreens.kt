@@ -52,7 +52,6 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.ExtendedFloatingActionButton
-import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
@@ -70,6 +69,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -96,6 +96,8 @@ import io.github.hddq.restoid.ui.components.BackupTagsRow
 import io.github.hddq.restoid.ui.components.ExpressiveCardGroup
 import io.github.hddq.restoid.ui.components.ExpressiveEmptyState
 import io.github.hddq.restoid.ui.components.ExpressiveSectionHeader
+import io.github.hddq.restoid.ui.components.ExpressiveSwipeActionRow
+import io.github.hddq.restoid.ui.components.SwipeAction
 import io.github.hddq.restoid.ui.components.TasksGuideBottomSheet
 import io.github.hddq.restoid.ui.components.expressiveListItemColors
 import io.github.hddq.restoid.ui.home.SnapshotWithMetadata
@@ -243,20 +245,22 @@ internal fun PresetsContent(
                 val presets = uiState.presets
                 ExpressiveCardGroup {
                     presets.forEachIndexed { index, preset ->
-                        val linkedCount = uiState.schedulesByPresetId[preset.id]?.size ?: 0
-                        PresetItem(
-                            preset = preset,
-                            linkedScheduleCount = linkedCount,
-                            hasRoot = hasRoot,
-                            canRunNow = !uiState.isOperationRunning,
-                            allowExternalIntents = allowExternalIntents,
-                            shapes = ListItemDefaults.segmentedShapes(index = index, count = presets.size),
-                            onEdit = { onEditPreset(preset) },
-                            onRunNow = { onRunPresetNow(preset) },
-                            onDuplicate = { onDuplicatePreset(preset) },
-                            onShowIntentDetails = { onShowIntentDetails(preset) },
-                            onDelete = { onRequestDeletePreset(preset) }
-                        )
+                        key(preset.id) {
+                            val linkedCount = uiState.schedulesByPresetId[preset.id]?.size ?: 0
+                            PresetItem(
+                                preset = preset,
+                                linkedScheduleCount = linkedCount,
+                                hasRoot = hasRoot,
+                                canRunNow = !uiState.isOperationRunning,
+                                allowExternalIntents = allowExternalIntents,
+                                shapes = ListItemDefaults.segmentedShapes(index = index, count = presets.size),
+                                onEdit = { onEditPreset(preset) },
+                                onRunNow = { onRunPresetNow(preset) },
+                                onDuplicate = { onDuplicatePreset(preset) },
+                                onShowIntentDetails = { onShowIntentDetails(preset) },
+                                onDelete = { onRequestDeletePreset(preset) }
+                            )
+                        }
                     }
                 }
                 Spacer(Modifier.height(88.dp + contentPadding.calculateBottomPadding()))
@@ -304,61 +308,70 @@ private fun PresetItem(
     } ?: stringResource(R.string.schedule_never_run)
 
     Box(modifier = modifier.fillMaxWidth()) {
-        SegmentedListItem(
-            onClick = onEdit,
-            onLongClick = { menuExpanded = true },
-            shapes = shapes,
-            verticalAlignment = Alignment.CenterVertically,
-            colors = expressiveListItemColors(),
-            leadingContent = {
-                Icon(
-                    imageVector = Icons.Outlined.Bookmarks,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary
-                )
-            },
-            supportingContent = {
-                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(
-                        text = taskSummary,
-                        style = MaterialTheme.typography.bodySmall,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Text(
-                        text = "$scheduleMeta · $lastRunMeta",
-                        style = MaterialTheme.typography.bodySmall,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-            },
-            trailingContent = {
-                FilledTonalIconButton(
-                    onClick = onRunNow,
-                    enabled = canRunNow,
-                    colors = IconButtonDefaults.filledTonalIconButtonColors(
-                        containerColor = MaterialTheme.colorScheme.primaryContainer,
-                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer
-                    ),
-                    shapes = IconButtonDefaults.shapes()
-                ) {
+        ExpressiveSwipeActionRow(
+            shape = shapes.shape,
+            startToEndAction = SwipeAction(
+                icon = Icons.Outlined.PlayArrow,
+                label = stringResource(R.string.action_run_now),
+                containerColor = MaterialTheme.colorScheme.primaryContainer,
+                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                enabled = canRunNow,
+                onTrigger = onRunNow
+            ),
+            endToStartAction = SwipeAction(
+                icon = Icons.Outlined.Delete,
+                label = stringResource(R.string.action_delete),
+                containerColor = MaterialTheme.colorScheme.errorContainer,
+                contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                onTrigger = onDelete
+            )
+        ) {
+            SegmentedListItem(
+                onClick = onEdit,
+                onLongClick = { menuExpanded = true },
+                shapes = shapes,
+                verticalAlignment = Alignment.CenterVertically,
+                colors = expressiveListItemColors(),
+                leadingContent = {
                     Icon(
-                        imageVector = Icons.Outlined.PlayArrow,
-                        contentDescription = stringResource(R.string.action_run_now)
+                        imageVector = Icons.Outlined.Bookmarks,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary
+                    )
+                },
+                supportingContent = {
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(
+                            text = taskSummary,
+                            style = MaterialTheme.typography.bodySmall,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = "$scheduleMeta · $lastRunMeta",
+                            style = MaterialTheme.typography.bodySmall,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                },
+                trailingContent = {
+                    Icon(
+                        imageVector = Icons.Outlined.ChevronRight,
+                        contentDescription = null
+                    )
+                },
+                content = {
+                    Text(
+                        text = preset.name,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Medium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
-            },
-            content = {
-                Text(
-                    text = preset.name,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Medium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-        )
+            )
+        }
 
         DropdownMenu(
             expanded = menuExpanded,
