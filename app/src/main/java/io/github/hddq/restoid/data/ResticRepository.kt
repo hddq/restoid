@@ -734,13 +734,13 @@ class ResticRepository(
         environmentVariables: Map<String, String> = emptyMap(),
         resticOptions: Map<String, String> = emptyMap()
     ): Result<Unit> {
-        val ids = snapshotIds.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+        val ids = normalizeForgetSnapshotIds(snapshotIds)
         if (ids.isEmpty()) return Result.success(Unit)
 
         return executor.execute(
             repoPath,
             password,
-            "forget ${ids.joinToString(" ")}",
+            buildForgetSnapshotsCommand(ids),
             context.getString(R.string.restic_failure_delete_snapshot),
             environmentVariables = environmentVariables,
             resticOptions = resticOptions
@@ -748,11 +748,7 @@ class ResticRepository(
             .map {
                 _snapshotsByRepoPath.update { currentMap ->
                     val existing = currentMap[repoPath] ?: return@update currentMap
-                    currentMap + (
-                        repoPath to existing.filterNot { snapshot ->
-                            ids.any { id -> snapshot.id == id || snapshot.id.startsWith(id) }
-                        }
-                    )
+                    currentMap + (repoPath to removeForgottenSnapshots(existing, ids))
                 }
             }
     }
@@ -1068,4 +1064,24 @@ data class ForgetDryRunResult(
 ) {
     val totalKeep: Int get() = groups.sumOf { it.keep.size }
     val totalRemove: Int get() = groups.sumOf { it.remove.size }
+}
+
+private const val FULL_SNAPSHOT_ID_LENGTH = 64
+
+internal fun normalizeForgetSnapshotIds(snapshotIds: Collection<String>): List<String> =
+    snapshotIds.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+
+internal fun buildForgetSnapshotsCommand(snapshotIds: List<String>): String =
+    "forget ${snapshotIds.joinToString(" ")}"
+
+internal fun removeForgottenSnapshots(
+    existing: List<SnapshotInfo>,
+    forgottenIds: List<String>
+): List<SnapshotInfo> {
+    if (forgottenIds.isEmpty()) return existing
+    val exactIds = forgottenIds.toHashSet()
+    val shortPrefixes = forgottenIds.filter { it.length < FULL_SNAPSHOT_ID_LENGTH }
+    return existing.filterNot { snapshot ->
+        snapshot.id in exactIds || shortPrefixes.any { prefix -> snapshot.id.startsWith(prefix) }
+    }
 }

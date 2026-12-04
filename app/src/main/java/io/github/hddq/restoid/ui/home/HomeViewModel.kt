@@ -328,6 +328,10 @@ class HomeViewModel(
                         error = errorMsg,
                         authFailure = null,
                         openPrompt = null,
+                        snapshotsPendingForget = emptyList(),
+                        selectedSnapshotIds = emptySet(),
+                        isForgettingSnapshot = false,
+                        forgetSnapshotError = null,
                         repoTagsByName = emptyMap(),
                         selectedFilterTags = emptySet()
                     )
@@ -999,6 +1003,10 @@ class HomeViewModel(
                 showSftpPasswordDialogFor = null,
                 showRestCredentialsDialogFor = null,
                 showS3CredentialsDialogFor = null,
+                snapshotsPendingForget = emptyList(),
+                selectedSnapshotIds = emptySet(),
+                isForgettingSnapshot = false,
+                forgetSnapshotError = null,
                 isRepoReady = false
             )
         }

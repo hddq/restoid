@@ -197,4 +197,37 @@ class ResticRepositoryForgetCommandTest {
         val parsed = repository.parseForgetDryRunJson("""{"unexpected": true}""")
         assertTrue(parsed.isFailure)
     }
+
+    @Test
+    fun normalizeForgetSnapshotIds_trimsDropsBlankAndDeduplicatesPreservingOrder() {
+        val normalized = normalizeForgetSnapshotIds(
+            listOf("  abc12345  ", "", "   ", "def67890", "abc12345")
+        )
+        assertEquals(listOf("abc12345", "def67890"), normalized)
+    }
+
+    @Test
+    fun buildForgetSnapshotsCommand_joinsAllIdsInSingleCommand() {
+        val command = buildForgetSnapshotsCommand(listOf("aaa11111", "bbb22222", "ccc33333"))
+        assertEquals("forget aaa11111 bbb22222 ccc33333", command)
+    }
+
+    @Test
+    fun removeForgottenSnapshots_removesExactAndShortPrefixMatchesAndKeepsOthers() {
+        val fullId1 = "a".repeat(64)
+        val fullId2 = "b".repeat(64)
+        val fullId3 = "c".repeat(64)
+        val existing = listOf(
+            SnapshotInfo(id = fullId1, time = "2026-01-01T00:00:00Z", paths = emptyList(), tags = emptyList()),
+            SnapshotInfo(id = fullId2, time = "2026-01-02T00:00:00Z", paths = emptyList(), tags = emptyList()),
+            SnapshotInfo(id = fullId3, time = "2026-01-03T00:00:00Z", paths = emptyList(), tags = emptyList())
+        )
+
+        val remaining = removeForgottenSnapshots(
+            existing = existing,
+            forgottenIds = listOf(fullId1, "bbbbbbbb")
+        )
+
+        assertEquals(listOf(fullId3), remaining.map { it.id })
+    }
 }
