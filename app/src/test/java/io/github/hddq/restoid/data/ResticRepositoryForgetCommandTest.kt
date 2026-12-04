@@ -273,7 +273,7 @@ class ResticRepositoryForgetCommandTest {
     @Test
     fun buildForgetSnapshotsCommand_joinsAllIdsInSingleCommand() {
         val command = buildForgetSnapshotsCommand(listOf("aaa11111", "bbb22222", "ccc33333"))
-        assertEquals("forget aaa11111 bbb22222 ccc33333", command)
+        assertEquals("forget 'aaa11111' 'bbb22222' 'ccc33333'", command)
     }
 
     @Test

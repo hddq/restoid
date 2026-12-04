@@ -183,7 +183,7 @@ class ResticRepository(
             val result = executor.execute(
                 repoPath = repoPath,
                 password = password,
-                command = "ls --json$noLockFlag $snapshotId",
+                command = "ls --json$noLockFlag ${shellQuote(snapshotId)}",
                 failureMessage = context.getString(R.string.restic_failure_load_snapshots),
                 environmentVariables = environmentVariables,
                 resticOptions = resticOptions
@@ -343,7 +343,7 @@ class ResticRepository(
         val result = executor.execute(
             repoPath = repoPath,
             password = password,
-            command = "ls --json $snapshotId",
+            command = "ls --json ${shellQuote(snapshotId)}",
             failureMessage = context.getString(R.string.restic_failure_load_snapshots),
             environmentVariables = environmentVariables,
             resticOptions = resticOptions,
@@ -480,7 +480,7 @@ class ResticRepository(
         return executor.execute(
             repoPath = repoPath,
             password = password,
-            command = "dump$noLockFlag $snapshotId ${shellQuote(filePath)}",
+            command = "dump$noLockFlag ${shellQuote(snapshotId)} ${shellQuote(filePath)}",
             failureMessage = context.getString(R.string.restic_executor_failure_command),
             environmentVariables = environmentVariables,
             resticOptions = resticOptions
@@ -844,7 +844,7 @@ class ResticRepository(
         resticOptions: Map<String, String> = emptyMap()
     ): Result<String> {
         val includes = pathsToRestore.joinToString(" ") { "--include ${shellQuote(it)}" }
-        val command = "restore $snapshotId --target ${shellQuote(targetPath)} $includes"
+        val command = "restore ${shellQuote(snapshotId)} --target ${shellQuote(targetPath)} $includes"
         return executor.execute(
             repoPath,
             password,
@@ -1090,7 +1090,7 @@ internal fun normalizeForgetSnapshotIds(snapshotIds: Collection<String>): List<S
     snapshotIds.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
 
 internal fun buildForgetSnapshotsCommand(snapshotIds: List<String>): String =
-    "forget ${snapshotIds.joinToString(" ")}"
+    "forget ${snapshotIds.joinToString(" ") { shellQuote(it) }}"
 
 internal fun removeForgottenSnapshots(
     existing: List<SnapshotInfo>,
