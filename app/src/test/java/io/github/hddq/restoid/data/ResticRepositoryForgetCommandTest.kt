@@ -277,6 +277,16 @@ class ResticRepositoryForgetCommandTest {
     }
 
     @Test
+    fun buildForgetSnapshotsCommand_keepsShellMetacharactersLiteral() {
+        val ids = listOf("aaa11111", "x'; echo pwned \$HOME `id` #")
+        val args = buildForgetSnapshotsCommand(ids).removePrefix("forget ")
+        val process = ProcessBuilder("/bin/sh", "-c", "printf '%s\\n' $args").start()
+        val output = process.inputStream.bufferedReader().readLines()
+        assertEquals(0, process.waitFor())
+        assertEquals(ids, output)
+    }
+
+    @Test
     fun removeForgottenSnapshots_removesExactAndShortPrefixMatchesAndKeepsOthers() {
         val fullId1 = "a".repeat(64)
         val fullId2 = "b".repeat(64)
