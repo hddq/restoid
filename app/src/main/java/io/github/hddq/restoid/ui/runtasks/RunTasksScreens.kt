@@ -87,6 +87,8 @@ fun RunTasksScreen(
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val operationBlocked by viewModel.operationBlocked.collectAsStateWithLifecycle()
     val hasRoot by viewModel.hasRoot.collectAsStateWithLifecycle()
+    val shizukuAccessState by viewModel.shizukuAccessState.collectAsStateWithLifecycle()
+    val hasShizuku = shizukuAccessState == io.github.hddq.restoid.data.ShizukuAccessState.Granted
     val appBarActions = LocalAppBarActions.current
     val lifecycleOwner = LocalLifecycleOwner.current
     var showGuideSheet by remember { mutableStateOf(false) }
@@ -157,6 +159,7 @@ fun RunTasksScreen(
     RunTasksContent(
         uiState = uiState,
         hasRoot = hasRoot,
+        hasShizuku = hasShizuku,
         hasReadContactsPermission = hasReadContactsPermission,
         hasReadCallLogPermission = hasReadCallLogPermission,
         hasReadCalendarPermission = hasReadCalendarPermission,
@@ -271,6 +274,7 @@ fun RunTasksScreen(
 internal fun RunTasksContent(
     uiState: RunTasksUiState,
     hasRoot: Boolean,
+    hasShizuku: Boolean = false,
     hasReadContactsPermission: Boolean = true,
     hasReadCallLogPermission: Boolean = true,
     hasReadCalendarPermission: Boolean = true,
@@ -375,11 +379,14 @@ internal fun RunTasksContent(
                             callLogsEnabled = editor.callLogsBackupEnabled,
                             calendarEnabled = editor.calendarBackupEnabled,
                             healthConnectEnabled = editor.healthConnectBackupEnabled,
+                            androidSettingsEnabled = editor.androidSettingsBackupEnabled,
+                            wifiNetworksEnabled = editor.wifiNetworksBackupEnabled,
                             deviceDataBackupEnabled = editor.deviceDataBackupEnabled,
                             hasReadContactsPermission = hasReadContactsPermission,
                             hasReadCallLogPermission = hasReadCallLogPermission,
                             hasReadCalendarPermission = hasReadCalendarPermission,
                             hasRoot = hasRoot,
+                            hasShizuku = hasShizuku,
                             context = context
                         ),
                         icon = Icons.Outlined.Smartphone,
@@ -448,6 +455,8 @@ fun BackupConfigScreen(
     contentPadding: PaddingValues = PaddingValues(0.dp)
 ) {
     val hasRoot by viewModel.hasRoot.collectAsStateWithLifecycle()
+    val shizukuAccessState by viewModel.shizukuAccessState.collectAsStateWithLifecycle()
+    val hasShizuku = shizukuAccessState == io.github.hddq.restoid.data.ShizukuAccessState.Granted
     if (!hasRoot) {
         Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             Text(stringResource(R.string.root_access_denied))
@@ -583,6 +592,8 @@ fun DeviceDataConfigScreen(
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val hasRoot by viewModel.hasRoot.collectAsStateWithLifecycle()
+    val shizukuAccessState by viewModel.shizukuAccessState.collectAsStateWithLifecycle()
+    val hasShizuku = shizukuAccessState == io.github.hddq.restoid.data.ShizukuAccessState.Granted
     val editor = uiState.editor
     io.github.hddq.restoid.ui.shared.DeviceDataConfigScreen(
         contactsEnabled = editor.contactsBackupEnabled,
@@ -597,7 +608,12 @@ fun DeviceDataConfigScreen(
         availableCalendars = editor.availableCalendars,
         isLoadingCalendars = editor.isLoadingCalendars,
         healthConnectEnabled = editor.healthConnectBackupEnabled,
+        androidSettingsEnabled = editor.androidSettingsBackupEnabled,
+        selectAllSettingsCategories = editor.selectAllSettingsCategories,
+        selectedSettingsCategoryKeys = editor.selectedSettingsCategoryKeys,
+        wifiNetworksEnabled = editor.wifiNetworksBackupEnabled,
         hasRoot = hasRoot,
+        hasShizuku = hasShizuku,
         onContactsEnabledChange = viewModel::setContactsBackupEnabled,
         onToggleAllContactAccounts = viewModel::toggleAllContactAccounts,
         onToggleContactAccount = viewModel::toggleContactAccount,
@@ -608,6 +624,10 @@ fun DeviceDataConfigScreen(
         onToggleCalendar = viewModel::toggleCalendar,
         onRefreshCalendars = viewModel::refreshCalendars,
         onHealthConnectEnabledChange = viewModel::setHealthConnectBackupEnabled,
+        onAndroidSettingsEnabledChange = viewModel::setAndroidSettingsBackupEnabled,
+        onToggleAllSettingsCategories = viewModel::toggleAllSettingsCategories,
+        onToggleSettingsCategory = viewModel::toggleSettingsCategory,
+        onWifiNetworksEnabledChange = viewModel::setWifiNetworksBackupEnabled,
         modifier = modifier,
         contentPadding = contentPadding
     )

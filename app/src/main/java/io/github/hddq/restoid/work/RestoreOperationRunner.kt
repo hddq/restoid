@@ -8,6 +8,7 @@ import android.util.Log
 import com.topjohnwu.superuser.CallbackList
 import com.topjohnwu.superuser.Shell
 import io.github.hddq.restoid.R
+import io.github.hddq.restoid.data.AndroidSettingsBackupRepository
 import io.github.hddq.restoid.data.CalendarBackupRepository
 import io.github.hddq.restoid.data.CallLogsBackupRepository
 import io.github.hddq.restoid.data.ContactsBackupRepository
@@ -20,6 +21,7 @@ import io.github.hddq.restoid.data.ResticBinaryManager
 import io.github.hddq.restoid.data.ResticRepository
 import io.github.hddq.restoid.data.SnapshotInfo
 import io.github.hddq.restoid.data.SpecialPermissionsManager
+import io.github.hddq.restoid.data.WifiNetworksBackupRepository
 import io.github.hddq.restoid.ui.shared.OperationProgress
 import io.github.hddq.restoid.util.ResticOutputParser
 import io.github.hddq.restoid.util.buildCustomDirectoryRestoreCommand
@@ -40,7 +42,9 @@ class RestoreOperationRunner(
     private val contactsBackupRepository: ContactsBackupRepository = ContactsBackupRepository(context),
     private val callLogsBackupRepository: CallLogsBackupRepository = CallLogsBackupRepository(context),
     private val calendarBackupRepository: CalendarBackupRepository = CalendarBackupRepository(context),
-    private val healthConnectBackupRepository: HealthConnectBackupRepository = HealthConnectBackupRepository(context)
+    private val healthConnectBackupRepository: HealthConnectBackupRepository = HealthConnectBackupRepository(context),
+    private val androidSettingsBackupRepository: AndroidSettingsBackupRepository = AndroidSettingsBackupRepository(context),
+    private val wifiNetworksBackupRepository: WifiNetworksBackupRepository = WifiNetworksBackupRepository(context)
 ) {
 
     suspend fun run(
@@ -83,7 +87,9 @@ class RestoreOperationRunner(
         val deviceDataItemCount = (if (request.deviceData.contacts) 1 else 0) +
             (if (request.deviceData.callLogs) 1 else 0) +
             (if (request.deviceData.calendar) 1 else 0) +
-            (if (request.deviceData.healthConnect) 1 else 0)
+            (if (request.deviceData.healthConnect) 1 else 0) +
+            (if (request.deviceData.androidSettings) 1 else 0) +
+            (if (request.deviceData.wifiNetworks) 1 else 0)
         val totalRestoreItems = selectedAppPackages.size + request.selectedCustomDirectories.size + deviceDataItemCount
 
         val stageList = mutableListOf(context.getString(R.string.restore_stage_restore_files))
@@ -148,6 +154,19 @@ class RestoreOperationRunner(
 
             if (request.deviceData.healthConnect && !healthConnectBackupRepository.hasBridgeAccess()) {
                 throw IllegalStateException(context.getString(R.string.error_health_connect_root_required))
+            }
+
+            if (request.deviceData.androidSettings &&
+                !request.deviceData.selectAllSettingsCategories &&
+                request.deviceData.selectedSettingsCategoryKeys.isEmpty()
+            ) {
+                throw IllegalStateException(context.getString(R.string.restore_error_android_settings_none_selected))
+            }
+
+            if ((request.deviceData.androidSettings || request.deviceData.wifiNetworks) &&
+                !androidSettingsBackupRepository.hasBridgeAccess()
+            ) {
+                throw IllegalStateException(context.getString(R.string.error_privileged_access_required))
             }
 
             val currentSnapshot = findSnapshot(request)
@@ -249,6 +268,30 @@ class RestoreOperationRunner(
             }
             if (healthConnectBackupPath != null) {
                 pathsToRestore.add(healthConnectBackupPath)
+            }
+            val androidSettingsBackupPath = if (request.deviceData.androidSettings) {
+                metadata?.deviceData?.androidSettings?.path ?: resolveDeviceDataPathFromSnapshot(
+                    snapshotPaths = getSnapshotPaths(),
+                    relativeStagingPath = AndroidSettingsBackupRepository.SETTINGS_RELATIVE_STAGING_PATH,
+                    fileName = AndroidSettingsBackupRepository.SETTINGS_FILE_NAME
+                )
+            } else {
+                null
+            }
+            if (androidSettingsBackupPath != null) {
+                pathsToRestore.add(androidSettingsBackupPath)
+            }
+            val wifiNetworksBackupPath = if (request.deviceData.wifiNetworks) {
+                metadata?.deviceData?.wifiNetworks?.path ?: resolveDeviceDataPathFromSnapshot(
+                    snapshotPaths = getSnapshotPaths(),
+                    relativeStagingPath = WifiNetworksBackupRepository.WIFI_NETWORKS_RELATIVE_STAGING_PATH,
+                    fileName = WifiNetworksBackupRepository.WIFI_NETWORKS_FILE_NAME
+                )
+            } else {
+                null
+            }
+            if (wifiNetworksBackupPath != null) {
+                pathsToRestore.add(wifiNetworksBackupPath)
             }
 
             if (pathsToRestore.isEmpty() && !metadataRestoreSelected) {
@@ -766,6 +809,88 @@ class RestoreOperationRunner(
                     } else {
                         failures++
                         failureDetails.add(context.getString(R.string.restore_failure_health_connect_missing))
+                    }
+                    completedDeviceDataItems++
+                }
+
+                if (request.deviceData.androidSettings) {
+                    throwIfCancelled()
+                    val settingsSourceDir = androidSettingsBackupPath
+                        ?.let { File(tempRestoreDir, it.trimStart('/')) }
+                        ?.takeIf { File(it, AndroidSettingsBackupRepository.SETTINGS_FILE_NAME).exists() }
+
+                    if (settingsSourceDir != null) {
+                        val stageFraction = completedDeviceDataItems.toFloat() / totalDeviceDataItems.toFloat()
+                        progressState = progressState.copy(
+                            stageTitle = processingStageTitle,
+                            stagePercentage = stageFraction,
+                            overallPercentage = (deviceDataStageIndex + stageFraction) / totalStages.toFloat(),
+                            isStageIndeterminate = true,
+                            isOverallIndeterminate = false,
+                            currentFile = context.getString(R.string.device_data_android_settings),
+                            filesProcessed = successes + 1,
+                            totalFiles = totalRestoreItems,
+                            isFinished = false,
+                            elapsedTime = (SystemClock.elapsedRealtime() - startTime) / 1000
+                        )
+                        onProgress(progressState)
+
+                        val importResult = androidSettingsBackupRepository.importSettings(
+                            inputDir = settingsSourceDir,
+                            selectAllCategories = request.deviceData.selectAllSettingsCategories,
+                            selectedCategoryKeys = request.deviceData.selectedSettingsCategoryKeys,
+                            shouldStop = shouldStop
+                        )
+                        throwIfCancelled()
+                        if (importResult.failedCount == 0) {
+                            successes++
+                        } else {
+                            failures++
+                            failureDetails.add(context.getString(R.string.restore_failure_android_settings, importResult.failedCount))
+                        }
+                    } else {
+                        failures++
+                        failureDetails.add(context.getString(R.string.restore_failure_android_settings_missing))
+                    }
+                    completedDeviceDataItems++
+                }
+
+                if (request.deviceData.wifiNetworks) {
+                    throwIfCancelled()
+                    val wifiSourceDir = wifiNetworksBackupPath
+                        ?.let { File(tempRestoreDir, it.trimStart('/')) }
+                        ?.takeIf { File(it, WifiNetworksBackupRepository.WIFI_NETWORKS_FILE_NAME).exists() }
+
+                    if (wifiSourceDir != null) {
+                        val stageFraction = completedDeviceDataItems.toFloat() / totalDeviceDataItems.toFloat()
+                        progressState = progressState.copy(
+                            stageTitle = processingStageTitle,
+                            stagePercentage = stageFraction,
+                            overallPercentage = (deviceDataStageIndex + stageFraction) / totalStages.toFloat(),
+                            isStageIndeterminate = true,
+                            isOverallIndeterminate = false,
+                            currentFile = context.getString(R.string.device_data_wifi_networks),
+                            filesProcessed = successes + 1,
+                            totalFiles = totalRestoreItems,
+                            isFinished = false,
+                            elapsedTime = (SystemClock.elapsedRealtime() - startTime) / 1000
+                        )
+                        onProgress(progressState)
+
+                        val importResult = wifiNetworksBackupRepository.importWifiNetworks(
+                            inputDir = wifiSourceDir,
+                            shouldStop = shouldStop
+                        )
+                        throwIfCancelled()
+                        if (importResult.failedCount == 0) {
+                            successes++
+                        } else {
+                            failures++
+                            failureDetails.add(context.getString(R.string.restore_failure_wifi_networks, importResult.failedCount))
+                        }
+                    } else {
+                        failures++
+                        failureDetails.add(context.getString(R.string.restore_failure_wifi_networks_missing))
                     }
                     completedDeviceDataItems++
                 }

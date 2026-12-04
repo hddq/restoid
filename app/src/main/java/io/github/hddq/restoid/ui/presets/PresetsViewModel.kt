@@ -5,6 +5,7 @@ import android.widget.Toast
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import io.github.hddq.restoid.R
+import io.github.hddq.restoid.data.AndroidSettingsCategory
 import io.github.hddq.restoid.data.AppInfoRepository
 import io.github.hddq.restoid.data.PreferencesRepository
 import io.github.hddq.restoid.data.RepositoriesRepository
@@ -12,6 +13,8 @@ import io.github.hddq.restoid.data.ResticBinaryManager
 import io.github.hddq.restoid.data.ResticRepository
 import io.github.hddq.restoid.data.RootRepository
 import io.github.hddq.restoid.data.ScheduleRepository
+import io.github.hddq.restoid.data.ShizukuAccessState
+import io.github.hddq.restoid.data.ShizukuRepository
 import io.github.hddq.restoid.data.TagRepository
 import io.github.hddq.restoid.data.TaskPresetRepository
 import io.github.hddq.restoid.model.BackupTag
@@ -73,10 +76,14 @@ class PresetsViewModel(
     private val resticRepository: ResticRepository,
     private val preferencesRepository: PreferencesRepository,
     private val operationWorkRepository: OperationWorkRepository,
-    private val tagRepository: TagRepository
+    private val tagRepository: TagRepository,
+    private val shizukuRepository: ShizukuRepository =
+        (application as? io.github.hddq.restoid.RestoidApplication)?.shizukuRepository
+            ?: ShizukuRepository(registerListeners = false)
 ) : ViewModel() {
 
     val hasRoot = rootRepository.hasRoot
+    val shizukuAccessState = shizukuRepository.accessState
     val allowExternalIntents = preferencesRepository.allowExternalIntents
 
     private val _uiState = MutableStateFlow(PresetsUiState())
@@ -421,6 +428,7 @@ class PresetsViewModel(
         val error = editorController.validateForExecution(
             config = executionPreset.config,
             hasRoot = hasRoot.value,
+            hasShizuku = shizukuAccessState.value == ShizukuAccessState.Granted,
             repoKeyOverride = repoKey
         )
         if (error != null) {
@@ -471,6 +479,7 @@ class PresetsViewModel(
         val error = editorController.validateForExecution(
             config = executionConfig,
             hasRoot = hasRoot.value,
+            hasShizuku = shizukuAccessState.value == ShizukuAccessState.Granted,
             repoKeyOverride = repoKey
         )
         if (error != null) {
@@ -551,6 +560,12 @@ class PresetsViewModel(
 
     fun setCalendarBackupEnabled(enabled: Boolean) = editorController.setCalendarBackupEnabled(enabled)
     fun setHealthConnectBackupEnabled(enabled: Boolean) = editorController.setHealthConnectBackupEnabled(enabled)
+    fun setAndroidSettingsBackupEnabled(enabled: Boolean) = editorController.setAndroidSettingsBackupEnabled(enabled)
+    fun toggleAllSettingsCategories(availableKeys: Set<String> = AndroidSettingsCategory.allKeys) =
+        editorController.toggleAllSettingsCategories(availableKeys)
+    fun toggleSettingsCategory(categoryKey: String, availableKeys: Set<String> = AndroidSettingsCategory.allKeys) =
+        editorController.toggleSettingsCategory(categoryKey, availableKeys)
+    fun setWifiNetworksBackupEnabled(enabled: Boolean) = editorController.setWifiNetworksBackupEnabled(enabled)
     fun refreshCalendars() = editorController.refreshCalendars()
     fun toggleAllCalendars() = editorController.toggleAllCalendars()
     fun toggleCalendar(selectionKey: String) = editorController.toggleCalendar(selectionKey)

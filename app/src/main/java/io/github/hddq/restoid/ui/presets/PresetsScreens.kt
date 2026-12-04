@@ -125,6 +125,8 @@ fun PresetsScreen(
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val hasRoot by viewModel.hasRoot.collectAsStateWithLifecycle()
+    val shizukuAccessState by viewModel.shizukuAccessState.collectAsStateWithLifecycle()
+    val hasShizuku = shizukuAccessState == io.github.hddq.restoid.data.ShizukuAccessState.Granted
     val allowExternalIntents by viewModel.allowExternalIntents.collectAsStateWithLifecycle()
     var presetToDelete by remember { mutableStateOf<TaskPreset?>(null) }
     var presetForIntentDetails by remember { mutableStateOf<TaskPreset?>(null) }
@@ -445,6 +447,8 @@ fun AddEditPresetScreen(
     val state by viewModel.addEditState.collectAsStateWithLifecycle()
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val hasRoot by viewModel.hasRoot.collectAsStateWithLifecycle()
+    val shizukuAccessState by viewModel.shizukuAccessState.collectAsStateWithLifecycle()
+    val hasShizuku = shizukuAccessState == io.github.hddq.restoid.data.ShizukuAccessState.Granted
     val allowExternalIntents by viewModel.allowExternalIntents.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val appBarActions = LocalAppBarActions.current
@@ -628,11 +632,14 @@ fun AddEditPresetScreen(
                             callLogsEnabled = editor.callLogsBackupEnabled,
                             calendarEnabled = editor.calendarBackupEnabled,
                             healthConnectEnabled = editor.healthConnectBackupEnabled,
+                            androidSettingsEnabled = editor.androidSettingsBackupEnabled,
+                            wifiNetworksEnabled = editor.wifiNetworksBackupEnabled,
                             deviceDataBackupEnabled = editor.deviceDataBackupEnabled,
                             hasReadContactsPermission = hasReadContactsPermission,
                             hasReadCallLogPermission = hasReadCallLogPermission,
                             hasReadCalendarPermission = hasReadCalendarPermission,
                             hasRoot = hasRoot,
+                            hasShizuku = hasShizuku,
                             context = context
                         ),
                         icon = Icons.Outlined.Smartphone,
@@ -1043,6 +1050,8 @@ fun PresetDeviceDataConfigScreen(
 ) {
     val state by viewModel.addEditState.collectAsStateWithLifecycle()
     val hasRoot by viewModel.hasRoot.collectAsStateWithLifecycle()
+    val shizukuAccessState by viewModel.shizukuAccessState.collectAsStateWithLifecycle()
+    val hasShizuku = shizukuAccessState == io.github.hddq.restoid.data.ShizukuAccessState.Granted
     val editor = state.editor
     io.github.hddq.restoid.ui.shared.DeviceDataConfigScreen(
         contactsEnabled = editor.contactsBackupEnabled,
@@ -1057,7 +1066,12 @@ fun PresetDeviceDataConfigScreen(
         availableCalendars = editor.availableCalendars,
         isLoadingCalendars = editor.isLoadingCalendars,
         healthConnectEnabled = editor.healthConnectBackupEnabled,
+        androidSettingsEnabled = editor.androidSettingsBackupEnabled,
+        selectAllSettingsCategories = editor.selectAllSettingsCategories,
+        selectedSettingsCategoryKeys = editor.selectedSettingsCategoryKeys,
+        wifiNetworksEnabled = editor.wifiNetworksBackupEnabled,
         hasRoot = hasRoot,
+        hasShizuku = hasShizuku,
         onContactsEnabledChange = viewModel::setContactsBackupEnabled,
         onToggleAllContactAccounts = viewModel::toggleAllContactAccounts,
         onToggleContactAccount = viewModel::toggleContactAccount,
@@ -1068,6 +1082,10 @@ fun PresetDeviceDataConfigScreen(
         onToggleCalendar = viewModel::toggleCalendar,
         onRefreshCalendars = viewModel::refreshCalendars,
         onHealthConnectEnabledChange = viewModel::setHealthConnectBackupEnabled,
+        onAndroidSettingsEnabledChange = viewModel::setAndroidSettingsBackupEnabled,
+        onToggleAllSettingsCategories = viewModel::toggleAllSettingsCategories,
+        onToggleSettingsCategory = viewModel::toggleSettingsCategory,
+        onWifiNetworksEnabledChange = viewModel::setWifiNetworksBackupEnabled,
         modifier = modifier,
         contentPadding = contentPadding
     )

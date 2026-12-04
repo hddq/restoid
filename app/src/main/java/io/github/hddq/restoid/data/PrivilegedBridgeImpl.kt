@@ -1,0 +1,687 @@
+package io.github.hddq.restoid.data
+
+import android.content.AttributionSource
+import android.net.wifi.WifiConfiguration
+import android.net.wifi.WifiManager
+import android.os.Build
+import android.os.Bundle
+import android.os.IBinder
+import android.util.Log
+import io.github.hddq.restoid.privileged.IPrivilegedBridge
+import kotlinx.serialization.json.Json
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.BufferedReader
+import java.io.File
+import java.io.InputStreamReader
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicReference
+
+/**
+ * Shared privileged bridge implementation used by both [PrivilegedRootService] (libsu)
+ * and [PrivilegedShizukuService] (Shizuku UserService).
+ */
+class PrivilegedBridgeImpl : IPrivilegedBridge.Stub() {
+
+    private val json = Json {
+        ignoreUnknownKeys = true
+        encodeDefaults = true
+    }
+
+    private val cancelled = AtomicBoolean(false)
+    private val activeProcess = AtomicReference<Process?>(null)
+
+    @Volatile
+    private var cachedHasLineage: Boolean? = null
+
+    override fun cancelCurrentOperation() {
+        cancelled.set(true)
+        activeProcess.getAndSet(null)?.destroyForcibly()
+    }
+
+    override fun hasLineageSettings(): Boolean {
+        cachedHasLineage?.let { return it }
+        val result = runProcess(listOf("settings", "--lineage", "list", "system")).exitCode == 0
+        cachedHasLineage = result
+        return result
+    }
+
+    override fun exportSettings(requestJson: String): String {
+        cancelled.set(false)
+        return try {
+            val req = JSONObject(requestJson)
+            val userId = req.optInt("userId", 0)
+            val categoriesArray = req.optJSONArray("categories")
+            val requestedCategories = linkedSetOf<AndroidSettingsCategory>()
+            if (categoriesArray != null) {
+                for (i in 0 until categoriesArray.length()) {
+                    AndroidSettingsCategory.fromKey(categoriesArray.optString(i))?.let {
+                        requestedCategories.add(it)
+                    }
+                }
+            }
+            if (requestedCategories.isEmpty()) {
+                requestedCategories.addAll(AndroidSettingsCategory.entries)
+            }
+
+            val lineageAvailable = if (AndroidSettingsCategory.LINEAGE_EXTRAS in requestedCategories) {
+                hasLineageSettings()
+            } else {
+                false
+            }
+            if (!lineageAvailable) {
+                requestedCategories.remove(AndroidSettingsCategory.LINEAGE_EXTRAS)
+            }
+
+            val namespaces = AndroidSettingsCatalog.namespacesForCategories(requestedCategories)
+            val exportedEntries = mutableListOf<SettingEntry>()
+
+            for (ns in namespaces) {
+                if (cancelled.get()) return errorJson(ERR_CANCELLED)
+                val cmd = buildSettingsListCommand(ns, userId)
+                val proc = runProcess(cmd)
+                if (cancelled.get()) return errorJson(ERR_CANCELLED)
+                if (proc.exitCode != 0) {
+                    val reason = proc.stderr.trim().ifEmpty { "exit code ${proc.exitCode}" }
+                    Log.w(TAG, "Failed to list ${ns.wireName} settings: $reason")
+                    return errorJson("Failed to read ${ns.wireName} settings: $reason")
+                }
+                parseSettingsListOutput(proc.stdout).forEach { (key, value) ->
+                    val spec = AndroidSettingsCatalog.findSpec(ns, key) ?: return@forEach
+                    if (spec.category in requestedCategories) {
+                        exportedEntries.add(
+                            SettingEntry(
+                                namespace = ns.wireName,
+                                key = key,
+                                value = value,
+                                category = spec.category.key
+                            )
+                        )
+                    }
+                }
+            }
+
+            if (cancelled.get()) return errorJson(ERR_CANCELLED)
+            val lineageVersion = runProcess(listOf("getprop", "ro.lineage.version"))
+                .stdout.trim().takeIf { it.isNotEmpty() }
+
+            val payload = AndroidSettingsBackupPayload(
+                sdkInt = Build.VERSION.SDK_INT,
+                deviceModel = Build.MODEL.orEmpty(),
+                lineageVersion = lineageVersion,
+                entries = exportedEntries
+            )
+
+            JSONObject().apply {
+                put("ok", true)
+                put("payload", json.encodeToString(AndroidSettingsBackupPayload.serializer(), payload))
+            }.toString()
+        } catch (t: Throwable) {
+            Log.e(TAG, "exportSettings failed", t)
+            errorJson(t.message ?: t.javaClass.simpleName)
+        }
+    }
+
+    override fun importSettings(payloadJson: String): String {
+        cancelled.set(false)
+        return try {
+            val wrapper = JSONObject(payloadJson)
+            val userId = wrapper.optInt("userId", 0)
+            val rawPayload = wrapper.getString("payload")
+            val payload = json.decodeFromString(AndroidSettingsBackupPayload.serializer(), rawPayload)
+
+            val selectedArray = wrapper.optJSONArray("categories")
+            val selectedCategories = linkedSetOf<AndroidSettingsCategory>()
+            if (selectedArray != null) {
+                for (i in 0 until selectedArray.length()) {
+                    AndroidSettingsCategory.fromKey(selectedArray.optString(i))?.let {
+                        selectedCategories.add(it)
+                    }
+                }
+            } else {
+                selectedCategories.addAll(AndroidSettingsCategory.entries)
+            }
+
+            val lineageAvailable = if (AndroidSettingsCategory.LINEAGE_EXTRAS in selectedCategories) {
+                hasLineageSettings()
+            } else {
+                false
+            }
+
+            var restored = 0
+            var skipped = 0
+            var failed = 0
+
+            for (entry in payload.entries) {
+                if (cancelled.get()) return errorJson(ERR_CANCELLED)
+                val ns = SettingsNamespace.fromWireName(entry.namespace)
+                if (ns == null) {
+                    skipped++
+                    continue
+                }
+                val spec = AndroidSettingsCatalog.findSpec(ns, entry.key)
+                if (spec == null || spec.category !in selectedCategories) {
+                    skipped++
+                    continue
+                }
+                if (ns.isLineage && !lineageAvailable) {
+                    skipped++
+                    continue
+                }
+
+                val cmd = buildSettingsPutCommand(ns, userId, entry.key, entry.value)
+                val proc = runProcess(cmd)
+                if (cancelled.get()) return errorJson(ERR_CANCELLED)
+                if (proc.exitCode == 0) {
+                    restored++
+                    applySideEffectsForSetting(ns, userId, entry.key, entry.value)
+                } else {
+                    Log.w(TAG, "Failed to restore ${entry.namespace}/${entry.key}: ${proc.stderr}")
+                    failed++
+                }
+            }
+
+            JSONObject().apply {
+                put("ok", true)
+                put("restoredCount", restored)
+                put("skippedCount", skipped)
+                put("failedCount", failed)
+            }.toString()
+        } catch (t: Throwable) {
+            Log.e(TAG, "importSettings failed", t)
+            errorJson(t.message ?: t.javaClass.simpleName)
+        }
+    }
+
+    private fun applySideEffectsForSetting(ns: SettingsNamespace, userId: Int, key: String, value: String) {
+        if (ns == SettingsNamespace.SECURE && key == "ui_night_mode") {
+            val modeArg = when (value) {
+                "2" -> "yes"
+                "1" -> "no"
+                "0" -> "auto"
+                else -> null
+            }
+            if (modeArg != null) {
+                runProcess(listOf("cmd", "uimode", "night", modeArg))
+            }
+        } else if (ns == SettingsNamespace.SECURE && key == "navigation_mode") {
+            val overlay = when (value) {
+                "0" -> "com.android.internal.systemui.navbar.threebutton"
+                "1" -> "com.android.internal.systemui.navbar.twobutton"
+                "2" -> "com.android.internal.systemui.navbar.gestural"
+                else -> null
+            }
+            if (overlay != null) {
+                runProcess(listOf("cmd", "overlay", "enable-exclusive", "--user", userId.toString(), "--category", overlay))
+            }
+        }
+    }
+
+    override fun exportWifiNetworks(): String {
+        cancelled.set(false)
+        return try {
+            if (cancelled.get()) return errorJson(ERR_CANCELLED)
+            val (networks, skippedCount) = exportWifiViaService()
+                ?: exportWifiFromStoreXml()
+                ?: return errorJson("Unable to read saved Wi-Fi networks")
+
+            val payload = WifiNetworksBackupPayload(
+                sdkInt = Build.VERSION.SDK_INT,
+                deviceModel = Build.MODEL.orEmpty(),
+                networks = networks,
+                skippedCount = skippedCount
+            )
+            JSONObject().apply {
+                put("ok", true)
+                put("payload", json.encodeToString(WifiNetworksBackupPayload.serializer(), payload))
+            }.toString()
+        } catch (t: Throwable) {
+            Log.e(TAG, "exportWifiNetworks failed", t)
+            errorJson(t.message ?: t.javaClass.simpleName)
+        }
+    }
+
+    override fun importWifiNetworks(payloadJson: String): String {
+        cancelled.set(false)
+        return try {
+            val payload = json.decodeFromString(WifiNetworksBackupPayload.serializer(), payloadJson)
+            var restored = 0
+            var skipped = 0
+            var failed = 0
+
+            for (network in payload.networks) {
+                if (cancelled.get()) return errorJson(ERR_CANCELLED)
+                if (network.ssid.isEmpty()) {
+                    skipped++
+                    continue
+                }
+                val cmd = buildWifiAddNetworkCommand(network)
+                if (cmd == null) {
+                    skipped++
+                    continue
+                }
+                val proc = runProcess(cmd)
+                if (cancelled.get()) return errorJson(ERR_CANCELLED)
+                if (proc.exitCode == 0 && !outputIndicatesWifiFailure(proc.stdout, proc.stderr)) {
+                    restored++
+                } else {
+                    val detail = (proc.stderr.ifBlank { proc.stdout }).trim()
+                    Log.w(TAG, "Failed to restore Wi-Fi network '${network.ssid}': $detail")
+                    failed++
+                }
+            }
+
+            JSONObject().apply {
+                put("ok", true)
+                put("restoredCount", restored)
+                put("skippedCount", skipped)
+                put("failedCount", failed)
+            }.toString()
+        } catch (t: Throwable) {
+            Log.e(TAG, "importWifiNetworks failed", t)
+            errorJson(t.message ?: t.javaClass.simpleName)
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun exportWifiViaService(): Pair<List<WifiNetworkEntry>, Int>? {
+        return runCatching {
+            val smClass = Class.forName("android.os.ServiceManager")
+            val getService = smClass.getMethod("getService", String::class.java)
+            val binder = getService.invoke(null, "wifi") as? IBinder ?: return null
+            val stubClass = Class.forName("android.net.wifi.IWifiManager\$Stub")
+            val wifiManager = stubClass.getMethod("asInterface", IBinder::class.java).invoke(null, binder)
+                ?: return null
+
+            val callingPackage = if (android.os.Process.myUid() == 2000) "com.android.shell" else "android"
+            val parceledList = invokeGetPrivilegedConfiguredNetworks(wifiManager, callingPackage)
+                ?: return null
+
+            val listMethod = parceledList.javaClass.getMethod("getList")
+            @Suppress("UNCHECKED_CAST")
+            val configs = listMethod.invoke(parceledList) as? List<WifiConfiguration> ?: emptyList()
+
+            val networks = mutableListOf<WifiNetworkEntry>()
+            var skipped = 0
+            for (config in configs) {
+                val entry = wifiConfigToEntry(config)
+                if (entry != null) {
+                    networks.add(entry)
+                } else {
+                    skipped++
+                }
+            }
+            networks to skipped
+        }.onFailure { e ->
+            Log.w(TAG, "IWifiManager.getPrivilegedConfiguredNetworks failed: ${e.message}")
+        }.getOrNull()
+    }
+
+    private fun invokeGetPrivilegedConfiguredNetworks(wifiManager: Any, callingPackage: String): Any? {
+        val methods = wifiManager.javaClass.methods.filter { it.name == "getPrivilegedConfiguredNetworks" }
+        val extras = Bundle().apply {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                val key = runCatching {
+                    WifiManager::class.java.getField("EXTRA_PARAM_KEY_ATTRIBUTION_SOURCE").get(null) as? String
+                }.getOrNull() ?: "EXTRA_PARAM_KEY_ATTRIBUTION_SOURCE"
+                val attributionSource = AttributionSource.Builder(android.os.Process.myUid())
+                    .setPackageName(callingPackage)
+                    .build()
+                putParcelable(key, attributionSource)
+            }
+        }
+        for (method in methods) {
+            val params = method.parameterTypes
+            val result = runCatching {
+                when (params.size) {
+                    2 -> method.invoke(wifiManager, callingPackage, null)
+                    3 -> {
+                        val third = if (params[2] == Bundle::class.java) extras else null
+                        method.invoke(wifiManager, callingPackage, null, third)
+                    }
+                    else -> null
+                }
+            }.getOrNull()
+            if (result != null) return result
+        }
+        return null
+    }
+
+    @Suppress("DEPRECATION")
+    private fun wifiConfigToEntry(config: WifiConfiguration): WifiNetworkEntry? {
+        val rawSsid = config.SSID ?: return null
+        val ssid = unquoteWifiValue(rawSsid)
+        if (ssid.isEmpty()) return null
+
+        val keyMgmt = config.allowedKeyManagement
+        // KeyMgmt constants: NONE=0, WPA_PSK=1, WPA_EAP=2, IEEE8021X=3, WPA2_PSK=4, SAE=8, OWE=9
+        val isEnterprise = keyMgmt.get(2) || keyMgmt.get(3)
+        if (isEnterprise) return null
+
+        val psk = config.preSharedKey?.let { unquoteWifiValue(it) }?.takeIf { it.isNotEmpty() && it != "*" }
+        val securityType = when {
+            keyMgmt.get(8) -> "wpa3"
+            keyMgmt.get(1) || keyMgmt.get(4) -> "wpa2"
+            keyMgmt.get(9) -> "owe"
+            keyMgmt.get(0) -> {
+                val wepKey = config.wepKeys?.firstOrNull()?.let { unquoteWifiValue(it) }
+                if (!wepKey.isNullOrEmpty() && wepKey != "*") "wep" else "open"
+            }
+            else -> return null
+        }
+
+        val secret = when (securityType) {
+            "wpa2", "wpa3" -> psk ?: return null
+            "wep" -> config.wepKeys?.firstOrNull()?.let { unquoteWifiValue(it) }?.takeIf { it.isNotEmpty() && it != "*" } ?: return null
+            else -> null
+        }
+
+        val metered = runCatching {
+            val field = WifiConfiguration::class.java.getField("meteredOverride")
+            field.getInt(config) == 1
+        }.getOrDefault(false)
+
+        val autoJoin = runCatching {
+            val field = WifiConfiguration::class.java.getField("allowAutojoin")
+            field.getBoolean(config)
+        }.getOrDefault(true)
+
+        val shared = runCatching {
+            val field = WifiConfiguration::class.java.getField("shared")
+            field.getBoolean(config)
+        }.getOrDefault(true)
+
+        val macRand = runCatching {
+            val field = WifiConfiguration::class.java.getField("macRandomizationSetting")
+            when (field.getInt(config)) {
+                0 -> "none"
+                1 -> "persistent"
+                2 -> "non_persistent"
+                3 -> "auto"
+                else -> null
+            }
+        }.getOrNull()
+
+        return WifiNetworkEntry(
+            ssid = ssid,
+            securityType = securityType,
+            preSharedKey = secret,
+            hiddenSsid = config.hiddenSSID,
+            metered = metered,
+            autoJoin = autoJoin,
+            shared = shared,
+            macRandomization = macRand
+        )
+    }
+
+    private fun exportWifiFromStoreXml(): Pair<List<WifiNetworkEntry>, Int>? {
+        val userId = android.os.Binder.getCallingUid() / 100_000
+        val sharedStore = listOf(
+            File("/data/misc/apexdata/com.android.wifi/WifiConfigStore.xml"),
+            File("/data/misc/wifi/WifiConfigStore.xml")
+        ).firstOrNull { it.isFile && it.canRead() }
+        val userStore = listOf(
+            File("/data/misc_ce/$userId/apexdata/com.android.wifi/WifiConfigStore.xml"),
+            File("/data/misc_ce/$userId/wifi/WifiConfigStore.xml")
+        ).firstOrNull { it.isFile && it.canRead() }
+
+        if (sharedStore == null && userStore == null) return null
+
+        val merged = linkedMapOf<Triple<String, String, Boolean>, WifiNetworkEntry>()
+        var totalSkipped = 0
+        sharedStore?.let { file ->
+            val (nets, skipped) = parseWifiConfigStoreXml(file.readText(), defaultShared = true)
+            totalSkipped += skipped
+            nets.forEach { merged[Triple(it.ssid, it.securityType, it.shared)] = it }
+        }
+        userStore?.let { file ->
+            val (nets, skipped) = parseWifiConfigStoreXml(file.readText(), defaultShared = false)
+            totalSkipped += skipped
+            nets.forEach { merged[Triple(it.ssid, it.securityType, it.shared)] = it }
+        }
+        return merged.values.toList() to totalSkipped
+    }
+
+    private fun errorJson(message: String): String =
+        JSONObject().apply {
+            put("ok", false)
+            put("error", message)
+        }.toString()
+
+    private data class ProcessResult(
+        val exitCode: Int,
+        val stdout: String,
+        val stderr: String
+    )
+
+    private fun runProcess(command: List<String>, timeoutSeconds: Long = 15L): ProcessResult {
+        var process: Process? = null
+        return try {
+            val started = ProcessBuilder(command).start()
+            process = started
+            activeProcess.set(started)
+            if (cancelled.get()) {
+                started.destroyForcibly()
+                return ProcessResult(-1, "", ERR_CANCELLED)
+            }
+            val stdout = StringBuilder()
+            val stderr = StringBuilder()
+            val outThread = Thread {
+                BufferedReader(InputStreamReader(started.inputStream)).use { reader ->
+                    reader.forEachLine { line -> stdout.appendLine(line) }
+                }
+            }
+            val errThread = Thread {
+                BufferedReader(InputStreamReader(started.errorStream)).use { reader ->
+                    reader.forEachLine { line -> stderr.appendLine(line) }
+                }
+            }
+            outThread.start()
+            errThread.start()
+            val finished = started.waitFor(timeoutSeconds, TimeUnit.SECONDS)
+            if (!finished) {
+                started.destroyForcibly()
+                outThread.join(500)
+                errThread.join(500)
+                return ProcessResult(-1, stdout.toString(), "Command timed out: ${command.firstOrNull()}")
+            }
+            outThread.join(1000)
+            errThread.join(1000)
+            ProcessResult(started.exitValue(), stdout.toString(), stderr.toString())
+        } catch (t: Throwable) {
+            ProcessResult(-1, "", t.message ?: t.javaClass.simpleName)
+        } finally {
+            if (process != null) {
+                activeProcess.compareAndSet(process, null)
+            }
+        }
+    }
+
+    companion object {
+        private const val TAG = "PrivilegedBridge"
+        const val ERR_CANCELLED = "Operation cancelled"
+
+        internal fun buildSettingsListCommand(ns: SettingsNamespace, userId: Int): List<String> =
+            if (ns.isLineage) {
+                listOf("settings", "--lineage", "--user", userId.toString(), "list", ns.cliNamespace)
+            } else {
+                listOf("settings", "--user", userId.toString(), "list", ns.cliNamespace)
+            }
+
+        internal fun buildSettingsPutCommand(ns: SettingsNamespace, userId: Int, key: String, value: String): List<String> =
+            if (ns.isLineage) {
+                listOf("settings", "--lineage", "--user", userId.toString(), "put", ns.cliNamespace, key, value)
+            } else {
+                listOf("settings", "--user", userId.toString(), "put", ns.cliNamespace, key, value)
+            }
+
+        internal fun parseSettingsListOutput(output: String): Map<String, String> {
+            val result = linkedMapOf<String, String>()
+            for (rawLine in output.lineSequence()) {
+                val line = rawLine.trimEnd('\r')
+                val eq = line.indexOf('=')
+                if (eq <= 0) continue
+                val key = line.substring(0, eq)
+                val value = line.substring(eq + 1)
+                if (value == "null") continue
+                result[key] = value
+            }
+            return result
+        }
+
+        internal fun unquoteWifiValue(value: String): String {
+            val trimmed = value.trim()
+            return if (trimmed.length >= 2 && trimmed.startsWith("\"") && trimmed.endsWith("\"")) {
+                trimmed.substring(1, trimmed.length - 1)
+            } else {
+                trimmed
+            }
+        }
+
+        internal fun buildWifiAddNetworkCommand(network: WifiNetworkEntry): List<String>? {
+            val cmd = mutableListOf("cmd", "wifi", "add-network", network.ssid, network.securityType)
+            when (network.securityType) {
+                "open", "owe" -> Unit
+                "wpa2", "wpa3", "wep" -> {
+                    val psk = network.preSharedKey?.takeIf { it.isNotEmpty() } ?: return null
+                    cmd.add(psk)
+                }
+                else -> return null
+            }
+            if (network.metered) cmd.add("-m")
+            if (!network.autoJoin) cmd.add("-d")
+            if (network.hiddenSsid) cmd.add("-h")
+            if (!network.shared) cmd.add("-p")
+            network.macRandomization?.takeIf { it in setOf("auto", "none", "persistent", "non_persistent") }?.let {
+                cmd.add("-r")
+                cmd.add(it)
+            }
+            return cmd
+        }
+
+        internal fun outputIndicatesWifiFailure(stdout: String, stderr: String): Boolean {
+            val combined = "$stdout\n$stderr"
+            return combined.contains("Save failed", ignoreCase = true) ||
+                combined.contains("Failed", ignoreCase = true) ||
+                combined.contains("Error", ignoreCase = true) ||
+                combined.contains("Invalid", ignoreCase = true) ||
+                combined.contains("Exception", ignoreCase = true)
+        }
+
+        internal fun parseWifiConfigStoreXml(
+            xml: String,
+            defaultShared: Boolean = true
+        ): Pair<List<WifiNetworkEntry>, Int> {
+            val networkBlockRegex = Regex("<WifiConfiguration>(.*?)</WifiConfiguration>", RegexOption.DOT_MATCHES_ALL)
+            val stringTagRegex = Regex("<string name=\"([^\"]+)\">(.*?)</string>")
+            val boolTagRegex = Regex("<boolean name=\"([^\"]+)\" value=\"(true|false)\"\\s*/>")
+            val intTagRegex = Regex("<int name=\"([^\"]+)\" value=\"(-?\\d+)\"\\s*/>")
+            val byteArrayTagRegex = Regex("<byte-array name=\"([^\"]+)\"[^>]*>([0-9a-fA-F]*)</byte-array>")
+            val wepArrayRegex = Regex("<string-array name=\"WEPKeys\"[^>]*>(.*?)</string-array>", RegexOption.DOT_MATCHES_ALL)
+            val itemValueRegex = Regex("<item\\s+value=\"([^\"]*)\"\\s*/>")
+
+            val networks = mutableListOf<WifiNetworkEntry>()
+            var skipped = 0
+
+            for (match in networkBlockRegex.findAll(xml)) {
+                val block = match.groupValues[1]
+                val strings = stringTagRegex.findAll(block).associate { it.groupValues[1] to decodeXmlEntities(it.groupValues[2]) }
+                val bools = boolTagRegex.findAll(block).associate { it.groupValues[1] to (it.groupValues[2] == "true") }
+                val ints = intTagRegex.findAll(block).associate { it.groupValues[1] to it.groupValues[2].toInt() }
+                val bytes = byteArrayTagRegex.findAll(block).associate { it.groupValues[1] to it.groupValues[2] }
+
+                val rawSsid = strings["SSID"] ?: continue
+                val ssid = unquoteWifiValue(rawSsid)
+                if (ssid.isEmpty()) continue
+
+                val keyMgmtHex = bytes["AllowedKeyMgmt"].orEmpty()
+                val keyMgmtBits = parseBitSetHex(keyMgmtHex)
+                // Enterprise (WPA_EAP=2, IEEE8021X=3)
+                if (2 in keyMgmtBits || 3 in keyMgmtBits) {
+                    skipped++
+                    continue
+                }
+
+                val wepKeys = wepArrayRegex.find(block)?.groupValues?.get(1)?.let { arrayBody ->
+                    itemValueRegex.findAll(arrayBody)
+                        .map { decodeXmlEntities(it.groupValues[1]) }
+                        .toList()
+                }.orEmpty()
+                val wepTxIndex = ints["WEPTxKeyIndex"] ?: 0
+                val activeWepKey = wepKeys.getOrNull(wepTxIndex)
+                    ?.let { unquoteWifiValue(it) }
+                    ?.takeIf { it.isNotEmpty() && it != "*" }
+                    ?: wepKeys.firstNotNullOfOrNull { unquoteWifiValue(it).takeIf { k -> k.isNotEmpty() && k != "*" } }
+                val hasWepMarker = activeWepKey != null || wepKeys.any { it.isNotEmpty() }
+
+                val psk = strings["PreSharedKey"]?.let { unquoteWifiValue(it) }?.takeIf { it.isNotEmpty() }
+                val securityType = when {
+                    8 in keyMgmtBits -> "wpa3"
+                    1 in keyMgmtBits || 4 in keyMgmtBits -> "wpa2"
+                    9 in keyMgmtBits -> "owe"
+                    0 in keyMgmtBits && hasWepMarker -> "wep"
+                    0 in keyMgmtBits -> "open"
+                    else -> {
+                        skipped++
+                        continue
+                    }
+                }
+                val secret = when (securityType) {
+                    "wpa2", "wpa3" -> psk ?: run {
+                        skipped++
+                        continue
+                    }
+                    "wep" -> activeWepKey ?: run {
+                        skipped++
+                        continue
+                    }
+                    else -> null
+                }
+
+                val macRand = when (ints["MacRandomizationSetting"]) {
+                    0 -> "none"
+                    1 -> "persistent"
+                    2 -> "non_persistent"
+                    3 -> "auto"
+                    else -> null
+                }
+
+                networks.add(
+                    WifiNetworkEntry(
+                        ssid = ssid,
+                        securityType = securityType,
+                        preSharedKey = secret,
+                        hiddenSsid = bools["HiddenSSID"] ?: false,
+                        metered = ints["MeteredOverride"] == 1,
+                        autoJoin = bools["AutoJoinEnabled"] ?: true,
+                        shared = bools["Shared"] ?: defaultShared,
+                        macRandomization = macRand
+                    )
+                )
+            }
+            return networks to skipped
+        }
+
+        private fun parseBitSetHex(hex: String): Set<Int> {
+            if (hex.length < 2) return emptySet()
+            val bits = mutableSetOf<Int>()
+            for (byteIdx in 0 until hex.length / 2) {
+                val byteVal = hex.substring(byteIdx * 2, byteIdx * 2 + 2).toIntOrNull(16) ?: continue
+                for (bit in 0 until 8) {
+                    if ((byteVal and (1 shl bit)) != 0) {
+                        bits.add(byteIdx * 8 + bit)
+                    }
+                }
+            }
+            return bits
+        }
+
+        private fun decodeXmlEntities(value: String): String = value
+            .replace("&quot;", "\"")
+            .replace("&apos;", "'")
+            .replace("&lt;", "<")
+            .replace("&gt;", ">")
+            .replace("&amp;", "&")
+    }
+}

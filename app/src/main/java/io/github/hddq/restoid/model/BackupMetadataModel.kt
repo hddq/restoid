@@ -69,11 +69,30 @@ data class HealthConnectBackupMetadata(
 )
 
 @Serializable
+data class AndroidSettingsBackupMetadata(
+    val count: Int,
+    val size: Long,
+    val path: String,
+    val categories: List<String>? = null,
+    val categoryCounts: Map<String, Int>? = null
+)
+
+@Serializable
+data class WifiNetworksBackupMetadata(
+    val count: Int,
+    val size: Long,
+    val path: String,
+    val skippedCount: Int = 0
+)
+
+@Serializable
 data class DeviceDataMetadata(
     val contacts: ContactsBackupMetadata? = null,
     val callLogs: CallLogsBackupMetadata? = null,
     val calendar: CalendarBackupMetadata? = null,
-    val healthConnect: HealthConnectBackupMetadata? = null
+    val healthConnect: HealthConnectBackupMetadata? = null,
+    val androidSettings: AndroidSettingsBackupMetadata? = null,
+    val wifiNetworks: WifiNetworksBackupMetadata? = null
 )
 
 /**

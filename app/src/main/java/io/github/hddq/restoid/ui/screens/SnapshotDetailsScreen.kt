@@ -34,6 +34,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.MonitorHeart
+import androidx.compose.material.icons.outlined.Tune
+import androidx.compose.material.icons.outlined.Wifi
 import androidx.compose.material.icons.outlined.Call
 import androidx.compose.material.icons.outlined.Contacts
 import androidx.compose.material.icons.outlined.ContentCopy
@@ -245,11 +247,15 @@ internal fun SnapshotDetailsContent(
                 val callLogsMeta = metadata?.deviceData?.callLogs
                 val calendarMeta = metadata?.deviceData?.calendar
                 val healthConnectMeta = metadata?.deviceData?.healthConnect
+                val androidSettingsMeta = metadata?.deviceData?.androidSettings
+                val wifiNetworksMeta = metadata?.deviceData?.wifiNetworks
                 val deviceDataItemsCount =
                     (if (contactsMeta != null) 1 else 0) +
                         (if (callLogsMeta != null) 1 else 0) +
                         (if (calendarMeta != null) 1 else 0) +
-                        (if (healthConnectMeta != null) 1 else 0)
+                        (if (healthConnectMeta != null) 1 else 0) +
+                        (if (androidSettingsMeta != null) 1 else 0) +
+                        (if (wifiNetworksMeta != null) 1 else 0)
 
                 LazyColumn(
                     modifier = Modifier.weight(1f),
@@ -357,9 +363,27 @@ internal fun SnapshotDetailsContent(
                                 )
                             }
                         }
+                        if (androidSettingsMeta != null) {
+                            val currentIndex = deviceDataIndex++
+                            item(key = "device_data_android_settings", contentType = "device_data_android_settings") {
+                                BackedUpAndroidSettingsItem(
+                                    metadata = androidSettingsMeta,
+                                    shapes = ListItemDefaults.segmentedShapes(index = currentIndex, count = deviceDataItemsCount)
+                                )
+                            }
+                        }
+                        if (wifiNetworksMeta != null) {
+                            val currentIndex = deviceDataIndex++
+                            item(key = "device_data_wifi_networks", contentType = "device_data_wifi_networks") {
+                                BackedUpWifiNetworksItem(
+                                    metadata = wifiNetworksMeta,
+                                    shapes = ListItemDefaults.segmentedShapes(index = currentIndex, count = deviceDataItemsCount)
+                                )
+                            }
+                        }
                     }
 
-                    if (backupDetails.isEmpty() && customDirs.isEmpty() && contactsMeta == null && callLogsMeta == null && calendarMeta == null && healthConnectMeta == null && !isLoading) {
+                    if (backupDetails.isEmpty() && customDirs.isEmpty() && contactsMeta == null && callLogsMeta == null && calendarMeta == null && healthConnectMeta == null && androidSettingsMeta == null && wifiNetworksMeta == null && !isLoading) {
                         item(key = "empty_metadata", contentType = "empty_metadata") {
                             if (metadata == null) {
                                 Text(
@@ -1105,6 +1129,93 @@ fun BackedUpHealthConnectItem(
         content = {
             Text(
                 stringResource(R.string.device_data_health_connect),
+                fontWeight = FontWeight.Bold,
+                style = MaterialTheme.typography.titleMedium
+            )
+        }
+    )
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+fun BackedUpAndroidSettingsItem(
+    metadata: io.github.hddq.restoid.model.AndroidSettingsBackupMetadata,
+    modifier: Modifier = Modifier,
+    shapes: ListItemShapes = ListItemDefaults.segmentedShapes(index = 0, count = 1)
+) {
+    val context = LocalContext.current
+    val countText = pluralStringResource(R.plurals.device_data_android_settings_count, metadata.count, metadata.count)
+    val sizeText = Formatter.formatShortFileSize(context, metadata.size)
+    SegmentedListItem(
+        shapes = shapes,
+        modifier = modifier,
+        verticalAlignment = Alignment.CenterVertically,
+        colors = expressiveListItemColors(),
+        leadingContent = {
+            Icon(
+                Icons.Outlined.Tune,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary
+            )
+        },
+        supportingContent = {
+            Text(
+                stringResource(R.string.device_data_android_settings_count_size, countText, sizeText),
+                style = MaterialTheme.typography.bodySmall
+            )
+        },
+        content = {
+            Text(
+                stringResource(R.string.device_data_android_settings),
+                fontWeight = FontWeight.Bold,
+                style = MaterialTheme.typography.titleMedium
+            )
+        }
+    )
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+fun BackedUpWifiNetworksItem(
+    metadata: io.github.hddq.restoid.model.WifiNetworksBackupMetadata,
+    modifier: Modifier = Modifier,
+    shapes: ListItemShapes = ListItemDefaults.segmentedShapes(index = 0, count = 1)
+) {
+    val context = LocalContext.current
+    val countText = pluralStringResource(R.plurals.device_data_wifi_networks_count, metadata.count, metadata.count)
+    val sizeText = Formatter.formatShortFileSize(context, metadata.size)
+    val baseSummary = stringResource(R.string.device_data_wifi_networks_count_size, countText, sizeText)
+    val summaryText = if (metadata.skippedCount > 0) {
+        val skippedText = pluralStringResource(
+            R.plurals.device_data_wifi_networks_skipped_count,
+            metadata.skippedCount,
+            metadata.skippedCount
+        )
+        "$baseSummary • $skippedText"
+    } else {
+        baseSummary
+    }
+    SegmentedListItem(
+        shapes = shapes,
+        modifier = modifier,
+        verticalAlignment = Alignment.CenterVertically,
+        colors = expressiveListItemColors(),
+        leadingContent = {
+            Icon(
+                Icons.Outlined.Wifi,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary
+            )
+        },
+        supportingContent = {
+            Text(
+                summaryText,
+                style = MaterialTheme.typography.bodySmall
+            )
+        },
+        content = {
+            Text(
+                stringResource(R.string.device_data_wifi_networks),
                 fontWeight = FontWeight.Bold,
                 style = MaterialTheme.typography.titleMedium
             )

@@ -4,6 +4,7 @@ import android.app.Application
 import android.content.Context
 import android.widget.Toast
 import io.github.hddq.restoid.R
+import io.github.hddq.restoid.data.AndroidSettingsCategory
 import io.github.hddq.restoid.data.AppInfoRepository
 import io.github.hddq.restoid.data.CalendarBackupRepository
 import io.github.hddq.restoid.data.CallLogsBackupRepository
@@ -62,6 +63,10 @@ data class TaskConfigEditorState(
     val availableCalendars: List<CalendarInfo> = emptyList(),
     val isLoadingCalendars: Boolean = false,
     val healthConnectBackupEnabled: Boolean = false,
+    val androidSettingsBackupEnabled: Boolean = false,
+    val selectAllSettingsCategories: Boolean = true,
+    val selectedSettingsCategoryKeys: Set<String> = emptySet(),
+    val wifiNetworksBackupEnabled: Boolean = false,
     val customDirectories: List<CustomDirectory> = emptyList(),
     val excludedCustomDirectories: List<CustomDirectory> = emptyList(),
     val exclusionConflicts: List<ExclusionConflict> = emptyList(),
@@ -78,8 +83,10 @@ data class TaskConfigEditorState(
 
 fun TaskConfigEditorState.toRunTasksConfig(
     hasRoot: Boolean,
-    supportsHealthConnect: Boolean = true
+    supportsHealthConnect: Boolean = true,
+    hasShizuku: Boolean = false
 ): RunTasksConfig {
+    val hasPrivilegedAccess = hasRoot || hasShizuku
     val actualBackupEnabled = backupEnabled && hasRoot
     val effectiveSelectAllApps = actualBackupEnabled && selectAllApps
     val selectedApps = apps.filter { it.isSelected }
@@ -139,7 +146,11 @@ fun TaskConfigEditorState.toRunTasksConfig(
             calendar = deviceDataBackupEnabled && calendarBackupEnabled,
             selectAllCalendars = selectAllCalendars,
             selectedCalendarKeys = selectedCalendarKeys,
-            healthConnect = deviceDataBackupEnabled && healthConnectBackupEnabled && hasRoot && supportsHealthConnect
+            healthConnect = deviceDataBackupEnabled && healthConnectBackupEnabled && hasRoot && supportsHealthConnect,
+            androidSettings = deviceDataBackupEnabled && androidSettingsBackupEnabled,
+            selectAllSettingsCategories = selectAllSettingsCategories,
+            selectedSettingsCategoryKeys = selectedSettingsCategoryKeys,
+            wifiNetworks = deviceDataBackupEnabled && wifiNetworksBackupEnabled
         ),
         unlockRepo = maintenance.unlockRepo,
         forgetSnapshots = maintenance.forgetSnapshots,
@@ -244,6 +255,10 @@ fun TaskConfigEditorState.withAppliedRunTasksConfig(
         selectAllCalendars = config.deviceData.selectAllCalendars,
         selectedCalendarKeys = config.deviceData.selectedCalendarKeys,
         healthConnectBackupEnabled = config.deviceData.healthConnect,
+        androidSettingsBackupEnabled = config.deviceData.androidSettings,
+        selectAllSettingsCategories = config.deviceData.selectAllSettingsCategories,
+        selectedSettingsCategoryKeys = config.deviceData.selectedSettingsCategoryKeys,
+        wifiNetworksBackupEnabled = config.deviceData.wifiNetworks,
         customDirectories = config.customDirectories.map { CustomDirectory(it, true) },
         excludedCustomDirectories = config.excludedCustomDirectories.map { CustomDirectory(it, true) },
         backupTags = BackupTagRules.sanitizeBackupTags(config.backupTags)
@@ -271,6 +286,10 @@ fun hasTaskConfigChanges(
         current.selectAllCalendars != initial.selectAllCalendars ||
         current.selectedCalendarKeys != initial.selectedCalendarKeys ||
         current.healthConnectBackupEnabled != initial.healthConnectBackupEnabled ||
+        current.androidSettingsBackupEnabled != initial.androidSettingsBackupEnabled ||
+        current.selectAllSettingsCategories != initial.selectAllSettingsCategories ||
+        current.selectedSettingsCategoryKeys != initial.selectedSettingsCategoryKeys ||
+        current.wifiNetworksBackupEnabled != initial.wifiNetworksBackupEnabled ||
         current.customDirectories != initial.customDirectories ||
         current.excludedCustomDirectories != initial.excludedCustomDirectories ||
         current.backupTags != initial.backupTags
@@ -632,6 +651,33 @@ class TaskConfigEditorController(
 
     fun setHealthConnectBackupEnabled(enabled: Boolean) {
         mutateConfig { it.copy(healthConnectBackupEnabled = enabled) }
+    }
+
+    fun setAndroidSettingsBackupEnabled(enabled: Boolean) {
+        mutateConfig { it.copy(androidSettingsBackupEnabled = enabled) }
+    }
+
+    fun toggleAllSettingsCategories(availableKeys: Set<String> = AndroidSettingsCategory.allKeys) {
+        mutateConfig { state ->
+            val allSelected = state.selectAllSettingsCategories ||
+                (availableKeys.isNotEmpty() && availableKeys.all { it in state.selectedSettingsCategoryKeys })
+            val newSelectAll = !allSelected
+            state.copy(selectAllSettingsCategories = newSelectAll, selectedSettingsCategoryKeys = emptySet())
+        }
+    }
+
+    fun toggleSettingsCategory(categoryKey: String, availableKeys: Set<String> = AndroidSettingsCategory.allKeys) {
+        mutateConfig { state ->
+            val currentKeys = if (state.selectAllSettingsCategories) availableKeys else state.selectedSettingsCategoryKeys
+            val updatedKeys = if (categoryKey in currentKeys) currentKeys - categoryKey else currentKeys + categoryKey
+            val newSelectAll = availableKeys.isNotEmpty() && availableKeys.all { it in updatedKeys }
+            val persistedKeys = if (newSelectAll) emptySet() else updatedKeys
+            state.copy(selectAllSettingsCategories = newSelectAll, selectedSettingsCategoryKeys = persistedKeys)
+        }
+    }
+
+    fun setWifiNetworksBackupEnabled(enabled: Boolean) {
+        mutateConfig { it.copy(wifiNetworksBackupEnabled = enabled) }
     }
 
     fun refreshCalendars() {
@@ -1193,6 +1239,7 @@ class TaskConfigEditorController(
     fun validateForExecution(
         config: RunTasksConfig,
         hasRoot: Boolean = rootRepository.hasRoot.value,
+        hasShizuku: Boolean = false,
         repoKeyOverride: String? = null
     ): OperationProgress? {
         val hasMaintenanceTask = config.unlockRepo || config.forgetSnapshots || config.pruneRepo || config.checkRepo
@@ -1201,6 +1248,8 @@ class TaskConfigEditorController(
         val hasCallLogsBackup = config.deviceData.callLogs
         val hasCalendarBackup = config.deviceData.calendar
         val hasHealthConnectBackup = config.deviceData.healthConnect
+        val hasAndroidSettingsBackup = config.deviceData.androidSettings
+        val hasWifiNetworksBackup = config.deviceData.wifiNetworks
         val hasDeviceData = config.deviceData.anyEnabled()
         val backupAppsEnabled = config.backupEnabled && hasRoot
 
@@ -1257,6 +1306,22 @@ class TaskConfigEditorController(
                 isFinished = true,
                 error = application.getString(R.string.error_health_connect_root_required),
                 finalSummary = application.getString(R.string.summary_health_connect_root_required)
+            )
+        }
+
+        if (hasAndroidSettingsBackup && !config.deviceData.selectAllSettingsCategories && config.deviceData.selectedSettingsCategoryKeys.isEmpty()) {
+            return OperationProgress(
+                isFinished = true,
+                error = application.getString(R.string.error_android_settings_none_selected),
+                finalSummary = application.getString(R.string.summary_android_settings_none_selected)
+            )
+        }
+
+        if ((hasAndroidSettingsBackup || hasWifiNetworksBackup) && !hasRoot && !hasShizuku) {
+            return OperationProgress(
+                isFinished = true,
+                error = application.getString(R.string.error_privileged_access_required),
+                finalSummary = application.getString(R.string.summary_privileged_access_required)
             )
         }
 

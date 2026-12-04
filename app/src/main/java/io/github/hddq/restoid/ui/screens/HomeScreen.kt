@@ -42,6 +42,8 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.MonitorHeart
+import androidx.compose.material.icons.outlined.Tune
+import androidx.compose.material.icons.outlined.Wifi
 import androidx.compose.material.icons.outlined.Call
 import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.Close
@@ -1100,39 +1102,40 @@ internal fun SnapshotItem(
             val hasCallLogs = snapshotWithMetadata.metadata?.deviceData?.callLogs != null
             val hasCalendar = snapshotWithMetadata.metadata?.deviceData?.calendar != null
             val hasHealthConnect = snapshotWithMetadata.metadata?.deviceData?.healthConnect != null
+            val hasAndroidSettings = snapshotWithMetadata.metadata?.deviceData?.androidSettings != null
+            val hasWifiNetworks = snapshotWithMetadata.metadata?.deviceData?.wifiNetworks != null
             val totalCount = appCount + customDirCount +
                 (if (hasContacts) 1 else 0) +
                 (if (hasCallLogs) 1 else 0) +
                 (if (hasCalendar) 1 else 0) +
-                (if (hasHealthConnect) 1 else 0)
+                (if (hasHealthConnect) 1 else 0) +
+                (if (hasAndroidSettings) 1 else 0) +
+                (if (hasWifiNetworks) 1 else 0)
 
-            if (totalCount > 0) {
+            if (totalCount > 0 && maxIconsPossible > 0) {
                 val iconSize = 32.dp
                 val spacing = 8.dp
-                val customDirSlot = if (customDirCount > 0) 1 else 0
-                val contactsSlot = if (hasContacts) 1 else 0
-                val callLogsSlot = if (hasCallLogs) 1 else 0
-                val calendarSlot = if (hasCalendar) 1 else 0
-                val healthConnectSlot = if (hasHealthConnect) 1 else 0
-                val availableSlotsForApps = (maxIconsPossible - customDirSlot - contactsSlot - callLogsSlot - calendarSlot - healthConnectSlot).coerceAtLeast(0)
-                val showCounter = appCount > availableSlotsForApps && availableSlotsForApps > 0
-                val limit = if (showCounter) (availableSlotsForApps - 1).coerceAtLeast(0) else availableSlotsForApps
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(spacing),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    if (apps != null && apps.isNotEmpty() && appCount > 0) {
-                        apps.take(limit).forEach { app ->
-                            AsyncImage(
-                                model = app.icon,
-                                contentDescription = app.name,
-                                modifier = Modifier.size(iconSize)
-                            )
+                val fixedBadges = buildList<@Composable () -> Unit> {
+                    if (customDirCount > 0) {
+                        add {
+                            Box(contentAlignment = Alignment.Center, modifier = Modifier.size(iconSize)) {
+                                Icon(
+                                    imageVector = Icons.Default.Folder,
+                                    contentDescription = null,
+                                    modifier = Modifier.fillMaxSize(),
+                                    tint = MaterialTheme.colorScheme.secondaryContainer
+                                )
+                                Text(
+                                    text = customDirCount.toString(),
+                                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 12.sp),
+                                    color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
                         }
-                        val realMoreCount = appCount - limit
-                        if (realMoreCount > 0) {
+                    }
+                    fun addDeviceBadge(icon: androidx.compose.ui.graphics.vector.ImageVector, descRes: Int) {
+                        add {
                             Box(
                                 contentAlignment = Alignment.Center,
                                 modifier = Modifier
@@ -1140,92 +1143,62 @@ internal fun SnapshotItem(
                                     .clip(CircleShape)
                                     .background(MaterialTheme.colorScheme.secondaryContainer)
                             ) {
-                                Text(
-                                    text = "+$realMoreCount",
-                                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
-                                    color = MaterialTheme.colorScheme.onSecondaryContainer,
-                                    fontWeight = FontWeight.Bold
+                                Icon(
+                                    imageVector = icon,
+                                    contentDescription = stringResource(descRes),
+                                    modifier = Modifier.size(18.dp),
+                                    tint = MaterialTheme.colorScheme.onSecondaryContainer
                                 )
                             }
                         }
                     }
-                    if (customDirCount > 0) {
-                        Box(contentAlignment = Alignment.Center, modifier = Modifier.size(iconSize)) {
-                            Icon(
-                                imageVector = Icons.Default.Folder,
-                                contentDescription = null,
-                                modifier = Modifier.fillMaxSize(),
-                                tint = MaterialTheme.colorScheme.secondaryContainer
+                    if (hasContacts) addDeviceBadge(Icons.Outlined.Contacts, R.string.device_data_contacts)
+                    if (hasCallLogs) addDeviceBadge(Icons.Outlined.Call, R.string.device_data_call_logs)
+                    if (hasCalendar) addDeviceBadge(Icons.Outlined.CalendarMonth, R.string.device_data_calendar)
+                    if (hasHealthConnect) addDeviceBadge(Icons.Outlined.MonitorHeart, R.string.device_data_health_connect)
+                    if (hasAndroidSettings) addDeviceBadge(Icons.Outlined.Tune, R.string.device_data_android_settings)
+                    if (hasWifiNetworks) addDeviceBadge(Icons.Outlined.Wifi, R.string.device_data_wifi_networks)
+                }
+
+                val availableAppIcons = apps?.size ?: 0
+                val unshownInstalledOrMissingApps = (appCount - availableAppIcons).coerceAtLeast(0)
+                val totalSlotsNeeded = availableAppIcons + fixedBadges.size + (if (unshownInstalledOrMissingApps > 0) 1 else 0)
+                val hasOverflow = totalSlotsNeeded > maxIconsPossible || unshownInstalledOrMissingApps > 0
+                val visibleSlots = if (hasOverflow) (maxIconsPossible - 1).coerceAtLeast(0) else maxIconsPossible
+                val shownAppsCount = availableAppIcons.coerceAtMost(visibleSlots)
+                val shownFixedCount = (visibleSlots - shownAppsCount).coerceAtLeast(0).coerceAtMost(fixedBadges.size)
+                val overflowCount = (appCount - shownAppsCount).coerceAtLeast(0) + (fixedBadges.size - shownFixedCount)
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(spacing),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    if (apps != null && shownAppsCount > 0) {
+                        apps.take(shownAppsCount).forEach { app ->
+                            AsyncImage(
+                                model = app.icon,
+                                contentDescription = app.name,
+                                modifier = Modifier.size(iconSize)
                             )
+                        }
+                    }
+                    fixedBadges.take(shownFixedCount).forEach { badge ->
+                        badge()
+                    }
+                    if (overflowCount > 0) {
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .size(iconSize)
+                                .clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.secondaryContainer)
+                        ) {
                             Text(
-                                text = customDirCount.toString(),
-                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 12.sp),
+                                text = "+$overflowCount",
+                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
                                 color = MaterialTheme.colorScheme.onSecondaryContainer,
                                 fontWeight = FontWeight.Bold
-                            )
-                        }
-                    }
-                    if (hasContacts) {
-                        Box(
-                            contentAlignment = Alignment.Center,
-                            modifier = Modifier
-                                .size(iconSize)
-                                .clip(CircleShape)
-                                .background(MaterialTheme.colorScheme.secondaryContainer)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Outlined.Contacts,
-                                contentDescription = stringResource(R.string.device_data_contacts),
-                                modifier = Modifier.size(18.dp),
-                                tint = MaterialTheme.colorScheme.onSecondaryContainer
-                            )
-                        }
-                    }
-                    if (hasCallLogs) {
-                        Box(
-                            contentAlignment = Alignment.Center,
-                            modifier = Modifier
-                                .size(iconSize)
-                                .clip(CircleShape)
-                                .background(MaterialTheme.colorScheme.secondaryContainer)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Outlined.Call,
-                                contentDescription = stringResource(R.string.device_data_call_logs),
-                                modifier = Modifier.size(18.dp),
-                                tint = MaterialTheme.colorScheme.onSecondaryContainer
-                            )
-                        }
-                    }
-                    if (hasCalendar) {
-                        Box(
-                            contentAlignment = Alignment.Center,
-                            modifier = Modifier
-                                .size(iconSize)
-                                .clip(CircleShape)
-                                .background(MaterialTheme.colorScheme.secondaryContainer)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Outlined.CalendarMonth,
-                                contentDescription = stringResource(R.string.device_data_calendar),
-                                modifier = Modifier.size(18.dp),
-                                tint = MaterialTheme.colorScheme.onSecondaryContainer
-                            )
-                        }
-                    }
-                    if (hasHealthConnect) {
-                        Box(
-                            contentAlignment = Alignment.Center,
-                            modifier = Modifier
-                                .size(iconSize)
-                                .clip(CircleShape)
-                                .background(MaterialTheme.colorScheme.secondaryContainer)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Outlined.MonitorHeart,
-                                contentDescription = stringResource(R.string.device_data_health_connect),
-                                modifier = Modifier.size(18.dp),
-                                tint = MaterialTheme.colorScheme.onSecondaryContainer
                             )
                         }
                     }
