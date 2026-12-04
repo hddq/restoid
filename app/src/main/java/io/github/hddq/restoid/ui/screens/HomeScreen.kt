@@ -141,6 +141,7 @@ import io.github.hddq.restoid.ui.components.SwipeAction
 import io.github.hddq.restoid.ui.components.TagColorDot
 import io.github.hddq.restoid.ui.components.UsernamePasswordDialog
 import io.github.hddq.restoid.ui.components.expressiveListItemColors
+import io.github.hddq.restoid.ui.components.swipeActionHint
 import coil.compose.AsyncImage
 import io.github.hddq.restoid.ui.home.HomeAuthFailure
 import io.github.hddq.restoid.ui.home.HomeCredentialPrompt
@@ -548,7 +549,7 @@ fun HomeScreen(
                         }
                         item(key = "swipe_hint_footer", contentType = "swipe_hint_footer") {
                             ExpressiveInfoFooter(
-                                text = stringResource(R.string.home_swipe_hint)
+                                text = swipeActionHint(R.string.home_swipe_hint)
                             )
                         }
                     }

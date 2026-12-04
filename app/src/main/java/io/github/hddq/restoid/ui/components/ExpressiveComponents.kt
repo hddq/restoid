@@ -1,5 +1,6 @@
 package io.github.hddq.restoid.ui.components
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -21,9 +22,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import io.github.hddq.restoid.R
 
 /**
  * Default Material 3 Expressive colors for [androidx.compose.material3.SegmentedListItem]
@@ -161,4 +166,16 @@ fun ExpressiveInfoFooter(
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
     }
+}
+
+/**
+ * Formats a swipe hint string whose `%1$s` is the start-to-end swipe direction and `%2$s` is
+ * the end-to-start swipe direction, adapting to the current [LocalLayoutDirection].
+ */
+@Composable
+fun swipeActionHint(@StringRes hintRes: Int): String {
+    val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    val startToEndDirection = stringResource(if (isRtl) R.string.direction_left else R.string.direction_right)
+    val endToStartDirection = stringResource(if (isRtl) R.string.direction_right else R.string.direction_left)
+    return stringResource(hintRes, startToEndDirection, endToStartDirection)
 }

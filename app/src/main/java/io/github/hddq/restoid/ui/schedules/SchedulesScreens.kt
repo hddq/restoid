@@ -116,6 +116,7 @@ import io.github.hddq.restoid.ui.components.ExpressiveSectionHeader
 import io.github.hddq.restoid.ui.components.ExpressiveSwipeActionRow
 import io.github.hddq.restoid.ui.components.SwipeAction
 import io.github.hddq.restoid.ui.components.expressiveListItemColors
+import io.github.hddq.restoid.ui.components.swipeActionHint
 import io.github.hddq.restoid.ui.shared.TaskRow
 import io.github.hddq.restoid.ui.shared.summarizeTaskConfig
 import java.text.SimpleDateFormat
@@ -180,7 +181,7 @@ fun SchedulesScreen(
                     }
                 }
                 ExpressiveInfoFooter(
-                    text = stringResource(R.string.schedules_swipe_hint)
+                    text = swipeActionHint(R.string.schedules_swipe_hint)
                 )
                 Spacer(Modifier.height(88.dp + contentPadding.calculateBottomPadding()))
             }

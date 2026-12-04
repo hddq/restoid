@@ -101,6 +101,7 @@ import io.github.hddq.restoid.ui.components.ExpressiveSwipeActionRow
 import io.github.hddq.restoid.ui.components.SwipeAction
 import io.github.hddq.restoid.ui.components.TasksGuideBottomSheet
 import io.github.hddq.restoid.ui.components.expressiveListItemColors
+import io.github.hddq.restoid.ui.components.swipeActionHint
 import io.github.hddq.restoid.ui.home.SnapshotWithMetadata
 import io.github.hddq.restoid.ui.shared.ExclusionConflictWarningCard
 import io.github.hddq.restoid.ui.shared.TaskRow
@@ -267,7 +268,7 @@ internal fun PresetsContent(
                     }
                 }
                 ExpressiveInfoFooter(
-                    text = stringResource(R.string.presets_swipe_hint)
+                    text = swipeActionHint(R.string.presets_swipe_hint)
                 )
                 Spacer(Modifier.height(88.dp + contentPadding.calculateBottomPadding()))
             }
