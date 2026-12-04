@@ -13,7 +13,15 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import org.json.JSONObject
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.longOrNull
+import kotlinx.serialization.json.put
 import java.io.BufferedInputStream
 import java.io.BufferedOutputStream
 import java.io.File
@@ -41,22 +49,24 @@ class HealthConnectBackupRepository(
     private val context: Context,
     private val bridgeClient: HealthConnectBridgeClient = DefaultHealthConnectBridgeClient(context),
     private val inspectDatabase: (File) -> Pair<Int, Int> = HealthConnectBackupBridgeImpl::inspectExportedDatabase,
-    private val contentUriProvider: (File) -> Uri = { file ->
-        FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+    private val contentUriProvider: (File) -> String = { file ->
+        FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file).toString()
     },
-    private val grantUriPermission: (Uri, Int) -> Unit = { uri, flags ->
-        context.grantUriPermission(SYSTEM_SERVER_PACKAGE, uri, flags)
+    private val grantUriPermission: (String, Int) -> Unit = { uri, flags ->
+        context.grantUriPermission(SYSTEM_SERVER_PACKAGE, Uri.parse(uri), flags)
     },
-    private val revokeUriPermission: (Uri, Int) -> Unit = { uri, flags ->
-        context.revokeUriPermission(SYSTEM_SERVER_PACKAGE, uri, flags)
-    }
+    private val revokeUriPermission: (String, Int) -> Unit = { uri, flags ->
+        context.revokeUriPermission(SYSTEM_SERVER_PACKAGE, Uri.parse(uri), flags)
+    },
+    private val isEnvironmentSupported: () -> Boolean = ::isSupportedEnvironment,
+    private val userIdProvider: () -> Int = ::currentAndroidUserId
 ) {
 
     private val currentUserId: Int
-        get() = currentAndroidUserId()
+        get() = userIdProvider()
 
     fun hasBridgeAccess(): Boolean =
-        isSupportedEnvironment() && bridgeClient.isAvailable()
+        isEnvironmentSupported() && bridgeClient.isAvailable()
 
     suspend fun isSupported(): Boolean {
         if (!hasBridgeAccess()) return false
@@ -89,15 +99,17 @@ class HealthConnectBackupRepository(
                 val rawResult = runBridgeCallWithCancellation(bridge, shouldStop) {
                     bridge.exportToDirectory(outputDir.absolutePath, userId)
                 }
-                val json = JSONObject(rawResult)
-                if (!json.optBoolean("ok", false)) {
-                    throw IllegalStateException(json.optString("error", "Health Connect export failed"))
+                val json = Json.parseToJsonElement(rawResult).jsonObject
+                if (json["ok"]?.jsonPrimitive?.booleanOrNull != true) {
+                    throw IllegalStateException(
+                        json["error"]?.jsonPrimitive?.contentOrNull ?: "Health Connect export failed"
+                    )
                 }
                 ExportedHealthConnectResult(
-                    recordCount = json.optInt("recordCount", 0),
-                    chunkCount = json.optInt("chunkCount", 0),
-                    hcVersion = json.optInt("hcVersion", 0),
-                    totalSizeBytes = json.optLong("totalSizeBytes", 0L),
+                    recordCount = json["recordCount"]?.jsonPrimitive?.intOrNull ?: 0,
+                    chunkCount = json["chunkCount"]?.jsonPrimitive?.intOrNull ?: 0,
+                    hcVersion = json["hcVersion"]?.jsonPrimitive?.intOrNull ?: 0,
+                    totalSizeBytes = json["totalSizeBytes"]?.jsonPrimitive?.longOrNull ?: 0L,
                     outputDir = outputDir
                 )
             } else {
@@ -123,13 +135,15 @@ class HealthConnectBackupRepository(
                 val rawResult = runBridgeCallWithCancellation(bridge, shouldStop) {
                     bridge.importFromDirectory(inputDir.absolutePath, userId)
                 }
-                val json = JSONObject(rawResult)
-                if (!json.optBoolean("ok", false)) {
-                    throw IllegalStateException(json.optString("error", "Health Connect restore failed"))
+                val json = Json.parseToJsonElement(rawResult).jsonObject
+                if (json["ok"]?.jsonPrimitive?.booleanOrNull != true) {
+                    throw IllegalStateException(
+                        json["error"]?.jsonPrimitive?.contentOrNull ?: "Health Connect restore failed"
+                    )
                 }
                 ImportedHealthConnectResult(
-                    restoredCount = json.optInt("restoredCount", 0),
-                    failedCount = json.optInt("failedCount", 0)
+                    restoredCount = json["restoredCount"]?.jsonPrimitive?.intOrNull ?: 0,
+                    failedCount = json["failedCount"]?.jsonPrimitive?.intOrNull ?: 0
                 )
             } else {
                 importViaContentUri(bridge, inputDir, userId, shouldStop)
@@ -159,15 +173,17 @@ class HealthConnectBackupRepository(
             grantUriPermission(contentUri, grantFlags)
             val rawResult = try {
                 runBridgeCallWithCancellation(bridge, shouldStop) {
-                    bridge.exportToContentUri(contentUri.toString(), userId)
+                    bridge.exportToContentUri(contentUri, userId)
                 }
             } finally {
                 runCatching { revokeUriPermission(contentUri, grantFlags) }
             }
 
-            val json = JSONObject(rawResult)
-            if (!json.optBoolean("ok", false)) {
-                throw IllegalStateException(json.optString("error", "Health Connect export failed"))
+            val json = Json.parseToJsonElement(rawResult).jsonObject
+            if (json["ok"]?.jsonPrimitive?.booleanOrNull != true) {
+                throw IllegalStateException(
+                    json["error"]?.jsonPrimitive?.contentOrNull ?: "Health Connect export failed"
+                )
             }
 
             if (!transferZip.isFile || transferZip.length() == 0L) {
@@ -197,14 +213,14 @@ class HealthConnectBackupRepository(
                 throw IllegalStateException(HealthConnectBackupBridgeImpl.ERR_CANCELLED)
             }
 
-            val manifest = JSONObject().apply {
+            val manifest = buildJsonObject {
                 put("formatVersion", HealthConnectBackupBridgeImpl.FORMAT_VERSION)
                 put("dbVersion", dbVersion)
                 put("recordCount", recordCount)
                 put("dbSizeBytes", destDbFile.length())
             }
             val manifestFile = File(outputDir, HealthConnectBackupBridgeImpl.MANIFEST_FILE_NAME)
-            manifestFile.writeText(manifest.toString(2))
+            manifestFile.writeText(prettyJson.encodeToString(manifest))
 
             val totalSizeBytes = outputDir.listFiles()?.sumOf { if (it.isFile) it.length() else 0L } ?: 0L
             return ExportedHealthConnectResult(
@@ -234,7 +250,10 @@ class HealthConnectBackupRepository(
 
         val manifestFile = File(inputDir, HealthConnectBackupBridgeImpl.MANIFEST_FILE_NAME)
         val expectedRecords = if (manifestFile.isFile) {
-            runCatching { JSONObject(manifestFile.readText()).optInt("recordCount", 0) }.getOrDefault(0)
+            runCatching {
+                Json.parseToJsonElement(manifestFile.readText()).jsonObject["recordCount"]
+                    ?.jsonPrimitive?.intOrNull ?: 0
+            }.getOrDefault(0)
         } else {
             0
         }
@@ -255,15 +274,17 @@ class HealthConnectBackupRepository(
             grantUriPermission(contentUri, grantFlags)
             val rawResult = try {
                 runBridgeCallWithCancellation(bridge, shouldStop) {
-                    bridge.importFromContentUri(contentUri.toString(), userId)
+                    bridge.importFromContentUri(contentUri, userId)
                 }
             } finally {
                 runCatching { revokeUriPermission(contentUri, grantFlags) }
             }
 
-            val json = JSONObject(rawResult)
-            if (!json.optBoolean("ok", false)) {
-                throw IllegalStateException(json.optString("error", "Health Connect restore failed"))
+            val json = Json.parseToJsonElement(rawResult).jsonObject
+            if (json["ok"]?.jsonPrimitive?.booleanOrNull != true) {
+                throw IllegalStateException(
+                    json["error"]?.jsonPrimitive?.contentOrNull ?: "Health Connect restore failed"
+                )
             }
 
             return ImportedHealthConnectResult(
@@ -304,6 +325,7 @@ class HealthConnectBackupRepository(
     companion object {
         private const val PER_USER_RANGE = 100_000
         private const val SYSTEM_SERVER_PACKAGE = "android"
+        private val prettyJson = Json { prettyPrint = true }
 
         /**
          * Health Connect export/import requires Android 16 (API 36 / Baklava) or newer.

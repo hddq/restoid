@@ -152,6 +152,7 @@ class HealthConnectBackupBridgeImpl : IHealthConnectBackupBridge.Stub() {
             userHandleRef = userHandle
 
             val existingPeriod = queryScheduledExportPeriodInDays(svc, userHandle)
+                ?: return errorJson("Unable to verify Health Connect scheduled export settings")
             if (existingPeriod > 0) {
                 return errorJson(ERR_SCHEDULED_EXPORT_ACTIVE)
             }
@@ -354,11 +355,11 @@ class HealthConnectBackupBridgeImpl : IHealthConnectBackupBridge.Stub() {
         return !cancelled.get()
     }
 
-    private fun queryScheduledExportPeriodInDays(svc: Any, userHandle: UserHandle): Int {
+    private fun queryScheduledExportPeriodInDays(svc: Any, userHandle: UserHandle): Int? {
         return runCatching {
             val method = svc.javaClass.getMethod("getScheduledExportPeriodInDays", UserHandle::class.java)
-            (method.invoke(svc, userHandle) as? Int) ?: 0
-        }.getOrDefault(0)
+            method.invoke(svc, userHandle) as? Int
+        }.getOrNull()
     }
 
     private fun createScheduledExportSettings(uri: Uri, periodInDays: Int): Any {
