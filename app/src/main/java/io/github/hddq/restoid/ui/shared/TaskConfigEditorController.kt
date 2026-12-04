@@ -146,7 +146,7 @@ fun TaskConfigEditorState.toRunTasksConfig(
             calendar = deviceDataBackupEnabled && calendarBackupEnabled,
             selectAllCalendars = selectAllCalendars,
             selectedCalendarKeys = selectedCalendarKeys,
-            healthConnect = deviceDataBackupEnabled && healthConnectBackupEnabled && hasRoot && supportsHealthConnect,
+            healthConnect = deviceDataBackupEnabled && healthConnectBackupEnabled && hasPrivilegedAccess && supportsHealthConnect,
             androidSettings = deviceDataBackupEnabled && androidSettingsBackupEnabled,
             selectAllSettingsCategories = selectAllSettingsCategories,
             selectedSettingsCategoryKeys = selectedSettingsCategoryKeys,
@@ -1302,11 +1302,11 @@ class TaskConfigEditorController(
             )
         }
 
-        if (hasHealthConnectBackup && !hasRoot) {
+        if (hasHealthConnectBackup && !hasRoot && !hasShizuku) {
             return OperationProgress(
                 isFinished = true,
-                error = application.getString(R.string.error_health_connect_root_required),
-                finalSummary = application.getString(R.string.summary_health_connect_root_required)
+                error = application.getString(R.string.error_privileged_access_required),
+                finalSummary = application.getString(R.string.summary_privileged_access_required)
             )
         }
 

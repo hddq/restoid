@@ -29,3 +29,6 @@
 -keep class io.github.hddq.restoid.data.PrivilegedShizukuService {
     public <init>();
 }
+-keep class io.github.hddq.restoid.data.HealthConnectShizukuService {
+    public <init>();
+}

@@ -155,7 +155,7 @@ class RestoreOperationRunner(
             }
 
             if (request.deviceData.healthConnect && !healthConnectBackupRepository.hasBridgeAccess()) {
-                throw IllegalStateException(context.getString(R.string.error_health_connect_root_required))
+                throw IllegalStateException(context.getString(R.string.error_privileged_access_required))
             }
 
             if (request.deviceData.androidSettings &&

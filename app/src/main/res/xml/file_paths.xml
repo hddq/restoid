@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<paths>
+    <cache-path
+        name="health_connect_transfer"
+        path="device-data/health-connect-transfer/" />
+</paths>
