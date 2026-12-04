@@ -363,7 +363,7 @@ internal class StandaloneAppUpdateManager(
         )
 
         val notification = NotificationCompat.Builder(context, UPDATE_CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_launcher_foreground)
+            .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(context.getString(R.string.updates_notification_title, update.versionName))
             .setContentText(context.getString(R.string.updates_notification_text))
             .setPriority(NotificationCompat.PRIORITY_DEFAULT)
