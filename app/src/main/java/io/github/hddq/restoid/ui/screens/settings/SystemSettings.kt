@@ -544,32 +544,45 @@ internal fun AccessModeCard(
                     )
                 }
             }
-            if (!hasPrivilegedAccess) {
+            if (!hasRoot) {
                 Spacer(modifier = Modifier.height(12.dp))
                 Row(
                     modifier = Modifier.align(Alignment.End),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    if (shizukuAccessState == ShizukuAccessState.PermissionRequired) {
-                        TextButton(
-                            onClick = onRefreshRoot,
-                            shapes = ButtonDefaults.shapes()
-                        ) {
-                            Text(stringResource(R.string.action_check_root))
+                    when (shizukuAccessState) {
+                        ShizukuAccessState.Granted -> {
+                            TextButton(
+                                onClick = onRefreshRoot,
+                                colors = ButtonDefaults.textButtonColors(contentColor = contentColor),
+                                shapes = ButtonDefaults.shapes()
+                            ) {
+                                Text(stringResource(R.string.action_check_root))
+                            }
                         }
-                        FilledTonalButton(
-                            onClick = onRequestShizuku,
-                            shapes = ButtonDefaults.shapes()
-                        ) {
-                            Text(stringResource(R.string.action_grant_shizuku))
+                        ShizukuAccessState.PermissionRequired -> {
+                            TextButton(
+                                onClick = onRefreshRoot,
+                                shapes = ButtonDefaults.shapes()
+                            ) {
+                                Text(stringResource(R.string.action_check_root))
+                            }
+                            FilledTonalButton(
+                                onClick = onRequestShizuku,
+                                shapes = ButtonDefaults.shapes()
+                            ) {
+                                Text(stringResource(R.string.action_grant_shizuku))
+                            }
                         }
-                    } else {
-                        FilledTonalButton(
-                            onClick = onRefreshAccess,
-                            shapes = ButtonDefaults.shapes()
-                        ) {
-                            Text(stringResource(R.string.action_check_again))
+                        ShizukuAccessState.Denied,
+                        ShizukuAccessState.Unavailable -> {
+                            FilledTonalButton(
+                                onClick = onRefreshAccess,
+                                shapes = ButtonDefaults.shapes()
+                            ) {
+                                Text(stringResource(R.string.action_check_again))
+                            }
                         }
                     }
                 }

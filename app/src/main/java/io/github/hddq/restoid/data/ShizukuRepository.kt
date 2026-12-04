@@ -35,11 +35,11 @@ class ShizukuRepository(
     val accessState: StateFlow<ShizukuAccessState> = _accessState.asStateFlow()
 
     private val binderReceivedListener = Shizuku.OnBinderReceivedListener {
-        refreshStatus()
+        onBinderReceived()
     }
 
     private val binderDeadListener = Shizuku.OnBinderDeadListener {
-        _accessState.value = ShizukuAccessState.Unavailable
+        onBinderDead()
     }
 
     private val permissionResultListener = Shizuku.OnRequestPermissionResultListener { requestCode, grantResult ->
