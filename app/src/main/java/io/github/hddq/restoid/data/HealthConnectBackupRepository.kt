@@ -304,14 +304,28 @@ class HealthConnectBackupRepository(
     companion object {
         private const val PER_USER_RANGE = 100_000
         private const val SYSTEM_SERVER_PACKAGE = "android"
+
+        /**
+         * Health Connect export/import requires Android 16 (API 36 / Baklava) or newer.
+         *
+         * On AOSP Android 14/15 builds without Google Play System (Mainline APEX) updates
+         * (e.g. LineageOS 22.2), `Flags.exportImport()` is compiled as `false`, leaving
+         * `HealthConnectServiceImpl.mImportManager == null` so `runImport()` silently
+         * returns without invoking its callback. Android 16+ enables export/import in AOSP
+         * by default.
+         */
+        const val MIN_SUPPORTED_SDK = Build.VERSION_CODES.BAKLAVA
+
         const val HEALTH_CONNECT_MANIFEST_FILE_NAME = HealthConnectBackupBridgeImpl.MANIFEST_FILE_NAME
         const val HEALTH_CONNECT_RELATIVE_STAGING_PATH = "device-data/health-connect"
         internal const val HEALTH_CONNECT_TRANSFER_RELATIVE_PATH = "device-data/health-connect-transfer"
 
         fun currentAndroidUserId(): Int = Process.myUid() / PER_USER_RANGE
 
+        fun isSupportedSdk(): Boolean = Build.VERSION.SDK_INT >= MIN_SUPPORTED_SDK
+
         fun isSupportedEnvironment(): Boolean =
-            Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE && currentAndroidUserId() == 0
+            isSupportedSdk() && currentAndroidUserId() == 0
 
         internal fun zipSingleEntry(
             sourceFile: File,

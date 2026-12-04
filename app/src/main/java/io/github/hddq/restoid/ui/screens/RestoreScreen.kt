@@ -744,13 +744,13 @@ internal fun RestoreDeviceDataConfigContent(
     }
 
     val hasPrivilegedAccess = hasRoot || hasShizuku
-    val isHealthConnectSupportedSdk = android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.UPSIDE_DOWN_CAKE
+    val isHealthConnectSupportedSdk = io.github.hddq.restoid.data.HealthConnectBackupRepository.isSupportedSdk()
     val isHealthConnectSupportedEnv = io.github.hddq.restoid.data.HealthConnectBackupRepository.isSupportedEnvironment()
     val healthConnectAvailable = healthConnectMetadata != null && hasPrivilegedAccess && isHealthConnectSupportedEnv
     val healthConnectChecked = healthConnectAvailable && restoreHealthConnectEnabled
     val healthConnectSubtitle = when {
         healthConnectMetadata == null -> stringResource(R.string.device_data_not_in_snapshot)
-        !isHealthConnectSupportedSdk -> stringResource(R.string.device_data_health_connect_android_14_required)
+        !isHealthConnectSupportedSdk -> stringResource(R.string.device_data_health_connect_android_16_required)
         !isHealthConnectSupportedEnv -> stringResource(R.string.device_data_health_connect_primary_user_required)
         !hasPrivilegedAccess -> stringResource(R.string.device_data_privileged_access_required)
         else -> formatHealthConnectSummary(context, healthConnectMetadata)

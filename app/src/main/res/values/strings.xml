@@ -114,6 +114,7 @@
     <string name="device_data_health_connect">Health Connect</string>
     <string name="device_data_health_connect_root_required">Root access required</string>
     <string name="device_data_health_connect_android_14_required">Requires Android 14 or newer</string>
+    <string name="device_data_health_connect_android_16_required">Requires Android 16 or newer</string>
     <string name="device_data_health_connect_primary_user_required">Primary user required</string>
     <plurals name="device_data_health_connect_records_count">
         <item quantity="one">%1$d record</item>
