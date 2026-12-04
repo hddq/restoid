@@ -53,6 +53,9 @@
     <string name="backup_type_special_access_desc">All files access, overlay, device admin, notification access, unrestricted battery, etc.</string>
     <string name="backup_type_accessibility">Accessibility</string>
     <string name="backup_type_accessibility_desc">Enabled accessibility services</string>
+    <string name="backup_type_ssaid">SSAID</string>
+    <string name="backup_type_ssaid_desc">Per-app Android ID</string>
+    <string name="restore_type_ssaid_desc">Per-app Android ID (reboot required to take effect)</string>
     <string name="apps_title">Apps</string>
     <string name="toggle_all">Alle umschalten</string>
     <string name="backup_include_new_apps_title">Include newly installed apps</string>
@@ -62,6 +65,7 @@
     <string name="backup_types_mixed">Gemischt</string>
     <string name="restore_options_title">Restore-Optionen</string>
     <string name="allow_downgrade">Downgrade zulassen</string>
+    <string name="restore_install_source">Restore Install Source</string>
     <string name="apps_to_restore_title">Wiederherzustellende Apps</string>
     <string name="no_app_data_found_in_snapshot">Keine App-Daten in diesem Snapshot gefunden.</string>
     <string name="restore_backup_version_with_installed">Backup: %1$s -&gt; Installiert: %2$s</string>
@@ -106,12 +110,65 @@
     <string name="device_data_health_connect">Health Connect</string>
     <string name="device_data_health_connect_root_required">Root access required</string>
     <string name="device_data_health_connect_android_14_required">Requires Android 14 or newer</string>
+    <string name="device_data_health_connect_android_16_required">Requires Android 16 or newer</string>
     <string name="device_data_health_connect_primary_user_required">Primary user required</string>
     <plurals name="device_data_health_connect_records_count">
         <item quantity="one">%1$d record</item>
         <item quantity="other">%1$d records</item>
     </plurals>
     <string name="device_data_health_connect_count_size">%1$s - Size: %2$s</string>
+    <string name="device_data_android_settings">Android settings</string>
+    <string name="device_data_wifi_networks">Wi-Fi networks</string>
+    <string name="device_data_privileged_access_required">Root or Shizuku access required</string>
+    <string name="device_data_android_settings_options_title">Settings categories</string>
+    <string name="device_data_android_settings_all_categories">All categories</string>
+    <string name="device_data_android_settings_none_selected">No categories selected</string>
+    <plurals name="device_data_android_settings_categories_selected_count">
+        <item quantity="one">%1$d category selected</item>
+        <item quantity="other">%1$d categories selected</item>
+    </plurals>
+    <plurals name="device_data_android_settings_count">
+        <item quantity="one">%1$d setting</item>
+        <item quantity="other">%1$d settings</item>
+    </plurals>
+    <string name="device_data_android_settings_count_size">%1$s - Size: %2$s</string>
+    <plurals name="device_data_wifi_networks_count">
+        <item quantity="one">%1$d network</item>
+        <item quantity="other">%1$d networks</item>
+    </plurals>
+    <plurals name="device_data_wifi_networks_skipped_count">
+        <item quantity="one">%1$d unsupported skipped</item>
+        <item quantity="other">%1$d unsupported skipped</item>
+    </plurals>
+    <string name="device_data_wifi_networks_count_size">%1$s - Size: %2$s</string>
+    <string name="settings_category_display">Display &amp; appearance</string>
+    <string name="settings_category_display_desc">Dark theme, Night Light, timeout, rotation, font scale, and ambient display</string>
+    <string name="settings_category_sound">Sound &amp; vibration</string>
+    <string name="settings_category_sound_desc">Volumes, haptics, UI sounds, and vibration intensities</string>
+    <string name="settings_category_navigation">Navigation &amp; system UI</string>
+    <string name="settings_category_navigation_desc">Gesture/button nav, Quick Settings tiles, status bar icons, and gestures</string>
+    <string name="settings_category_lockscreen_notifications">Lock screen &amp; notifications</string>
+    <string name="settings_category_lockscreen_notifications_desc">Lock timeout, lock screen visibility, dots, bubbles, and notification history</string>
+    <string name="settings_category_network">Network &amp; connectivity</string>
+    <string name="settings_category_network_desc">Private DNS, captive portal, Wi-Fi/BLE scanning, and roaming defaults</string>
+    <string name="settings_category_date_time_input">Date, time &amp; input</string>
+    <string name="settings_category_date_time_input_desc">24-hour clock, auto time/zone, spell check, and pointer speed</string>
+    <string name="settings_category_accessibility">Accessibility</string>
+    <string name="settings_category_accessibility_desc">High contrast, color correction, extra dim, captions, mono audio, and timing</string>
+    <string name="settings_category_developer">Developer options</string>
+    <string name="settings_category_developer_desc">Animation scales, stay awake, show taps, and multi-window toggles</string>
+    <string name="settings_category_lineage_extras">LineageOS extras</string>
+    <string name="settings_category_lineage_extras_desc">Status bar clock/battery, traffic monitor, buttons, LiveDisplay, and charging control</string>
+    <string name="error_privileged_access_required">Root or Shizuku access is required.</string>
+    <string name="summary_privileged_access_required">Root or Shizuku access required</string>
+    <string name="error_android_settings_none_selected">Select at least one Android settings category to back up.</string>
+    <string name="summary_android_settings_none_selected">No settings categories selected</string>
+    <string name="restore_error_android_settings_none_selected">Select at least one Android settings category to restore.</string>
+    <string name="restore_summary_android_settings_none_selected">No settings categories selected</string>
+    <string name="restore_failure_android_settings">Android settings: Failed to restore %1$d setting(s).</string>
+    <string name="restore_failure_android_settings_missing">Android settings: Backup data was not found in this snapshot.</string>
+    <string name="restore_failure_wifi_networks">Wi-Fi networks: Failed to restore %1$d network(s).</string>
+    <string name="restore_failure_wifi_networks_missing">Wi-Fi networks: Backup data was not found in this snapshot.</string>
     <string name="device_data_calendar">Calendar</string>
     <string name="device_data_calendar_permission_required">Calendar permission required</string>
     <string name="device_data_calendar_all">All calendars</string>
@@ -195,6 +252,11 @@
     <string name="run_tasks_forget_subtitle">Behalte letzte %1$d, täglich %2$d, wöchentlich %3$d, monatlich %4$d</string>
     <string name="forget_section_retention_policy">Retention policy</string>
     <string name="forget_section_hosts">Hosts</string>
+    <string name="forget_section_grouping">Grouping</string>
+    <string name="forget_group_by_host_title">Group by host</string>
+    <string name="forget_group_by_host_desc">Apply retention rules separately for each device host</string>
+    <string name="forget_group_by_tags_title">Group by tags</string>
+    <string name="forget_group_by_tags_desc">Apply retention rules separately for each tag combination</string>
     <string name="forget_hosts_all_title">All hosts</string>
     <string name="forget_hosts_this_device">This device</string>
     <string name="forget_hosts_manual_entry">Added manually</string>
@@ -234,6 +296,8 @@
     <string name="forget_dry_run_status_remove">Would remove</string>
     <string name="forget_dry_run_status_keep">Keep</string>
     <string name="forget_dry_run_status_keep_with_reasons">Keep · %1$s</string>
+    <string name="forget_dry_run_group_all">All snapshots</string>
+    <string name="forget_dry_run_group_untagged">Untagged</string>
     <string name="forget_hosts_sheet_title">Select hosts</string>
     <string name="forget_hosts_sheet_empty">No hosts available yet. Refresh hosts or add a hostname manually.</string>
     <string name="forget_hosts_toggle_all_title">Toggle all devices</string>
@@ -334,6 +398,20 @@
     <string name="dialog_forget_snapshot_title">Snapshot vergessen?</string>
     <string name="dialog_forget_snapshot_failed_title">Failed to Forget Snapshot</string>
     <string name="dialog_forget_snapshot_message">Dies entfernt den Snapshot-Eintrag. Die tatsächlichen Daten werden erst nach einem Prune gelöscht. Bist du sicher?</string>
+    <plurals name="dialog_forget_snapshots_title">
+        <item quantity="one">Forget %1$d snapshot?</item>
+        <item quantity="other">Forget %1$d snapshots?</item>
+    </plurals>
+    <plurals name="dialog_forget_snapshots_message">
+        <item quantity="one">This will remove %1$d snapshot entry. The actual data will only be deleted after running a prune. Are you sure?</item>
+        <item quantity="other">This will remove %1$d snapshot entries. The actual data will only be deleted after running a prune. Are you sure?</item>
+    </plurals>
+    <string name="action_select_all">Select all</string>
+    <string name="action_clear_selection">Clear selection</string>
+    <plurals name="snapshots_selected_count">
+        <item quantity="one">%1$d selected</item>
+        <item quantity="other">%1$d selected</item>
+    </plurals>
     <string name="label_password">Passwort</string>
     <string name="label_repository_password">Repository-Passwort</string>
     <string name="repository_password_explanation">Erforderlich zur Verschlüsselung und Wiederherstellung dieses Restic-Repositorys. Unterscheidet sich von Ihrem SFTP-Login. Sicher aufbewahren: Wenn Sie es verlieren, können Sie Ihre Backups nicht wiederherstellen.</string>
@@ -427,10 +505,15 @@
     <string name="root_access_denied">Root-Zugriff verweigert</string>
     <string name="permissions_and_access_title">Permissions &amp; access</string>
     <string name="permissions_summary_root_all_ready">Root active • Core permissions granted</string>
+    <string name="permissions_summary_shizuku_all_ready">Shizuku active • Core permissions granted</string>
     <string name="permissions_summary_standard_all_ready">Standard mode • Core permissions granted</string>
     <plurals name="permissions_summary_root_recommended">
         <item quantity="one">Root active • %1$d recommended</item>
         <item quantity="other">Root active • %1$d recommended</item>
+    </plurals>
+    <plurals name="permissions_summary_shizuku_recommended">
+        <item quantity="one">Shizuku active • %1$d recommended</item>
+        <item quantity="other">Shizuku active • %1$d recommended</item>
     </plurals>
     <plurals name="permissions_summary_standard_recommended">
         <item quantity="one">Standard mode • %1$d recommended</item>
@@ -438,8 +521,12 @@
     </plurals>
     <string name="permissions_mode_root_title">Root access active</string>
     <string name="permissions_mode_root_desc">Full access enabled for apps, app data, and storage.</string>
+    <string name="permissions_mode_shizuku_title">Shizuku access active</string>
+    <string name="permissions_mode_shizuku_desc">Shizuku access is granted for privileged features that don\'t require root.</string>
+    <string name="permissions_mode_shizuku_available_desc">Shizuku is running. Grant Shizuku access, or grant root to also back up apps and app data.</string>
+    <string name="permissions_mode_shizuku_denied_desc">Shizuku access was denied. Allow Restoid in your Shizuku app, then check again.</string>
     <string name="permissions_mode_standard_title">Standard mode (No root)</string>
-    <string name="permissions_mode_standard_desc">Folders, contacts, call logs, and calendar work without root. Grant root to also back up apps and app data.</string>
+    <string name="permissions_mode_standard_desc">Folders, contacts, call logs, and calendar work without root. Grant root or start Shizuku for additional access.</string>
     <string name="permissions_section_device_data">Device data</string>
     <string name="permissions_status_granted">Granted</string>
     <string name="permissions_status_covered_by_root">Covered by root access</string>
@@ -455,6 +542,8 @@
     <string name="permissions_calendar_title">Calendar</string>
     <string name="permissions_calendar_description">Optional. Needed to back up and restore calendars.</string>
     <string name="action_check_again">Check again</string>
+    <string name="action_check_root">Check root</string>
+    <string name="action_grant_shizuku">Grant Shizuku</string>
     <string name="action_allow">Allow</string>
     <string name="storage_permission_disabled">Zugriff auf alle Dateien erforderlich</string>
     <string name="storage_permission_description">Erforderlich für die Sicherung benutzerdefinierter Verzeichnisse ohne Root-Zugriff.</string>
@@ -527,6 +616,7 @@
     <string name="backup_item_permissions">Berechtigungen</string>
     <string name="backup_item_special_access">Special access</string>
     <string name="backup_item_accessibility">Accessibility</string>
+    <string name="backup_item_ssaid">SSAID</string>
     <string name="backup_item_unknown">Unbekannte Elemente</string>
     <string name="backup_item_obb">OBB</string>
     <string name="backup_item_media">Medien</string>
@@ -590,6 +680,10 @@
     <string name="restore_failure_special_access_partial">%1$s: Failed to restore some special access: %2$s</string>
     <string name="restore_failure_accessibility_app_not_installed">%1$s: Failed to restore accessibility services because the app is not installed.</string>
     <string name="restore_failure_accessibility_partial">%1$s: Failed to restore some accessibility services: %2$s</string>
+    <string name="restore_failure_ssaid_app_not_installed">%1$s: Failed to restore SSAID because the app is not installed.</string>
+    <string name="restore_failure_ssaid_missing">%1$s: No SSAID found in snapshot.</string>
+    <string name="restore_failure_ssaid_app">%1$s: Failed to restore SSAID (%2$s).</string>
+    <string name="restore_failure_ssaid_batch">Failed to restore SSAIDs: %1$s</string>
     <string name="restore_stage_processing_custom_directories">Verarbeite benutzerdefinierte Verzeichnisse…</string>
     <string name="restore_failure_custom_directory">Wiederherstellung des benutzerdefinierten Verzeichnisses fehlgeschlagen: %1$s</string>
     <string name="restore_stage_processing_device_data">Processing Device Data</string>
@@ -615,6 +709,7 @@
         <item quantity="one">Wiederherstellung von %1$d Element fehlgeschlagen.</item>
         <item quantity="other">Wiederherstellung von %1$d Elementen fehlgeschlagen.</item>
     </plurals>
+    <string name="restore_summary_ssaid_reboot_required">\n\nReboot required: SSAID was restored. Restart your device before opening restored apps for the change to take effect.</string>
     <string name="restore_summary_details">\n\nDetails:\n- %1$s</string>
     <string name="maintenance_task_unlock">Entsperren</string>
     <string name="maintenance_task_forget">Vergessen</string>
@@ -830,7 +925,7 @@
     <string name="forget_guide_tags_title">Target tags</string>
     <string name="forget_guide_tags_desc">Scopes which snapshots the policy evaluates. Leaving Target tags set to All tags applies the policy to all backup snapshots. Selecting multiple tags matches snapshots that have any of those tags.</string>
     <string name="forget_guide_grouping_title">Snapshot grouping</string>
-    <string name="forget_guide_grouping_desc">When All tags is selected, snapshots are grouped by host and tag combination so separate tagged backup sets do not evict each other. When specific Target tags are selected, matching snapshots are grouped by host.</string>
+    <string name="forget_guide_grouping_desc">Controls how matching snapshots are partitioned before retention rules are applied. Enable Group by host to evaluate each device separately, and Group by tags to keep different tag combinations from evicting each other. If you use multiple backup presets with different contents on the same device, assign a distinct tag to each preset so Forget evaluates them separately. Turn both off to evaluate all matching snapshots in a single group.</string>
     <string name="forget_guide_forget_vs_prune_desc">Forget only removes snapshot entries from repository history. Run Prune afterward to delete unreferenced data chunks and actually reclaim storage space.</string>
     <string name="forget_guide_docs_button">Restic Forget Documentation</string>
     <!-- Operation Logs -->
@@ -919,7 +1014,7 @@
     <string name="condition_chip_battery">Battery OK</string>
     <string name="welcome_title">Welcome to Restoid</string>
     <string name="welcome_subtitle">Encrypted, deduplicated backups for your device, powered by Restic.</string>
-    <string name="welcome_access_mode_hint">You can check for root access now or anytime later in Settings.</string>
+    <string name="welcome_access_mode_hint">You can check for root or Shizuku access now or anytime later in Settings.</string>
     <string name="welcome_permissions_title">Choose permissions</string>
     <string name="welcome_permissions_subtitle">None of these are required to continue. Grant only what you need for the things you want to back up.</string>
     <string name="welcome_repo_title">Backup repository</string>
@@ -982,4 +1077,10 @@
     <string name="updates_channel_description">Notifications when a new Restoid version is available</string>
     <string name="updates_notification_title">Restoid v%1$s available</string>
     <string name="updates_notification_text">Tap to view release highlights and update.</string>
+    <!-- Swipe action hints -->
+    <string name="direction_left">left</string>
+    <string name="direction_right">right</string>
+    <string name="home_swipe_hint">Swipe %1$s on a snapshot to restore, or %2$s to forget.</string>
+    <string name="presets_swipe_hint">Swipe %1$s on a preset to run it now, or %2$s to delete.</string>
+    <string name="schedules_swipe_hint">Swipe %1$s on a schedule to run it now, or %2$s to delete.</string>
 </resources>
