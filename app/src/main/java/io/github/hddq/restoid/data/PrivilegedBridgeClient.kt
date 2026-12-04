@@ -22,7 +22,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import rikka.shizuku.Shizuku
 import kotlin.coroutines.coroutineContext
 
@@ -121,7 +121,8 @@ class DefaultPrivilegedBridgeClient(
                 bindRequested = true
                 RootService.bind(intent, connection)
             }
-            val bridge = withTimeout(BIND_TIMEOUT_MS) { connected.await() }
+            val bridge = withTimeoutOrNull(BIND_TIMEOUT_MS) { connected.await() }
+                ?: throw IllegalStateException("Timed out binding PrivilegedRootService")
             withContext(Dispatchers.IO) {
                 block(bridge)
             }
@@ -175,7 +176,8 @@ class DefaultPrivilegedBridgeClient(
                 bindRequested = true
                 Shizuku.bindUserService(args, connection)
             }
-            val bridge = withTimeout(BIND_TIMEOUT_MS) { connected.await() }
+            val bridge = withTimeoutOrNull(BIND_TIMEOUT_MS) { connected.await() }
+                ?: throw IllegalStateException("Timed out binding PrivilegedShizukuService")
             withContext(Dispatchers.IO) {
                 block(bridge)
             }

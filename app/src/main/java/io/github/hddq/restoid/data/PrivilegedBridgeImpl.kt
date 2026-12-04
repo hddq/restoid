@@ -428,23 +428,17 @@ class PrivilegedBridgeImpl : IPrivilegedBridge.Stub() {
 
         if (sharedStore == null && userStore == null) return null
 
-        val merged = linkedMapOf<Pair<String, String>, WifiNetworkEntry>()
+        val merged = linkedMapOf<Triple<String, String, Boolean>, WifiNetworkEntry>()
         var totalSkipped = 0
         sharedStore?.let { file ->
-            runCatching { parseWifiConfigStoreXml(file.readText(), defaultShared = true) }
-                .onSuccess { (nets, skipped) ->
-                    totalSkipped += skipped
-                    nets.forEach { merged[it.ssid to it.securityType] = it }
-                }
-                .onFailure { e -> Log.w(TAG, "Failed to parse ${file.absolutePath}: ${e.message}") }
+            val (nets, skipped) = parseWifiConfigStoreXml(file.readText(), defaultShared = true)
+            totalSkipped += skipped
+            nets.forEach { merged[Triple(it.ssid, it.securityType, it.shared)] = it }
         }
         userStore?.let { file ->
-            runCatching { parseWifiConfigStoreXml(file.readText(), defaultShared = false) }
-                .onSuccess { (nets, skipped) ->
-                    totalSkipped += skipped
-                    nets.forEach { merged[it.ssid to it.securityType] = it }
-                }
-                .onFailure { e -> Log.w(TAG, "Failed to parse ${file.absolutePath}: ${e.message}") }
+            val (nets, skipped) = parseWifiConfigStoreXml(file.readText(), defaultShared = false)
+            totalSkipped += skipped
+            nets.forEach { merged[Triple(it.ssid, it.securityType, it.shared)] = it }
         }
         return merged.values.toList() to totalSkipped
     }
