@@ -63,7 +63,7 @@ Whether you want to back up photos to a home NAS, store encrypted snapshots in t
 
 ## ⚠️ Requirements
 
-* **Root & Shizuku Access (Optional)**: Root access is only required to back up installed apps and their private data. Root or [Shizuku](https://shizuku.rikka.app/) is required for Health Connect (Android 16+), Android settings, and Wi-Fi networks. Custom folders, photos, documents, contacts, and call logs can be backed up completely without root or Shizuku.
+* **Root & Shizuku Access (Optional)**: Root access is only required to back up installed apps and their private data. Root or Shizuku is required for Health Connect (Android 16+), Android settings, and Wi-Fi networks. Custom folders, photos, documents, contacts, and call logs can be backed up completely without root or Shizuku.
 * **Android Version**: Minimum SDK 29 (Android 10), with SDK 37 (Android 17) recommended.
 
 ## 🤝 How to Contribute
