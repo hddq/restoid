@@ -497,6 +497,9 @@ class MainActivity : FragmentActivity() {
                         allowShowing = showBottomBar && isNavigationAllowed && !showChangelogDialog
                     )
 
+                    val standardEasing = remember { CubicBezierEasing(0.2f, 0.0f, 0.0f, 1.0f) }
+                    val predictiveEasing = remember { CubicBezierEasing(0.4f, 0.0f, 0.2f, 1.0f) }
+                    val fadeOutEasing = remember { CubicBezierEasing(0.4f, 0.0f, 1.0f, 1.0f) }
                     val motionScheme = MaterialTheme.motionScheme
                     val bottomBarEnterSpatialSpec = motionScheme.defaultSpatialSpec<IntOffset>()
                     val bottomBarExitSpatialSpec = motionScheme.fastSpatialSpec<IntOffset>()
@@ -567,46 +570,46 @@ class MainActivity : FragmentActivity() {
                             enterTransition = {
                                 slideIntoContainer(
                                     towards = AnimatedContentTransitionScope.SlideDirection.Start,
-                                    animationSpec = motionScheme.defaultSpatialSpec(),
+                                    animationSpec = tween(320, easing = standardEasing),
                                     initialOffset = { it / 4 }
                                 ) + scaleIn(
                                     initialScale = 0.95f,
-                                    animationSpec = motionScheme.defaultSpatialSpec()
-                                ) + fadeIn(animationSpec = motionScheme.defaultEffectsSpec())
+                                    animationSpec = tween(320, easing = standardEasing)
+                                ) + fadeIn(animationSpec = tween(200, easing = standardEasing))
                             },
                             exitTransition = {
                                 slideOutOfContainer(
                                     towards = AnimatedContentTransitionScope.SlideDirection.Start,
-                                    animationSpec = motionScheme.defaultSpatialSpec(),
+                                    animationSpec = tween(320, easing = standardEasing),
                                     targetOffset = { it / 6 }
                                 ) + scaleOut(
                                     targetScale = 0.95f,
-                                    animationSpec = motionScheme.defaultSpatialSpec()
-                                )
+                                    animationSpec = tween(320, easing = standardEasing)
+                                ) + fadeOut(animationSpec = tween(1, delayMillis = 320))
                             },
                             popEnterTransition = {
                                 slideIntoContainer(
                                     towards = AnimatedContentTransitionScope.SlideDirection.End,
-                                    animationSpec = motionScheme.defaultSpatialSpec(),
+                                    animationSpec = tween(320, easing = predictiveEasing),
                                     initialOffset = { it / 5 }
                                 ) + scaleIn(
                                     initialScale = 0.94f,
-                                    animationSpec = motionScheme.defaultSpatialSpec()
+                                    animationSpec = tween(320, easing = predictiveEasing)
                                 ) + fadeIn(
                                     initialAlpha = 0.6f,
-                                    animationSpec = motionScheme.defaultEffectsSpec()
+                                    animationSpec = tween(320, easing = predictiveEasing)
                                 )
                             },
                             popExitTransition = {
                                 scaleOut(
                                     targetScale = 0.92f,
-                                    animationSpec = motionScheme.defaultSpatialSpec()
+                                    animationSpec = tween(320, easing = predictiveEasing)
                                 ) + slideOutOfContainer(
                                     towards = AnimatedContentTransitionScope.SlideDirection.End,
-                                    animationSpec = motionScheme.defaultSpatialSpec(),
+                                    animationSpec = tween(320, easing = predictiveEasing),
                                     targetOffset = { it / 4 }
                                 ) + fadeOut(
-                                    animationSpec = motionScheme.defaultEffectsSpec()
+                                    animationSpec = tween(190, delayMillis = 130, easing = fadeOutEasing)
                                 )
                             },
                             predictivePopEnterTransition = { swipeEdge ->
@@ -617,14 +620,14 @@ class MainActivity : FragmentActivity() {
                                 }
                                 slideIntoContainer(
                                     towards = slideDirection,
-                                    animationSpec = motionScheme.defaultSpatialSpec(),
+                                    animationSpec = tween(350, easing = predictiveEasing),
                                     initialOffset = { it / 5 }
                                 ) + scaleIn(
                                     initialScale = 0.94f,
-                                    animationSpec = motionScheme.defaultSpatialSpec()
+                                    animationSpec = tween(350, easing = predictiveEasing)
                                 ) + fadeIn(
                                     initialAlpha = 0.6f,
-                                    animationSpec = motionScheme.defaultEffectsSpec()
+                                    animationSpec = tween(350, easing = predictiveEasing)
                                 )
                             },
                             predictivePopExitTransition = { swipeEdge ->
@@ -637,13 +640,13 @@ class MainActivity : FragmentActivity() {
                                 scaleOut(
                                     targetScale = 0.92f,
                                     transformOrigin = TransformOrigin(pivotX, 0.5f),
-                                    animationSpec = motionScheme.defaultSpatialSpec()
+                                    animationSpec = tween(350, easing = predictiveEasing)
                                 ) + slideOutOfContainer(
                                     towards = slideDirection,
-                                    animationSpec = motionScheme.defaultSpatialSpec(),
+                                    animationSpec = tween(350, easing = predictiveEasing),
                                     targetOffset = { it / 4 }
                                 ) + fadeOut(
-                                    animationSpec = motionScheme.defaultEffectsSpec()
+                                    animationSpec = tween(210, delayMillis = 140, easing = fadeOutEasing)
                                 )
                             }
                         ) {
