@@ -14,6 +14,7 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -33,6 +34,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.text.KeyboardActions
@@ -63,10 +65,13 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SegmentedListItem
+import androidx.compose.material3.SheetState
+import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -77,6 +82,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
@@ -274,14 +280,19 @@ fun FolderPickerSheet(
         }
     }
 
+    val sheetState = rememberBottomSheetState(initialValue = SheetValue.Hidden)
+
     ModalBottomSheet(
         onDismissRequest = onDismissRequest,
+        sheetState = sheetState,
         containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
         contentWindowInsets = { WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal) }
     ) {
         BackHandler(enabled = canNavigateUp, onBack = navigateUp)
-        val listContentPadding = WindowInsets.navigationBars.asPaddingValues().let {
-            PaddingValues(bottom = it.calculateBottomPadding() + 16.dp)
+        val listContentPadding = if (atRoots) {
+            PaddingValues(bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 16.dp)
+        } else {
+            PaddingValues(bottom = 4.dp)
         }
 
         Column(
@@ -390,23 +401,6 @@ fun FolderPickerSheet(
                         Text(stringResource(R.string.action_go))
                     }
                 }
-            }
-
-            Spacer(modifier = Modifier.height(12.dp))
-            val selectButtonHeight = ButtonDefaults.MediumContainerHeight
-            Button(
-                onClick = { onSelectPath(currentPath) },
-                enabled = !atRoots,
-                shapes = ButtonDefaults.shapesFor(selectButtonHeight),
-                contentPadding = ButtonDefaults.contentPaddingFor(selectButtonHeight),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = selectButtonHeight)
-            ) {
-                Text(
-                    text = stringResource(R.string.folder_browser_select_this_folder),
-                    style = ButtonDefaults.textStyleFor(selectButtonHeight)
-                )
             }
 
             Spacer(modifier = Modifier.height(12.dp))
@@ -593,6 +587,32 @@ fun FolderPickerSheet(
                 }
             }
 
+            if (!atRoots) {
+                val selectButtonHeight = ButtonDefaults.MediumContainerHeight
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        // Keep the bar on the visible bottom edge while the sheet is partially expanded.
+                        .graphicsLayer { translationY = -sheetState.offsetOrZero() }
+                        .background(MaterialTheme.colorScheme.surfaceContainerLow)
+                        .windowInsetsPadding(WindowInsets.navigationBars)
+                        .padding(vertical = 12.dp)
+                ) {
+                    Button(
+                        onClick = { onSelectPath(currentPath) },
+                        shapes = ButtonDefaults.shapesFor(selectButtonHeight),
+                        contentPadding = ButtonDefaults.contentPaddingFor(selectButtonHeight),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = selectButtonHeight)
+                    ) {
+                        Text(
+                            text = stringResource(R.string.folder_browser_select_this_folder),
+                            style = ButtonDefaults.textStyleFor(selectButtonHeight)
+                        )
+                    }
+                }
+            }
         }
     }
 
@@ -650,3 +670,7 @@ fun FolderPickerSheet(
         )
     }
 }
+
+@OptIn(ExperimentalMaterial3Api::class)
+private fun SheetState.offsetOrZero(): Float =
+    runCatching { requireOffset() }.getOrDefault(0f).coerceAtLeast(0f)
