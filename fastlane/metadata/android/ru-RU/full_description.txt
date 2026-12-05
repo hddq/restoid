@@ -2,7 +2,7 @@ Restoid — это современное приложение для резер
 
 Хотите ли вы создавать резервные копии фотографий на домашний NAS, хранить зашифрованные снимки в облаке или сохранять полные данные приложений на рутированном устройстве — Restoid предоставляет вам полный контроль без трекеров, рекламы и привязки к проприетарным сервисам.
 
-Root and Shizuku access are optional: back up custom folders, photos, documents, contacts, and call logs without them. Root is only needed for private app data; Root or Shizuku is needed for Health Connect (Android 16+), Android settings, and Wi-Fi networks.
+Права root и Shizuku необязательны: создавайте резервные копии пользовательских папок, фотографий, документов, контактов и журналов вызовов без них. Права root требуются только для личных данных приложений; для Health Connect (Android 16+), настроек Android и сетей Wi-Fi необходимы права root или Shizuku.
 
 Основные функции:
 
@@ -29,18 +29,18 @@ Root and Shizuku access are optional: back up custom folders, photos, documents,
 Контакты и история звонков
 • Создание резервных копий и восстановление контактов (включая группы и фотографии) и истории звонков без необходимости получения root-прав; бэкенды могут запускаться вручную или по автоматическому расписанию.
 
-Health Connect (Root or Shizuku, Android 16+)
-• Lossless backup and live restore of Health Connect data without rebooting or relying on cloud storage providers.
+Health Connect (Root или Shizuku, Android 16+)
+• Беглое резервное копирование и восстановление данных Health Connect в реальном времени без перезагрузки и использования облачных хранилищ.
 
-Android Settings & Wi-Fi Networks (Root or Shizuku)
-• Back up and restore categorized Android settings and saved Wi-Fi networks.
+Настройки Android и сети Wi-Fi (Root или Shizuku)
+• Создание резервных копий и восстановление категоризированных настроек Android и сохраненных сетей Wi-Fi.
 
 Автоматическое расписание в фоне
 • Настройка регулярного расписания (ежедневно, еженедельно или с пользовательскими интервалами).
 • Умные условия срабатывания: запуск только во время зарядки, при использовании безлимитного Wi-Fi или при соблюдении условий заряда батареи.
 
 Точное и безопасное восстановление
-• Восстановление приложений целиком или их отдельных частей (например, restore data without overwriting the installed APK), custom directories, contacts, call logs, Android settings, Wi-Fi networks, and Health Connect.
+• Восстановление приложений целиком или их отдельных частей (например, восстановление данных без перезаписи установленного APK), пользовательских директорий, контактов, журналов вызовов, настроек Android, сетей Wi-Fi и Health Connect.
 • Защита от понижения версии предотвращает случайное восстановление более старой версии приложения поверх более новой.
 
 Никакой привязки к поставщику

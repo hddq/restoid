@@ -2,7 +2,7 @@
 
 چه بخواهید از عکس‌ها روی یک NAS خانگی پشتیبان‌گیری کنید، اسنپ‌شات‌های رمزنگاری‌شده را در ابر ذخیره کنید، یا داده‌های کامل برنامه را روی یک دستگاه روت‌شده حفظ کنید، Restoid کنترل کاملی را بدون ردیاب‌ها، تبلیغات یا انحصار مالکیتی در اختیار شما قرار می‌دهد.
 
-Root and Shizuku access are optional: back up custom folders, photos, documents, contacts, and call logs without them. Root is only needed for private app data; Root or Shizuku is needed for Health Connect (Android 16+), Android settings, and Wi-Fi networks.
+دسترسی روت و Shizuku اختیاری است: بدون آن‌ها از پوشه‌های سفارشی، عکس‌ها، اسناد، مخاطبین و سیاهه تماس‌ها پشتیبان‌گیری کنید. دسترسی روت فقط برای داده‌های خصوصی برنامه‌ها مورد نیاز است؛ دسترسی روت یا Shizuku برای هلث کانکت (Health Connect) (اندروید ۱۶+)، تنظیمات اندروید و شبکه‌های Wi-Fi لازم است.
 
 ویژگی‌های کلیدی:
 
@@ -29,18 +29,18 @@ Root and Shizuku access are optional: back up custom folders, photos, documents,
 مخاطبین و سیاهه تماس‌ها
 • پشتیبان‌گیری و بازیابی مخاطبین (شامل گروه‌ها و عکس‌ها) و سیاهه تماس‌ها بدون نیاز به root؛ پشتیبان‌گیری‌ها می‌توانند به صورت دستی یا در زمان‌بندی‌های خودکار اجرا شوند.
 
-Health Connect (Root or Shizuku, Android 16+)
-• Lossless backup and live restore of Health Connect data without rebooting or relying on cloud storage providers.
+هلث کانکت (Health Connect) (روت یا Shizuku، اندروید ۱۶+)
+• پشتیبان‌گیری بدون افت کیفیت و بازیابی زنده داده‌های هلث کانکت (Health Connect) بدون نیاز به راه‌اندازی مجدد یا اتکا به ارائه‌دهندگان ذخیره‌سازی ابری.
 
-Android Settings & Wi-Fi Networks (Root or Shizuku)
-• Back up and restore categorized Android settings and saved Wi-Fi networks.
+تنظیمات اندروید و شبکه‌های Wi-Fi (روت یا Shizuku)
+• پشتیبان‌گیری و بازیابی تنظیمات دسته‌بندی‌شده اندروید و شبکه‌های Wi-Fi ذخیره‌شده.
 
 زمان‌بندی‌های خودکار پس‌زمینه
 • پیکربندی زمان‌بندی‌های تکرارپذیر (روزانه، هفتگی یا فواصل سفارشی).
 • محدودیت‌های محرک هوشمند: اجرا فقط در حین شارژ، در Wi-Fi بدون محدودیت ترافیک، یا زمانی که شرایط باتری فراهم است.
 
 بازیابی دقیق و ایمن
-• بازیابی برنامه‌های کامل یا بخش‌های خاص (به عنوان مثال، restore data without overwriting the installed APK), custom directories, contacts, call logs, Android settings, Wi-Fi networks, and Health Connect.
+• بازیابی برنامه‌های کامل یا بخش‌های خاص (به عنوان مثال، بازیابی داده‌ها بدون بازنویسی APK نصب‌شده)، دایرکتوری‌های سفارشی، مخاطبین، سیاهه تماس‌ها، تنظیمات اندروید، شبکه‌های Wi-Fi و هلث کانکت (Health Connect).
 • محافظت در برابر دانگ‌گرید از بازیابی تصادفی نسخه‌های قدیمی‌تر روی نسخه‌های جدیدتر جلوگیری می‌کند.
 
 بدون وابستگی به ارائه‌دهنده خاص (Zero Vendor Lock-in)

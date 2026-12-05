@@ -2,7 +2,7 @@ Restoid هو تطبيق نسخ احتياطي حديث يركز على الخص�
 
 سواء كنت تريد نسخ الصور احتياطياً إلى جهاز تخزين متصل بشبكة المنزل (NAS)، أو تخزين لقطات مشفرة في السحابة، أو الاحتفاظ ببيانات التطبيق بالكامل على جهاز بجذور (root)، يمنحك Restoid تحكماً كاملاً بدون متعقبات، أو إعلانات، أو قيود احتكار ملكية.
 
-Root and Shizuku access are optional: back up custom folders, photos, documents, contacts, and call logs without them. Root is only needed for private app data; Root or Shizuku is needed for Health Connect (Android 16+), Android settings, and Wi-Fi networks.
+صلاحيات Root و Shizuku اختيارية: قم بعمل نسخة احتياطية للمجلدات المخصصة، والصور، والمستندات، جهات الاتصال، وسجل المكالمات بدونها. صلاحية Root مطلوبة فقط لبيانات التطبيقات الخاصة؛ بينما تتطلب Health Connect (Android 16+) وإعدادات Android وشبكات Wi-Fi صلاحية Root أو Shizuku.
 
 الميزات الرئيسية:
 
@@ -29,18 +29,18 @@ Root and Shizuku access are optional: back up custom folders, photos, documents,
 جهات الاتصال وسجلات المكالمات
 • نسخ احتياطي واستعادة جهات الاتصال الخاصة بك (بما في ذلك المجموعات والصور) وسجلات المكالمات دون الحاجة إلى صلاحية root؛ ويمكن تشغيل النسخ الاحتياطي يدويًا أو وفقًا لجداول زمنية تلقائية.
 
-Health Connect (Root or Shizuku, Android 16+)
-• Lossless backup and live restore of Health Connect data without rebooting or relying on cloud storage providers.
+Health Connect (صلاحية Root أو Shizuku، Android 16+)
+• نسخة احتياطية بدون فقدان للبيانات واستعادة مباشرة لبيانات Health Connect دون إعادة تشغيل أو الاعتماد على مزودي التخزين السحابي.
 
-Android Settings & Wi-Fi Networks (Root or Shizuku)
-• Back up and restore categorized Android settings and saved Wi-Fi networks.
+إعدادات Android وشبكات Wi-Fi (صلاحية Root أو Shizuku)
+• نسخ احتياطي واستعادة لإعدادات Android المصنفة وشبكات Wi-Fi المحفوظة.
 
 جداول زمنية تلقائية في الخلفية
 • تكوين جداول زمنية متكررة (يومياً، أسبوعياً، أو فترات مخصصة).
 • قيود تشغيل ذكية: العمل فقط أثناء الشحن، أو على شبكة Wi-Fi غير محدودة البيانات، أو عند استيفاء شروط البطارية.
 
 استعادة دقيقة وآمنة
-• استعادة تطبيقات كاملة أو أجزاء محددة (مثل restore data without overwriting the installed APK), custom directories, contacts, call logs, Android settings, Wi-Fi networks, and Health Connect.
+• استعادة تطبيقات كاملة أو أجزاء محددة (مثل استعادة البيانات دون الكتابة فوق ملف APK المثبت)، المجلدات المخصصة، جهات الاتصال، سجل المكالمات، إعدادات Android، شبكات Wi-Fi، وHealth Connect.
 • حماية الرجوع لإصدار أقدم تمنع الاستعادة العرضية لإصدارات أقدم فوق الإصدارات الأحدث.
 
 بدون قيود احتكار للمورد

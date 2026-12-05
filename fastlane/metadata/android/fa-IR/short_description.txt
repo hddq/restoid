@@ -1,1 +1,1 @@
-All-in-one encrypted, deduplicated Android data backup powered by restic.
+پشتیبان‌گیری امن، رمزگذاری‌شده و بدون تکرار از داده‌های اندروید، مجهز به restic.
