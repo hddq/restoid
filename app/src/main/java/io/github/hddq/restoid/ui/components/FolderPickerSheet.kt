@@ -6,6 +6,8 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -251,8 +253,6 @@ fun FolderPickerSheet(
         }
     }
 
-    val motionScheme = MaterialTheme.motionScheme
-
     ModalBottomSheet(
         onDismissRequest = onDismissRequest,
         sheetState = sheetState,
@@ -262,7 +262,7 @@ fun FolderPickerSheet(
             modifier = Modifier
                 .fillMaxWidth()
                 .animateContentSize(
-                    animationSpec = motionScheme.defaultSpatialSpec()
+                    animationSpec = tween(durationMillis = 260, easing = FastOutSlowInEasing)
                 )
                 .padding(start = 16.dp, end = 16.dp, bottom = 28.dp)
         ) {
@@ -286,8 +286,8 @@ fun FolderPickerSheet(
                     )
                     AnimatedVisibility(
                         visible = !atRoots,
-                        enter = fadeIn(motionScheme.defaultEffectsSpec()) + expandVertically(motionScheme.defaultSpatialSpec()),
-                        exit = fadeOut(motionScheme.fastEffectsSpec()) + shrinkVertically(motionScheme.fastSpatialSpec())
+                        enter = fadeIn(tween(200)) + expandVertically(tween(220)),
+                        exit = fadeOut(tween(150)) + shrinkVertically(tween(200))
                     ) {
                         Text(
                             text = currentPath,
@@ -301,8 +301,8 @@ fun FolderPickerSheet(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     AnimatedVisibility(
                         visible = !atRoots,
-                        enter = fadeIn(motionScheme.defaultEffectsSpec()),
-                        exit = fadeOut(motionScheme.fastEffectsSpec())
+                        enter = fadeIn(tween(200)),
+                        exit = fadeOut(tween(150))
                     ) {
                         IconButton(
                             onClick = {
@@ -344,8 +344,8 @@ fun FolderPickerSheet(
 
             AnimatedVisibility(
                 visible = showManualPathField,
-                enter = fadeIn(motionScheme.defaultEffectsSpec()) + expandVertically(motionScheme.defaultSpatialSpec()),
-                exit = fadeOut(motionScheme.fastEffectsSpec()) + shrinkVertically(motionScheme.fastSpatialSpec())
+                enter = fadeIn(tween(200)) + expandVertically(tween(220)),
+                exit = fadeOut(tween(150)) + shrinkVertically(tween(200))
             ) {
                 Column {
                     Spacer(modifier = Modifier.height(8.dp))
@@ -378,8 +378,8 @@ fun FolderPickerSheet(
 
             AnimatedVisibility(
                 visible = !atRoots,
-                enter = fadeIn(motionScheme.defaultEffectsSpec()) + expandVertically(motionScheme.defaultSpatialSpec()),
-                exit = fadeOut(motionScheme.fastEffectsSpec()) + shrinkVertically(motionScheme.fastSpatialSpec())
+                enter = fadeIn(tween(200)) + expandVertically(tween(220)),
+                exit = fadeOut(tween(150)) + shrinkVertically(tween(200))
             ) {
                 Column {
                     Row(
@@ -420,8 +420,8 @@ fun FolderPickerSheet(
 
             AnimatedVisibility(
                 visible = canNavigateUp,
-                enter = fadeIn(motionScheme.defaultEffectsSpec()) + expandVertically(motionScheme.defaultSpatialSpec()),
-                exit = fadeOut(motionScheme.fastEffectsSpec()) + shrinkVertically(motionScheme.fastSpatialSpec())
+                enter = fadeIn(tween(200)) + expandVertically(tween(220)),
+                exit = fadeOut(tween(150)) + shrinkVertically(tween(200))
             ) {
                 Column {
                     Row(
@@ -474,19 +474,19 @@ fun FolderPickerSheet(
                 transitionSpec = {
                     val goingDeeper = targetState.depth > initialState.depth
                     val enterSlide = slideInHorizontally(
-                        animationSpec = motionScheme.defaultSpatialSpec(),
+                        animationSpec = tween(240, easing = FastOutSlowInEasing),
                         initialOffsetX = { fullWidth -> if (goingDeeper) fullWidth / 5 else -fullWidth / 5 }
-                    ) + fadeIn(motionScheme.defaultEffectsSpec())
+                    ) + fadeIn(tween(220))
                     val exitSlide = slideOutHorizontally(
-                        animationSpec = motionScheme.fastSpatialSpec(),
+                        animationSpec = tween(220, easing = FastOutSlowInEasing),
                         targetOffsetX = { fullWidth -> if (goingDeeper) -fullWidth / 5 else fullWidth / 5 }
-                    ) + fadeOut(motionScheme.fastEffectsSpec())
+                    ) + fadeOut(tween(160))
 
                     (enterSlide togetherWith exitSlide).using(
                         SizeTransform(
                             clip = true,
                             sizeAnimationSpec = { _, _ ->
-                                motionScheme.defaultSpatialSpec()
+                                tween(durationMillis = 260, easing = FastOutSlowInEasing)
                             }
                         )
                     )
@@ -624,8 +624,8 @@ fun FolderPickerSheet(
 
             AnimatedVisibility(
                 visible = !atRoots,
-                enter = fadeIn(motionScheme.defaultEffectsSpec()) + expandVertically(motionScheme.defaultSpatialSpec()),
-                exit = fadeOut(motionScheme.fastEffectsSpec()) + shrinkVertically(motionScheme.fastSpatialSpec())
+                enter = fadeIn(tween(200)) + expandVertically(tween(220)),
+                exit = fadeOut(tween(150)) + shrinkVertically(tween(200))
             ) {
                 Column {
                     Spacer(modifier = Modifier.height(16.dp))
