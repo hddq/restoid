@@ -4,17 +4,12 @@ import android.content.Context
 import android.content.SharedPreferences
 import io.github.hddq.restoid.util.CryptoHelper
 
-class PasswordManager(private val context: Context) {
+class PasswordManager(context: Context) {
 
     private val lock = Any()
     private val temporaryPasswords = mutableMapOf<String, String>()
 
     private val prefs: SharedPreferences = context.getSharedPreferences("repository_passwords_native", Context.MODE_PRIVATE)
-
-    init {
-        // Clean up the old EncryptedSharedPreferences file if it exists.
-        context.deleteSharedPreferences("repository_passwords")
-    }
 
     fun savePassword(repositoryPath: String, password: String) {
         val encrypted = CryptoHelper.encrypt(password)

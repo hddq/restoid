@@ -106,10 +106,9 @@ class NotificationRepositoryTest {
         val channelIds = setOf(
             NotificationRepository.PROGRESS_CHANNEL_ID,
             NotificationRepository.SUCCESS_CHANNEL_ID,
-            NotificationRepository.ERROR_CHANNEL_ID,
-            NotificationRepository.LEGACY_FINISHED_CHANNEL_ID
+            NotificationRepository.ERROR_CHANNEL_ID
         )
-        assertEquals(4, channelIds.size)
+        assertEquals(3, channelIds.size)
     }
 
     @Test
