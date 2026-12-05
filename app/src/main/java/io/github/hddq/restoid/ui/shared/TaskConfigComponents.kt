@@ -3308,108 +3308,99 @@ fun AndroidSettingsOptionsBottomSheet(
     modifier: Modifier = Modifier,
     categoryCounts: Map<String, Int>? = null
 ) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val isAllSelected = selectAllCategories ||
         (categories.isNotEmpty() && categories.all { it.key in selectedCategoryKeys })
 
     ModalBottomSheet(
         onDismissRequest = onDismissRequest,
-        sheetState = sheetState,
-        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
         modifier = modifier
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(start = 16.dp, end = 16.dp, bottom = 28.dp)
+        val totalRows = categories.size + 1
+        LazyColumn(
+            modifier = Modifier.fillMaxWidth(),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 32.dp),
+            verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)
         ) {
-            Text(
-                text = stringResource(R.string.device_data_android_settings_options_title),
-                style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.padding(bottom = 12.dp)
-            )
-
-            val totalRows = categories.size + 1
-            LazyColumn(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(max = 360.dp),
-                verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)
-            ) {
-                item(key = "select_all") {
-                    SelectAllListItem(
-                        isChecked = isAllSelected,
-                        subtitle = null,
-                        onClick = null,
-                        onToggle = onToggleAllCategories,
-                        iconSize = 24.dp,
-                        iconPadding = 0.dp,
-                        shapes = ListItemDefaults.segmentedShapes(index = 0, count = totalRows)
-                    )
+            item(key = "title") {
+                Text(
+                    text = stringResource(R.string.device_data_android_settings_options_title),
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.padding(bottom = 12.dp - ListItemDefaults.SegmentedGap)
+                )
+            }
+            item(key = "select_all") {
+                SelectAllListItem(
+                    isChecked = isAllSelected,
+                    subtitle = null,
+                    onClick = null,
+                    onToggle = onToggleAllCategories,
+                    iconSize = 24.dp,
+                    iconPadding = 0.dp,
+                    shapes = ListItemDefaults.segmentedShapes(index = 0, count = totalRows)
+                )
+            }
+            itemsIndexed(
+                items = categories,
+                key = { _, category -> category.key }
+            ) { index, category ->
+                val isChecked = selectAllCategories || category.key in selectedCategoryKeys
+                val count = categoryCounts?.get(category.key)
+                val description = stringResource(androidSettingsCategoryDescRes(category))
+                val subtitle = if (count != null) {
+                    pluralStringResource(R.plurals.device_data_android_settings_count, count, count) + " • " + description
+                } else {
+                    description
                 }
-                itemsIndexed(
-                    items = categories,
-                    key = { _, category -> category.key }
-                ) { index, category ->
-                    val isChecked = selectAllCategories || category.key in selectedCategoryKeys
-                    val count = categoryCounts?.get(category.key)
-                    val description = stringResource(androidSettingsCategoryDescRes(category))
-                    val subtitle = if (count != null) {
-                        pluralStringResource(R.plurals.device_data_android_settings_count, count, count) + " • " + description
-                    } else {
-                        description
+                SegmentedListItem(
+                    onClick = { onToggleCategory(category.key) },
+                    shapes = ListItemDefaults.segmentedShapes(index = index + 1, count = totalRows),
+                    verticalAlignment = Alignment.CenterVertically,
+                    colors = expressiveListItemColors(),
+                    leadingContent = {
+                        Icon(
+                            imageVector = androidSettingsCategoryIcon(category),
+                            contentDescription = null,
+                            tint = if (isChecked) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            }
+                        )
+                    },
+                    supportingContent = {
+                        Text(
+                            text = subtitle,
+                            style = MaterialTheme.typography.bodySmall,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    },
+                    trailingContent = {
+                        Switch(
+                            checked = isChecked,
+                            onCheckedChange = { onToggleCategory(category.key) },
+                            thumbContent = if (isChecked) {
+                                {
+                                    Icon(
+                                        imageVector = Icons.Filled.Check,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(SwitchDefaults.IconSize)
+                                    )
+                                }
+                            } else {
+                                null
+                            }
+                        )
+                    },
+                    content = {
+                        Text(
+                            text = stringResource(androidSettingsCategoryTitleRes(category)),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     }
-                    SegmentedListItem(
-                        onClick = { onToggleCategory(category.key) },
-                        shapes = ListItemDefaults.segmentedShapes(index = index + 1, count = totalRows),
-                        verticalAlignment = Alignment.CenterVertically,
-                        colors = expressiveListItemColors(),
-                        leadingContent = {
-                            Icon(
-                                imageVector = androidSettingsCategoryIcon(category),
-                                contentDescription = null,
-                                tint = if (isChecked) {
-                                    MaterialTheme.colorScheme.primary
-                                } else {
-                                    MaterialTheme.colorScheme.onSurfaceVariant
-                                }
-                            )
-                        },
-                        supportingContent = {
-                            Text(
-                                text = subtitle,
-                                style = MaterialTheme.typography.bodySmall,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        },
-                        trailingContent = {
-                            Switch(
-                                checked = isChecked,
-                                onCheckedChange = { onToggleCategory(category.key) },
-                                thumbContent = if (isChecked) {
-                                    {
-                                        Icon(
-                                            imageVector = Icons.Filled.Check,
-                                            contentDescription = null,
-                                            modifier = Modifier.size(SwitchDefaults.IconSize)
-                                        )
-                                    }
-                                } else {
-                                    null
-                                }
-                            )
-                        },
-                        content = {
-                            Text(
-                                text = stringResource(androidSettingsCategoryTitleRes(category)),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                    )
-                }
+                )
             }
         }
     }
