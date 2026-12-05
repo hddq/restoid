@@ -102,8 +102,8 @@ android {
         applicationId = "io.github.hddq.restoid"
         minSdk = 29
         targetSdk = 37
-        versionCode = 36
-        versionName = "1.0.0-beta.2"
+        versionCode = 37
+        versionName = "1.0.0-beta.3"
         buildConfigField("int", "BASE_VERSION_CODE", baseAppVersionCode.toString())
         buildConfigField("String", "APP_CHANGELOG", "\"${escapeBuildConfigString(currentChangelogText)}\"")
 
