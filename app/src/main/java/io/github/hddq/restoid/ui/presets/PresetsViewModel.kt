@@ -18,6 +18,7 @@ import io.github.hddq.restoid.data.ShizukuRepository
 import io.github.hddq.restoid.data.TagRepository
 import io.github.hddq.restoid.data.TaskPresetRepository
 import io.github.hddq.restoid.model.BackupTag
+import io.github.hddq.restoid.model.BackupTagRules
 import io.github.hddq.restoid.model.Schedule
 import io.github.hddq.restoid.model.TaskPreset
 import io.github.hddq.restoid.ui.shared.AppSortOrder
@@ -57,7 +58,8 @@ data class AddEditPresetUiState(
     val linkedSchedules: List<Schedule> = emptyList(),
     val isSaving: Boolean = false,
     val showConfirmDeleteDialog: Boolean = false,
-    val showDiscardChangesDialog: Boolean = false
+    val showDiscardChangesDialog: Boolean = false,
+    val showSharedTagsDialog: Boolean = false
 )
 
 sealed interface PresetsUiEvent {
@@ -294,7 +296,9 @@ class PresetsViewModel(
         )
     }
 
-    fun savePreset() {
+    fun onDismissSharedTags() = _addEditState.update { it.copy(showSharedTagsDialog = false) }
+
+    fun savePreset(allowSharedTags: Boolean = false) {
         val repoKey = _uiState.value.selectedRepoKey ?: return
         val repository = repositoriesRepository.getRepositoryByKey(repoKey) ?: return
         val repoId = repository.id ?: return
@@ -314,6 +318,18 @@ class PresetsViewModel(
         }
 
         val preset = buildPresetFromState(state)
+        if (!allowSharedTags && preset.config.backupEnabled) {
+            val tags = BackupTagRules.sanitizeBackupTags(preset.config.backupTags).toSet()
+            val sharesTags = _uiState.value.presets.any {
+                it.id != preset.id && it.config.backupEnabled &&
+                    BackupTagRules.sanitizeBackupTags(it.config.backupTags).toSet() == tags
+            }
+            if (sharesTags) {
+                _addEditState.update { it.copy(showSharedTagsDialog = true) }
+                return
+            }
+        }
+        _addEditState.update { it.copy(showSharedTagsDialog = false) }
         viewModelScope.launch {
             _addEditState.update { it.copy(isSaving = true) }
             val saved = taskPresetRepository.savePreset(repoId, preset)
