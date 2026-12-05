@@ -235,7 +235,7 @@ fun FolderPickerSheet(
     val currentPath = viewState.path
     val atRoots = viewState.atRoots
 
-    val navigateToManualPath = {
+    val navigateToManualPath: () -> Unit = {
         val normalized = StorageUtils.normalizeDirectoryPath(manualPathInput)
         if (normalized == null) {
             manualPathError = invalidPathMsg

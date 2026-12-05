@@ -110,13 +110,12 @@ class SnapshotDetailsViewModel(
                             environmentVariables = executionEnvironment,
                             resticOptions = resticOptions
                         )
-                        recoverResult.fold(
-                            onSuccess = { recoveredMetadata ->
-                                metadataRepository.saveMetadataForSnapshot(repoId, snapshotId, recoveredMetadata)
-                                loadedMetadata = recoveredMetadata
-                            },
-                            onFailure = { android.util.Log.e("SnapshotDetailsVM", "Failed to recover metadata: ${it.message}") }
-                        )
+                        recoverResult.onSuccess { recoveredMetadata ->
+                            metadataRepository.saveMetadataForSnapshot(repoId, snapshotId, recoveredMetadata)
+                            loadedMetadata = recoveredMetadata
+                        }.onFailure {
+                            android.util.Log.e("SnapshotDetailsVM", "Failed to recover metadata: ${it.message}")
+                        }
                     } else if (
                         initialMetadata.apps.values.any {
                             it.size == 0L && it.detailedSizes.isEmpty() && it.types.any { type ->
@@ -141,14 +140,13 @@ class SnapshotDetailsViewModel(
                     _metadata.value = loadedMetadata
 
                     val result = resticRepository.getSnapshots(repoPath, password, executionEnvironment, resticOptions)
-                    result.fold(
-                        onSuccess = { snapshots ->
-                            val foundSnapshot = snapshots.find { it.id.startsWith(snapshotId) }
-                            _snapshot.value = foundSnapshot
-                            foundSnapshot?.let { processSnapshot(it, loadedMetadata) }
-                        },
-                        onFailure = { _error.value = it.message }
-                    )
+                    result.onSuccess { snapshots ->
+                        val foundSnapshot = snapshots.find { it.id.startsWith(snapshotId) }
+                        _snapshot.value = foundSnapshot
+                        foundSnapshot?.let { processSnapshot(it, loadedMetadata) }
+                    }.onFailure {
+                        _error.value = it.message
+                    }
                 } else {
                     _error.value = application.getString(R.string.error_repository_password_or_id_not_found)
                 }
