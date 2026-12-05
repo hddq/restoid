@@ -783,10 +783,7 @@ class MainActivity : FragmentActivity() {
                                                         onRetrySftpPasswordEntry = { homeViewModel.onRetrySftpPasswordEntry() },
                                                         onRetryRestCredentialsEntry = { homeViewModel.onRetryRestCredentialsEntry() },
                                                         onRetryS3CredentialsEntry = { homeViewModel.onRetryS3CredentialsEntry() },
-                                                        onDismissPasswordDialog = { homeViewModel.onDismissPasswordDialog() },
-                                                        onDismissSftpPasswordDialog = { homeViewModel.onDismissSftpPasswordDialog() },
-                                                        onDismissRestCredentialsDialog = { homeViewModel.onDismissRestCredentialsDialog() },
-                                                        onDismissS3CredentialsDialog = { homeViewModel.onDismissS3CredentialsDialog() },
+                                                        onDismissCredentialPrompt = { homeViewModel.onDismissCredentialPrompt() },
                                                         onOpenOperationProgress = {
                                                             navigateFromTab(Screen.Home) {
                                                                 navController.navigate(Screen.OperationProgress.route) {
