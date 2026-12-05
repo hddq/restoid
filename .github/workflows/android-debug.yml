@@ -20,8 +20,40 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
+
+      - name: Compute native binaries cache key
+        id: native-key
+        run: |
+          set -euo pipefail
+          NDK_VER=$(sed -n -E 's/.*ndkVersion = "(.*)".*/\1/p' app/build.gradle.kts | tr -d ' ')
+          MIN_SDK=$(sed -n -E 's/.*minSdk = ([0-9]+).*/\1/p' app/build.gradle.kts | tr -d ' ')
+          KEY_HASH=$(
+            {
+              git ls-tree HEAD restic rclone
+              echo "ndk=$NDK_VER"
+              echo "minSdk=$MIN_SDK"
+              cat .go-version scripts/build_restic.sh scripts/build_rclone.sh
+            } | sha256sum | cut -d' ' -f1
+          )
+          echo "ndk_version=$NDK_VER" >> "$GITHUB_OUTPUT"
+          echo "key=native-bins-v1-${KEY_HASH}" >> "$GITHUB_OUTPUT"
+
+      - name: Cache restic and rclone binaries
+        id: native-cache
+        uses: actions/cache@v5
         with:
-          submodules: recursive
+          path: |
+            app/src/main/jniLibs/arm64-v8a/librestic.so
+            app/src/main/jniLibs/x86_64/librestic.so
+            app/src/main/jniLibs/arm64-v8a/librclone.so
+            app/src/main/jniLibs/x86_64/librclone.so
+          key: ${{ steps.native-key.outputs.key }}
+
+      - name: Checkout restic and rclone submodules
+        if: steps.native-cache.outputs.cache-hit != 'true'
+        run: |
+          set -euo pipefail
+          git submodule update --init --depth 1 -- restic rclone
 
       - name: Set up JDK
         uses: actions/setup-java@v6
@@ -30,6 +62,7 @@ jobs:
           java-version: ${{ env.JAVA_VERSION }}
 
       - name: Set up Go
+        if: steps.native-cache.outputs.cache-hit != 'true'
         uses: actions/setup-go@v7
         with:
           go-version-file: '.go-version'
@@ -41,34 +74,49 @@ jobs:
         uses: android-actions/setup-android@v4
 
       - name: Install Android NDK
+        if: steps.native-cache.outputs.cache-hit != 'true'
         run: |
           set -euo pipefail
-          NDK_VER=$(sed -n -E 's/.*ndkVersion = "(.*)".*/\1/p' app/build.gradle.kts | tr -d ' ')
-          echo "y" | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --install "ndk;$NDK_VER"
+          NDK_VER="${{ steps.native-key.outputs.ndk_version }}"
+          echo "y" | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;$NDK_VER"
           echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/$NDK_VER" >> "$GITHUB_ENV"
 
       - name: Verify Android NDK toolchain
+        if: steps.native-cache.outputs.cache-hit != 'true'
         run: |
           set -euo pipefail
           "$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/clang" --version
 
       - name: Build restic binaries
+        if: steps.native-cache.outputs.cache-hit != 'true'
         run: |
           set -euo pipefail
           ./scripts/build_restic.sh
 
       - name: Build rclone binaries
+        if: steps.native-cache.outputs.cache-hit != 'true'
         run: |
           set -euo pipefail
           ./scripts/build_rclone.sh
 
+      - name: Verify bundled native binaries
+        run: |
+          set -euo pipefail
+          for bin in \
+            app/src/main/jniLibs/arm64-v8a/librestic.so \
+            app/src/main/jniLibs/x86_64/librestic.so \
+            app/src/main/jniLibs/arm64-v8a/librclone.so \
+            app/src/main/jniLibs/x86_64/librclone.so; do
+            test -s "$bin"
+          done
+
       - name: Set up Gradle cache
         uses: gradle/actions/setup-gradle@v6
 
-      - name: Run unit tests
+      - name: Run debug unit tests and build debug APKs
         run: |
           set -euo pipefail
-          ./gradlew --no-daemon test
+          ./gradlew --no-daemon -PskipNativeBuilds=true testStandardDebugUnitTest testStandaloneDebugUnitTest assembleDebug
 
       - name: Upload test results
         if: always()
@@ -79,18 +127,35 @@ jobs:
             app/build/reports/tests/
             app/build/test-results/
 
-      - name: Run release lint
-        run: |
-          set -euo pipefail
-          ./gradlew --no-daemon lintVitalStandardRelease lintVitalStandaloneRelease
-
-      - name: Build debug APKs
-        run: |
-          set -euo pipefail
-          ./gradlew --no-daemon assembleDebug
-
       - name: Upload debug APKs
         uses: actions/upload-artifact@v7
         with:
           name: restoid-debug-apks
           path: app/build/outputs/apk/*/debug/*.apk
+
+  release-lint:
+    if: github.head_ref != 'crowdin'
+    runs-on: ubuntu-latest
+    env:
+      JAVA_VERSION: "21"
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Set up JDK
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: ${{ env.JAVA_VERSION }}
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v4
+
+      - name: Set up Gradle cache
+        uses: gradle/actions/setup-gradle@v6
+
+      - name: Run release lint
+        run: |
+          set -euo pipefail
+          ./gradlew --no-daemon -PskipNativeBuilds=true lintVitalStandardRelease lintVitalStandaloneRelease
