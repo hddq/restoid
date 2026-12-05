@@ -51,8 +51,10 @@ import androidx.compose.material3.SegmentedListItem
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberSliderState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -692,6 +694,17 @@ private fun RgbChannelSlider(
     value: Int,
     onValueChange: (Int) -> Unit
 ) {
+    val sliderState = rememberSliderState(
+        value = value.toFloat(),
+        trackRange = 0f..255f
+    )
+    LaunchedEffect(sliderState, value) {
+        val targetValue = value.toFloat().coerceIn(0f, 255f)
+        if (sliderState.value != targetValue) {
+            sliderState.value = targetValue
+        }
+    }
+
     Column(modifier = Modifier.fillMaxWidth()) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -705,9 +718,12 @@ private fun RgbChannelSlider(
             )
         }
         Slider(
-            value = value.toFloat(),
-            onValueChange = { onValueChange(it.roundToInt().coerceIn(0, 255)) },
-            valueRange = 0f..255f
+            state = sliderState,
+            onValueChange = { newValue ->
+                val rounded = newValue.roundToInt().coerceIn(0, 255)
+                sliderState.value = rounded.toFloat()
+                onValueChange(rounded)
+            }
         )
     }
 }
