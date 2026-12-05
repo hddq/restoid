@@ -85,12 +85,8 @@ class RestoreOperationRunner(
         val metadataRestoreSelected = effectiveRestoreTypes.values.any {
             it.permissions || it.specialAccess || it.accessibility || it.ssaid
         }
-        val deviceDataItemCount = (if (request.deviceData.contacts) 1 else 0) +
-            (if (request.deviceData.callLogs) 1 else 0) +
-            (if (request.deviceData.calendar) 1 else 0) +
-            (if (request.deviceData.healthConnect) 1 else 0) +
-            (if (request.deviceData.androidSettings) 1 else 0) +
-            (if (request.deviceData.wifiNetworks) 1 else 0)
+        val deviceDataTypes = request.deviceData.enabledTypes()
+        val deviceDataItemCount = deviceDataTypes.size
         val totalRestoreItems = selectedAppPackages.size + request.selectedCustomDirectories.size + deviceDataItemCount
 
         val stageList = mutableListOf(context.getString(R.string.restore_stage_restore_files))
@@ -119,56 +115,31 @@ class RestoreOperationRunner(
                 throw IllegalStateException(context.getString(R.string.root_access_denied))
             }
 
-            if (request.deviceData.contacts &&
-                !request.deviceData.selectAllContactAccounts &&
-                request.deviceData.selectedContactAccountKeys.isEmpty()
-            ) {
-                throw IllegalStateException(context.getString(R.string.restore_error_contacts_none_selected))
+            val deviceData = request.deviceData
+            val deviceDataError = when {
+                deviceData.contacts && !deviceData.selectAllContactAccounts && deviceData.selectedContactAccountKeys.isEmpty() ->
+                    R.string.restore_error_contacts_none_selected
+                deviceData.calendar && !deviceData.selectAllCalendars && deviceData.selectedCalendarKeys.isEmpty() ->
+                    R.string.restore_error_calendar_none_selected
+                deviceData.contacts && !contactsBackupRepository.hasWriteContactsPermission() ->
+                    R.string.error_contacts_write_permission_required
+                deviceData.callLogs && !callLogsBackupRepository.hasReadCallLogPermission() ->
+                    R.string.error_call_logs_read_permission_restore_required
+                deviceData.callLogs && !callLogsBackupRepository.hasWriteCallLogPermission() ->
+                    R.string.error_call_logs_write_permission_required
+                deviceData.calendar && !calendarBackupRepository.hasReadCalendarPermission() ->
+                    R.string.error_calendar_read_permission_restore_required
+                deviceData.calendar && !calendarBackupRepository.hasWriteCalendarPermission() ->
+                    R.string.error_calendar_write_permission_required
+                deviceData.healthConnect && !healthConnectBackupRepository.hasBridgeAccess() ->
+                    R.string.error_privileged_access_required
+                deviceData.androidSettings && !deviceData.selectAllSettingsCategories && deviceData.selectedSettingsCategoryKeys.isEmpty() ->
+                    R.string.restore_error_android_settings_none_selected
+                (deviceData.androidSettings || deviceData.wifiNetworks) && !androidSettingsBackupRepository.hasBridgeAccess() ->
+                    R.string.error_privileged_access_required
+                else -> null
             }
-
-            if (request.deviceData.calendar &&
-                !request.deviceData.selectAllCalendars &&
-                request.deviceData.selectedCalendarKeys.isEmpty()
-            ) {
-                throw IllegalStateException(context.getString(R.string.restore_error_calendar_none_selected))
-            }
-
-            if (request.deviceData.contacts && !contactsBackupRepository.hasWriteContactsPermission()) {
-                throw IllegalStateException(context.getString(R.string.error_contacts_write_permission_required))
-            }
-
-            if (request.deviceData.callLogs && !callLogsBackupRepository.hasReadCallLogPermission()) {
-                throw IllegalStateException(context.getString(R.string.error_call_logs_read_permission_restore_required))
-            }
-
-            if (request.deviceData.callLogs && !callLogsBackupRepository.hasWriteCallLogPermission()) {
-                throw IllegalStateException(context.getString(R.string.error_call_logs_write_permission_required))
-            }
-
-            if (request.deviceData.calendar && !calendarBackupRepository.hasReadCalendarPermission()) {
-                throw IllegalStateException(context.getString(R.string.error_calendar_read_permission_restore_required))
-            }
-
-            if (request.deviceData.calendar && !calendarBackupRepository.hasWriteCalendarPermission()) {
-                throw IllegalStateException(context.getString(R.string.error_calendar_write_permission_required))
-            }
-
-            if (request.deviceData.healthConnect && !healthConnectBackupRepository.hasBridgeAccess()) {
-                throw IllegalStateException(context.getString(R.string.error_privileged_access_required))
-            }
-
-            if (request.deviceData.androidSettings &&
-                !request.deviceData.selectAllSettingsCategories &&
-                request.deviceData.selectedSettingsCategoryKeys.isEmpty()
-            ) {
-                throw IllegalStateException(context.getString(R.string.restore_error_android_settings_none_selected))
-            }
-
-            if ((request.deviceData.androidSettings || request.deviceData.wifiNetworks) &&
-                !androidSettingsBackupRepository.hasBridgeAccess()
-            ) {
-                throw IllegalStateException(context.getString(R.string.error_privileged_access_required))
-            }
+            deviceDataError?.let { throw IllegalStateException(context.getString(it)) }
 
             val currentSnapshot = findSnapshot(request)
                 ?: throw IllegalStateException(context.getString(R.string.error_snapshot_not_found))
@@ -203,78 +174,14 @@ class RestoreOperationRunner(
                 }
                 return cachedSnapshotPaths
             }
-            val contactsBackupPath = if (request.deviceData.contacts) {
-                metadata?.deviceData?.contacts?.path ?: resolveDeviceDataPathFromSnapshot(
+            val deviceDataBackupPaths = deviceDataTypes.associateWith { type ->
+                metadata?.deviceData?.pathFor(type) ?: resolveDeviceDataPathFromSnapshot(
                     snapshotPaths = getSnapshotPaths(),
-                    relativeStagingPath = ContactsBackupRepository.CONTACTS_RELATIVE_STAGING_PATH,
-                    fileName = ContactsBackupRepository.CONTACTS_FILE_NAME
+                    relativeStagingPath = type.relativeStagingPath,
+                    fileName = type.fileName
                 )
-            } else {
-                null
             }
-            if (contactsBackupPath != null) {
-                pathsToRestore.add(contactsBackupPath)
-            }
-            val callLogsBackupPath = if (request.deviceData.callLogs) {
-                metadata?.deviceData?.callLogs?.path ?: resolveDeviceDataPathFromSnapshot(
-                    snapshotPaths = getSnapshotPaths(),
-                    relativeStagingPath = CallLogsBackupRepository.CALL_LOGS_RELATIVE_STAGING_PATH,
-                    fileName = CallLogsBackupRepository.CALL_LOGS_FILE_NAME
-                )
-            } else {
-                null
-            }
-            if (callLogsBackupPath != null) {
-                pathsToRestore.add(callLogsBackupPath)
-            }
-            val calendarBackupPath = if (request.deviceData.calendar) {
-                metadata?.deviceData?.calendar?.path ?: resolveDeviceDataPathFromSnapshot(
-                    snapshotPaths = getSnapshotPaths(),
-                    relativeStagingPath = CalendarBackupRepository.CALENDAR_RELATIVE_STAGING_PATH,
-                    fileName = CalendarBackupRepository.CALENDAR_FILE_NAME
-                )
-            } else {
-                null
-            }
-            if (calendarBackupPath != null) {
-                pathsToRestore.add(calendarBackupPath)
-            }
-            val healthConnectBackupPath = if (request.deviceData.healthConnect) {
-                metadata?.deviceData?.healthConnect?.path ?: resolveDeviceDataPathFromSnapshot(
-                    snapshotPaths = getSnapshotPaths(),
-                    relativeStagingPath = HealthConnectBackupRepository.HEALTH_CONNECT_RELATIVE_STAGING_PATH,
-                    fileName = HealthConnectBackupRepository.HEALTH_CONNECT_MANIFEST_FILE_NAME
-                )
-            } else {
-                null
-            }
-            if (healthConnectBackupPath != null) {
-                pathsToRestore.add(healthConnectBackupPath)
-            }
-            val androidSettingsBackupPath = if (request.deviceData.androidSettings) {
-                metadata?.deviceData?.androidSettings?.path ?: resolveDeviceDataPathFromSnapshot(
-                    snapshotPaths = getSnapshotPaths(),
-                    relativeStagingPath = AndroidSettingsBackupRepository.SETTINGS_RELATIVE_STAGING_PATH,
-                    fileName = AndroidSettingsBackupRepository.SETTINGS_FILE_NAME
-                )
-            } else {
-                null
-            }
-            if (androidSettingsBackupPath != null) {
-                pathsToRestore.add(androidSettingsBackupPath)
-            }
-            val wifiNetworksBackupPath = if (request.deviceData.wifiNetworks) {
-                metadata?.deviceData?.wifiNetworks?.path ?: resolveDeviceDataPathFromSnapshot(
-                    snapshotPaths = getSnapshotPaths(),
-                    relativeStagingPath = WifiNetworksBackupRepository.WIFI_NETWORKS_RELATIVE_STAGING_PATH,
-                    fileName = WifiNetworksBackupRepository.WIFI_NETWORKS_FILE_NAME
-                )
-            } else {
-                null
-            }
-            if (wifiNetworksBackupPath != null) {
-                pathsToRestore.add(wifiNetworksBackupPath)
-            }
+            pathsToRestore.addAll(deviceDataBackupPaths.values.filterNotNull())
 
             if (pathsToRestore.isEmpty() && !metadataRestoreSelected) {
                 throw IllegalStateException(context.getString(R.string.restore_error_no_files_found))
@@ -631,280 +538,103 @@ class RestoreOperationRunner(
 
                 val totalDeviceDataItems = deviceDataItemCount.coerceAtLeast(1)
                 var completedDeviceDataItems = 0
+                fun emitDeviceDataProgress(type: DeviceDataType, itemFraction: Float, isIndeterminate: Boolean, label: String? = null) {
+                    val stageFraction = (completedDeviceDataItems + itemFraction) / totalDeviceDataItems.toFloat()
+                    progressState = progressState.copy(
+                        stageTitle = processingStageTitle,
+                        stagePercentage = stageFraction,
+                        overallPercentage = (deviceDataStageIndex + stageFraction) / totalStages.toFloat(),
+                        isStageIndeterminate = isIndeterminate,
+                        isOverallIndeterminate = false,
+                        currentFile = label ?: context.getString(type.labelRes),
+                        filesProcessed = successes + 1,
+                        totalFiles = totalRestoreItems,
+                        isFinished = false,
+                        elapsedTime = (SystemClock.elapsedRealtime() - startTime) / 1000
+                    )
+                    onProgress(progressState)
+                }
+                fun failure(count: Int, res: Int): String? = if (count > 0) context.getString(res, count) else null
 
-                if (request.deviceData.contacts) {
-                    val contactsSourceDir = contactsBackupPath
+                for (type in deviceDataTypes) {
+                    throwIfCancelled()
+                    val sourceDir = deviceDataBackupPaths[type]
                         ?.let { File(tempRestoreDir, it.trimStart('/')) }
-                        ?.takeIf { File(it, ContactsBackupRepository.CONTACTS_FILE_NAME).exists() }
-                        ?: tempRestoreDir.walkTopDown().firstOrNull {
-                            it.isFile && it.name == ContactsBackupRepository.CONTACTS_FILE_NAME
+                        ?.takeIf { File(it, type.fileName).exists() }
+                        ?: tempRestoreDir.takeIf { type.searchSnapshotForFile }?.walkTopDown()?.firstOrNull {
+                            it.isFile && it.name == type.fileName
                         }?.parentFile
+                    if (sourceDir == null) {
+                        failures++
+                        failureDetails.add(context.getString(type.restoreMissingRes))
+                        completedDeviceDataItems++
+                        continue
+                    }
 
-                    if (contactsSourceDir != null && File(contactsSourceDir, ContactsBackupRepository.CONTACTS_FILE_NAME).exists()) {
-                        val importResult = contactsBackupRepository.importContacts(
-                            inputDir = contactsSourceDir,
+                    val onItemProcessed = { processed: Int, total: Int, label: String? ->
+                        emitDeviceDataProgress(type, if (total > 0) processed.toFloat() / total.toFloat() else 1f, total == 0, label)
+                    }
+                    if (type == DeviceDataType.HEALTH_CONNECT || type == DeviceDataType.ANDROID_SETTINGS || type == DeviceDataType.WIFI_NETWORKS) {
+                        emitDeviceDataProgress(type, 0f, true)
+                    }
+                    val failed: List<String?> = when (type) {
+                        DeviceDataType.CONTACTS -> contactsBackupRepository.importContacts(
+                            inputDir = sourceDir,
                             selectAllContactAccounts = request.deviceData.selectAllContactAccounts,
                             selectedContactAccountKeys = request.deviceData.selectedContactAccountKeys,
                             shouldStop = shouldStop,
-                            onContactProcessed = { processed, total, displayName ->
-                                val itemFraction = if (total > 0) processed.toFloat() / total.toFloat() else 1f
-                                val stageFraction = (completedDeviceDataItems + itemFraction) / totalDeviceDataItems.toFloat()
-                                progressState = progressState.copy(
-                                    stageTitle = processingStageTitle,
-                                    stagePercentage = stageFraction,
-                                    overallPercentage = (deviceDataStageIndex + stageFraction) / totalStages.toFloat(),
-                                    isStageIndeterminate = total == 0,
-                                    isOverallIndeterminate = false,
-                                    currentFile = displayName ?: context.getString(R.string.device_data_contacts),
-                                    filesProcessed = successes + 1,
-                                    totalFiles = totalRestoreItems,
-                                    isFinished = false,
-                                    elapsedTime = (SystemClock.elapsedRealtime() - startTime) / 1000
+                            onContactProcessed = onItemProcessed
+                        ).let {
+                            if (it.unmatchedSelection) {
+                                listOf(context.getString(R.string.restore_failure_contacts_selection_not_found))
+                            } else {
+                                listOf(
+                                    failure(it.failedCount, R.string.restore_failure_contacts),
+                                    failure(it.failedGroupCount, R.string.restore_failure_contact_groups),
+                                    failure(it.failedPhotoCount, R.string.restore_failure_contact_photos)
                                 )
-                                onProgress(progressState)
-                            }
-                        )
-                        throwIfCancelled()
-                        if (importResult.unmatchedSelection) {
-                            failures++
-                            failureDetails.add(context.getString(R.string.restore_failure_contacts_selection_not_found))
-                        } else if (importResult.failedCount == 0 && importResult.failedGroupCount == 0 && importResult.failedPhotoCount == 0) {
-                            successes++
-                        } else {
-                            failures++
-                            if (importResult.failedCount > 0) {
-                                failureDetails.add(context.getString(R.string.restore_failure_contacts, importResult.failedCount))
-                            }
-                            if (importResult.failedGroupCount > 0) {
-                                failureDetails.add(context.getString(R.string.restore_failure_contact_groups, importResult.failedGroupCount))
-                            }
-                            if (importResult.failedPhotoCount > 0) {
-                                failureDetails.add(context.getString(R.string.restore_failure_contact_photos, importResult.failedPhotoCount))
                             }
                         }
-                    } else {
-                        failures++
-                        failureDetails.add(context.getString(R.string.restore_failure_contacts_missing))
-                    }
-                    completedDeviceDataItems++
-                }
-
-                if (request.deviceData.callLogs) {
-                    throwIfCancelled()
-                    val callLogsSourceDir = callLogsBackupPath
-                        ?.let { File(tempRestoreDir, it.trimStart('/')) }
-                        ?.takeIf { File(it, CallLogsBackupRepository.CALL_LOGS_FILE_NAME).exists() }
-                        ?: tempRestoreDir.walkTopDown().firstOrNull {
-                            it.isFile && it.name == CallLogsBackupRepository.CALL_LOGS_FILE_NAME
-                        }?.parentFile
-
-                    if (callLogsSourceDir != null && File(callLogsSourceDir, CallLogsBackupRepository.CALL_LOGS_FILE_NAME).exists()) {
-                        val importResult = callLogsBackupRepository.importCallLogs(
-                            inputDir = callLogsSourceDir,
+                        DeviceDataType.CALL_LOGS -> callLogsBackupRepository.importCallLogs(
+                            inputDir = sourceDir,
                             shouldStop = shouldStop,
-                            onCallLogProcessed = { processed, total, label ->
-                                val itemFraction = if (total > 0) processed.toFloat() / total.toFloat() else 1f
-                                val stageFraction = (completedDeviceDataItems + itemFraction) / totalDeviceDataItems.toFloat()
-                                progressState = progressState.copy(
-                                    stageTitle = processingStageTitle,
-                                    stagePercentage = stageFraction,
-                                    overallPercentage = (deviceDataStageIndex + stageFraction) / totalStages.toFloat(),
-                                    isStageIndeterminate = total == 0,
-                                    isOverallIndeterminate = false,
-                                    currentFile = label ?: context.getString(R.string.device_data_call_logs),
-                                    filesProcessed = successes + 1,
-                                    totalFiles = totalRestoreItems,
-                                    isFinished = false,
-                                    elapsedTime = (SystemClock.elapsedRealtime() - startTime) / 1000
-                                )
-                                onProgress(progressState)
-                            }
-                        )
-                        throwIfCancelled()
-                        if (importResult.failedCount == 0) {
-                            successes++
-                        } else {
-                            failures++
-                            failureDetails.add(context.getString(R.string.restore_failure_call_logs, importResult.failedCount))
-                        }
-                    } else {
-                        failures++
-                        failureDetails.add(context.getString(R.string.restore_failure_call_logs_missing))
-                    }
-                    completedDeviceDataItems++
-                }
-
-                if (request.deviceData.calendar) {
-                    throwIfCancelled()
-                    val calendarSourceDir = calendarBackupPath
-                        ?.let { File(tempRestoreDir, it.trimStart('/')) }
-                        ?.takeIf { File(it, CalendarBackupRepository.CALENDAR_FILE_NAME).exists() }
-                        ?: tempRestoreDir.walkTopDown().firstOrNull {
-                            it.isFile && it.name == CalendarBackupRepository.CALENDAR_FILE_NAME
-                        }?.parentFile
-
-                    if (calendarSourceDir != null && File(calendarSourceDir, CalendarBackupRepository.CALENDAR_FILE_NAME).exists()) {
-                        val importResult = calendarBackupRepository.importCalendars(
-                            inputDir = calendarSourceDir,
+                            onCallLogProcessed = onItemProcessed
+                        ).let { listOf(failure(it.failedCount, R.string.restore_failure_call_logs)) }
+                        DeviceDataType.CALENDAR -> calendarBackupRepository.importCalendars(
+                            inputDir = sourceDir,
                             selectAllCalendars = request.deviceData.selectAllCalendars,
                             selectedCalendarKeys = request.deviceData.selectedCalendarKeys,
                             shouldStop = shouldStop,
-                            onEventProcessed = { processed, total, label ->
-                                val itemFraction = if (total > 0) processed.toFloat() / total.toFloat() else 1f
-                                val stageFraction = (completedDeviceDataItems + itemFraction) / totalDeviceDataItems.toFloat()
-                                progressState = progressState.copy(
-                                    stageTitle = processingStageTitle,
-                                    stagePercentage = stageFraction,
-                                    overallPercentage = (deviceDataStageIndex + stageFraction) / totalStages.toFloat(),
-                                    isStageIndeterminate = total == 0,
-                                    isOverallIndeterminate = false,
-                                    currentFile = label ?: context.getString(R.string.device_data_calendar),
-                                    filesProcessed = successes + 1,
-                                    totalFiles = totalRestoreItems,
-                                    isFinished = false,
-                                    elapsedTime = (SystemClock.elapsedRealtime() - startTime) / 1000
-                                )
-                                onProgress(progressState)
+                            onEventProcessed = onItemProcessed
+                        ).let {
+                            if (it.unmatchedSelection) {
+                                listOf(context.getString(R.string.restore_failure_calendar_selection_not_found))
+                            } else {
+                                listOf(failure(it.failedCount, R.string.restore_failure_calendar))
                             }
-                        )
-                        throwIfCancelled()
-                        if (importResult.unmatchedSelection) {
-                            failures++
-                            failureDetails.add(context.getString(R.string.restore_failure_calendar_selection_not_found))
-                        } else if (importResult.failedCount == 0) {
-                            successes++
-                        } else {
-                            failures++
-                            failureDetails.add(context.getString(R.string.restore_failure_calendar, importResult.failedCount))
                         }
-                    } else {
-                        failures++
-                        failureDetails.add(context.getString(R.string.restore_failure_calendar_missing))
-                    }
-                    completedDeviceDataItems++
-                }
-
-                if (request.deviceData.healthConnect) {
-                    throwIfCancelled()
-                    val hcSourceDir = healthConnectBackupPath
-                        ?.let { File(tempRestoreDir, it.trimStart('/')) }
-                        ?.takeIf { File(it, HealthConnectBackupRepository.HEALTH_CONNECT_MANIFEST_FILE_NAME).exists() }
-                        ?: tempRestoreDir.walkTopDown().firstOrNull {
-                            it.isFile && it.name == HealthConnectBackupRepository.HEALTH_CONNECT_MANIFEST_FILE_NAME
-                        }?.parentFile
-
-                    if (hcSourceDir != null && File(hcSourceDir, HealthConnectBackupRepository.HEALTH_CONNECT_MANIFEST_FILE_NAME).exists()) {
-                        val stageFraction = completedDeviceDataItems.toFloat() / totalDeviceDataItems.toFloat()
-                        progressState = progressState.copy(
-                            stageTitle = processingStageTitle,
-                            stagePercentage = stageFraction,
-                            overallPercentage = (deviceDataStageIndex + stageFraction) / totalStages.toFloat(),
-                            isStageIndeterminate = true,
-                            isOverallIndeterminate = false,
-                            currentFile = context.getString(R.string.device_data_health_connect),
-                            filesProcessed = successes + 1,
-                            totalFiles = totalRestoreItems,
-                            isFinished = false,
-                            elapsedTime = (SystemClock.elapsedRealtime() - startTime) / 1000
-                        )
-                        onProgress(progressState)
-
-                        val importResult = healthConnectBackupRepository.importHealthConnect(
-                            inputDir = hcSourceDir,
+                        DeviceDataType.HEALTH_CONNECT -> healthConnectBackupRepository.importHealthConnect(
+                            inputDir = sourceDir,
                             shouldStop = shouldStop
-                        )
-                        throwIfCancelled()
-                        if (importResult.failedCount == 0) {
-                            successes++
-                        } else {
-                            failures++
-                            failureDetails.add(context.getString(R.string.restore_failure_health_connect, importResult.failedCount))
-                        }
-                    } else {
-                        failures++
-                        failureDetails.add(context.getString(R.string.restore_failure_health_connect_missing))
-                    }
-                    completedDeviceDataItems++
-                }
-
-                if (request.deviceData.androidSettings) {
-                    throwIfCancelled()
-                    val settingsSourceDir = androidSettingsBackupPath
-                        ?.let { File(tempRestoreDir, it.trimStart('/')) }
-                        ?.takeIf { File(it, AndroidSettingsBackupRepository.SETTINGS_FILE_NAME).exists() }
-
-                    if (settingsSourceDir != null) {
-                        val stageFraction = completedDeviceDataItems.toFloat() / totalDeviceDataItems.toFloat()
-                        progressState = progressState.copy(
-                            stageTitle = processingStageTitle,
-                            stagePercentage = stageFraction,
-                            overallPercentage = (deviceDataStageIndex + stageFraction) / totalStages.toFloat(),
-                            isStageIndeterminate = true,
-                            isOverallIndeterminate = false,
-                            currentFile = context.getString(R.string.device_data_android_settings),
-                            filesProcessed = successes + 1,
-                            totalFiles = totalRestoreItems,
-                            isFinished = false,
-                            elapsedTime = (SystemClock.elapsedRealtime() - startTime) / 1000
-                        )
-                        onProgress(progressState)
-
-                        val importResult = androidSettingsBackupRepository.importSettings(
-                            inputDir = settingsSourceDir,
+                        ).let { listOf(failure(it.failedCount, R.string.restore_failure_health_connect)) }
+                        DeviceDataType.ANDROID_SETTINGS -> androidSettingsBackupRepository.importSettings(
+                            inputDir = sourceDir,
                             selectAllCategories = request.deviceData.selectAllSettingsCategories,
                             selectedCategoryKeys = request.deviceData.selectedSettingsCategoryKeys,
                             shouldStop = shouldStop
-                        )
-                        throwIfCancelled()
-                        if (importResult.failedCount == 0) {
-                            successes++
-                        } else {
-                            failures++
-                            failureDetails.add(context.getString(R.string.restore_failure_android_settings, importResult.failedCount))
-                        }
-                    } else {
-                        failures++
-                        failureDetails.add(context.getString(R.string.restore_failure_android_settings_missing))
-                    }
-                    completedDeviceDataItems++
-                }
-
-                if (request.deviceData.wifiNetworks) {
-                    throwIfCancelled()
-                    val wifiSourceDir = wifiNetworksBackupPath
-                        ?.let { File(tempRestoreDir, it.trimStart('/')) }
-                        ?.takeIf { File(it, WifiNetworksBackupRepository.WIFI_NETWORKS_FILE_NAME).exists() }
-
-                    if (wifiSourceDir != null) {
-                        val stageFraction = completedDeviceDataItems.toFloat() / totalDeviceDataItems.toFloat()
-                        progressState = progressState.copy(
-                            stageTitle = processingStageTitle,
-                            stagePercentage = stageFraction,
-                            overallPercentage = (deviceDataStageIndex + stageFraction) / totalStages.toFloat(),
-                            isStageIndeterminate = true,
-                            isOverallIndeterminate = false,
-                            currentFile = context.getString(R.string.device_data_wifi_networks),
-                            filesProcessed = successes + 1,
-                            totalFiles = totalRestoreItems,
-                            isFinished = false,
-                            elapsedTime = (SystemClock.elapsedRealtime() - startTime) / 1000
-                        )
-                        onProgress(progressState)
-
-                        val importResult = wifiNetworksBackupRepository.importWifiNetworks(
-                            inputDir = wifiSourceDir,
+                        ).let { listOf(failure(it.failedCount, R.string.restore_failure_android_settings)) }
+                        DeviceDataType.WIFI_NETWORKS -> wifiNetworksBackupRepository.importWifiNetworks(
+                            inputDir = sourceDir,
                             shouldStop = shouldStop
-                        )
-                        throwIfCancelled()
-                        if (importResult.failedCount == 0) {
-                            successes++
-                        } else {
-                            failures++
-                            failureDetails.add(context.getString(R.string.restore_failure_wifi_networks, importResult.failedCount))
-                        }
+                        ).let { listOf(failure(it.failedCount, R.string.restore_failure_wifi_networks)) }
+                    }
+                    throwIfCancelled()
+                    val failureMessages = failed.filterNotNull()
+                    if (failureMessages.isEmpty()) {
+                        successes++
                     } else {
                         failures++
-                        failureDetails.add(context.getString(R.string.restore_failure_wifi_networks_missing))
+                        failureDetails.addAll(failureMessages)
                     }
                     completedDeviceDataItems++
                 }
