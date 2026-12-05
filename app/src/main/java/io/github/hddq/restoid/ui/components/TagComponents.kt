@@ -96,7 +96,7 @@ fun TagColorDot(
 fun ExpressiveTagChip(
     label: String,
     selected: Boolean,
-    tagColorArgb: Int?,
+    tagColorArgb: Int? = null,
     modifier: Modifier = Modifier,
     onClick: (() -> Unit)? = null
 ) {
@@ -138,7 +138,8 @@ fun ExpressiveTagChip(
                 containerColor = containerColor,
                 labelColor = labelColor,
                 disabledContainerColor = containerColor,
-                disabledLabelColor = labelColor,
+                // FilterChipColors has no disabledSelectedLabelColor; static selected chips need the selected contrast.
+                disabledLabelColor = if (selected) selectedLabelColor else labelColor,
                 disabledLeadingIconColor = selectedLabelColor,
                 selectedContainerColor = selectedContainerColor,
                 disabledSelectedContainerColor = selectedContainerColor,
