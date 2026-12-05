@@ -32,7 +32,6 @@ import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
@@ -78,6 +77,7 @@ import io.github.hddq.restoid.data.LocalRepository
 import io.github.hddq.restoid.data.ResticState
 import io.github.hddq.restoid.data.ShizukuAccessState
 import io.github.hddq.restoid.data.StoragePermissionState
+import io.github.hddq.restoid.ui.components.ExpressiveCallout
 import io.github.hddq.restoid.ui.components.FolderPickerSheet
 import io.github.hddq.restoid.ui.screens.settings.AccessModeCard
 import io.github.hddq.restoid.ui.screens.settings.AddRepositoryDialog
@@ -569,43 +569,22 @@ private fun WelcomeRepositoryStep(
         Spacer(modifier = Modifier.height(28.dp))
 
         if (repositories.isNotEmpty()) {
-            Surface(
-                shape = RoundedCornerShape(20.dp),
-                color = MaterialTheme.colorScheme.primaryContainer,
-                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                modifier = Modifier.fillMaxWidth()
+            ExpressiveCallout(
+                icon = Icons.Outlined.CheckCircle,
+                headline = stringResource(R.string.welcome_repo_ready_title),
+                containerColor = MaterialTheme.colorScheme.primaryContainer,
+                contentColor = MaterialTheme.colorScheme.onPrimaryContainer
             ) {
-                Row(
-                    modifier = Modifier.padding(16.dp),
-                    verticalAlignment = Alignment.Top
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.CheckCircle,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                        modifier = Modifier
-                            .padding(end = 12.dp, top = 2.dp)
-                            .size(24.dp)
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        text = repositories.joinToString(", ") { it.name },
+                        fontWeight = FontWeight.Medium
                     )
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = stringResource(R.string.welcome_repo_ready_title),
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Text(
-                            text = repositories.joinToString(", ") { it.name },
-                            style = MaterialTheme.typography.bodyMedium,
-                            fontWeight = FontWeight.Medium
-                        )
-                        Spacer(modifier = Modifier.height(2.dp))
-                        Text(
-                            text = stringResource(R.string.welcome_repo_ready_subtitle),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f)
-                        )
-                    }
+                    Text(
+                        text = stringResource(R.string.welcome_repo_ready_subtitle),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f)
+                    )
                 }
             }
         } else if (resticInstalled) {
