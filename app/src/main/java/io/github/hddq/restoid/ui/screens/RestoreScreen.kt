@@ -117,39 +117,10 @@ fun RestoreScreen(
     contentPadding: PaddingValues = PaddingValues(0.dp)
 ) {
     val application = LocalContext.current.applicationContext as RestoidApplication
-    val backupDetails by viewModel.backupDetails.collectAsStateWithLifecycle()
-    val isLoading by viewModel.isLoading.collectAsStateWithLifecycle()
-    val allowDowngrade by viewModel.allowDowngrade.collectAsStateWithLifecycle()
-    val operationBlocked by viewModel.operationBlocked.collectAsStateWithLifecycle()
-    val customDirectories by viewModel.customDirectories.collectAsStateWithLifecycle()
-    val contactsMetadata by viewModel.contactsMetadata.collectAsStateWithLifecycle()
-    val callLogsMetadata by viewModel.callLogsMetadata.collectAsStateWithLifecycle()
-    val calendarMetadata by viewModel.calendarMetadata.collectAsStateWithLifecycle()
-    val healthConnectMetadata by viewModel.healthConnectMetadata.collectAsStateWithLifecycle()
-    val androidSettingsMetadata by viewModel.androidSettingsMetadata.collectAsStateWithLifecycle()
-    val wifiNetworksMetadata by viewModel.wifiNetworksMetadata.collectAsStateWithLifecycle()
-    val selectAllSettingsCategories by viewModel.selectAllSettingsCategories.collectAsStateWithLifecycle()
-    val selectedSettingsCategoryKeys by viewModel.selectedSettingsCategoryKeys.collectAsStateWithLifecycle()
-    val selectAllContactAccounts by viewModel.selectAllContactAccounts.collectAsStateWithLifecycle()
-    val selectedContactAccountKeys by viewModel.selectedContactAccountKeys.collectAsStateWithLifecycle()
-    val availableContactAccounts by viewModel.availableContactAccounts.collectAsStateWithLifecycle()
-    val selectAllCalendars by viewModel.selectAllCalendars.collectAsStateWithLifecycle()
-    val selectedCalendarKeys by viewModel.selectedCalendarKeys.collectAsStateWithLifecycle()
-    val availableCalendars by viewModel.availableCalendars.collectAsStateWithLifecycle()
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
 
-    val restoreAppsEnabled by viewModel.restoreAppsEnabled.collectAsStateWithLifecycle()
-    val restoreCustomDirectoriesEnabled by viewModel.restoreCustomDirectoriesEnabled.collectAsStateWithLifecycle()
-    val restoreDeviceDataEnabled by viewModel.restoreDeviceDataEnabled.collectAsStateWithLifecycle()
-    val restoreContactsEnabled by viewModel.restoreContactsEnabled.collectAsStateWithLifecycle()
-    val restoreCallLogsEnabled by viewModel.restoreCallLogsEnabled.collectAsStateWithLifecycle()
-    val restoreCalendarEnabled by viewModel.restoreCalendarEnabled.collectAsStateWithLifecycle()
-    val restoreHealthConnectEnabled by viewModel.restoreHealthConnectEnabled.collectAsStateWithLifecycle()
-    val restoreAndroidSettingsEnabled by viewModel.restoreAndroidSettingsEnabled.collectAsStateWithLifecycle()
-    val restoreWifiNetworksEnabled by viewModel.restoreWifiNetworksEnabled.collectAsStateWithLifecycle()
     val shizukuAccessState by viewModel.shizukuAccessState.collectAsStateWithLifecycle()
     val hasShizuku = shizukuAccessState == io.github.hddq.restoid.data.ShizukuAccessState.Granted
-    val restoreTypes by viewModel.restoreTypes.collectAsStateWithLifecycle()
-    val appRestoreTypes by viewModel.appRestoreTypes.collectAsStateWithLifecycle()
 
     val context = LocalContext.current
     val contactsWritePermissionError = stringResource(R.string.error_contacts_write_permission_required)
@@ -166,9 +137,9 @@ fun RestoreScreen(
         onResult = { statuses ->
             if (pendingStartRestore) {
                 pendingStartRestore = false
-                val needsContacts = restoreDeviceDataEnabled && contactsMetadata != null && restoreContactsEnabled
-                val needsCallLogs = restoreDeviceDataEnabled && callLogsMetadata != null && restoreCallLogsEnabled
-                val needsCalendar = restoreDeviceDataEnabled && calendarMetadata != null && restoreCalendarEnabled
+                val needsContacts = uiState.restoreDeviceDataEnabled && uiState.contactsMetadata != null && uiState.restoreContactsEnabled
+                val needsCallLogs = uiState.restoreDeviceDataEnabled && uiState.callLogsMetadata != null && uiState.restoreCallLogsEnabled
+                val needsCalendar = uiState.restoreDeviceDataEnabled && uiState.calendarMetadata != null && uiState.restoreCalendarEnabled
                 val contactsOk = !needsContacts || (
                     statuses[Manifest.permission.READ_CONTACTS] == true &&
                         statuses[Manifest.permission.WRITE_CONTACTS] == true
@@ -200,8 +171,8 @@ fun RestoreScreen(
         deviceDataPermissions[Manifest.permission.READ_CALENDAR] == true &&
             deviceDataPermissions[Manifest.permission.WRITE_CALENDAR] == true
 
-    LaunchedEffect(operationBlocked) {
-        if (operationBlocked) {
+    LaunchedEffect(uiState.operationBlocked) {
+        if (uiState.operationBlocked) {
             Toast.makeText(application, application.getString(R.string.error_operation_already_running), Toast.LENGTH_SHORT).show()
             viewModel.consumeOperationBlocked()
         }
@@ -234,14 +205,14 @@ fun RestoreScreen(
     ) {
         item {
             val hasRoot by viewModel.hasRoot.collectAsStateWithLifecycle()
-            val selectableBackupDetails = backupDetails.filter { allowDowngrade || !it.isDowngrade }
-            val customDirsList = customDirectories.map { io.github.hddq.restoid.model.CustomDirectory(it.key, it.value) }
-            val hasContactsInSnapshot = contactsMetadata != null
-            val hasCallLogsInSnapshot = callLogsMetadata != null
-            val hasCalendarInSnapshot = calendarMetadata != null
-            val hasHealthConnectInSnapshot = healthConnectMetadata != null
-            val hasAndroidSettingsInSnapshot = androidSettingsMetadata != null
-            val hasWifiNetworksInSnapshot = wifiNetworksMetadata != null
+            val selectableBackupDetails = uiState.backupDetails.filter { uiState.allowDowngrade || !it.isDowngrade }
+            val customDirsList = uiState.customDirectories.map { io.github.hddq.restoid.model.CustomDirectory(it.key, it.value) }
+            val hasContactsInSnapshot = uiState.contactsMetadata != null
+            val hasCallLogsInSnapshot = uiState.callLogsMetadata != null
+            val hasCalendarInSnapshot = uiState.calendarMetadata != null
+            val hasHealthConnectInSnapshot = uiState.healthConnectMetadata != null
+            val hasAndroidSettingsInSnapshot = uiState.androidSettingsMetadata != null
+            val hasWifiNetworksInSnapshot = uiState.wifiNetworksMetadata != null
             val hasDeviceDataInSnapshot = hasContactsInSnapshot ||
                 hasCallLogsInSnapshot ||
                 hasCalendarInSnapshot ||
@@ -249,12 +220,12 @@ fun RestoreScreen(
                 hasAndroidSettingsInSnapshot ||
                 hasWifiNetworksInSnapshot
             val hasPrivilegedAccess = hasRoot || hasShizuku
-            val contactsActive = hasContactsInSnapshot && restoreContactsEnabled
-            val callLogsActive = hasCallLogsInSnapshot && restoreCallLogsEnabled
-            val calendarActive = hasCalendarInSnapshot && restoreCalendarEnabled
-            val healthConnectActive = hasHealthConnectInSnapshot && restoreHealthConnectEnabled && hasPrivilegedAccess && io.github.hddq.restoid.data.HealthConnectBackupRepository.isSupportedEnvironment()
-            val androidSettingsActive = hasAndroidSettingsInSnapshot && restoreAndroidSettingsEnabled && hasPrivilegedAccess
-            val wifiNetworksActive = hasWifiNetworksInSnapshot && restoreWifiNetworksEnabled && hasPrivilegedAccess
+            val contactsActive = hasContactsInSnapshot && uiState.restoreContactsEnabled
+            val callLogsActive = hasCallLogsInSnapshot && uiState.restoreCallLogsEnabled
+            val calendarActive = hasCalendarInSnapshot && uiState.restoreCalendarEnabled
+            val healthConnectActive = hasHealthConnectInSnapshot && uiState.restoreHealthConnectEnabled && hasPrivilegedAccess && io.github.hddq.restoid.data.HealthConnectBackupRepository.isSupportedEnvironment()
+            val androidSettingsActive = hasAndroidSettingsInSnapshot && uiState.restoreAndroidSettingsEnabled && hasPrivilegedAccess
+            val wifiNetworksActive = hasWifiNetworksInSnapshot && uiState.restoreWifiNetworksEnabled && hasPrivilegedAccess
             val missingContacts = contactsActive && !hasContactsPermissions
             val missingCallLogs = callLogsActive && !hasCallLogsPermissions
             val missingCalendar = calendarActive && !hasCalendarPermissions
@@ -265,42 +236,42 @@ fun RestoreScreen(
             val deviceDataSubtitle = when {
                 !hasDeviceDataInSnapshot -> stringResource(R.string.device_data_not_in_snapshot)
                 !contactsActive && !callLogsActive && !calendarActive && !healthConnectActive && !androidSettingsActive && !wifiNetworksActive -> stringResource(R.string.device_data_none_selected)
-                restoreDeviceDataEnabled && missingPermissionsCount > 1 -> stringResource(R.string.device_data_permissions_required)
-                restoreDeviceDataEnabled && missingContacts -> stringResource(R.string.device_data_contacts_permission_required)
-                restoreDeviceDataEnabled && missingCallLogs -> stringResource(R.string.device_data_call_logs_permission_required)
-                restoreDeviceDataEnabled && missingCalendar -> stringResource(R.string.device_data_calendar_permission_required)
+                uiState.restoreDeviceDataEnabled && missingPermissionsCount > 1 -> stringResource(R.string.device_data_permissions_required)
+                uiState.restoreDeviceDataEnabled && missingContacts -> stringResource(R.string.device_data_contacts_permission_required)
+                uiState.restoreDeviceDataEnabled && missingCallLogs -> stringResource(R.string.device_data_call_logs_permission_required)
+                uiState.restoreDeviceDataEnabled && missingCalendar -> stringResource(R.string.device_data_calendar_permission_required)
                 else -> buildList {
                     if (contactsActive) {
                         val contactsSummary = formatRestoreContactsSubtitle(
                             context = context,
-                            metadata = contactsMetadata!!,
-                            selectAllContactAccounts = selectAllContactAccounts,
-                            selectedContactAccountKeys = selectedContactAccountKeys,
-                            availableContactAccounts = availableContactAccounts
+                            metadata = uiState.contactsMetadata!!,
+                            selectAllContactAccounts = uiState.contactAccounts.selectAll,
+                            selectedContactAccountKeys = uiState.contactAccounts.selectedKeys,
+                            availableContactAccounts = uiState.contactAccounts.available
                         )
                         add(
-                            if (selectAllContactAccounts) {
+                            if (uiState.contactAccounts.selectAll) {
                                 contactsSummary
                             } else {
                                 "${context.getString(R.string.device_data_contacts)}: $contactsSummary"
                             }
                         )
                     }
-                    if (callLogsActive) add(formatCallLogsSummary(context, callLogsMetadata!!))
+                    if (callLogsActive) add(formatCallLogsSummary(context, uiState.callLogsMetadata!!))
                     if (calendarActive) {
                         add(
                             formatRestoreCalendarSubtitle(
                                 context = context,
-                                metadata = calendarMetadata!!,
-                                selectAllCalendars = selectAllCalendars,
-                                selectedCalendarKeys = selectedCalendarKeys,
-                                availableCalendars = availableCalendars
+                                metadata = uiState.calendarMetadata!!,
+                                selectAllCalendars = uiState.calendars.selectAll,
+                                selectedCalendarKeys = uiState.calendars.selectedKeys,
+                                availableCalendars = uiState.calendars.available
                             )
                         )
                     }
-                    if (healthConnectActive) add(formatHealthConnectSummary(context, healthConnectMetadata!!))
-                    if (androidSettingsActive) add(formatAndroidSettingsSummary(context, androidSettingsMetadata!!))
-                    if (wifiNetworksActive) add(formatWifiNetworksSummary(context, wifiNetworksMetadata!!))
+                    if (healthConnectActive) add(formatHealthConnectSummary(context, uiState.healthConnectMetadata!!))
+                    if (androidSettingsActive) add(formatAndroidSettingsSummary(context, uiState.androidSettingsMetadata!!))
+                    if (wifiNetworksActive) add(formatWifiNetworksSummary(context, uiState.wifiNetworksMetadata!!))
                 }.joinToString(" • ")
             }
 
@@ -309,9 +280,9 @@ fun RestoreScreen(
                 ExpressiveCardGroup {
                     TaskRow(
                         title = stringResource(R.string.run_tasks_applications),
-                        subtitle = if (hasRoot) buildSelectedRestoreTypesSummary(selectableBackupDetails, appRestoreTypes, restoreTypes, context) else stringResource(R.string.root_access_denied),
+                        subtitle = if (hasRoot) buildSelectedRestoreTypesSummary(selectableBackupDetails, uiState.appRestoreTypes, uiState.restoreTypes, context) else stringResource(R.string.root_access_denied),
                         icon = Icons.Outlined.Apps,
-                        checked = if (hasRoot) restoreAppsEnabled else false,
+                        checked = if (hasRoot) uiState.restoreAppsEnabled else false,
                         onCheckedChange = viewModel::setRestoreAppsEnabled,
                         onNavigate = if (hasRoot) onNavigateToAppsConfig else null,
                         enabled = hasRoot,
@@ -321,7 +292,7 @@ fun RestoreScreen(
                         title = stringResource(R.string.run_tasks_custom_directories),
                         subtitle = io.github.hddq.restoid.ui.shared.buildCustomDirectoriesSubtitle(customDirsList, context),
                         icon = Icons.Outlined.Folder,
-                        checked = restoreCustomDirectoriesEnabled,
+                        checked = uiState.restoreCustomDirectoriesEnabled,
                         onCheckedChange = viewModel::setRestoreCustomDirectoriesEnabled,
                         onNavigate = onNavigateToCustomDirectoriesConfig,
                         shapes = ListItemDefaults.segmentedShapes(index = 1, count = 3)
@@ -330,7 +301,7 @@ fun RestoreScreen(
                         title = stringResource(R.string.run_tasks_device_data),
                         subtitle = deviceDataSubtitle,
                         icon = Icons.Outlined.Smartphone,
-                        checked = if (hasDeviceDataInSnapshot) restoreDeviceDataEnabled else false,
+                        checked = if (hasDeviceDataInSnapshot) uiState.restoreDeviceDataEnabled else false,
                         onCheckedChange = { enabled ->
                             viewModel.setRestoreDeviceDataEnabled(enabled)
                             if (enabled) {
@@ -361,7 +332,7 @@ fun RestoreScreen(
             }
         }
 
-        if (isLoading) {
+        if (uiState.isLoading) {
             item {
                 Box(
                     modifier = Modifier
@@ -383,12 +354,7 @@ fun RestoreAppsConfigScreen(
     modifier: Modifier = Modifier,
     contentPadding: PaddingValues = PaddingValues(0.dp)
 ) {
-    val backupDetails by viewModel.backupDetails.collectAsStateWithLifecycle()
-    val isLoading by viewModel.isLoading.collectAsStateWithLifecycle()
-    val allowDowngrade by viewModel.allowDowngrade.collectAsStateWithLifecycle()
-    val restoreInstallSource by viewModel.restoreInstallSource.collectAsStateWithLifecycle()
-    val restoreTypes by viewModel.restoreTypes.collectAsStateWithLifecycle()
-    val appRestoreTypes by viewModel.appRestoreTypes.collectAsStateWithLifecycle()
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val hasRoot by viewModel.hasRoot.collectAsStateWithLifecycle()
 
     if (!hasRoot) {
@@ -398,7 +364,7 @@ fun RestoreAppsConfigScreen(
         return
     }
 
-    val selectableBackupDetails = backupDetails.filter { allowDowngrade || !it.isDowngrade }
+    val selectableBackupDetails = uiState.backupDetails.filter { uiState.allowDowngrade || !it.isDowngrade }
     val isAllSelected = selectableBackupDetails.isNotEmpty() && selectableBackupDetails.all { it.appInfo.isSelected }
     var selectedAppPackageName by remember { mutableStateOf<String?>(null) }
     var showBulkRestoreTypesSheet by remember { mutableStateOf(false) }
@@ -421,14 +387,14 @@ fun RestoreAppsConfigScreen(
                     TaskRow(
                         title = stringResource(R.string.allow_downgrade),
                         icon = Icons.Outlined.History,
-                        checked = allowDowngrade,
+                        checked = uiState.allowDowngrade,
                         onCheckedChange = viewModel::setAllowDowngrade,
                         shapes = ListItemDefaults.segmentedShapes(index = 0, count = 2)
                     )
                     TaskRow(
                         title = stringResource(R.string.restore_install_source),
                         icon = Icons.Outlined.Storefront,
-                        checked = restoreInstallSource,
+                        checked = uiState.restoreInstallSource,
                         onCheckedChange = viewModel::setRestoreInstallSource,
                         shapes = ListItemDefaults.segmentedShapes(index = 1, count = 2)
                     )
@@ -436,7 +402,7 @@ fun RestoreAppsConfigScreen(
             }
         }
 
-        if (backupDetails.isEmpty() && !isLoading) {
+        if (uiState.backupDetails.isEmpty() && !uiState.isLoading) {
             item(key = "empty") {
                 Text(
                     stringResource(R.string.no_app_data_found_in_snapshot),
@@ -444,24 +410,24 @@ fun RestoreAppsConfigScreen(
                 )
             }
         } else {
-            val totalAppRows = backupDetails.size + 1
+            val totalAppRows = uiState.backupDetails.size + 1
             item(key = "apps_header") {
                 ExpressiveSectionHeader(title = stringResource(R.string.apps_to_restore_title))
             }
             item(key = "apps_select_all") {
                 io.github.hddq.restoid.ui.shared.SelectAllListItem(
                     isChecked = isAllSelected,
-                    subtitle = buildSelectedRestoreTypesSummary(selectableBackupDetails, appRestoreTypes, restoreTypes, context),
+                    subtitle = buildSelectedRestoreTypesSummary(selectableBackupDetails, uiState.appRestoreTypes, uiState.restoreTypes, context),
                     onClick = { showBulkRestoreTypesSheet = true },
                     onToggle = viewModel::toggleAllRestoreSelection,
                     shapes = ListItemDefaults.segmentedShapes(index = 0, count = totalAppRows)
                 )
             }
-            itemsIndexed(backupDetails, key = { _, detail -> detail.appInfo.packageName }) { index, detail ->
+            itemsIndexed(uiState.backupDetails, key = { _, detail -> detail.appInfo.packageName }) { index, detail ->
                 RestoreAppListItem(
                     detail = detail,
-                    allowDowngrade = allowDowngrade,
-                    restoreTypes = appRestoreTypes[detail.appInfo.packageName] ?: restoreTypes,
+                    allowDowngrade = uiState.allowDowngrade,
+                    restoreTypes = uiState.appRestoreTypes[detail.appInfo.packageName] ?: uiState.restoreTypes,
                     onClick = { selectedAppPackageName = detail.appInfo.packageName },
                     onToggle = { viewModel.toggleRestoreAppSelection(detail.appInfo.packageName) },
                     shapes = ListItemDefaults.segmentedShapes(index = index + 1, count = totalAppRows),
@@ -474,18 +440,18 @@ fun RestoreAppsConfigScreen(
     if (showBulkRestoreTypesSheet) {
         RestoreTypesBottomSheet(
             title = stringResource(R.string.toggle_all),
-            restoreTypes = selectedBulkRestoreTypes(selectableBackupDetails, appRestoreTypes, restoreTypes),
+            restoreTypes = selectedBulkRestoreTypes(selectableBackupDetails, uiState.appRestoreTypes, uiState.restoreTypes),
             onRestoreTypesChange = viewModel::setSelectedAppsRestoreTypes,
             onDismissRequest = { showBulkRestoreTypesSheet = false }
         )
     }
 
     selectedAppPackageName?.let { packageName ->
-        val detail = backupDetails.firstOrNull { it.appInfo.packageName == packageName }
+        val detail = uiState.backupDetails.firstOrNull { it.appInfo.packageName == packageName }
         if (detail != null) {
             RestoreTypesBottomSheet(
                 title = detail.appInfo.name,
-                restoreTypes = appRestoreTypes[packageName] ?: restoreTypes,
+                restoreTypes = uiState.appRestoreTypes[packageName] ?: uiState.restoreTypes,
                 onRestoreTypesChange = { viewModel.setAppRestoreTypes(packageName, it) },
                 onDismissRequest = { selectedAppPackageName = null }
             )
@@ -500,9 +466,8 @@ fun RestoreCustomDirectoriesConfigScreen(
     modifier: Modifier = Modifier,
     contentPadding: PaddingValues = PaddingValues(0.dp)
 ) {
-    val customDirectories by viewModel.customDirectories.collectAsStateWithLifecycle()
-    val customDirectoryMetadata by viewModel.customDirectoryMetadata.collectAsStateWithLifecycle()
-    val customDirectoriesList = customDirectories.toList()
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val customDirectoriesList = uiState.customDirectories.toList()
 
     LazyColumn(
         modifier = modifier.fillMaxSize(),
@@ -540,7 +505,7 @@ fun RestoreCustomDirectoriesConfigScreen(
                     customDirectoriesList.forEachIndexed { index, (path, isSelected) ->
                         RestoreCustomDirListItem(
                             path = path,
-                            savedIsDirectory = customDirectoryMetadata[path]?.isDirectory,
+                            savedIsDirectory = uiState.customDirectoryMetadata[path]?.isDirectory,
                             isSelected = isSelected,
                             onToggle = { viewModel.toggleCustomDirectory(path) },
                             shapes = ListItemDefaults.segmentedShapes(index = index + 1, count = totalRows)
@@ -558,33 +523,10 @@ fun RestoreDeviceDataConfigScreen(
     modifier: Modifier = Modifier,
     contentPadding: PaddingValues = PaddingValues(0.dp)
 ) {
-    val contactsMetadata by viewModel.contactsMetadata.collectAsStateWithLifecycle()
-    val callLogsMetadata by viewModel.callLogsMetadata.collectAsStateWithLifecycle()
-    val calendarMetadata by viewModel.calendarMetadata.collectAsStateWithLifecycle()
-    val healthConnectMetadata by viewModel.healthConnectMetadata.collectAsStateWithLifecycle()
-    val androidSettingsMetadata by viewModel.androidSettingsMetadata.collectAsStateWithLifecycle()
-    val wifiNetworksMetadata by viewModel.wifiNetworksMetadata.collectAsStateWithLifecycle()
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val hasRoot by viewModel.hasRoot.collectAsStateWithLifecycle()
     val shizukuAccessState by viewModel.shizukuAccessState.collectAsStateWithLifecycle()
     val hasShizuku = shizukuAccessState == io.github.hddq.restoid.data.ShizukuAccessState.Granted
-    val restoreContactsEnabled by viewModel.restoreContactsEnabled.collectAsStateWithLifecycle()
-    val restoreCallLogsEnabled by viewModel.restoreCallLogsEnabled.collectAsStateWithLifecycle()
-    val restoreCalendarEnabled by viewModel.restoreCalendarEnabled.collectAsStateWithLifecycle()
-    val restoreHealthConnectEnabled by viewModel.restoreHealthConnectEnabled.collectAsStateWithLifecycle()
-    val restoreAndroidSettingsEnabled by viewModel.restoreAndroidSettingsEnabled.collectAsStateWithLifecycle()
-    val restoreWifiNetworksEnabled by viewModel.restoreWifiNetworksEnabled.collectAsStateWithLifecycle()
-    val selectAllSettingsCategories by viewModel.selectAllSettingsCategories.collectAsStateWithLifecycle()
-    val selectedSettingsCategoryKeys by viewModel.selectedSettingsCategoryKeys.collectAsStateWithLifecycle()
-    val selectAllContactAccounts by viewModel.selectAllContactAccounts.collectAsStateWithLifecycle()
-    val selectedContactAccountKeys by viewModel.selectedContactAccountKeys.collectAsStateWithLifecycle()
-    val availableContactAccounts by viewModel.availableContactAccounts.collectAsStateWithLifecycle()
-    val isLoadingContactAccounts by viewModel.isLoadingContactAccounts.collectAsStateWithLifecycle()
-    val contactAccountsError by viewModel.contactAccountsError.collectAsStateWithLifecycle()
-    val selectAllCalendars by viewModel.selectAllCalendars.collectAsStateWithLifecycle()
-    val selectedCalendarKeys by viewModel.selectedCalendarKeys.collectAsStateWithLifecycle()
-    val availableCalendars by viewModel.availableCalendars.collectAsStateWithLifecycle()
-    val isLoadingCalendars by viewModel.isLoadingCalendars.collectAsStateWithLifecycle()
-    val calendarsError by viewModel.calendarsError.collectAsStateWithLifecycle()
 
     val (hasWriteContactsPermission, requestContactsPermissions) = rememberPermissionsState(
         Manifest.permission.READ_CONTACTS,
@@ -603,35 +545,35 @@ fun RestoreDeviceDataConfigScreen(
     )
 
     RestoreDeviceDataConfigContent(
-        contactsMetadata = contactsMetadata,
-        callLogsMetadata = callLogsMetadata,
-        calendarMetadata = calendarMetadata,
-        healthConnectMetadata = healthConnectMetadata,
-        androidSettingsMetadata = androidSettingsMetadata,
-        wifiNetworksMetadata = wifiNetworksMetadata,
+        contactsMetadata = uiState.contactsMetadata,
+        callLogsMetadata = uiState.callLogsMetadata,
+        calendarMetadata = uiState.calendarMetadata,
+        healthConnectMetadata = uiState.healthConnectMetadata,
+        androidSettingsMetadata = uiState.androidSettingsMetadata,
+        wifiNetworksMetadata = uiState.wifiNetworksMetadata,
         hasRoot = hasRoot,
         hasShizuku = hasShizuku,
-        restoreContactsEnabled = restoreContactsEnabled,
-        restoreCallLogsEnabled = restoreCallLogsEnabled,
-        restoreCalendarEnabled = restoreCalendarEnabled,
-        restoreHealthConnectEnabled = restoreHealthConnectEnabled,
-        restoreAndroidSettingsEnabled = restoreAndroidSettingsEnabled,
-        restoreWifiNetworksEnabled = restoreWifiNetworksEnabled,
-        selectAllSettingsCategories = selectAllSettingsCategories,
-        selectedSettingsCategoryKeys = selectedSettingsCategoryKeys,
+        restoreContactsEnabled = uiState.restoreContactsEnabled,
+        restoreCallLogsEnabled = uiState.restoreCallLogsEnabled,
+        restoreCalendarEnabled = uiState.restoreCalendarEnabled,
+        restoreHealthConnectEnabled = uiState.restoreHealthConnectEnabled,
+        restoreAndroidSettingsEnabled = uiState.restoreAndroidSettingsEnabled,
+        restoreWifiNetworksEnabled = uiState.restoreWifiNetworksEnabled,
+        selectAllSettingsCategories = uiState.selectAllSettingsCategories,
+        selectedSettingsCategoryKeys = uiState.selectedSettingsCategoryKeys,
         hasContactsPermission = hasWriteContactsPermission,
         hasCallLogsPermission = hasWriteCallLogPermission,
         hasCalendarPermission = hasWriteCalendarPermission,
-        selectAllContactAccounts = selectAllContactAccounts,
-        selectedContactAccountKeys = selectedContactAccountKeys,
-        availableContactAccounts = availableContactAccounts,
-        isLoadingContactAccounts = isLoadingContactAccounts,
-        contactAccountsError = contactAccountsError,
-        selectAllCalendars = selectAllCalendars,
-        selectedCalendarKeys = selectedCalendarKeys,
-        availableCalendars = availableCalendars,
-        isLoadingCalendars = isLoadingCalendars,
-        calendarsError = calendarsError,
+        selectAllContactAccounts = uiState.contactAccounts.selectAll,
+        selectedContactAccountKeys = uiState.contactAccounts.selectedKeys,
+        availableContactAccounts = uiState.contactAccounts.available,
+        isLoadingContactAccounts = uiState.contactAccounts.isLoading,
+        contactAccountsError = uiState.contactAccounts.error,
+        selectAllCalendars = uiState.calendars.selectAll,
+        selectedCalendarKeys = uiState.calendars.selectedKeys,
+        availableCalendars = uiState.calendars.available,
+        isLoadingCalendars = uiState.calendars.isLoading,
+        calendarsError = uiState.calendars.error,
         onContactsEnabledChange = viewModel::setRestoreContactsEnabled,
         onCallLogsEnabledChange = viewModel::setRestoreCallLogsEnabled,
         onCalendarEnabledChange = viewModel::setRestoreCalendarEnabled,
