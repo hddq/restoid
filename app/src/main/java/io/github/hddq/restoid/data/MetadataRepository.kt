@@ -36,7 +36,10 @@ class MetadataRepository internal constructor(
             FileOutputStream(tempFile).use { fos ->
                 fos.write(content.toByteArray(Charsets.UTF_8))
                 fos.flush()
-                runCatching { fos.fd.sync() }
+                try {
+                    fos.fd.sync()
+                } catch (_: Exception) {
+                }
             }
             try {
                 Files.move(

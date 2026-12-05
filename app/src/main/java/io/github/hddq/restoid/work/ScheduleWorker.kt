@@ -8,6 +8,7 @@ import androidx.work.WorkerParameters
 import io.github.hddq.restoid.R
 import io.github.hddq.restoid.RestoidApplication
 import io.github.hddq.restoid.ui.shared.OperationProgress
+import kotlinx.coroutines.CancellationException
 
 class ScheduleWorker(
     context: Context,
@@ -58,7 +59,12 @@ class ScheduleWorker(
         val now = System.currentTimeMillis()
         app.scheduleRepository.updateLastRunTimestamp(repoId, schedule.id, now)
         app.taskPresetRepository.updateLastRunTimestamp(repoId, preset.id, now)
-        runCatching { app.appUpdateManager.checkForUpdatesInBackgroundIfDue() }
+        try {
+            app.appUpdateManager.checkForUpdatesInBackgroundIfDue()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+        }
 
         return Result.success()
     }

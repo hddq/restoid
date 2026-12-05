@@ -6,6 +6,7 @@ import android.net.Uri
 import android.os.Build
 import androidx.core.content.FileProvider
 import io.github.hddq.restoid.util.DeviceUtils
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.awaitCancellation
@@ -178,7 +179,12 @@ class HealthConnectBackupRepository(
                     bridge.exportToContentUri(contentUri, userId)
                 }
             } finally {
-                runCatching { revokeUriPermission(contentUri, grantFlags) }
+                try {
+                    revokeUriPermission(contentUri, grantFlags)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                }
             }
 
             val json = Json.parseToJsonElement(rawResult).jsonObject
@@ -279,7 +285,12 @@ class HealthConnectBackupRepository(
                     bridge.importFromContentUri(contentUri, userId)
                 }
             } finally {
-                runCatching { revokeUriPermission(contentUri, grantFlags) }
+                try {
+                    revokeUriPermission(contentUri, grantFlags)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                }
             }
 
             val json = Json.parseToJsonElement(rawResult).jsonObject
@@ -309,7 +320,12 @@ class HealthConnectBackupRepository(
                 awaitCancellation()
             } finally {
                 if (parentJob.isCancelled) {
-                    runCatching { bridge.cancelCurrentOperation() }
+                    try {
+                        bridge.cancelCurrentOperation()
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                    }
                 }
             }
         }

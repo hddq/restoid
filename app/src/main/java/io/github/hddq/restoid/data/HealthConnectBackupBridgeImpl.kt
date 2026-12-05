@@ -198,12 +198,13 @@ class HealthConnectBackupBridgeImpl : IHealthConnectBackupBridge.Stub() {
                 val svc = svcRef
                 val userHandle = userHandleRef
                 if (svc != null && userHandle != null) {
-                    runCatching {
+                    try {
                         svc.javaClass.getMethod(
                             "configureScheduledExport",
                             Class.forName(CLS_SCHEDULED_EXPORT_SETTINGS),
                             UserHandle::class.java
                         ).invoke(svc, null, userHandle)
+                    } catch (_: Exception) {
                     }
                 }
             }
@@ -237,8 +238,14 @@ class HealthConnectBackupBridgeImpl : IHealthConnectBackupBridge.Stub() {
             val exportImportDir = File(hcExportImportDir(userId))
             if (!exportImportDir.isDirectory) {
                 exportImportDir.mkdirs()
-                runCatching { Os.chown(exportImportDir.absolutePath, SYSTEM_UID, SYSTEM_UID) }
-                runCatching { Os.chmod(exportImportDir.absolutePath, 448) } // 0700
+                try {
+                    Os.chown(exportImportDir.absolutePath, SYSTEM_UID, SYSTEM_UID)
+                } catch (_: Exception) {
+                }
+                try {
+                    Os.chmod(exportImportDir.absolutePath, 448) // 0700
+                } catch (_: Exception) {
+                }
             }
 
             val zipFile = File(exportImportDir, STAGED_IMPORT_ZIP_NAME)
@@ -250,8 +257,9 @@ class HealthConnectBackupBridgeImpl : IHealthConnectBackupBridge.Stub() {
 
             Os.chown(zipFile.absolutePath, SYSTEM_UID, SYSTEM_UID)
             Os.chmod(zipFile.absolutePath, 384) // 0600
-            runCatching {
+            try {
                 Runtime.getRuntime().exec(arrayOf("restorecon", zipFile.absolutePath)).waitFor()
+            } catch (_: Exception) {
             }
 
             if (cancelled.get()) return errorJson(ERR_CANCELLED)
@@ -317,8 +325,9 @@ class HealthConnectBackupBridgeImpl : IHealthConnectBackupBridge.Stub() {
                 false
             }
             if (!applied) {
-                runCatching {
+                try {
                     Runtime.getRuntime().exec(arrayOf("chcon", context, target.absolutePath)).waitFor()
+                } catch (_: Exception) {
                 }
             }
         }

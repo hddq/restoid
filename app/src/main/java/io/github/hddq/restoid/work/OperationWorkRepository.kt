@@ -11,6 +11,7 @@ import io.github.hddq.restoid.data.OperationRuntimeRepository
 import io.github.hddq.restoid.data.OperationRuntimeState
 import io.github.hddq.restoid.data.OperationType
 import io.github.hddq.restoid.ui.shared.OperationProgress
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -74,7 +75,12 @@ class OperationWorkRepository(
         repositoryScope.launch {
             workManager.cancelUniqueWork(OperationWorkContract.UNIQUE_WORK_NAME)
             workManager.cancelAllWorkByTag(OperationWorkContract.TAG_HEAVY_OPERATION)
-            runCatching { Shell.getCachedShell()?.close() }
+            try {
+                Shell.getCachedShell()?.close()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+            }
             finalizeCancellationIfNeeded(operationType)
         }
     }
@@ -82,13 +88,24 @@ class OperationWorkRepository(
     fun forceStopCurrentOperation() {
         repositoryScope.launch {
             enqueueMutex.withLock {
-                runCatching {
+                try {
                     workManager.cancelUniqueWork(OperationWorkContract.UNIQUE_WORK_NAME).result.get()
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
                 }
-                runCatching {
+                try {
                     workManager.cancelAllWorkByTag(OperationWorkContract.TAG_HEAVY_OPERATION).result.get()
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
                 }
-                runCatching { Shell.getCachedShell()?.close() }
+                try {
+                    Shell.getCachedShell()?.close()
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                }
                 runtimeRepository.forceClear()
             }
         }

@@ -1,6 +1,7 @@
 package io.github.hddq.restoid.data
 
 import com.topjohnwu.superuser.Shell
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -32,7 +33,12 @@ class RootRepository(
             }
 
             val granted = withContext(Dispatchers.IO) {
-                runCatching { closeCachedShell() }
+                try {
+                    closeCachedShell()
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                }
                 runCatching { probeRootShell() }.getOrDefault(false)
             }
             _hasRoot.value = granted

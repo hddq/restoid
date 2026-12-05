@@ -12,6 +12,7 @@ import io.github.hddq.restoid.R
 import io.github.hddq.restoid.RestoidApplication
 import io.github.hddq.restoid.data.LocalRepository
 import io.github.hddq.restoid.model.TaskPreset
+import kotlinx.coroutines.CancellationException
 
 class PresetIntentReceiver : BroadcastReceiver() {
 
@@ -93,7 +94,12 @@ class PresetIntentWorker(
                     return if (runAttemptCount < MAX_ENQUEUE_RETRY_ATTEMPTS) Result.retry() else Result.failure()
                 }
                 app.taskPresetRepository.updateLastRunTimestamp(repoId, resolution.preset.id)
-                runCatching { app.appUpdateManager.checkForUpdatesInBackgroundIfDue() }
+                try {
+                    app.appUpdateManager.checkForUpdatesInBackgroundIfDue()
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                }
                 Result.success()
             }
 

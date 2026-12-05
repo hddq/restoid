@@ -147,7 +147,10 @@ class ResticBinaryManager(
             }
         }
 
-        runCatching { Log.w("ResticBinMgr", "Bundled binary $libraryName missing in ${nativeLibDir.absolutePath}") }
+        try {
+            Log.w("ResticBinMgr", "Bundled binary $libraryName missing in ${nativeLibDir.absolutePath}")
+        } catch (_: Exception) {
+        }
         return directBinary
     }
 }
