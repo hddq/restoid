@@ -314,17 +314,9 @@ class PresetsViewModel(
         }
     }
 
-    private fun RunTasksConfig.hasBackup() =
-        backupEnabled || customDirectories.isNotEmpty() || deviceData.anyEnabled()
-
     /** Returns true and shows the warning if another backup preset uses the same tag set. */
     private suspend fun warnIfTagsShared(repoId: String, preset: TaskPreset, action: SharedTagsAction): Boolean {
-        if (!preset.config.hasBackup()) return false
-        val tags = BackupTagRules.sanitizeBackupTags(preset.config.backupTags).toSet()
-        val shared = taskPresetRepository.getPresets(repoId).any {
-            it.id != preset.id && it.config.hasBackup() &&
-                BackupTagRules.sanitizeBackupTags(it.config.backupTags).toSet() == tags
-        }
+        val shared = sharesBackupTags(preset, taskPresetRepository.getPresets(repoId))
         if (shared) _addEditState.update { it.copy(pendingSharedTagsAction = action, isSaving = false) }
         return shared
     }
@@ -656,4 +648,17 @@ internal fun hasPresetChanges(
     initial: AddEditPresetUiState
 ): Boolean {
     return current.name != initial.name || hasTaskConfigChanges(current.editor, initial.editor)
+}
+
+private fun RunTasksConfig.hasBackup() =
+    backupEnabled || customDirectories.isNotEmpty() || deviceData.anyEnabled()
+
+/** True if [preset] backs something up and another backup preset in [presets] has the same tag set. */
+internal fun sharesBackupTags(preset: TaskPreset, presets: List<TaskPreset>): Boolean {
+    if (!preset.config.hasBackup()) return false
+    val tags = BackupTagRules.sanitizeBackupTags(preset.config.backupTags).toSet()
+    return presets.any {
+        it.id != preset.id && it.config.hasBackup() &&
+            BackupTagRules.sanitizeBackupTags(it.config.backupTags).toSet() == tags
+    }
 }
