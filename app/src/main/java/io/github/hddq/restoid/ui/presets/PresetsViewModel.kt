@@ -223,15 +223,19 @@ class PresetsViewModel(
         editorController.loadAvailableTags(currentSelectedRepoId())
     }
 
-    fun startEditPreset(preset: TaskPreset) {
+    /** With [asCopy], opens an unsaved copy of [preset] that is only created on save. */
+    fun startEditPreset(preset: TaskPreset, asCopy: Boolean = false) {
         val sessionId = ++addEditSessionId
-        val linkedSchedules = _uiState.value.schedulesByPresetId[preset.id].orEmpty()
-        _addEditState.value = AddEditPresetUiState(
-            id = preset.id,
-            name = preset.name,
-            lastRunTimestamp = preset.lastRunTimestamp,
-            linkedSchedules = linkedSchedules
-        )
+        _addEditState.value = if (asCopy) {
+            AddEditPresetUiState(name = application.getString(R.string.preset_copy_name_format, preset.name))
+        } else {
+            AddEditPresetUiState(
+                id = preset.id,
+                name = preset.name,
+                lastRunTimestamp = preset.lastRunTimestamp,
+                linkedSchedules = _uiState.value.schedulesByPresetId[preset.id].orEmpty()
+            )
+        }
         editorController.applyRunTasksConfig(
             config = preset.config,
             reloadApps = true,
@@ -362,30 +366,6 @@ class PresetsViewModel(
             _addEditState.update { it.copy(id = saved.id, isSaving = false) }
             initialState = state.copy(id = saved.id, isSaving = false)
             _uiEvents.emit(PresetsUiEvent.NavigateBack(savedPresetId = saved.id))
-        }
-    }
-
-    fun duplicatePreset(preset: TaskPreset) {
-        val repoKey = _uiState.value.selectedRepoKey ?: return
-        val repoId = repositoriesRepository.getRepositoryByKey(repoKey)?.id ?: return
-        val copyName = application.getString(R.string.preset_copy_name_format, preset.name)
-
-        viewModelScope.launch {
-            val duplicated = taskPresetRepository.duplicatePreset(repoId, preset.id, copyName)
-            if (duplicated != null) {
-                loadPresets()
-                Toast.makeText(
-                    application,
-                    application.getString(R.string.toast_preset_duplicated),
-                    Toast.LENGTH_SHORT
-                ).show()
-            } else {
-                Toast.makeText(
-                    application,
-                    application.getString(R.string.toast_preset_save_failed),
-                    Toast.LENGTH_LONG
-                ).show()
-            }
         }
     }
 

@@ -7,7 +7,6 @@ import io.github.hddq.restoid.work.RunTasksWorkRequest
 import io.github.hddq.restoid.work.toWorkRequest
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import java.util.UUID
 
 class TaskPresetRepository internal constructor(
     private val metadataRepository: MetadataRepository,
@@ -57,16 +56,6 @@ class TaskPresetRepository internal constructor(
             return null
         }
         return presetToSave
-    }
-
-    suspend fun duplicatePreset(repoId: String, presetId: String, copyName: String): TaskPreset? = mutationMutex.withLock {
-        val original = getPresetById(repoId, presetId) ?: return@withLock null
-        val duplicated = original.copy(
-            id = UUID.randomUUID().toString(),
-            name = copyName,
-            lastRunTimestamp = null
-        )
-        savePresetLocked(repoId, duplicated)
     }
 
     suspend fun deletePreset(repoId: String, presetId: String): Int? = mutationMutex.withLock {

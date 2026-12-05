@@ -121,6 +121,7 @@ import java.util.Locale
 fun PresetsScreen(
     viewModel: PresetsViewModel,
     onEditPreset: (TaskPreset) -> Unit,
+    onDuplicatePreset: (TaskPreset) -> Unit,
     onNavigateToOperationProgress: () -> Unit,
     modifier: Modifier = Modifier,
     contentPadding: PaddingValues = PaddingValues(0.dp)
@@ -160,7 +161,7 @@ fun PresetsScreen(
         allowExternalIntents = allowExternalIntents,
         onEditPreset = onEditPreset,
         onRunPresetNow = viewModel::runPresetNow,
-        onDuplicatePreset = viewModel::duplicatePreset,
+        onDuplicatePreset = onDuplicatePreset,
         onShowIntentDetails = { presetForIntentDetails = it },
         onRequestDeletePreset = { presetToDelete = it },
         modifier = modifier,
