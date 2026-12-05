@@ -243,7 +243,7 @@ internal fun SnapshotDetailsContent(
     ) {
         when {
             isLoading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { LoadingIndicator() }
-            error != null -> Text(stringResource(R.string.error_with_message, error ?: ""), color = MaterialTheme.colorScheme.error)
+            error != null -> Text(stringResource(R.string.error_with_message, error), color = MaterialTheme.colorScheme.error)
             snapshot != null -> {
                 val customDirs = metadata?.customDirectories ?: emptyMap()
                 val dirsList = customDirs.toList()
@@ -271,7 +271,7 @@ internal fun SnapshotDetailsContent(
                 ) {
                     item(key = "header", contentType = "header") {
                         SnapshotDetailsHeader(
-                            snapshot = snapshot!!,
+                            snapshot = snapshot,
                             availableTags = availableTags,
                             modifier = Modifier.padding(bottom = 14.dp)
                         )

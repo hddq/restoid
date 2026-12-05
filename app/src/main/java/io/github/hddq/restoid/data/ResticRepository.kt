@@ -821,7 +821,7 @@ class ResticRepository(
             environmentVariables = environmentVariables,
             resticOptions = resticOptions,
             stdin = newPassword
-        ).map { Unit }
+        ).map { }
     }
 
     suspend fun restore(

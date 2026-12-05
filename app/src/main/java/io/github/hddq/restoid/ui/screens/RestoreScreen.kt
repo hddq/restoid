@@ -914,7 +914,7 @@ internal fun RestoreDeviceDataConfigContent(
             onToggleAllCategories = { onToggleAllSettingsCategories(snapshotSettingsCategoryKeys) },
             onToggleCategory = { key -> onToggleSettingsCategory(key, snapshotSettingsCategoryKeys) },
             onDismissRequest = { showAndroidSettingsOptionsSheet = false },
-            categoryCounts = androidSettingsMetadata?.categoryCounts
+            categoryCounts = androidSettingsMetadata.categoryCounts
         )
     }
 }
