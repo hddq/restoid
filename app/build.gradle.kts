@@ -1,3 +1,6 @@
+import com.android.build.api.variant.BuildConfigField
+import org.gradle.api.provider.Provider
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
@@ -47,6 +50,42 @@ fun escapeBuildConfigString(value: String): String = buildString(value.length + 
             '\n' -> append("\\n")
             else -> append(ch)
         }
+    }
+}
+
+fun gitOutputProvider(vararg args: String): Provider<String> = providers.exec {
+    commandLine("git", *args)
+    workingDir = rootProject.projectDir
+    isIgnoreExitValue = true
+}.let { execOutput ->
+    execOutput.result.zip(execOutput.standardOutput.asText) { result, stdout ->
+        if (result.exitValue == 0) stdout.trim() else ""
+    }
+}
+
+val gitHeadBranch: Provider<String> = gitOutputProvider("rev-parse", "--abbrev-ref", "HEAD")
+val gitShortSha: Provider<String> = gitOutputProvider("rev-parse", "--short", "HEAD")
+val ciHeadRef: Provider<String> = providers.environmentVariable("GITHUB_HEAD_REF")
+    .map { it.trim() }
+    .filter { it.isNotEmpty() }
+val ciBranchRef: Provider<String> = providers.environmentVariable("GITHUB_REF_TYPE")
+    .zip(providers.environmentVariable("GITHUB_REF_NAME")) { refType, refName ->
+        if (refType == "branch") refName.trim() else ""
+    }
+    .filter { it.isNotEmpty() }
+
+val debugBuildGitBranch: Provider<String> = gitHeadBranch.flatMap { branch ->
+    if (branch.isNotEmpty() && branch != "HEAD") {
+        providers.provider { branch }
+    } else {
+        ciHeadRef
+            .orElse(ciBranchRef)
+            .orElse(
+                gitShortSha
+                    .filter { it.isNotEmpty() }
+                    .map { sha -> "detached@$sha" }
+            )
+            .orElse("")
     }
 }
 
@@ -170,6 +209,17 @@ android {
 
 androidComponents {
     onVariants { variant ->
+        val gitBranchField = if (variant.buildType == "debug") {
+            debugBuildGitBranch.map { branch ->
+                BuildConfigField("String", "\"${escapeBuildConfigString(branch)}\"", "Git branch for debug builds")
+            }
+        } else {
+            providers.provider {
+                BuildConfigField("String", "\"\"", null)
+            }
+        }
+        variant.buildConfigFields?.put("BUILD_GIT_BRANCH", gitBranchField)
+
         variant.outputs.forEach { output ->
             val abi = output.filters
                 .find { it.filterType.name == "ABI" }
