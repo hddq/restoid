@@ -97,8 +97,6 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -169,6 +167,7 @@ import io.github.hddq.restoid.model.ContactAccountInfo
 import io.github.hddq.restoid.work.ExclusionConflict
 import io.github.hddq.restoid.ui.components.BackupTagPickerSheet
 import io.github.hddq.restoid.ui.components.ExpressiveCardGroup
+import io.github.hddq.restoid.ui.components.ExpressiveCallout
 import io.github.hddq.restoid.ui.components.ExpressiveSectionHeader
 import io.github.hddq.restoid.ui.components.PullToRefreshBox
 import io.github.hddq.restoid.ui.components.expressiveListItemColors
@@ -1281,9 +1280,9 @@ fun ForgetDryRunScreen(
                                     .padding(vertical = 8.dp),
                                 verticalArrangement = Arrangement.spacedBy(12.dp)
                             ) {
-                                ForgetHostStatusCard(
+                                ExpressiveCallout(
                                     icon = Icons.Outlined.WarningAmber,
-                                    text = error,
+                                    headline = error,
                                     containerColor = MaterialTheme.colorScheme.errorContainer,
                                     contentColor = MaterialTheme.colorScheme.onErrorContainer
                                 )
@@ -1587,9 +1586,9 @@ private fun ForgetHostsBottomSheet(
             ) {
                 Column {
                     Spacer(Modifier.height(12.dp))
-                    ForgetHostStatusCard(
+                    ExpressiveCallout(
                         icon = Icons.Outlined.WarningAmber,
-                        text = hostsError.orEmpty(),
+                        headline = hostsError.orEmpty(),
                         containerColor = MaterialTheme.colorScheme.tertiaryContainer,
                         contentColor = MaterialTheme.colorScheme.onTertiaryContainer
                     )
@@ -1603,9 +1602,9 @@ private fun ForgetHostsBottomSheet(
             ) {
                 Column {
                     Spacer(Modifier.height(12.dp))
-                    ForgetHostStatusCard(
+                    ExpressiveCallout(
                         icon = Icons.Outlined.Info,
-                        text = stringResource(R.string.forget_hosts_not_loaded_hint),
+                        headline = stringResource(R.string.forget_hosts_not_loaded_hint),
                         containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                         contentColor = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -1879,44 +1878,6 @@ private fun ForgetHostItemRow(
             }
         }
     )
-}
-
-@Composable
-private fun ForgetHostStatusCard(
-    icon: ImageVector,
-    text: String,
-    containerColor: androidx.compose.ui.graphics.Color,
-    contentColor: androidx.compose.ui.graphics.Color,
-    modifier: Modifier = Modifier
-) {
-    Card(
-        modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(20.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = containerColor,
-            contentColor = contentColor
-        )
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(16.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = contentColor,
-                modifier = Modifier.size(20.dp)
-            )
-            Text(
-                text = text,
-                style = MaterialTheme.typography.bodySmall,
-                color = contentColor
-            )
-        }
-    }
 }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -2470,9 +2431,12 @@ fun ExclusionConflictWarningCard(
         val hasMore = displayConflicts.size > maxInitial
         val visibleConflicts = if (expanded || !hasMore) displayConflicts else displayConflicts.take(maxInitial)
 
-        Card(
+        ExpressiveCallout(
+            icon = Icons.Outlined.WarningAmber,
+            headline = stringResource(R.string.warning_exclusion_conflict_header),
+            containerColor = MaterialTheme.colorScheme.tertiaryContainer,
+            contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
             modifier = Modifier
-                .fillMaxWidth()
                 .padding(bottom = 16.dp)
                 .animateContentSize()
                 .then(
@@ -2481,64 +2445,35 @@ fun ExclusionConflictWarningCard(
                     } else {
                         Modifier
                     }
-                ),
-            shape = androidx.compose.foundation.shape.RoundedCornerShape(20.dp),
-            colors = CardDefaults.cardColors(
-                containerColor = MaterialTheme.colorScheme.tertiaryContainer,
-                contentColor = MaterialTheme.colorScheme.onTertiaryContainer
-            )
-        ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(16.dp),
-                verticalAlignment = Alignment.Top,
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                Icon(
-                    imageVector = Icons.Outlined.WarningAmber,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onTertiaryContainer,
-                    modifier = Modifier.size(24.dp)
                 )
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                visibleConflicts.forEach { conflict ->
+                    val appName = conflict.app.name.ifBlank { conflict.app.packageName }
                     Text(
-                        text = stringResource(R.string.warning_exclusion_conflict_header),
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onTertiaryContainer
+                        text = buildAnnotatedString {
+                            append("• ")
+                            withStyle(SpanStyle(fontWeight = FontWeight.Bold)) {
+                                append(appName)
+                            }
+                            append(" — ")
+                            append(conflict.conflictingPath)
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.9f)
                     )
-                    visibleConflicts.forEach { conflict ->
-                        val appName = conflict.app.name.ifBlank { conflict.app.packageName }
-                        Text(
-                            text = buildAnnotatedString {
-                                append("• ")
-                                withStyle(SpanStyle(fontWeight = FontWeight.Bold)) {
-                                    append(appName)
-                                }
-                                append(" — ")
-                                append(conflict.conflictingPath)
-                            },
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.9f)
-                        )
-                    }
-                    if (hasMore) {
-                        Text(
-                            text = if (!expanded) {
-                                stringResource(R.string.warning_exclusion_conflict_show_more, displayConflicts.size - maxInitial)
-                            } else {
-                                stringResource(R.string.warning_exclusion_conflict_show_less)
-                            },
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.onTertiaryContainer,
-                            modifier = Modifier.padding(top = 2.dp, bottom = 2.dp)
-                        )
-                    }
+                }
+                if (hasMore) {
+                    Text(
+                        text = if (!expanded) {
+                            stringResource(R.string.warning_exclusion_conflict_show_more, displayConflicts.size - maxInitial)
+                        } else {
+                            stringResource(R.string.warning_exclusion_conflict_show_less)
+                        },
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.padding(top = 2.dp, bottom = 2.dp)
+                    )
                 }
             }
         }
