@@ -398,52 +398,6 @@ fun FolderPickerSheet(
 
             Spacer(modifier = Modifier.height(12.dp))
 
-            SegmentedListItem(
-                checked = showHidden,
-                onCheckedChange = { showHidden = it },
-                enabled = !atRoots,
-                shapes = ListItemDefaults.segmentedShapes(index = 0, count = 1)
-                    .let { it.copy(selectedShape = it.shape) },
-                verticalAlignment = Alignment.CenterVertically,
-                colors = expressiveListItemColors(
-                    selectedContainerColor = MaterialTheme.colorScheme.surfaceContainer,
-                    selectedContentColor = MaterialTheme.colorScheme.onSurface
-                ),
-                leadingContent = {
-                    Icon(
-                        imageVector = if (showHidden) Icons.Outlined.Visibility else Icons.Outlined.VisibilityOff,
-                        contentDescription = null
-                    )
-                },
-                trailingContent = {
-                    Switch(
-                        checked = showHidden,
-                        onCheckedChange = null,
-                        enabled = !atRoots,
-                        thumbContent = if (showHidden) {
-                            {
-                                Icon(
-                                    imageVector = Icons.Filled.Check,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(SwitchDefaults.IconSize)
-                                )
-                            }
-                        } else {
-                            null
-                        }
-                    )
-                },
-                content = {
-                    Text(
-                        stringResource(
-                            if (allowFiles) R.string.folder_browser_show_hidden_items else R.string.folder_browser_show_hidden
-                        )
-                    )
-                }
-            )
-
-            Spacer(modifier = Modifier.height(12.dp))
-
             AnimatedContent(
                 targetState = viewState,
                 contentKey = { it.atRoots to it.path },
@@ -460,7 +414,7 @@ fun FolderPickerSheet(
                 label = "FolderBrowserListTransition"
             ) { state ->
                 when {
-                    state.isLoading -> {
+                    state.atRoots && state.isLoading -> {
                         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                             LoadingIndicator()
                         }
@@ -506,28 +460,87 @@ fun FolderPickerSheet(
                         }
                     }
 
-                    state.entries.isNullOrEmpty() -> {
-                        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                            ExpressiveEmptyState(
-                                icon = if (state.entries == null) Icons.Outlined.FolderOff else Icons.Outlined.Folder,
-                                title = stringResource(
-                                    when {
-                                        state.entries == null -> R.string.folder_browser_cannot_list
-                                        allowFiles -> R.string.folder_browser_empty_items
-                                        else -> R.string.folder_browser_empty
-                                    }
-                                )
-                            )
-                        }
-                    }
-
                     else -> {
-                        val entries = state.entries
+                        val entries = state.entries.orEmpty()
                         LazyColumn(
                             modifier = Modifier.fillMaxSize(),
                             verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)
                         ) {
-                            itemsIndexed(entries, key = { _, entry -> entry.name }) { index, entry ->
+                            item(key = "show_hidden") {
+                                SegmentedListItem(
+                                    checked = showHidden,
+                                    onCheckedChange = { showHidden = it },
+                                    shapes = ListItemDefaults.segmentedShapes(index = 0, count = 1)
+                                        .let { it.copy(selectedShape = it.shape) },
+                                    modifier = Modifier.padding(bottom = 12.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    colors = expressiveListItemColors(
+                                        selectedContainerColor = MaterialTheme.colorScheme.surfaceContainer,
+                                        selectedContentColor = MaterialTheme.colorScheme.onSurface
+                                    ),
+                                    leadingContent = {
+                                        Icon(
+                                            imageVector = if (showHidden) Icons.Outlined.Visibility else Icons.Outlined.VisibilityOff,
+                                            contentDescription = null
+                                        )
+                                    },
+                                    trailingContent = {
+                                        Switch(
+                                            checked = showHidden,
+                                            onCheckedChange = null,
+                                            thumbContent = if (showHidden) {
+                                                {
+                                                    Icon(
+                                                        imageVector = Icons.Filled.Check,
+                                                        contentDescription = null,
+                                                        modifier = Modifier.size(SwitchDefaults.IconSize)
+                                                    )
+                                                }
+                                            } else {
+                                                null
+                                            }
+                                        )
+                                    },
+                                    content = {
+                                        Text(
+                                            stringResource(
+                                                if (allowFiles) R.string.folder_browser_show_hidden_items else R.string.folder_browser_show_hidden
+                                            )
+                                        )
+                                    }
+                                )
+                            }
+
+                            if (state.isLoading) {
+                                item(key = "loading") {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillParentMaxWidth()
+                                            .padding(vertical = 48.dp),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        LoadingIndicator()
+                                    }
+                                }
+                            } else if (entries.isEmpty()) {
+                                item(key = "empty") {
+                                    ExpressiveEmptyState(
+                                        icon = if (state.entries == null) Icons.Outlined.FolderOff else Icons.Outlined.Folder,
+                                        title = stringResource(
+                                            when {
+                                                state.entries == null -> R.string.folder_browser_cannot_list
+                                                allowFiles -> R.string.folder_browser_empty_items
+                                                else -> R.string.folder_browser_empty
+                                            }
+                                        ),
+                                        modifier = Modifier
+                                            .fillParentMaxWidth()
+                                            .padding(vertical = 48.dp)
+                                    )
+                                }
+                            }
+
+                            itemsIndexed(entries, key = { _, entry -> "entry_${entry.name}" }) { index, entry ->
                                 SegmentedListItem(
                                     onClick = {
                                         val childPath = File(state.path, entry.name).absolutePath
@@ -565,21 +578,22 @@ fun FolderPickerSheet(
                 }
             }
 
-            Spacer(modifier = Modifier.height(16.dp))
-            val selectButtonHeight = ButtonDefaults.MediumContainerHeight
-            Button(
-                onClick = { onSelectPath(currentPath) },
-                enabled = !atRoots,
-                shapes = ButtonDefaults.shapesFor(selectButtonHeight),
-                contentPadding = ButtonDefaults.contentPaddingFor(selectButtonHeight),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = selectButtonHeight)
-            ) {
-                Text(
-                    text = stringResource(R.string.folder_browser_select_this_folder),
-                    style = ButtonDefaults.textStyleFor(selectButtonHeight)
-                )
+            if (!atRoots) {
+                Spacer(modifier = Modifier.height(16.dp))
+                val selectButtonHeight = ButtonDefaults.MediumContainerHeight
+                Button(
+                    onClick = { onSelectPath(currentPath) },
+                    shapes = ButtonDefaults.shapesFor(selectButtonHeight),
+                    contentPadding = ButtonDefaults.contentPaddingFor(selectButtonHeight),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = selectButtonHeight)
+                ) {
+                    Text(
+                        text = stringResource(R.string.folder_browser_select_this_folder),
+                        style = ButtonDefaults.textStyleFor(selectButtonHeight)
+                    )
+                }
             }
         }
     }
