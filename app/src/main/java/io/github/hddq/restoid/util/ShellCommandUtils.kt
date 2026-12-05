@@ -1,5 +1,8 @@
 package io.github.hddq.restoid.util
 
+import com.topjohnwu.superuser.Shell
+import java.io.File
+
 private val ENV_NAME_REGEX = Regex("^[A-Za-z_][A-Za-z0-9_]*$")
 private val RESTIC_OPTION_NAME_REGEX = Regex("^[A-Za-z0-9_.-]+$")
 
@@ -38,6 +41,39 @@ fun buildResticOptionFlags(options: Map<String, String>): String {
         .joinToString(" ") { (name, value) ->
             "-o ${shellQuote("$name=$value")}"
         }
+}
+
+/** Root and non-root shells use separate restic caches so cache file ownership never conflicts. */
+fun resticCacheDir(appCacheDir: File): String {
+    return File(appCacheDir, if (Shell.getShell().isRoot) "restic" else "restic-user").absolutePath
+}
+
+/**
+ * Builds a full restic invocation. [subcommand] is appended verbatim, so callers must
+ * shell-quote any values inside it.
+ */
+fun buildResticCommand(
+    resticPath: String,
+    repoPath: String,
+    passwordFilePath: String,
+    cacheDir: String,
+    subcommand: String,
+    environmentVariables: Map<String, String> = emptyMap(),
+    resticOptions: Map<String, String> = emptyMap(),
+    retryLock: Boolean = true,
+    timeoutSeconds: Int? = null
+): String = buildString {
+    val envPrefix = buildShellEnvironmentPrefix(environmentVariables)
+    if (envPrefix.isNotEmpty()) append(envPrefix).append(' ')
+    append("RESTIC_PASSWORD_FILE=").append(shellQuote(passwordFilePath)).append(' ')
+    append("RESTIC_CACHE_DIR=").append(shellQuote(cacheDir)).append(' ')
+    if (timeoutSeconds != null) append("timeout ").append(timeoutSeconds).append("s ")
+    append(shellQuote(resticPath)).append(' ')
+    if (retryLock) append("--retry-lock 5s ")
+    val optionFlags = buildResticOptionFlags(resticOptions)
+    if (optionFlags.isNotEmpty()) append(optionFlags).append(' ')
+    append("-r ").append(shellQuote(repoPath)).append(' ')
+    append(subcommand)
 }
 
 fun buildResticExcludeFlags(excludePatterns: List<String>): String {

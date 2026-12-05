@@ -4,11 +4,10 @@ import android.content.Context
 import com.topjohnwu.superuser.CallbackList
 import com.topjohnwu.superuser.Shell
 import io.github.hddq.restoid.R
-import io.github.hddq.restoid.util.buildResticOptionFlags
-import io.github.hddq.restoid.util.buildShellEnvironmentPrefix
+import io.github.hddq.restoid.util.buildResticCommand
 import io.github.hddq.restoid.util.isValidEnvironmentVariableName
 import io.github.hddq.restoid.util.isValidResticOptionName
-import io.github.hddq.restoid.util.shellQuote
+import io.github.hddq.restoid.util.resticCacheDir
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -64,21 +63,16 @@ class ResticExecutor(
             try {
                 passwordFile.writeText(password)
 
-                val envPrefix = buildShellEnvironmentPrefix(environmentVariables)
-                val optionFlags = buildResticOptionFlags(resticOptions)
-
-                // Construct the full command
                 // We use RESTIC_PASSWORD_FILE env var to avoid leaking password in process list
-                val fullCommand = buildString {
-                    if (envPrefix.isNotEmpty()) append(envPrefix).append(' ')
-                    append("RESTIC_PASSWORD_FILE=").append(shellQuote(passwordFile.absolutePath)).append(' ')
-                    append("RESTIC_CACHE_DIR=").append(shellQuote(File(context.cacheDir, if (com.topjohnwu.superuser.Shell.getShell().isRoot) "restic" else "restic-user").absolutePath)).append(' ')
-                    append(shellQuote(resticPath)).append(' ')
-                    append("--retry-lock 5s ")
-                    if (optionFlags.isNotEmpty()) append(optionFlags).append(' ')
-                    append("-r ").append(shellQuote(repoPath)).append(' ')
-                    append(command)
-                }
+                val fullCommand = buildResticCommand(
+                    resticPath = resticPath,
+                    repoPath = repoPath,
+                    passwordFilePath = passwordFile.absolutePath,
+                    cacheDir = resticCacheDir(context.cacheDir),
+                    subcommand = command,
+                    environmentVariables = environmentVariables,
+                    resticOptions = resticOptions
+                )
 
                 val shellTask = Shell.cmd(fullCommand)
 

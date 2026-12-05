@@ -10,6 +10,56 @@ import java.nio.file.Files
 class ShellCommandUtilsTest {
 
     @Test
+    fun buildResticCommand_minimal_includesPasswordCacheRetryLockAndRepo() {
+        val command = buildResticCommand(
+            resticPath = "/data/restic",
+            repoPath = "/sdcard/repo",
+            passwordFilePath = "/cache/pass.tmp",
+            cacheDir = "/cache/restic",
+            subcommand = "snapshots --json"
+        )
+        assertEquals(
+            "RESTIC_PASSWORD_FILE='/cache/pass.tmp' RESTIC_CACHE_DIR='/cache/restic' '/data/restic' --retry-lock 5s -r '/sdcard/repo' snapshots --json",
+            command
+        )
+    }
+
+    @Test
+    fun buildResticCommand_allOptions_formatsInOrderAndQuotesValues() {
+        val command = buildResticCommand(
+            resticPath = "/data/res tic",
+            repoPath = "s3:host/bucket's",
+            passwordFilePath = "/cache/pass.tmp",
+            cacheDir = "/cache/restic-user",
+            subcommand = "init",
+            environmentVariables = mapOf("HOME" to "/cache", "AWS_SECRET_ACCESS_KEY" to "a'b"),
+            resticOptions = mapOf("sftp.args" to "-i key"),
+            retryLock = false,
+            timeoutSeconds = 5
+        )
+        assertEquals(
+            "AWS_SECRET_ACCESS_KEY='a'\"'\"'b' HOME='/cache' " +
+                "RESTIC_PASSWORD_FILE='/cache/pass.tmp' RESTIC_CACHE_DIR='/cache/restic-user' " +
+                "timeout 5s '/data/res tic' -o 'sftp.args=-i key' -r 's3:host/bucket'\"'\"'s' init",
+            command
+        )
+    }
+
+    @Test
+    fun buildResticCommand_userEnvironmentCannotOverridePasswordFileOrCacheDir() {
+        val command = buildResticCommand(
+            resticPath = "/data/restic",
+            repoPath = "/repo",
+            passwordFilePath = "/cache/pass.tmp",
+            cacheDir = "/cache/restic",
+            subcommand = "check",
+            environmentVariables = mapOf("RESTIC_PASSWORD_FILE" to "/evil", "RESTIC_CACHE_DIR" to "/evil")
+        )
+        assertTrue(command.indexOf("RESTIC_PASSWORD_FILE='/evil'") < command.indexOf("RESTIC_PASSWORD_FILE='/cache/pass.tmp'"))
+        assertTrue(command.indexOf("RESTIC_CACHE_DIR='/evil'") < command.indexOf("RESTIC_CACHE_DIR='/cache/restic'"))
+    }
+
+    @Test
     fun buildResticExcludeFlags_emptyList_returnsEmptyString() {
         assertEquals("", buildResticExcludeFlags(emptyList()))
     }
