@@ -26,6 +26,7 @@ import io.github.hddq.restoid.ui.shared.AppSortOrder
 import io.github.hddq.restoid.ui.shared.BackupTypes
 import io.github.hddq.restoid.ui.shared.TaskConfigEditorController
 import io.github.hddq.restoid.ui.shared.TaskConfigEditorState
+import io.github.hddq.restoid.ui.shared.TaskConfigEditorOwner
 import io.github.hddq.restoid.ui.shared.hasTaskConfigChanges
 import io.github.hddq.restoid.ui.shared.normalizeForgetHosts
 import io.github.hddq.restoid.ui.shared.toRunTasksConfig
@@ -34,9 +35,12 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -85,10 +89,10 @@ class PresetsViewModel(
     private val shizukuRepository: ShizukuRepository =
         (application as? io.github.hddq.restoid.RestoidApplication)?.shizukuRepository
             ?: ShizukuRepository(registerListeners = false)
-) : ViewModel() {
+) : ViewModel(), TaskConfigEditorOwner {
 
-    val hasRoot = rootRepository.hasRoot
-    val shizukuAccessState = shizukuRepository.accessState
+    override val hasRoot = rootRepository.hasRoot
+    override val shizukuAccessState = shizukuRepository.accessState
     val allowExternalIntents = preferencesRepository.allowExternalIntents
 
     private val _uiState = MutableStateFlow(PresetsUiState())
@@ -96,6 +100,8 @@ class PresetsViewModel(
 
     private val _addEditState = MutableStateFlow(AddEditPresetUiState())
     val addEditState = _addEditState.asStateFlow()
+    override val editorState = _addEditState.map { it.editor }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, _addEditState.value.editor)
 
     private var initialState: AddEditPresetUiState? = null
     private var addEditSessionId: Long = 0L
@@ -104,7 +110,7 @@ class PresetsViewModel(
     private val _uiEvents = MutableSharedFlow<PresetsUiEvent>(extraBufferCapacity = 2)
     val uiEvents: SharedFlow<PresetsUiEvent> = _uiEvents.asSharedFlow()
 
-    private val editorController = TaskConfigEditorController(
+    override val editorController = TaskConfigEditorController(
         application = application,
         scope = viewModelScope,
         rootRepository = rootRepository,
@@ -615,19 +621,19 @@ class PresetsViewModel(
         return editorController.createTag(repoId, name, colorArgb)
     }
 
-    suspend fun createForgetTag(name: String, colorArgb: Int): Result<BackupTag> {
+    override suspend fun createForgetTag(name: String, colorArgb: Int): Result<BackupTag> {
         val repoId = currentSelectedRepoId()
             ?: return Result.failure(IllegalStateException("No repository selected"))
         return editorController.createTag(repoId, name, colorArgb, selectInBackup = false, selectInForget = true)
     }
 
-    suspend fun updateTagColor(name: String, colorArgb: Int): Result<BackupTag> {
+    override suspend fun updateTagColor(name: String, colorArgb: Int): Result<BackupTag> {
         val repoId = currentSelectedRepoId()
             ?: return Result.failure(IllegalStateException("No repository selected"))
         return editorController.updateTagColor(repoId, name, colorArgb)
     }
 
-    suspend fun deleteTag(name: String): Result<Unit> {
+    override suspend fun deleteTag(name: String): Result<Unit> {
         val repoId = currentSelectedRepoId()
             ?: return Result.failure(IllegalStateException("No repository selected"))
         val result = editorController.deleteTag(repoId, name)

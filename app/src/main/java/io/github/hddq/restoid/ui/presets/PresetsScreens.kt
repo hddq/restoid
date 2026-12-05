@@ -87,8 +87,6 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.hddq.restoid.LocalAppBarActions
 import io.github.hddq.restoid.R
-import io.github.hddq.restoid.model.AppInfo
-import io.github.hddq.restoid.model.BackupTag
 import io.github.hddq.restoid.model.Schedule
 import io.github.hddq.restoid.model.TaskPreset
 import io.github.hddq.restoid.ui.components.BackupTagPickerSheet
@@ -102,7 +100,6 @@ import io.github.hddq.restoid.ui.components.SwipeAction
 import io.github.hddq.restoid.ui.components.TasksGuideBottomSheet
 import io.github.hddq.restoid.ui.components.expressiveListItemColors
 import io.github.hddq.restoid.ui.components.swipeActionHint
-import io.github.hddq.restoid.ui.home.SnapshotWithMetadata
 import io.github.hddq.restoid.ui.shared.ExclusionConflictWarningCard
 import io.github.hddq.restoid.ui.shared.TaskRow
 import io.github.hddq.restoid.ui.shared.buildBackupSubtitle
@@ -937,180 +934,5 @@ private fun LinkedScheduleRow(
         onNavigate = onClick,
         shapes = shapes,
         modifier = modifier
-    )
-}
-
-@Composable
-fun PresetBackupConfigScreen(
-    viewModel: PresetsViewModel,
-    modifier: Modifier = Modifier,
-    contentPadding: PaddingValues = PaddingValues(0.dp)
-) {
-    val state by viewModel.addEditState.collectAsStateWithLifecycle()
-    val editor = state.editor
-    io.github.hddq.restoid.ui.shared.BackupConfigScreen(
-        isLoadingApps = editor.isLoadingApps,
-        apps = editor.apps,
-        appBackupTypes = editor.appBackupTypes,
-        backupTypes = editor.backupTypes,
-        onRefreshApps = viewModel::refreshAppsList,
-        onToggleAllApps = viewModel::toggleAllApps,
-        onToggleAppSelection = viewModel::toggleAppSelection,
-        onSetSelectedAppsBackupTypes = viewModel::setSelectedAppsBackupTypes,
-        onSetAppBackupTypes = viewModel::setAppBackupTypes,
-        modifier = modifier,
-        contentPadding = contentPadding,
-        selectAllApps = editor.selectAllApps,
-        onSetSelectAllApps = viewModel::setSelectAllApps
-    )
-}
-
-@Composable
-fun PresetForgetConfigScreen(
-    viewModel: PresetsViewModel,
-    onOpenDryRun: () -> Unit,
-    modifier: Modifier = Modifier,
-    contentPadding: PaddingValues = PaddingValues(0.dp)
-) {
-    val state by viewModel.addEditState.collectAsStateWithLifecycle()
-    val editor = state.editor
-    io.github.hddq.restoid.ui.shared.ForgetConfigScreen(
-        maintenance = editor.maintenance,
-        onKeepLastChange = viewModel::setKeepLast,
-        onKeepDailyChange = viewModel::setKeepDaily,
-        onKeepWeeklyChange = viewModel::setKeepWeekly,
-        onKeepMonthlyChange = viewModel::setKeepMonthly,
-        availableHosts = editor.availableForgetHosts,
-        areRepoSnapshotsLoaded = editor.areRepoSnapshotsLoaded,
-        isLoadingHosts = editor.isLoadingForgetHosts,
-        hostsError = editor.forgetHostsError,
-        onToggleAllHosts = viewModel::toggleAllForgetHosts,
-        onToggleHost = viewModel::toggleForgetHost,
-        onAddHost = viewModel::addCustomForgetHost,
-        onRemoveHost = viewModel::removeCustomForgetHost,
-        onRefreshHosts = { viewModel.refreshForgetHosts(userInitiated = true) },
-        onAutoLoadHosts = { viewModel.refreshForgetHosts(userInitiated = false) },
-        availableTags = editor.availableTags,
-        onToggleForgetTag = viewModel::toggleForgetTag,
-        onForgetGroupByHostChange = viewModel::setForgetGroupByHost,
-        onForgetGroupByTagsChange = viewModel::setForgetGroupByTags,
-        onCreateForgetTag = viewModel::createForgetTag,
-        onUpdateTagColor = viewModel::updateTagColor,
-        onDeleteTag = viewModel::deleteTag,
-        onOpenDryRun = onOpenDryRun,
-        modifier = modifier,
-        contentPadding = contentPadding
-    )
-}
-
-@Composable
-fun PresetForgetDryRunScreen(
-    viewModel: PresetsViewModel,
-    snapshotsWithMetadata: List<SnapshotWithMetadata>,
-    appInfoMap: Map<String, List<AppInfo>>,
-    repoTagsByName: Map<String, BackupTag>,
-    onSnapshotClick: (String) -> Unit,
-    modifier: Modifier = Modifier,
-    contentPadding: PaddingValues = PaddingValues(0.dp)
-) {
-    val state by viewModel.addEditState.collectAsStateWithLifecycle()
-    val editor = state.editor
-    io.github.hddq.restoid.ui.shared.ForgetDryRunScreen(
-        isRunning = editor.isRunningForgetDryRun,
-        result = editor.forgetDryRunResult,
-        error = editor.forgetDryRunError,
-        snapshotsWithMetadata = snapshotsWithMetadata,
-        appInfoMap = appInfoMap,
-        repoTagsByName = repoTagsByName,
-        onRunDryRun = viewModel::runForgetDryRun,
-        onSnapshotClick = onSnapshotClick,
-        modifier = modifier,
-        contentPadding = contentPadding
-    )
-}
-
-@Composable
-fun PresetCheckConfigScreen(
-    viewModel: PresetsViewModel,
-    modifier: Modifier = Modifier,
-    contentPadding: PaddingValues = PaddingValues(0.dp)
-) {
-    val state by viewModel.addEditState.collectAsStateWithLifecycle()
-    io.github.hddq.restoid.ui.shared.CheckConfigScreen(
-        maintenance = state.editor.maintenance,
-        onReadDataChange = viewModel::setReadData,
-        modifier = modifier,
-        contentPadding = contentPadding
-    )
-}
-
-@Composable
-fun PresetCustomDirectoriesConfigScreen(
-    viewModel: PresetsViewModel,
-    modifier: Modifier = Modifier,
-    contentPadding: PaddingValues = PaddingValues(0.dp)
-) {
-    val state by viewModel.addEditState.collectAsStateWithLifecycle()
-    val editor = state.editor
-    io.github.hddq.restoid.ui.shared.CustomDirectoriesConfigScreen(
-        customDirectories = editor.customDirectories,
-        onAddDirectory = viewModel::addCustomDirectory,
-        onToggleDirectory = viewModel::toggleCustomDirectory,
-        onRemoveDirectory = viewModel::removeCustomDirectory,
-        excludedDirectories = editor.excludedCustomDirectories,
-        onAddExcludedDirectory = viewModel::addExcludedCustomDirectory,
-        onToggleExcludedDirectory = viewModel::toggleExcludedCustomDirectory,
-        onRemoveExcludedDirectory = viewModel::removeExcludedCustomDirectory,
-        modifier = modifier,
-        contentPadding = contentPadding
-    )
-}
-
-@Composable
-fun PresetDeviceDataConfigScreen(
-    viewModel: PresetsViewModel,
-    modifier: Modifier = Modifier,
-    contentPadding: PaddingValues = PaddingValues(0.dp)
-) {
-    val state by viewModel.addEditState.collectAsStateWithLifecycle()
-    val hasRoot by viewModel.hasRoot.collectAsStateWithLifecycle()
-    val shizukuAccessState by viewModel.shizukuAccessState.collectAsStateWithLifecycle()
-    val hasShizuku = shizukuAccessState == io.github.hddq.restoid.data.ShizukuAccessState.Granted
-    val editor = state.editor
-    io.github.hddq.restoid.ui.shared.DeviceDataConfigScreen(
-        contactsEnabled = editor.contactsBackupEnabled,
-        selectAllContactAccounts = editor.selectAllContactAccounts,
-        selectedContactAccountKeys = editor.selectedContactAccountKeys,
-        availableContactAccounts = editor.availableContactAccounts,
-        isLoadingContactAccounts = editor.isLoadingContactAccounts,
-        callLogsEnabled = editor.callLogsBackupEnabled,
-        calendarEnabled = editor.calendarBackupEnabled,
-        selectAllCalendars = editor.selectAllCalendars,
-        selectedCalendarKeys = editor.selectedCalendarKeys,
-        availableCalendars = editor.availableCalendars,
-        isLoadingCalendars = editor.isLoadingCalendars,
-        healthConnectEnabled = editor.healthConnectBackupEnabled,
-        androidSettingsEnabled = editor.androidSettingsBackupEnabled,
-        selectAllSettingsCategories = editor.selectAllSettingsCategories,
-        selectedSettingsCategoryKeys = editor.selectedSettingsCategoryKeys,
-        wifiNetworksEnabled = editor.wifiNetworksBackupEnabled,
-        hasRoot = hasRoot,
-        hasShizuku = hasShizuku,
-        onContactsEnabledChange = viewModel::setContactsBackupEnabled,
-        onToggleAllContactAccounts = viewModel::toggleAllContactAccounts,
-        onToggleContactAccount = viewModel::toggleContactAccount,
-        onRefreshContactAccounts = viewModel::refreshContactAccounts,
-        onCallLogsEnabledChange = viewModel::setCallLogsBackupEnabled,
-        onCalendarEnabledChange = viewModel::setCalendarBackupEnabled,
-        onToggleAllCalendars = viewModel::toggleAllCalendars,
-        onToggleCalendar = viewModel::toggleCalendar,
-        onRefreshCalendars = viewModel::refreshCalendars,
-        onHealthConnectEnabledChange = viewModel::setHealthConnectBackupEnabled,
-        onAndroidSettingsEnabledChange = viewModel::setAndroidSettingsBackupEnabled,
-        onToggleAllSettingsCategories = viewModel::toggleAllSettingsCategories,
-        onToggleSettingsCategory = viewModel::toggleSettingsCategory,
-        onWifiNetworksEnabledChange = viewModel::setWifiNetworksBackupEnabled,
-        modifier = modifier,
-        contentPadding = contentPadding
     )
 }
