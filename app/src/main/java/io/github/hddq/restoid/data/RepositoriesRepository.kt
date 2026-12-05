@@ -115,34 +115,34 @@ class RepositoriesRepository(
         _selectedRepository.value = key
     }
 
-    fun getRepositoryPassword(key: String): String? = passwordManager.getPassword(key)
-    fun hasRepositoryPassword(key: String): Boolean = passwordManager.hasPassword(key)
-    fun hasStoredRepositoryPassword(key: String): Boolean = passwordManager.hasStoredPassword(key)
-    fun hasStoredRepositoryPasswordEntry(key: String): Boolean = passwordManager.hasStoredPasswordEntry(key)
-    fun saveRepositoryPasswordTemporary(key: String, password: String) = passwordManager.savePasswordTemporary(key, password)
-    fun saveRepositoryPassword(key: String, password: String) = passwordManager.savePassword(key, password)
-    fun forgetPassword(key: String) = passwordManager.removeStoredPassword(key)
+    fun getRepositoryPassword(key: String): String? = passwordManager.get(Secret.REPOSITORY_PASSWORD, key)
+    fun hasRepositoryPassword(key: String): Boolean = passwordManager.has(Secret.REPOSITORY_PASSWORD, key)
+    fun hasStoredRepositoryPassword(key: String): Boolean = passwordManager.hasStored(Secret.REPOSITORY_PASSWORD, key)
+    fun hasStoredRepositoryPasswordEntry(key: String): Boolean = passwordManager.hasStoredEntry(Secret.REPOSITORY_PASSWORD, key)
+    fun saveRepositoryPasswordTemporary(key: String, password: String) = passwordManager.save(Secret.REPOSITORY_PASSWORD, key, password, persist = false)
+    fun saveRepositoryPassword(key: String, password: String) = passwordManager.save(Secret.REPOSITORY_PASSWORD, key, password)
+    fun forgetPassword(key: String) = passwordManager.remove(Secret.REPOSITORY_PASSWORD, key)
 
-    fun getSftpPassword(key: String): String? = passwordManager.getSftpPassword(key)
-    fun hasSftpPassword(key: String): Boolean = passwordManager.hasSftpPassword(key)
-    fun hasStoredSftpPassword(key: String): Boolean = passwordManager.hasStoredSftpPassword(key)
-    fun saveSftpPasswordTemporary(key: String, password: String) = passwordManager.saveSftpPasswordTemporary(key, password)
-    fun saveSftpPassword(key: String, password: String) = passwordManager.saveSftpPassword(key, password)
-    fun forgetSftpPassword(key: String) = passwordManager.removeStoredSftpPassword(key)
+    fun getSftpPassword(key: String): String? = passwordManager.get(Secret.SFTP_PASSWORD, key)
+    fun hasSftpPassword(key: String): Boolean = passwordManager.has(Secret.SFTP_PASSWORD, key)
+    fun hasStoredSftpPassword(key: String): Boolean = passwordManager.hasStored(Secret.SFTP_PASSWORD, key)
+    fun saveSftpPasswordTemporary(key: String, password: String) = passwordManager.save(Secret.SFTP_PASSWORD, key, password, persist = false)
+    fun saveSftpPassword(key: String, password: String) = passwordManager.save(Secret.SFTP_PASSWORD, key, password)
+    fun forgetSftpPassword(key: String) = passwordManager.remove(Secret.SFTP_PASSWORD, key)
 
-    fun getSftpKey(key: String): String? = passwordManager.getSftpKey(key)
-    fun hasSftpKey(key: String): Boolean = passwordManager.hasSftpKey(key)
-    fun hasStoredSftpKey(key: String): Boolean = passwordManager.hasStoredSftpKey(key)
-    fun saveSftpKeyTemporary(key: String, keyContent: String) = passwordManager.saveSftpKeyTemporary(key, keyContent)
-    fun saveSftpKey(key: String, keyContent: String) = passwordManager.saveSftpKey(key, keyContent)
-    fun getSftpKeyPassphrase(key: String): String? = passwordManager.getSftpKeyPassphrase(key)
-    fun hasSftpKeyPassphrase(key: String): Boolean = passwordManager.hasSftpKeyPassphrase(key)
-    fun hasStoredSftpKeyPassphrase(key: String): Boolean = passwordManager.hasStoredSftpKeyPassphrase(key)
-    fun saveSftpKeyPassphraseTemporary(key: String, passphrase: String) = passwordManager.saveSftpKeyPassphraseTemporary(key, passphrase)
-    fun saveSftpKeyPassphrase(key: String, passphrase: String) = passwordManager.saveSftpKeyPassphrase(key, passphrase)
+    fun getSftpKey(key: String): String? = passwordManager.get(Secret.SFTP_KEY, key)
+    fun hasSftpKey(key: String): Boolean = passwordManager.has(Secret.SFTP_KEY, key)
+    fun hasStoredSftpKey(key: String): Boolean = passwordManager.hasStored(Secret.SFTP_KEY, key)
+    fun saveSftpKeyTemporary(key: String, keyContent: String) = passwordManager.save(Secret.SFTP_KEY, key, keyContent, persist = false)
+    fun saveSftpKey(key: String, keyContent: String) = passwordManager.save(Secret.SFTP_KEY, key, keyContent)
+    fun getSftpKeyPassphrase(key: String): String? = passwordManager.get(Secret.SFTP_KEY_PASSPHRASE, key)
+    fun hasSftpKeyPassphrase(key: String): Boolean = passwordManager.has(Secret.SFTP_KEY_PASSPHRASE, key)
+    fun hasStoredSftpKeyPassphrase(key: String): Boolean = passwordManager.hasStored(Secret.SFTP_KEY_PASSPHRASE, key)
+    fun saveSftpKeyPassphraseTemporary(key: String, passphrase: String) = passwordManager.save(Secret.SFTP_KEY_PASSPHRASE, key, passphrase, persist = false)
+    fun saveSftpKeyPassphrase(key: String, passphrase: String) = passwordManager.save(Secret.SFTP_KEY_PASSPHRASE, key, passphrase)
     fun forgetSftpKey(key: String) {
-        passwordManager.removeStoredSftpKey(key)
-        passwordManager.removeStoredSftpKeyPassphrase(key)
+        passwordManager.remove(Secret.SFTP_KEY, key)
+        passwordManager.remove(Secret.SFTP_KEY_PASSPHRASE, key)
     }
 
     fun hasSftpCredentials(key: String): Boolean {
@@ -166,15 +166,15 @@ class RepositoriesRepository(
     fun hasStoredSftpCredentialsEntry(key: String): Boolean {
         val repo = getRepositoryByKey(key) ?: return false
         return if (repo.sftpKeyAuthRequired) {
-            passwordManager.hasStoredSftpKeyEntry(key) &&
-                (!repo.sftpKeyPassphraseRequired || passwordManager.hasStoredSftpKeyPassphraseEntry(key))
+            passwordManager.hasStoredEntry(Secret.SFTP_KEY, key) &&
+                (!repo.sftpKeyPassphraseRequired || passwordManager.hasStoredEntry(Secret.SFTP_KEY_PASSPHRASE, key))
         } else {
-            passwordManager.hasStoredSftpPasswordEntry(key)
+            passwordManager.hasStoredEntry(Secret.SFTP_PASSWORD, key)
         }
     }
 
-    fun getRestUsername(key: String): String? = passwordManager.getRestUsername(key)
-    fun getRestPassword(key: String): String? = passwordManager.getRestPassword(key)
+    fun getRestUsername(key: String): String? = passwordManager.get(Secret.REST_USERNAME, key)
+    fun getRestPassword(key: String): String? = passwordManager.get(Secret.REST_PASSWORD, key)
 
     fun getRestCredentials(key: String): RestCredentials? {
         val username = getRestUsername(key)
@@ -189,30 +189,30 @@ class RepositoriesRepository(
     fun hasRestCredentials(key: String): Boolean = getRestCredentials(key) != null
 
     fun hasStoredRestCredentials(key: String): Boolean {
-        return passwordManager.hasStoredRestUsername(key) && passwordManager.hasStoredRestPassword(key)
+        return passwordManager.hasStored(Secret.REST_USERNAME, key) && passwordManager.hasStored(Secret.REST_PASSWORD, key)
     }
 
     fun hasStoredRestCredentialsEntry(key: String): Boolean {
-        return passwordManager.hasStoredRestUsernameEntry(key) && passwordManager.hasStoredRestPasswordEntry(key)
+        return passwordManager.hasStoredEntry(Secret.REST_USERNAME, key) && passwordManager.hasStoredEntry(Secret.REST_PASSWORD, key)
     }
 
     fun saveRestCredentialsTemporary(key: String, username: String, password: String) {
-        passwordManager.saveRestUsernameTemporary(key, username)
-        passwordManager.saveRestPasswordTemporary(key, password)
+        passwordManager.save(Secret.REST_USERNAME, key, username, persist = false)
+        passwordManager.save(Secret.REST_PASSWORD, key, password, persist = false)
     }
 
     fun saveRestCredentials(key: String, username: String, password: String) {
-        passwordManager.saveRestUsername(key, username)
-        passwordManager.saveRestPassword(key, password)
+        passwordManager.save(Secret.REST_USERNAME, key, username)
+        passwordManager.save(Secret.REST_PASSWORD, key, password)
     }
 
     fun forgetRestCredentials(key: String) {
-        passwordManager.removeStoredRestUsername(key)
-        passwordManager.removeStoredRestPassword(key)
+        passwordManager.remove(Secret.REST_USERNAME, key)
+        passwordManager.remove(Secret.REST_PASSWORD, key)
     }
 
-    fun getS3AccessKeyId(key: String): String? = passwordManager.getS3AccessKeyId(key)
-    fun getS3SecretAccessKey(key: String): String? = passwordManager.getS3SecretAccessKey(key)
+    fun getS3AccessKeyId(key: String): String? = passwordManager.get(Secret.S3_ACCESS_KEY_ID, key)
+    fun getS3SecretAccessKey(key: String): String? = passwordManager.get(Secret.S3_SECRET_ACCESS_KEY, key)
 
     fun getS3Credentials(key: String): S3Credentials? {
         val accessKeyId = getS3AccessKeyId(key)
@@ -235,26 +235,26 @@ class RepositoriesRepository(
     }
 
     fun hasStoredS3Credentials(key: String): Boolean {
-        return passwordManager.hasStoredS3AccessKeyId(key) && passwordManager.hasStoredS3SecretAccessKey(key)
+        return passwordManager.hasStored(Secret.S3_ACCESS_KEY_ID, key) && passwordManager.hasStored(Secret.S3_SECRET_ACCESS_KEY, key)
     }
 
     fun hasStoredS3CredentialsEntry(key: String): Boolean {
-        return passwordManager.hasStoredS3AccessKeyIdEntry(key) && passwordManager.hasStoredS3SecretAccessKeyEntry(key)
+        return passwordManager.hasStoredEntry(Secret.S3_ACCESS_KEY_ID, key) && passwordManager.hasStoredEntry(Secret.S3_SECRET_ACCESS_KEY, key)
     }
 
     fun saveS3CredentialsTemporary(key: String, accessKeyId: String, secretAccessKey: String) {
-        passwordManager.saveS3AccessKeyIdTemporary(key, accessKeyId)
-        passwordManager.saveS3SecretAccessKeyTemporary(key, secretAccessKey)
+        passwordManager.save(Secret.S3_ACCESS_KEY_ID, key, accessKeyId, persist = false)
+        passwordManager.save(Secret.S3_SECRET_ACCESS_KEY, key, secretAccessKey, persist = false)
     }
 
     fun saveS3Credentials(key: String, accessKeyId: String, secretAccessKey: String) {
-        passwordManager.saveS3AccessKeyId(key, accessKeyId)
-        passwordManager.saveS3SecretAccessKey(key, secretAccessKey)
+        passwordManager.save(Secret.S3_ACCESS_KEY_ID, key, accessKeyId)
+        passwordManager.save(Secret.S3_SECRET_ACCESS_KEY, key, secretAccessKey)
     }
 
     fun forgetS3Credentials(key: String) {
-        passwordManager.removeStoredS3AccessKeyId(key)
-        passwordManager.removeStoredS3SecretAccessKey(key)
+        passwordManager.remove(Secret.S3_ACCESS_KEY_ID, key)
+        passwordManager.remove(Secret.S3_SECRET_ACCESS_KEY, key)
     }
 
     fun getExecutionEnvironmentVariables(key: String): Map<String, String> {
@@ -392,14 +392,7 @@ class RepositoriesRepository(
 
         if (repoToRemoveJson != null && currentJsonSet.remove(repoToRemoveJson)) {
             prefs.edit().putStringSet(REPOS_KEY, currentJsonSet).apply()
-            passwordManager.removePassword(key)
-            passwordManager.removeSftpPassword(key)
-            passwordManager.removeSftpKey(key)
-            passwordManager.removeSftpKeyPassphrase(key)
-            passwordManager.removeRestUsername(key)
-            passwordManager.removeRestPassword(key)
-            passwordManager.removeS3AccessKeyId(key)
-            passwordManager.removeS3SecretAccessKey(key)
+            Secret.entries.forEach { passwordManager.remove(it, key) }
             deleteSftpKeyFile(key)
 
             if (_selectedRepository.value == key) {
@@ -1169,41 +1162,27 @@ class RepositoriesRepository(
     ) {
         saveRepository(repo)
         val key = repositoryKey(repo)
-        if (save) passwordManager.savePassword(key, password)
-        else passwordManager.savePasswordTemporary(key, password)
+        passwordManager.save(Secret.REPOSITORY_PASSWORD, key, password, persist = save)
 
         if (repo.backendType == RepositoryBackendType.SFTP) {
             if (repo.sftpKeyAuthRequired && sftpKey.isNotBlank()) {
-                if (save) passwordManager.saveSftpKey(key, sftpKey)
-                else passwordManager.saveSftpKeyTemporary(key, sftpKey)
+                passwordManager.save(Secret.SFTP_KEY, key, sftpKey, persist = save)
                 if (repo.sftpKeyPassphraseRequired && sftpKeyPassphrase.isNotBlank()) {
-                    if (save) passwordManager.saveSftpKeyPassphrase(key, sftpKeyPassphrase)
-                    else passwordManager.saveSftpKeyPassphraseTemporary(key, sftpKeyPassphrase)
+                    passwordManager.save(Secret.SFTP_KEY_PASSPHRASE, key, sftpKeyPassphrase, persist = save)
                 }
             } else if (!repo.sftpKeyAuthRequired && sftpPassword.isNotBlank()) {
-                if (save) passwordManager.saveSftpPassword(key, sftpPassword)
-                else passwordManager.saveSftpPasswordTemporary(key, sftpPassword)
+                passwordManager.save(Secret.SFTP_PASSWORD, key, sftpPassword, persist = save)
             }
         }
 
         if (repo.backendType == RepositoryBackendType.S3 && s3AccessKeyId.isNotBlank() && s3SecretAccessKey.isNotBlank()) {
-            if (save) {
-                passwordManager.saveS3AccessKeyId(key, s3AccessKeyId)
-                passwordManager.saveS3SecretAccessKey(key, s3SecretAccessKey)
-            } else {
-                passwordManager.saveS3AccessKeyIdTemporary(key, s3AccessKeyId)
-                passwordManager.saveS3SecretAccessKeyTemporary(key, s3SecretAccessKey)
-            }
+            passwordManager.save(Secret.S3_ACCESS_KEY_ID, key, s3AccessKeyId, persist = save)
+            passwordManager.save(Secret.S3_SECRET_ACCESS_KEY, key, s3SecretAccessKey, persist = save)
         }
 
         if (repo.backendType == RepositoryBackendType.REST && restUsername.isNotBlank() && restPassword.isNotBlank()) {
-            if (save) {
-                passwordManager.saveRestUsername(key, restUsername)
-                passwordManager.saveRestPassword(key, restPassword)
-            } else {
-                passwordManager.saveRestUsernameTemporary(key, restUsername)
-                passwordManager.saveRestPasswordTemporary(key, restPassword)
-            }
+            passwordManager.save(Secret.REST_USERNAME, key, restUsername, persist = save)
+            passwordManager.save(Secret.REST_PASSWORD, key, restPassword, persist = save)
         }
 
         loadRepositories()
