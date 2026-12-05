@@ -58,6 +58,18 @@ enum class HomeCredentialPrompt {
     S3_CREDENTIALS
 }
 
+sealed interface CredentialPrompt {
+    val repoKey: String
+    data class Password(override val repoKey: String) : CredentialPrompt
+    data class Sftp(
+        override val repoKey: String,
+        val keyAuthRequired: Boolean,
+        val keyPassphraseRequired: Boolean
+    ) : CredentialPrompt
+    data class Rest(override val repoKey: String) : CredentialPrompt
+    data class S3(override val repoKey: String) : CredentialPrompt
+}
+
 data class HomeUiState(
     val snapshotsWithMetadata: List<SnapshotWithMetadata> = emptyList(),
     val appInfoMap: Map<String, List<AppInfo>> = emptyMap(),
@@ -69,12 +81,7 @@ data class HomeUiState(
     val openPrompt: HomeCredentialPrompt? = null,
     val selectedRepo: String? = null,
     val resticState: ResticState = ResticState.Idle,
-    val showPasswordDialogFor: String? = null,
-    val showSftpPasswordDialogFor: String? = null,
-    val isSftpKeyAuthRequired: Boolean = false,
-    val isSftpKeyPassphraseRequired: Boolean = false,
-    val showRestCredentialsDialogFor: String? = null,
-    val showS3CredentialsDialogFor: String? = null,
+    val credentialPrompt: CredentialPrompt? = null,
     val isRepoReady: Boolean = false,
     val activeOperation: OperationRuntimeState = OperationRuntimeState(),
     val snapshotsPendingForget: List<String> = emptyList(),
@@ -244,10 +251,7 @@ class HomeViewModel(
                         isMissingLocalPermissions = false,
                         authFailure = null,
                         openPrompt = null,
-                        showPasswordDialogFor = null,
-                        showSftpPasswordDialogFor = null,
-                        showRestCredentialsDialogFor = null,
-                        showS3CredentialsDialogFor = null,
+                        credentialPrompt = null,
                         snapshotsPendingForget = emptyList(),
                         selectedSnapshotIds = emptySet(),
                         isForgettingSnapshot = false,
@@ -274,10 +278,7 @@ class HomeViewModel(
                         error = null,
                         authFailure = null,
                         openPrompt = null,
-                        showPasswordDialogFor = null,
-                        showSftpPasswordDialogFor = null,
-                        showRestCredentialsDialogFor = null,
-                        showS3CredentialsDialogFor = null,
+                        credentialPrompt = null,
                         snapshotsPendingForget = emptyList(),
                         selectedSnapshotIds = emptySet(),
                         isForgettingSnapshot = false,
@@ -310,10 +311,7 @@ class HomeViewModel(
                     isMissingLocalPermissions = false,
                     authFailure = null,
                     openPrompt = null,
-                    showPasswordDialogFor = null,
-                    showSftpPasswordDialogFor = null,
-                    showRestCredentialsDialogFor = null,
-                    showS3CredentialsDialogFor = null
+                    credentialPrompt = null
                 )
             }
 
@@ -412,12 +410,7 @@ class HomeViewModel(
                         error = null,
                         authFailure = null,
                         openPrompt = null,
-                        showPasswordDialogFor = null,
-                        showSftpPasswordDialogFor = repoKey,
-                        isSftpKeyAuthRequired = repository.sftpKeyAuthRequired,
-                        isSftpKeyPassphraseRequired = repository.sftpKeyPassphraseRequired,
-                        showRestCredentialsDialogFor = null,
-                        showS3CredentialsDialogFor = null
+                        credentialPrompt = CredentialPrompt.Sftp(repoKey, repository.sftpKeyAuthRequired, repository.sftpKeyPassphraseRequired)
                     )
                 }
                 return@launch
@@ -435,10 +428,7 @@ class HomeViewModel(
                         error = null,
                         authFailure = null,
                         openPrompt = null,
-                        showPasswordDialogFor = null,
-                        showSftpPasswordDialogFor = null,
-                        showRestCredentialsDialogFor = repoKey,
-                        showS3CredentialsDialogFor = null
+                        credentialPrompt = CredentialPrompt.Rest(repoKey)
                     )
                 }
                 return@launch
@@ -456,10 +446,7 @@ class HomeViewModel(
                         error = null,
                         authFailure = null,
                         openPrompt = null,
-                        showPasswordDialogFor = null,
-                        showSftpPasswordDialogFor = null,
-                        showRestCredentialsDialogFor = null,
-                        showS3CredentialsDialogFor = repoKey
+                        credentialPrompt = CredentialPrompt.S3(repoKey)
                     )
                 }
                 return@launch
@@ -474,10 +461,7 @@ class HomeViewModel(
                         error = null,
                         authFailure = null,
                         openPrompt = null,
-                        showPasswordDialogFor = repoKey,
-                        showSftpPasswordDialogFor = null,
-                        showRestCredentialsDialogFor = null,
-                        showS3CredentialsDialogFor = null
+                        credentialPrompt = CredentialPrompt.Password(repoKey)
                     )
                 }
                 return@launch
@@ -504,10 +488,7 @@ class HomeViewModel(
                         authFailure = authFailure,
                         openPrompt = null,
                         isLoading = false,
-                        showPasswordDialogFor = null,
-                        showSftpPasswordDialogFor = null,
-                        showRestCredentialsDialogFor = null,
-                        showS3CredentialsDialogFor = null
+                        credentialPrompt = null
                     )
                 }
             }
@@ -531,12 +512,7 @@ class HomeViewModel(
                     error = null,
                     authFailure = null,
                     openPrompt = null,
-                    showPasswordDialogFor = null,
-                    showSftpPasswordDialogFor = repoKey,
-                    isSftpKeyAuthRequired = repository.sftpKeyAuthRequired,
-                    isSftpKeyPassphraseRequired = repository.sftpKeyPassphraseRequired,
-                    showRestCredentialsDialogFor = null,
-                    showS3CredentialsDialogFor = null
+                    credentialPrompt = CredentialPrompt.Sftp(repoKey, repository.sftpKeyAuthRequired, repository.sftpKeyPassphraseRequired)
                 )
             }
             return
@@ -553,10 +529,7 @@ class HomeViewModel(
                     error = null,
                     authFailure = null,
                     openPrompt = null,
-                    showPasswordDialogFor = null,
-                    showSftpPasswordDialogFor = null,
-                    showRestCredentialsDialogFor = repoKey,
-                    showS3CredentialsDialogFor = null
+                    credentialPrompt = CredentialPrompt.Rest(repoKey)
                 )
             }
             return
@@ -573,10 +546,7 @@ class HomeViewModel(
                     error = null,
                     authFailure = null,
                     openPrompt = null,
-                    showPasswordDialogFor = null,
-                    showSftpPasswordDialogFor = null,
-                    showRestCredentialsDialogFor = null,
-                    showS3CredentialsDialogFor = repoKey
+                    credentialPrompt = CredentialPrompt.S3(repoKey)
                 )
             }
             return
@@ -591,10 +561,7 @@ class HomeViewModel(
                         error = null,
                         authFailure = null,
                         openPrompt = null,
-                        showPasswordDialogFor = repoKey,
-                        showSftpPasswordDialogFor = null,
-                        showRestCredentialsDialogFor = null,
-                        showS3CredentialsDialogFor = null
+                        credentialPrompt = CredentialPrompt.Password(repoKey)
                     )
                 }
                 return
@@ -618,10 +585,7 @@ class HomeViewModel(
                             error = null,
                             authFailure = null,
                             openPrompt = null,
-                            showPasswordDialogFor = repoKey,
-                            showSftpPasswordDialogFor = null,
-                            showRestCredentialsDialogFor = null,
-                            showS3CredentialsDialogFor = null
+                            credentialPrompt = CredentialPrompt.Password(repoKey)
                         )
                     }
                     return@launch
@@ -765,14 +729,11 @@ class HomeViewModel(
     }
 
     fun onPasswordEntered(password: String, save: Boolean) {
-        val repoKey = _uiState.value.showPasswordDialogFor ?: return
+        val repoKey = (_uiState.value.credentialPrompt as? CredentialPrompt.Password)?.repoKey ?: return
         val repository = repositoriesRepository.getRepositoryByKey(repoKey) ?: return
         _uiState.update {
             it.copy(
-                showPasswordDialogFor = null,
-                showSftpPasswordDialogFor = null,
-                showRestCredentialsDialogFor = null,
-                showS3CredentialsDialogFor = null,
+                credentialPrompt = null,
                 isLoading = true,
                 error = null,
                 authFailure = null,
@@ -792,32 +753,32 @@ class HomeViewModel(
         )
     }
 
-    fun onDismissPasswordDialog() {
+    fun onDismissCredentialPrompt() {
+        val dismissed = when (_uiState.value.credentialPrompt ?: return) {
+            is CredentialPrompt.Password -> HomeCredentialPrompt.REPOSITORY_PASSWORD
+            is CredentialPrompt.Sftp -> HomeCredentialPrompt.SFTP_PASSWORD
+            is CredentialPrompt.Rest -> HomeCredentialPrompt.REST_CREDENTIALS
+            is CredentialPrompt.S3 -> HomeCredentialPrompt.S3_CREDENTIALS
+        }
         _uiState.update {
             it.copy(
-                showPasswordDialogFor = null,
-                showSftpPasswordDialogFor = null,
-                showRestCredentialsDialogFor = null,
-                showS3CredentialsDialogFor = null,
+                credentialPrompt = null,
                 snapshotsWithMetadata = emptyList(),
                 appInfoMap = emptyMap(),
                 isLoading = false,
                 error = null,
                 authFailure = null,
-                openPrompt = HomeCredentialPrompt.REPOSITORY_PASSWORD
+                openPrompt = dismissed
             )
         }
     }
 
     fun onSftpPasswordEntered(credentials: String, passphrase: String, save: Boolean) {
-        val repoKey = _uiState.value.showSftpPasswordDialogFor ?: return
+        val repoKey = (_uiState.value.credentialPrompt as? CredentialPrompt.Sftp)?.repoKey ?: return
         val repository = repositoriesRepository.getRepositoryByKey(repoKey) ?: return
         _uiState.update {
             it.copy(
-                showSftpPasswordDialogFor = null,
-                showPasswordDialogFor = null,
-                showRestCredentialsDialogFor = null,
-                showS3CredentialsDialogFor = null,
+                credentialPrompt = null,
                 isLoading = true,
                 error = null,
                 authFailure = null,
@@ -846,32 +807,12 @@ class HomeViewModel(
         )
     }
 
-    fun onDismissSftpPasswordDialog() {
-        _uiState.update {
-            it.copy(
-                showSftpPasswordDialogFor = null,
-                showPasswordDialogFor = null,
-                showRestCredentialsDialogFor = null,
-                showS3CredentialsDialogFor = null,
-                snapshotsWithMetadata = emptyList(),
-                appInfoMap = emptyMap(),
-                isLoading = false,
-                error = null,
-                authFailure = null,
-                openPrompt = HomeCredentialPrompt.SFTP_PASSWORD
-            )
-        }
-    }
-
     fun onRestCredentialsEntered(username: String, password: String, save: Boolean) {
-        val repoKey = _uiState.value.showRestCredentialsDialogFor ?: return
+        val repoKey = (_uiState.value.credentialPrompt as? CredentialPrompt.Rest)?.repoKey ?: return
         val repository = repositoriesRepository.getRepositoryByKey(repoKey) ?: return
         _uiState.update {
             it.copy(
-                showRestCredentialsDialogFor = null,
-                showSftpPasswordDialogFor = null,
-                showPasswordDialogFor = null,
-                showS3CredentialsDialogFor = null,
+                credentialPrompt = null,
                 isLoading = true,
                 error = null,
                 authFailure = null,
@@ -892,14 +833,11 @@ class HomeViewModel(
     }
 
     fun onS3CredentialsEntered(accessKeyId: String, secretAccessKey: String, save: Boolean) {
-        val repoKey = _uiState.value.showS3CredentialsDialogFor ?: return
+        val repoKey = (_uiState.value.credentialPrompt as? CredentialPrompt.S3)?.repoKey ?: return
         val repository = repositoriesRepository.getRepositoryByKey(repoKey) ?: return
         _uiState.update {
             it.copy(
-                showS3CredentialsDialogFor = null,
-                showRestCredentialsDialogFor = null,
-                showSftpPasswordDialogFor = null,
-                showPasswordDialogFor = null,
+                credentialPrompt = null,
                 isLoading = true,
                 error = null,
                 authFailure = null,
@@ -919,40 +857,6 @@ class HomeViewModel(
         )
     }
 
-    fun onDismissRestCredentialsDialog() {
-        _uiState.update {
-            it.copy(
-                showRestCredentialsDialogFor = null,
-                showSftpPasswordDialogFor = null,
-                showPasswordDialogFor = null,
-                showS3CredentialsDialogFor = null,
-                snapshotsWithMetadata = emptyList(),
-                appInfoMap = emptyMap(),
-                isLoading = false,
-                error = null,
-                authFailure = null,
-                openPrompt = HomeCredentialPrompt.REST_CREDENTIALS
-            )
-        }
-    }
-
-    fun onDismissS3CredentialsDialog() {
-        _uiState.update {
-            it.copy(
-                showS3CredentialsDialogFor = null,
-                showRestCredentialsDialogFor = null,
-                showSftpPasswordDialogFor = null,
-                showPasswordDialogFor = null,
-                snapshotsWithMetadata = emptyList(),
-                appInfoMap = emptyMap(),
-                isLoading = false,
-                error = null,
-                authFailure = null,
-                openPrompt = HomeCredentialPrompt.S3_CREDENTIALS
-            )
-        }
-    }
-
     fun onRetryRepositoryPasswordEntry() {
         val repoKey = _uiState.value.selectedRepo ?: return
         val repository = repositoriesRepository.getRepositoryByKey(repoKey)
@@ -965,10 +869,7 @@ class HomeViewModel(
             if (repositoriesRepository.selectedRepository.value != repoKey) return@launch
             _uiState.update {
                 it.copy(
-                    showPasswordDialogFor = repoKey,
-                    showSftpPasswordDialogFor = null,
-                    showRestCredentialsDialogFor = null,
-                    showS3CredentialsDialogFor = null,
+                    credentialPrompt = CredentialPrompt.Password(repoKey),
                     isLoading = false,
                     error = null,
                     authFailure = null,
@@ -999,10 +900,7 @@ class HomeViewModel(
                 isMissingLocalPermissions = true,
                 authFailure = null,
                 openPrompt = null,
-                showPasswordDialogFor = null,
-                showSftpPasswordDialogFor = null,
-                showRestCredentialsDialogFor = null,
-                showS3CredentialsDialogFor = null,
+                credentialPrompt = null,
                 snapshotsPendingForget = emptyList(),
                 selectedSnapshotIds = emptySet(),
                 isForgettingSnapshot = false,
@@ -1019,12 +917,7 @@ class HomeViewModel(
 
         _uiState.update {
             it.copy(
-                showSftpPasswordDialogFor = repoKey,
-                isSftpKeyAuthRequired = repository.sftpKeyAuthRequired,
-                isSftpKeyPassphraseRequired = repository.sftpKeyPassphraseRequired,
-                showPasswordDialogFor = null,
-                showRestCredentialsDialogFor = null,
-                showS3CredentialsDialogFor = null,
+                credentialPrompt = CredentialPrompt.Sftp(repoKey, repository.sftpKeyAuthRequired, repository.sftpKeyPassphraseRequired),
                 isLoading = false,
                 error = null,
                 authFailure = null,
@@ -1040,10 +933,7 @@ class HomeViewModel(
 
         _uiState.update {
             it.copy(
-                showRestCredentialsDialogFor = repoKey,
-                showSftpPasswordDialogFor = null,
-                showPasswordDialogFor = null,
-                showS3CredentialsDialogFor = null,
+                credentialPrompt = CredentialPrompt.Rest(repoKey),
                 isLoading = false,
                 error = null,
                 authFailure = null,
@@ -1059,10 +949,7 @@ class HomeViewModel(
 
         _uiState.update {
             it.copy(
-                showS3CredentialsDialogFor = repoKey,
-                showRestCredentialsDialogFor = null,
-                showSftpPasswordDialogFor = null,
-                showPasswordDialogFor = null,
+                credentialPrompt = CredentialPrompt.S3(repoKey),
                 isLoading = false,
                 error = null,
                 authFailure = null,

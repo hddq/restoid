@@ -166,10 +166,7 @@ class StoreScreenshotsTest {
                     onRetrySftpPasswordEntry = {},
                     onRetryRestCredentialsEntry = {},
                     onRetryS3CredentialsEntry = {},
-                    onDismissPasswordDialog = {},
-                    onDismissSftpPasswordDialog = {},
-                    onDismissRestCredentialsDialog = {},
-                    onDismissS3CredentialsDialog = {},
+                    onDismissCredentialPrompt = {},
                     contentPadding = contentPadding
                 )
             }

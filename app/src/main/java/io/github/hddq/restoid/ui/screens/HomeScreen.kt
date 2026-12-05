@@ -136,6 +136,7 @@ import io.github.hddq.restoid.ui.components.expressiveListItemColors
 import io.github.hddq.restoid.ui.components.swipeActionHint
 import coil.compose.AsyncImage
 import io.github.hddq.restoid.ui.home.HomeAuthFailure
+import io.github.hddq.restoid.ui.home.CredentialPrompt
 import io.github.hddq.restoid.ui.home.HomeCredentialPrompt
 import io.github.hddq.restoid.ui.home.HomeUiState
 import io.github.hddq.restoid.ui.home.SnapshotWithMetadata
@@ -188,10 +189,7 @@ fun HomeScreen(
     onRetrySftpPasswordEntry: () -> Unit,
     onRetryRestCredentialsEntry: () -> Unit,
     onRetryS3CredentialsEntry: () -> Unit,
-    onDismissPasswordDialog: () -> Unit,
-    onDismissSftpPasswordDialog: () -> Unit,
-    onDismissRestCredentialsDialog: () -> Unit,
-    onDismissS3CredentialsDialog: () -> Unit,
+    onDismissCredentialPrompt: () -> Unit,
     onRestoreSnapshotClick: (String) -> Unit = {},
     onRequestForgetSnapshot: (String) -> Unit = {},
     onRequestForgetSelectedSnapshots: () -> Unit = {},
@@ -676,21 +674,16 @@ fun HomeScreen(
         )
     }
 
-    if (uiState.showPasswordDialogFor != null) {
-        val repositoryKey = uiState.showPasswordDialogFor
-        PasswordDialog(
+    when (val prompt = uiState.credentialPrompt) {
+        null -> Unit
+        is CredentialPrompt.Password -> PasswordDialog(
             title = stringResource(R.string.repository_password_required),
-            message = stringResource(R.string.enter_password_for_repository, repositoryKey),
+            message = stringResource(R.string.enter_password_for_repository, prompt.repoKey),
             onPasswordEntered = onPasswordEntered,
-            onDismiss = onDismissPasswordDialog
+            onDismiss = onDismissCredentialPrompt
         )
-    }
 
-    if (uiState.showSftpPasswordDialogFor != null) {
-        val repositoryKey = uiState.showSftpPasswordDialogFor
-        val isKeyAuth = uiState.isSftpKeyAuthRequired
-
-        if (isKeyAuth) {
+        is CredentialPrompt.Sftp -> if (prompt.keyAuthRequired) {
             var credentials by remember { mutableStateOf("") }
             var passphrase by remember { mutableStateOf("") }
             var passphraseVisible by remember { mutableStateOf(false) }
@@ -698,11 +691,11 @@ fun HomeScreen(
             var importErrorMessage by remember { mutableStateOf<String?>(null) }
 
             AlertDialog(
-                onDismissRequest = onDismissSftpPasswordDialog,
+                onDismissRequest = onDismissCredentialPrompt,
                 title = { Text(stringResource(R.string.sftp_key_required)) },
                 text = {
                     Column {
-                        Text(stringResource(R.string.enter_sftp_credentials_for_repository, repositoryKey))
+                        Text(stringResource(R.string.enter_sftp_credentials_for_repository, prompt.repoKey))
                         Spacer(modifier = Modifier.height(16.dp))
                         SshPrivateKeyField(
                             value = credentials,
@@ -718,7 +711,7 @@ fun HomeScreen(
                             modifier = Modifier.fillMaxWidth()
                         )
 
-                        if (uiState.isSftpKeyPassphraseRequired) {
+                        if (prompt.keyPassphraseRequired) {
                             Spacer(modifier = Modifier.height(8.dp))
                             OutlinedTextField(
                                 value = passphrase,
@@ -756,19 +749,19 @@ fun HomeScreen(
                 confirmButton = {
                     Button(
                         onClick = {
-                            if (credentials.isNotBlank() && (!uiState.isSftpKeyPassphraseRequired || passphrase.isNotBlank())) {
+                            if (credentials.isNotBlank() && (!prompt.keyPassphraseRequired || passphrase.isNotBlank())) {
                                 onSftpPasswordEntered(credentials, passphrase, saveCredentials)
                             }
                         },
                         shapes = ButtonDefaults.shapes(),
-                        enabled = credentials.isNotBlank() && (!uiState.isSftpKeyPassphraseRequired || passphrase.isNotBlank())
+                        enabled = credentials.isNotBlank() && (!prompt.keyPassphraseRequired || passphrase.isNotBlank())
                     ) {
                         Text(stringResource(R.string.action_save))
                     }
                 },
                 dismissButton = {
                     TextButton(
-                        onClick = onDismissSftpPasswordDialog,
+                        onClick = onDismissCredentialPrompt,
                         shapes = ButtonDefaults.shapes()
                     ) {
                         Text(stringResource(R.string.action_cancel))
@@ -778,35 +771,29 @@ fun HomeScreen(
         } else {
             PasswordDialog(
                 title = stringResource(R.string.sftp_password_required),
-                message = stringResource(R.string.enter_sftp_password_for_repository, repositoryKey),
+                message = stringResource(R.string.enter_sftp_password_for_repository, prompt.repoKey),
                 onPasswordEntered = { password, save -> onSftpPasswordEntered(password, "", save) },
-                onDismiss = onDismissSftpPasswordDialog
+                onDismiss = onDismissCredentialPrompt
             )
         }
-    }
 
-    if (uiState.showRestCredentialsDialogFor != null) {
-        val repositoryKey = uiState.showRestCredentialsDialogFor
-        UsernamePasswordDialog(
+        is CredentialPrompt.Rest -> UsernamePasswordDialog(
             title = stringResource(R.string.rest_credentials_required),
-            message = stringResource(R.string.enter_rest_credentials_for_repository, repositoryKey),
+            message = stringResource(R.string.enter_rest_credentials_for_repository, prompt.repoKey),
             usernameLabel = stringResource(R.string.label_rest_username),
             passwordLabel = stringResource(R.string.label_rest_password),
             onCredentialsEntered = onRestCredentialsEntered,
-            onDismiss = onDismissRestCredentialsDialog,
+            onDismiss = onDismissCredentialPrompt,
             saveCredentialsLabel = stringResource(homeCredentialsSaveLabel(HomeCredentialPrompt.REST_CREDENTIALS))
         )
-    }
 
-    if (uiState.showS3CredentialsDialogFor != null) {
-        val repositoryKey = uiState.showS3CredentialsDialogFor
-        UsernamePasswordDialog(
+        is CredentialPrompt.S3 -> UsernamePasswordDialog(
             title = stringResource(R.string.s3_credentials_required),
-            message = stringResource(R.string.enter_s3_credentials_for_repository, repositoryKey),
+            message = stringResource(R.string.enter_s3_credentials_for_repository, prompt.repoKey),
             usernameLabel = stringResource(R.string.label_s3_access_key_id),
             passwordLabel = stringResource(R.string.label_s3_secret_access_key),
             onCredentialsEntered = onS3CredentialsEntered,
-            onDismiss = onDismissS3CredentialsDialog,
+            onDismiss = onDismissCredentialPrompt,
             saveCredentialsLabel = stringResource(homeCredentialsSaveLabel(HomeCredentialPrompt.S3_CREDENTIALS))
         )
     }
