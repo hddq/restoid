@@ -484,11 +484,6 @@ fun ProgressStatCard(
     }
 }
 
-@Composable
-fun ProgressStat(label: String, value: String, modifier: Modifier = Modifier) {
-    ProgressStatCard(label = label, value = value, modifier = modifier)
-}
-
 private fun formatElapsedTime(seconds: Long): String {
     val hours = TimeUnit.SECONDS.toHours(seconds)
     val minutes = TimeUnit.SECONDS.toMinutes(seconds) % 60

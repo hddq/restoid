@@ -34,13 +34,6 @@ class OperationWorkRepository(
 
     val operationState: StateFlow<OperationRuntimeState> = runtimeRepository.state
 
-    suspend fun enqueueBackup(request: BackupWorkRequest): Boolean {
-        return enqueueOperation(
-            operationType = OperationType.BACKUP,
-            requestIdProvider = { requestStore.saveBackupRequest(request) }
-        )
-    }
-
     suspend fun enqueueRestore(request: RestoreWorkRequest): Boolean {
         return enqueueOperation(
             operationType = OperationType.RESTORE,
@@ -52,13 +45,6 @@ class OperationWorkRepository(
         return enqueueOperation(
             operationType = OperationType.RUN_TASKS,
             requestIdProvider = { requestStore.saveRunTasksRequest(request) }
-        )
-    }
-
-    suspend fun enqueueMaintenance(request: MaintenanceWorkRequest): Boolean {
-        return enqueueOperation(
-            operationType = OperationType.MAINTENANCE,
-            requestIdProvider = { requestStore.saveMaintenanceRequest(request) }
         )
     }
 

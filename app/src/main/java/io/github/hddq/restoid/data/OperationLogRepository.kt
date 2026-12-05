@@ -166,52 +166,6 @@ class OperationLogRepository(
         entry
     }
 
-    fun upsertLog(
-        id: String,
-        operationType: OperationType,
-        scheduleName: String? = null,
-        presetName: String? = null,
-        startTimeMillis: Long = System.currentTimeMillis(),
-        endTimeMillis: Long = System.currentTimeMillis(),
-        durationSeconds: Long = 0L,
-        success: Boolean,
-        stageTitle: String,
-        summary: String,
-        error: String? = null,
-        inProgress: Boolean = false,
-        durable: Boolean = false
-    ): OperationLogEntry {
-        return if (inProgress) {
-            saveActiveLog(
-                id = id,
-                operationType = operationType,
-                scheduleName = scheduleName,
-                presetName = presetName,
-                startTimeMillis = startTimeMillis,
-                endTimeMillis = endTimeMillis,
-                durationSeconds = durationSeconds,
-                stageTitle = stageTitle,
-                summary = summary,
-                error = error,
-                durable = durable
-            )
-        } else {
-            completeActiveLog(
-                id = id,
-                operationType = operationType,
-                scheduleName = scheduleName,
-                presetName = presetName,
-                startTimeMillis = startTimeMillis,
-                endTimeMillis = endTimeMillis,
-                durationSeconds = durationSeconds,
-                success = success,
-                stageTitle = stageTitle,
-                summary = summary,
-                error = error
-            )
-        }
-    }
-
     fun getLogById(id: String): OperationLogEntry? = synchronized(lock) {
         ensureLoadedLocked()
         _logs.value.find { it.id == id } ?: loadActiveLogLocked()?.takeIf { it.id == id }

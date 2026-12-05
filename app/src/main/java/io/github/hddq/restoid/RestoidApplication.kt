@@ -48,8 +48,6 @@ class RestoidApplication : Application() {
         private set
     lateinit var preferencesRepository: PreferencesRepository
         private set
-    lateinit var operationCoordinator: OperationCoordinator
-        private set
     lateinit var operationLockManager: OperationLockManager
         private set
     lateinit var operationRequestStore: OperationRequestStore
@@ -88,7 +86,6 @@ class RestoidApplication : Application() {
         metadataRepository = MetadataRepository(applicationContext)
         scheduleRepository = ScheduleRepository(applicationContext, metadataRepository, repositoriesRepository)
         preferencesRepository = PreferencesRepository(applicationContext)
-        operationCoordinator = OperationCoordinator()
         operationLockManager = OperationLockManager(applicationContext)
         operationRequestStore = OperationRequestStore(applicationContext)
         operationRuntimeRepository = OperationRuntimeRepository(applicationContext)

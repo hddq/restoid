@@ -18,34 +18,16 @@ class OperationRequestStore(context: Context) {
         }
     }
 
-    fun saveBackupRequest(request: BackupWorkRequest): String {
-        return saveRequest(OperationRequestType.BACKUP, json.encodeToString(request))
-    }
-
     fun saveRestoreRequest(request: RestoreWorkRequest): String {
         return saveRequest(OperationRequestType.RESTORE, json.encodeToString(request))
-    }
-
-    fun saveMaintenanceRequest(request: MaintenanceWorkRequest): String {
-        return saveRequest(OperationRequestType.MAINTENANCE, json.encodeToString(request))
     }
 
     fun saveRunTasksRequest(request: RunTasksWorkRequest): String {
         return saveRequest(OperationRequestType.RUN_TASKS, json.encodeToString(request))
     }
 
-    fun loadBackupRequest(requestId: String): BackupWorkRequest {
-        val content = loadRequestContent(requestId, OperationRequestType.BACKUP)
-        return json.decodeFromString(content)
-    }
-
     fun loadRestoreRequest(requestId: String): RestoreWorkRequest {
         val content = loadRequestContent(requestId, OperationRequestType.RESTORE)
-        return json.decodeFromString(content)
-    }
-
-    fun loadMaintenanceRequest(requestId: String): MaintenanceWorkRequest {
-        val content = loadRequestContent(requestId, OperationRequestType.MAINTENANCE)
         return json.decodeFromString(content)
     }
 
@@ -83,8 +65,6 @@ class OperationRequestStore(context: Context) {
 }
 
 enum class OperationRequestType(val fileSuffix: String) {
-    BACKUP("backup"),
     RESTORE("restore"),
-    MAINTENANCE("maintenance"),
     RUN_TASKS("run_tasks")
 }

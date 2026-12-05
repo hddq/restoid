@@ -430,14 +430,6 @@ class TaskConfigEditorController(
         }
     }
 
-    fun invalidatePendingRefreshes() {
-        ++appsLoadSessionId
-        ++contactAccountsRefreshRequestId
-        ++calendarRefreshRequestId
-        forgetDryRunJob?.cancel()
-        forgetDryRunJob = null
-    }
-
     fun resetForNewConfig(
         onAppsLoaded: ((List<AppInfo>, Map<String, BackupTypes>) -> Unit)? = null
     ) {
@@ -499,10 +491,6 @@ class TaskConfigEditorController(
             val current = readState()
             onAppsLoaded?.invoke(current.apps, current.appBackupTypes)
         }
-    }
-
-    fun setManualForgetHosts(hosts: List<String>) {
-        forgetHostsController.setManualHosts(hosts)
     }
 
     fun refreshAppsList() {

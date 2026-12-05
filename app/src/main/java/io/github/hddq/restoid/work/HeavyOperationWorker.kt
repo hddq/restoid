@@ -85,9 +85,6 @@ class HeavyOperationWorker(
             },
             onUpdateForeground = { progress ->
                 setForegroundAsync(createForegroundInfo(operationType, progress))
-            },
-            onSetWorkProgress = { progress ->
-                setProgressAsync(OperationWorkContract.progressToData(operationType, progress))
             }
         )
         val shouldStop = { isStopped || app.operationRuntimeRepository.state.value.stopRequested }
@@ -123,23 +120,8 @@ class HeavyOperationWorker(
                     setForeground(createForegroundInfo(operationType, initialProgress))
                     app.operationRuntimeRepository.markEnqueued(operationType, initialProgress)
                     saveInProgressLog(initialProgress, startTimeMillis, durable = true)
-                    setProgress(OperationWorkContract.progressToData(operationType, initialProgress))
 
                     when (operationType) {
-                        OperationType.BACKUP -> {
-                            val request = app.operationRequestStore.loadBackupRequest(requestId)
-                            armLossMonitor(request.repositoryKey, request.requireUnmeteredNetwork)
-                            val runner = BackupOperationRunner(
-                                context = applicationContext,
-                                repositoriesRepository = app.repositoriesRepository,
-                                resticBinaryManager = app.resticBinaryManager,
-                                resticRepository = app.resticRepository,
-                                appInfoRepository = app.appInfoRepository,
-                                operationLockManager = app.operationLockManager
-                            )
-                            runner.run(request, notifier::onProgress, shouldStop)
-                        }
-
                         OperationType.RUN_TASKS -> {
                             val request = app.operationRequestStore.loadRunTasksRequest(requestId)
                             scheduleName = request.scheduleName
@@ -174,19 +156,8 @@ class HeavyOperationWorker(
                             runner.run(request, notifier::onProgress, shouldStop)
                         }
 
-                        OperationType.MAINTENANCE -> {
-                            val request = app.operationRequestStore.loadMaintenanceRequest(requestId)
-                            armLossMonitor(request.repositoryKey, requireUnmetered = false)
-                            val runner = MaintenanceOperationRunner(
-                                context = applicationContext,
-                                repositoriesRepository = app.repositoriesRepository,
-                                resticBinaryManager = app.resticBinaryManager,
-                                resticRepository = app.resticRepository,
-                                metadataRepository = app.metadataRepository,
-                                operationLockManager = app.operationLockManager
-                            )
-                            runner.run(request, notifier::onProgress, shouldStop)
-                        }
+                        OperationType.BACKUP, OperationType.MAINTENANCE ->
+                            error("No standalone request for $operationType")
                     }
                 } finally {
                     tickerJob.cancel()
@@ -262,14 +233,9 @@ class HeavyOperationWorker(
                 finalResult.progress.finalSummary,
                 logId = logEntry.id
             )
-
-            runCatching {
-                setProgress(OperationWorkContract.progressToData(operationType, finalResult.progress))
-            }
         }
 
-        val output = OperationWorkContract.outputToData(operationType, finalResult.success, finalResult.progress)
-        return if (finalResult.success) Result.success(output) else Result.failure(output)
+        return if (finalResult.success) Result.success() else Result.failure()
     }
 
     private fun cancelledRunResult(operationType: OperationType): OperationRunResult {
@@ -330,8 +296,7 @@ internal class WorkerProgressNotifier(
     private val checkpointIntervalMs: Long = DEFAULT_CHECKPOINT_INTERVAL_MS,
     private val onSaveInProgressLog: (progress: OperationProgress, wallTimestampMs: Long, elapsedSeconds: Long) -> Unit,
     private val onMarkRuntimeProgress: (progress: OperationProgress, persist: Boolean) -> Unit,
-    private val onUpdateForeground: (progress: OperationProgress) -> Unit,
-    private val onSetWorkProgress: (progress: OperationProgress) -> Unit
+    private val onUpdateForeground: (progress: OperationProgress) -> Unit
 ) {
     private var hasEmittedNotification: Boolean = false
     private var lastNotificationAtMs: Long = 0L
@@ -435,9 +400,6 @@ internal class WorkerProgressNotifier(
         onMarkRuntimeProgress(progress, persistCheckpoint)
         if (updateForeground) {
             onUpdateForeground(progress)
-        }
-        if (persistCheckpoint) {
-            onSetWorkProgress(progress)
         }
     }
 
