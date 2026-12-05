@@ -1,1 +1,1 @@
-All-in-one encrypted, deduplicated Android data backup powered by restic.
+restic 기반의 올인원 암호화 및 중복 제거 안드로이드 데이터 백업.

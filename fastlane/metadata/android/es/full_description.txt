@@ -2,7 +2,7 @@ Restoid es una solución de copia de seguridad moderna y centrada en la privacid
 
 Ya sea que quieras hacer una copia de seguridad de tus fotos en un NAS doméstico, almacenar instantáneas cifradas en la nube o conservar los datos completos de las aplicaciones en un dispositivo con root, Restoid te ofrece un control total sin rastreadores, anuncios ni ataduras comerciales.
 
-Root and Shizuku access are optional: back up custom folders, photos, documents, contacts, and call logs without them. Root is only needed for private app data; Root or Shizuku is needed for Health Connect (Android 16+), Android settings, and Wi-Fi networks.
+El acceso root y Shizuku es opcional: haz copias de seguridad de carpetas personalizadas, fotos, documentos, contactos y registros de llamadas sin ellos. Root solo es necesario para los datos privados de aplicaciones; se necesita root o Shizuku para Health Connect (Android 16+), la configuración de Android y las redes Wi-Fi.
 
 Características clave:
 
@@ -29,18 +29,18 @@ Archivos y multimedia personalizados
 Contactos y registros de llamadas
 • Haga una copia de seguridad y restaure sus contactos (incluidos grupos y fotos) y registros de llamadas sin necesidad de root; las copias de seguridad se pueden ejecutar manualmente o según programaciones automáticas.
 
-Health Connect (Root or Shizuku, Android 16+)
-• Lossless backup and live restore of Health Connect data without rebooting or relying on cloud storage providers.
+Health Connect (Root o Shizuku, Android 16+)
+• Copia de seguridad sin pérdida y restauración en vivo de los datos de Health Connect sin reiniciar ni depender de proveedores de almacenamiento en la nube.
 
-Android Settings & Wi-Fi Networks (Root or Shizuku)
-• Back up and restore categorized Android settings and saved Wi-Fi networks.
+Configuración de Android y redes Wi-Fi (Root o Shizuku)
+• Haz copias de seguridad y restaura la configuración categorizada de Android y las redes Wi-Fi guardadas.
 
 Programaciones automáticas en segundo plano
 • Configura programaciones recurrentes (diarias, semanales o intervalos personalizados).
 • Restricciones de activación inteligente: se ejecuta solo mientras se carga, con Wi-Fi no medida o cuando se cumplen las condiciones de batería.
 
 Restauración quirúrgica y segura
-• Restaura aplicaciones completas o partes específicas (p. ej., restore data without overwriting the installed APK), custom directories, contacts, call logs, Android settings, Wi-Fi networks, and Health Connect.
+• Restaura aplicaciones completas o partes específicas (p. ej., restaura datos sin sobrescribir el APK instalado), directorios personalizados, contactos, registros de llamadas, configuración de Android, redes Wi-Fi y Health Connect.
 • La protección contra descensos de versión evita la restauración accidental de versiones anteriores sobre las más nuevas.
 
 Sin ataduras a proveedores

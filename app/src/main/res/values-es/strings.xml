@@ -321,6 +321,9 @@
     <string name="dialog_discard_changes_title">¿Descartar cambios?</string>
     <string name="dialog_discard_changes_message">Tienes cambios sin guardar. ¿Seguro que quieres descartarlos?</string>
     <string name="action_discard">Descartar</string>
+    <string name="dialog_preset_shared_tags_title">Tags already used</string>
+    <string name="dialog_preset_shared_tags_message">Another backup preset uses the same tags. When forgetting snapshots, their backups are counted as one group, so snapshots from one preset can be removed to keep snapshots from the other. Add a unique tag and keep \"Group by tags\" enabled in forget settings to keep them separate.</string>
+    <string name="action_continue_anyway">Continue anyway</string>
     <string name="error_with_message">Error: %1$s</string>
     <string name="error_cannot_backup_repo_to_itself">No se puede añadir el propio repositorio como directorio personalizado para la copia de seguridad.</string>
     <string name="no_snapshots_found_for_repository">No se encontraron snapshots para el repositorio seleccionado.</string>

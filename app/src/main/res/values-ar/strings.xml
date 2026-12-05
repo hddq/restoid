@@ -377,6 +377,9 @@
     <string name="dialog_discard_changes_title">هل تريد تجاهل التغييرات؟</string>
     <string name="dialog_discard_changes_message">لديك تغييرات غير محفوظة. هل أنت متأكد أنك تريد تجاهلها؟</string>
     <string name="action_discard">تجاهل</string>
+    <string name="dialog_preset_shared_tags_title">Tags already used</string>
+    <string name="dialog_preset_shared_tags_message">Another backup preset uses the same tags. When forgetting snapshots, their backups are counted as one group, so snapshots from one preset can be removed to keep snapshots from the other. Add a unique tag and keep \"Group by tags\" enabled in forget settings to keep them separate.</string>
+    <string name="action_continue_anyway">Continue anyway</string>
     <string name="error_with_message">خطأ: %1$s</string>
     <string name="error_cannot_backup_repo_to_itself">لا يمكن إضافة المستودع نفسه كمجلد مخصص للنسخ الاحتياطي.</string>
     <string name="no_snapshots_found_for_repository">لم يتم العثور على لقطات للمستودع المحدد.</string>

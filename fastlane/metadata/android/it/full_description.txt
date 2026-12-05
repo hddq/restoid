@@ -2,7 +2,7 @@ Restoid è una soluzione di backup moderna e incentrata sulla privacy per Androi
 
 Che tu voglia eseguire il backup delle foto su un NAS domestico, archiviare snapshot crittografati nel cloud o preservare i dati completi delle app su un dispositivo con root, Restoid ti offre il controllo completo senza tracker, annunci o vincoli proprietari.
 
-Root and Shizuku access are optional: back up custom folders, photos, documents, contacts, and call logs without them. Root is only needed for private app data; Root or Shizuku is needed for Health Connect (Android 16+), Android settings, and Wi-Fi networks.
+I permessi di root e Shizuku sono facoltativi: esegui il backup di cartelle personalizzate, foto, documenti, contatti e registro chiamate senza di essi. I permessi di root sono necessari solo per i dati privati delle app; root o Shizuku sono necessari per Health Connect (Android 16+), le impostazioni Android e le reti Wi-Fi.
 
 Funzionalità principali:
 
@@ -29,11 +29,11 @@ File e file multimediali personalizzati
 Contatti e registri chiamate
 • Esegui il backup e il ripristino di contatti (inclusi gruppi e foto) e registri chiamate senza richiedere i permessi di root; i backup possono essere eseguiti manualmente o secondo pianificazioni automatiche.
 
-Health Connect (Root or Shizuku, Android 16+)
-• Lossless backup and live restore of Health Connect data without rebooting or relying on cloud storage providers.
+Health Connect (Root o Shizuku, Android 16+)
+• Backup senza perdita di dati e ripristino in tempo reale dei dati di Health Connect senza riavviare o dipendere da provider di cloud storage.
 
-Android Settings & Wi-Fi Networks (Root or Shizuku)
-• Back up and restore categorized Android settings and saved Wi-Fi networks.
+Impostazioni Android e reti Wi-Fi (Root o Shizuku)
+• Esegui il backup e il ripristino di impostazioni Android categorizzate e reti Wi-Fi salvate.
 
 Pianificazioni automatiche in background
 • Configura pianificazioni ricorrenti (giornaliere, settimanali o a intervalli personalizzati).

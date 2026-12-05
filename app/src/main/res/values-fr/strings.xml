@@ -320,6 +320,9 @@
     <string name="dialog_discard_changes_title">Ignorer les modifications ?</string>
     <string name="dialog_discard_changes_message">Vous avez des modifications non enregistrées. Voulez-vous vraiment les ignorer ?</string>
     <string name="action_discard">Ignorer</string>
+    <string name="dialog_preset_shared_tags_title">Tags already used</string>
+    <string name="dialog_preset_shared_tags_message">Another backup preset uses the same tags. When forgetting snapshots, their backups are counted as one group, so snapshots from one preset can be removed to keep snapshots from the other. Add a unique tag and keep \"Group by tags\" enabled in forget settings to keep them separate.</string>
+    <string name="action_continue_anyway">Continue anyway</string>
     <string name="error_with_message">Erreur : %1$s</string>
     <string name="error_cannot_backup_repo_to_itself">Impossible d\'ajouter le dépôt lui-même en tant que répertoire de sauvegarde personnalisé.</string>
     <string name="no_snapshots_found_for_repository">Aucun snapshot trouvé pour le dépôt sélectionné.</string>

@@ -348,6 +348,9 @@
     <string name="dialog_discard_changes_title">Odrzucić zmiany?</string>
     <string name="dialog_discard_changes_message">Masz niezapisane zmiany. Czy na pewno chcesz je odrzucić?</string>
     <string name="action_discard">Odrzuć</string>
+    <string name="dialog_preset_shared_tags_title">Tagi są już używane</string>
+    <string name="dialog_preset_shared_tags_message">Inny preset kopii zapasowej używa tych samych tagów. Podczas usuwania starszych kopii zapasowych ich kopie są traktowane jako jedna grupa, więc migawki z jednego presetu mogą zostać usunięte, aby zachować migawki z drugiego. Dodaj unikalny tag i włącz opcję „Grupuj według tagów” w ustawieniach usuwania, aby zachować je osobno.</string>
+    <string name="action_continue_anyway">Kontynuuj mimo to</string>
     <string name="error_with_message">Błąd: %1$s</string>
     <string name="error_cannot_backup_repo_to_itself">Nie można dodać samego repozytorium jako niestandardowego katalogu do kopii zapasowej.</string>
     <string name="no_snapshots_found_for_repository">Nie znaleziono migawek dla wybranego repozytorium.</string>

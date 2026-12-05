@@ -2,7 +2,7 @@ Restoid là ứng dụng sao lưu hiện đại, tập trung vào quyền riêng
 
 Cho dù bạn muốn sao lưu ảnh vào NAS gia đình, lưu trữ các bản snapshot được mã hóa trên đám mây hay bảo toàn toàn bộ dữ liệu ứng dụng trên thiết bị đã root, Restoid mang đến cho bạn quyền kiểm soát hoàn toàn mà không có trình theo dõi, quảng cáo hay sự ràng buộc độc quyền.
 
-Root and Shizuku access are optional: back up custom folders, photos, documents, contacts, and call logs without them. Root is only needed for private app data; Root or Shizuku is needed for Health Connect (Android 16+), Android settings, and Wi-Fi networks.
+Quyền root và Shizuku là tùy chọn: sao lưu các thư mục tùy chỉnh, ảnh, tài liệu, danhติดต่อ và nhật ký cuộc gọi mà không cần chúng. Root chỉ cần thiết cho dữ liệu ứng dụng riêng tư; cần có Root hoặc Shizuku cho Health Connect (Android 16+), cài đặt Android và mạng Wi-Fi.
 
 Tính năng chính:
 
@@ -29,18 +29,18 @@ Tệp tùy chỉnh & Phương tiện
 Danh bạ & Nhật ký cuộc gọi
 • Sao lưu và khôi phục danh bạ (bao gồm cả nhóm và ảnh) và nhật ký cuộc gọi của bạn mà không cần yêu cầu root; bản sao lưu có thể chạy thủ công hoặc theo lịch tự động.
 
-Health Connect (Root or Shizuku, Android 16+)
-• Lossless backup and live restore of Health Connect data without rebooting or relying on cloud storage providers.
+Health Connect (Root hoặc Shizuku, Android 16+)
+• Sao lưu không mất dữ liệu và khôi phục trực tiếp dữ liệu Health Connect mà không cần khởi động lại hoặc phụ thuộc vào nhà cung cấp lưu trữ đám mây.
 
-Android Settings & Wi-Fi Networks (Root or Shizuku)
-• Back up and restore categorized Android settings and saved Wi-Fi networks.
+Cài đặt Android & Mạng Wi-Fi (Root hoặc Shizuku)
+• Sao lưu và khôi phục cài đặt Android được phân loại và mạng Wi-Fi đã lưu.
 
 Lịch trình nền tự động
 • Định cấu hình lịch trình định kỳ (hàng ngày, hàng tuần hoặc khoảng thời gian tùy chỉnh).
 • Ràng buộc kích hoạt thông minh: Chỉ chạy khi đang sạc, trên Wi-Fi không giới hạn dung lượng hoặc khi đáp ứng các điều kiện về pin.
 
 Khôi phục chính xác & An toàn
-• Khôi phục toàn bộ ứng dụng hoặc các phần cụ thể (ví dụ: restore data without overwriting the installed APK), custom directories, contacts, call logs, Android settings, Wi-Fi networks, and Health Connect.
+• Khôi phục toàn bộ ứng dụng hoặc các phần cụ thể (ví dụ: khôi phục dữ liệu mà không ghi đè lên tệp APK đã cài đặt), các thư mục tùy chỉnh, danh bạ, nhật ký cuộc gọi, cài đặt Android, mạng Wi-Fi và Health Connect.
 • Bảo vệ hạ cấp giúp ngăn chặn việc vô tình khôi phục các phiên bản cũ hơn đè lên phiên bản mới hơn.
 
 Không bị ràng buộc nhà cung cấp

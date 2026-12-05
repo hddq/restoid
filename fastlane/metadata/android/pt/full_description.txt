@@ -2,7 +2,7 @@ O Restoid é uma solução de backup moderna e com foco em privacidade para Andr
 
 Quer você queira fazer backup de fotos para um NAS doméstico, armazenar snapshots criptografados na nuvem ou preservar dados completos de aplicativos em um dispositivo com root, o Restoid oferece controle total sem rastreadores, anúncios ou bloqueio de proprietário.
 
-Root and Shizuku access are optional: back up custom folders, photos, documents, contacts, and call logs without them. Root is only needed for private app data; Root or Shizuku is needed for Health Connect (Android 16+), Android settings, and Wi-Fi networks.
+O acesso root e Shizuku é opcional: efetue cópias de segurança de pastas personalizadas, fotografias, documentos, contactos e registos de chamadas sem os mesmos. O root só é necessário para dados privados de aplicações; o root ou Shizuku é necessário para o Health Connect (Android 16+), definições do Android e redes Wi-Fi.
 
 Principais Recursos:
 
@@ -29,18 +29,18 @@ Arquivos e Mídia Personalizados
 Contatos e Registros de Chamadas
 • Faça backup e restaure seus contatos (incluindo grupos e fotos) e registros de chamadas sem precisar de root; os backups podem ser executados manualmente ou em horários automatizados.
 
-Health Connect (Root or Shizuku, Android 16+)
-• Lossless backup and live restore of Health Connect data without rebooting or relying on cloud storage providers.
+Health Connect (Root ou Shizuku, Android 16+)
+• Cópia de segurança sem perdas e restauro em direto dos dados do Health Connect sem reiniciar ou recorrer a fornecedores de armazenamento em nuvem.
 
-Android Settings & Wi-Fi Networks (Root or Shizuku)
-• Back up and restore categorized Android settings and saved Wi-Fi networks.
+Definições do Android e Redes Wi-Fi (Root ou Shizuku)
+• Efetue cópias de segurança e restauro de definições categorizadas do Android e redes Wi-Fi guardadas.
 
 Agendamentos Automatizados em Segundo Plano
 • Configure agendamentos recorrentes (diários, semanais ou intervalos personalizados).
 • Restrições de gatilho inteligente: Execute apenas durante o carregamento, em Wi-Fi não metrificado ou quando as condições da bateria forem atendidas.
 
 Restauração Cirúrgica e Segura
-• Restaure aplicativos inteiros ou partes específicas (por ex. restore data without overwriting the installed APK), custom directories, contacts, call logs, Android settings, Wi-Fi networks, and Health Connect.
+• Restaure aplicativos inteiros ou partes específicas (por ex. restauro de dados sem substituir o APK instalado), diretórios personalizados, contactos, registos de chamadas, definições do Android, redes Wi-Fi e Health Connect.
 • A proteção contra downgrade evita a restauração acidental de versões mais antigas sobre as mais recentes.
 
 Zero Bloqueio de Fornecedor

@@ -321,6 +321,9 @@
     <string name="dialog_discard_changes_title">Değişiklikler iptal edilsin mi?</string>
     <string name="dialog_discard_changes_message">Kaydedilmemiş değişiklikleriniz var. Bunları iptal etmek istediğinizden emin misiniz?</string>
     <string name="action_discard">İptal</string>
+    <string name="dialog_preset_shared_tags_title">Tags already used</string>
+    <string name="dialog_preset_shared_tags_message">Another backup preset uses the same tags. When forgetting snapshots, their backups are counted as one group, so snapshots from one preset can be removed to keep snapshots from the other. Add a unique tag and keep \"Group by tags\" enabled in forget settings to keep them separate.</string>
+    <string name="action_continue_anyway">Continue anyway</string>
     <string name="error_with_message">Hata: %1$s</string>
     <string name="error_cannot_backup_repo_to_itself">Yedekleme için deponun kendisi bir özel dizin olarak eklenemez.</string>
     <string name="no_snapshots_found_for_repository">Seçili depo için hiçbir anlık görüntü bulunamadı.</string>

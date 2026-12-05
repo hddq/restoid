@@ -1,1 +1,1 @@
-All-in-one encrypted, deduplicated Android data backup powered by restic.
+restic destekli, şifrelenmiş, tekilleştirilmiş hepsi bir arada Android veri yedekleme uygulaması.
