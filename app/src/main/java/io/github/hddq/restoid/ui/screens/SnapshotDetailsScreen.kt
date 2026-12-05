@@ -97,6 +97,8 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
 import androidx.navigation.NavController
 import io.github.hddq.restoid.LocalAppBarActions
 import io.github.hddq.restoid.R
@@ -117,7 +119,6 @@ import io.github.hddq.restoid.ui.components.expressiveListItemColors
 import coil.compose.AsyncImage
 import io.github.hddq.restoid.ui.snapshot.ForgetResult
 import io.github.hddq.restoid.ui.snapshot.SnapshotDetailsViewModel
-import io.github.hddq.restoid.ui.snapshot.SnapshotDetailsViewModelFactory
 
 internal const val SNAPSHOT_FORGOTTEN_RESULT_KEY = "snapshot_forgotten"
 
@@ -131,13 +132,17 @@ fun SnapshotDetailsScreen(
 ) {
     val application = LocalContext.current.applicationContext as RestoidApplication
     val viewModel: SnapshotDetailsViewModel = viewModel(
-        factory = SnapshotDetailsViewModelFactory(
-            application,
-            application.repositoriesRepository,
-            application.resticRepository,
-            application.appInfoRepository,
-            application.metadataRepository
-        )
+        factory = viewModelFactory {
+            initializer {
+                SnapshotDetailsViewModel(
+                    application,
+                    application.repositoriesRepository,
+                    application.resticRepository,
+                    application.appInfoRepository,
+                    application.metadataRepository
+                )
+            }
+        }
     )
 
     val snapshot by viewModel.snapshot.collectAsStateWithLifecycle()
