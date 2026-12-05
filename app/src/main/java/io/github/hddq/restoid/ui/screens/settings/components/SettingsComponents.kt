@@ -59,8 +59,7 @@ import io.github.hddq.restoid.data.ResticState
 import io.github.hddq.restoid.ui.components.expressiveListItemColors
 import io.github.hddq.restoid.ui.screens.settings.dialogs.ChangePasswordDialog
 import io.github.hddq.restoid.ui.screens.settings.dialogs.SavePasswordDialog
-import io.github.hddq.restoid.ui.screens.settings.dialogs.SaveRestCredentialsDialog
-import io.github.hddq.restoid.ui.screens.settings.dialogs.SaveS3CredentialsDialog
+import io.github.hddq.restoid.ui.screens.settings.dialogs.SaveCredentialsDialog
 import io.github.hddq.restoid.ui.screens.settings.dialogs.SaveSftpCredentialsDialog
 import io.github.hddq.restoid.ui.settings.SettingsViewModel
 
@@ -308,17 +307,23 @@ fun SelectableRepositoryRow(
         }
 
         if (showSaveRestCredentialsDialog) {
-            SaveRestCredentialsDialog(
-                viewModel = viewModel,
-                repositoryKey = repoKey,
+            SaveCredentialsDialog(
+                title = stringResource(R.string.dialog_save_rest_credentials),
+                usernameLabel = stringResource(R.string.label_rest_username),
+                passwordLabel = stringResource(R.string.label_rest_password),
+                hint = stringResource(R.string.rest_credentials_hint),
+                onSave = { username, password -> viewModel.saveRestCredentials(repoKey, username, password) },
                 onDismiss = { showSaveRestCredentialsDialog = false }
             )
         }
 
         if (showSaveS3CredentialsDialog) {
-            SaveS3CredentialsDialog(
-                viewModel = viewModel,
-                repositoryKey = repoKey,
+            SaveCredentialsDialog(
+                title = stringResource(R.string.dialog_save_s3_credentials),
+                usernameLabel = stringResource(R.string.label_s3_access_key_id),
+                passwordLabel = stringResource(R.string.label_s3_secret_access_key),
+                hint = stringResource(R.string.s3_credentials_hint),
+                onSave = { accessKeyId, secretAccessKey -> viewModel.saveS3Credentials(repoKey, accessKeyId, secretAccessKey) },
                 onDismiss = { showSaveS3CredentialsDialog = false }
             )
         }
