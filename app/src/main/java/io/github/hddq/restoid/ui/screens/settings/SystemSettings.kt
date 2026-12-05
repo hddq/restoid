@@ -145,7 +145,10 @@ fun SystemSettings(
                         data = Uri.parse("package:${context.packageName}")
                     }
                 }
-                runCatching { context.startActivity(intent) }
+                try {
+                    context.startActivity(intent)
+                } catch (_: Exception) {
+                }
             },
             onRequestNotification = notificationPermissionLauncher,
             onOpenNotificationSettings = onOpenSettings,

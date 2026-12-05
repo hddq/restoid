@@ -15,6 +15,7 @@ import io.github.hddq.restoid.util.shellQuote
 import io.github.hddq.restoid.work.isRemoteBackend
 import io.github.hddq.restoid.util.LenientJson
 import io.github.hddq.restoid.util.PrettyLenientJson
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -1057,7 +1058,7 @@ class RepositoriesRepository(
                             latestMetadataFile.writeText(PrettyLenientJson.encodeToString(io.github.hddq.restoid.model.RestoidMetadata.serializer(), recovered))
                         }
                     } else {
-                        runCatching {
+                        try {
                             val existing = LenientJson.decodeFromString<io.github.hddq.restoid.model.RestoidMetadata>(latestMetadataFile.readText())
                             val needsSizes = existing.apps.values.any {
                                 it.size == 0L && it.detailedSizes.isEmpty() && it.types.any { type ->
@@ -1076,6 +1077,9 @@ class RepositoriesRepository(
                                     latestMetadataFile.writeText(PrettyLenientJson.encodeToString(io.github.hddq.restoid.model.RestoidMetadata.serializer(), updated))
                                 }
                             }
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (_: Exception) {
                         }
                     }
                 }

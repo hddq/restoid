@@ -176,8 +176,9 @@ class NetworkLossMonitor(
         }
         val unregister = unregisterCallback
         if (unregister != null) {
-            runCatching {
+            try {
                 unregister(callback)
+            } catch (_: Exception) {
             }
         }
         scope.cancel()

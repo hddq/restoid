@@ -381,10 +381,16 @@ class ScheduleConditionMonitor(context: Context) {
 
         awaitClose {
             if (receiverRegistered) {
-                runCatching { appContext.unregisterReceiver(batteryReceiver) }
+                try {
+                    appContext.unregisterReceiver(batteryReceiver)
+                } catch (_: Exception) {
+                }
             }
             if (networkCallbackRegistered && connectivityManager != null) {
-                runCatching { connectivityManager.unregisterNetworkCallback(networkCallback) }
+                try {
+                    connectivityManager.unregisterNetworkCallback(networkCallback)
+                } catch (_: Exception) {
+                }
             }
         }
     }.distinctUntilChanged()

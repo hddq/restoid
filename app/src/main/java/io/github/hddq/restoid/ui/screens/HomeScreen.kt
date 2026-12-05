@@ -354,7 +354,10 @@ fun HomeScreen(
                                                         data = Uri.parse("package:${context.packageName}")
                                                     }
                                                 }
-                                                runCatching { context.startActivity(intent) }
+                                                try {
+                                                    context.startActivity(intent)
+                                                } catch (_: Exception) {
+                                                }
                                             },
                                             shapes = ButtonDefaults.shapesFor(buttonHeight),
                                             contentPadding = ButtonDefaults.contentPaddingFor(buttonHeight),

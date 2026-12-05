@@ -100,7 +100,10 @@ class HeavyOperationWorker(
                 return@NetworkLossMonitor
             }
             app.operationRuntimeRepository.markStopRequested(operationType, state.progress)
-            runCatching { com.topjohnwu.superuser.Shell.getCachedShell()?.close() }
+            try {
+                com.topjohnwu.superuser.Shell.getCachedShell()?.close()
+            } catch (_: Exception) {
+            }
         }
         fun armLossMonitor(repositoryKey: String?, requireUnmetered: Boolean) {
             val repository = repositoryKey?.let { app.repositoriesRepository.getRepositoryByKey(it) }

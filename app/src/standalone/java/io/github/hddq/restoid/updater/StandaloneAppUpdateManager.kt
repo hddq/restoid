@@ -281,7 +281,10 @@ internal class StandaloneAppUpdateManager(
             ).apply {
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             }
-            runCatching { context.startActivity(permissionIntent) }
+            try {
+                context.startActivity(permissionIntent)
+            } catch (_: Exception) {
+            }
             return false
         }
 

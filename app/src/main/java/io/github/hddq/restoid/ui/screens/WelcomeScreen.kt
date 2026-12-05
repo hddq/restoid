@@ -151,8 +151,10 @@ fun WelcomeScreen(
         val intent = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
             putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
         }
-        runCatching { context.startActivity(intent) }
-        Unit
+        try {
+            context.startActivity(intent)
+        } catch (_: Exception) {
+        }
     }
 
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
@@ -193,7 +195,10 @@ fun WelcomeScreen(
                 val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
                     data = Uri.parse("package:${context.packageName}")
                 }
-                runCatching { context.startActivity(intent) }
+                try {
+                    context.startActivity(intent)
+                } catch (_: Exception) {
+                }
             }
         }
     }
@@ -334,7 +339,10 @@ fun WelcomeScreen(
                                 data = Uri.parse("package:${context.packageName}")
                             }
                         }
-                        runCatching { context.startActivity(intent) }
+                        try {
+                            context.startActivity(intent)
+                        } catch (_: Exception) {
+                        }
                     },
                     onRequestNotification = {
                         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -354,8 +362,9 @@ fun WelcomeScreen(
                         }
                         runCatching { context.startActivity(intent) }
                             .onFailure {
-                                runCatching {
+                                try {
                                     context.startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+                                } catch (_: Exception) {
                                 }
                             }
                     },
