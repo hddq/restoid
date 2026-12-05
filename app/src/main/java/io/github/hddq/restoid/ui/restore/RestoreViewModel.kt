@@ -33,7 +33,6 @@ import io.github.hddq.restoid.model.WifiNetworksBackupMetadata
 import io.github.hddq.restoid.model.toCalendarInfo
 import io.github.hddq.restoid.model.toContactAccountInfo
 import io.github.hddq.restoid.ui.shared.AppSortOrder
-import io.github.hddq.restoid.ui.shared.OperationProgress
 import io.github.hddq.restoid.ui.shared.sortBackupDetails
 import io.github.hddq.restoid.work.DeviceDataRestoreSelection
 import io.github.hddq.restoid.work.OperationWorkRepository
@@ -145,7 +144,6 @@ data class RestoreUiState(
     val restoreAndroidSettingsEnabled: Boolean = false,
     val restoreWifiNetworksEnabled: Boolean = false,
     val isRestoring: Boolean = false,
-    val restoreProgress: OperationProgress = OperationProgress(),
     val operationBlocked: Boolean = false
 ) {
     val customDirectoryMetadata: Map<String, CustomDirectoryMetadata> get() = metadata?.customDirectories ?: emptyMap()
@@ -239,8 +237,7 @@ class RestoreViewModel(
                 val isRestore = state.operationType == OperationType.RESTORE
                 _uiState.update {
                     it.copy(
-                        isRestoring = isRestore && state.isRunning,
-                        restoreProgress = if (isRestore) state.progress else OperationProgress()
+                        isRestoring = isRestore && state.isRunning
                     )
                 }
             }
@@ -646,10 +643,7 @@ class RestoreViewModel(
         val restoreAndroidSettings = s.restoreDeviceDataEnabled && s.androidSettingsMetadata != null && s.restoreAndroidSettingsEnabled
         val restoreWifiNetworks = s.restoreDeviceDataEnabled && s.wifiNetworksMetadata != null && s.restoreWifiNetworksEnabled
 
-        fun failPreflight(error: String, summary: String = error) {
-            _uiState.update {
-                it.copy(restoreProgress = OperationProgress(isFinished = true, error = error, finalSummary = summary))
-            }
+        fun failPreflight(error: String) {
             _uiEvents.tryEmit(RestoreUiEvent.ShowError(error))
         }
 
@@ -664,34 +658,22 @@ class RestoreViewModel(
         }
 
         if ((restoreAndroidSettings || restoreWifiNetworks) && !hasPrivilegedAccess) {
-            failPreflight(
-                application.getString(R.string.error_privileged_access_required),
-                application.getString(R.string.summary_privileged_access_required)
-            )
+            failPreflight(application.getString(R.string.error_privileged_access_required))
             return
         }
 
         if (restoreAndroidSettings && !s.selectAllSettingsCategories && s.selectedSettingsCategoryKeys.isEmpty()) {
-            failPreflight(
-                application.getString(R.string.restore_error_android_settings_none_selected),
-                application.getString(R.string.restore_summary_android_settings_none_selected)
-            )
+            failPreflight(application.getString(R.string.restore_error_android_settings_none_selected))
             return
         }
 
         if (restoreContacts && !s.contactAccounts.selectAll && s.contactAccounts.selectedKeys.isEmpty()) {
-            failPreflight(
-                application.getString(R.string.restore_error_contacts_none_selected),
-                application.getString(R.string.restore_summary_contacts_none_selected)
-            )
+            failPreflight(application.getString(R.string.restore_error_contacts_none_selected))
             return
         }
 
         if (restoreCalendar && !s.calendars.selectAll && s.calendars.selectedKeys.isEmpty()) {
-            failPreflight(
-                application.getString(R.string.restore_error_calendar_none_selected),
-                application.getString(R.string.restore_summary_calendar_none_selected)
-            )
+            failPreflight(application.getString(R.string.restore_error_calendar_none_selected))
             return
         }
 
@@ -721,16 +703,13 @@ class RestoreViewModel(
         }
 
         repositoriesRepository.missingCredential(selectedRepoKey, selectedRepository, includePassword = false)?.let {
-            failPreflight(application.getString(it.errorRes), application.getString(it.summaryRes))
+            failPreflight(application.getString(it.errorRes))
             return
         }
 
         val password = repositoriesRepository.getRepositoryPassword(selectedRepoKey)
         if (password == null) {
-            failPreflight(
-                application.getString(R.string.restore_error_password_not_found),
-                application.getString(R.string.summary_password_not_found)
-            )
+            failPreflight(application.getString(R.string.restore_error_password_not_found))
             return
         }
 
@@ -769,23 +748,13 @@ class RestoreViewModel(
             if (enqueued) {
                 _uiEvents.tryEmit(RestoreUiEvent.NavigateToOperationProgress)
             } else {
-                _uiState.update {
-                    it.copy(
-                        operationBlocked = true,
-                        restoreProgress = OperationProgress(
-                            isFinished = true,
-                            error = application.getString(R.string.error_operation_already_running),
-                            finalSummary = application.getString(R.string.summary_operation_already_running)
-                        )
-                    )
-                }
+                _uiState.update { it.copy(operationBlocked = true) }
             }
         }
     }
 
     fun onDone() {
         operationWorkRepository.clearFinished(OperationType.RESTORE)
-        _uiState.update { it.copy(restoreProgress = OperationProgress()) }
     }
 
     fun consumeOperationBlocked() = _uiState.update { it.copy(operationBlocked = false) }
