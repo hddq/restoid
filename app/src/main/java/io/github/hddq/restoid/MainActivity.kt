@@ -39,7 +39,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -511,9 +510,6 @@ class MainActivity : FragmentActivity() {
                         allowShowing = showBottomBar && isNavigationAllowed && !showChangelogDialog
                     )
 
-                    val standardEasing = remember { CubicBezierEasing(0.2f, 0.0f, 0.0f, 1.0f) }
-                    val predictiveEasing = remember { CubicBezierEasing(0.4f, 0.0f, 0.2f, 1.0f) }
-                    val fadeOutEasing = remember { CubicBezierEasing(0.4f, 0.0f, 1.0f, 1.0f) }
                     val motionScheme = MaterialTheme.motionScheme
                     val bottomBarEnterSpatialSpec = motionScheme.defaultSpatialSpec<IntOffset>()
                     val bottomBarExitSpatialSpec = motionScheme.fastSpatialSpec<IntOffset>()
@@ -584,46 +580,46 @@ class MainActivity : FragmentActivity() {
                             enterTransition = {
                                 slideIntoContainer(
                                     towards = AnimatedContentTransitionScope.SlideDirection.Start,
-                                    animationSpec = tween(320, easing = standardEasing),
+                                    animationSpec = motionScheme.defaultSpatialSpec(),
                                     initialOffset = { it / 4 }
                                 ) + scaleIn(
                                     initialScale = 0.95f,
-                                    animationSpec = tween(320, easing = standardEasing)
-                                ) + fadeIn(animationSpec = tween(200, easing = standardEasing))
+                                    animationSpec = motionScheme.defaultSpatialSpec()
+                                ) + fadeIn(animationSpec = motionScheme.defaultEffectsSpec())
                             },
                             exitTransition = {
                                 slideOutOfContainer(
                                     towards = AnimatedContentTransitionScope.SlideDirection.Start,
-                                    animationSpec = tween(320, easing = standardEasing),
+                                    animationSpec = motionScheme.defaultSpatialSpec(),
                                     targetOffset = { it / 6 }
                                 ) + scaleOut(
                                     targetScale = 0.95f,
-                                    animationSpec = tween(320, easing = standardEasing)
-                                ) + fadeOut(animationSpec = tween(1, delayMillis = 320))
+                                    animationSpec = motionScheme.defaultSpatialSpec()
+                                )
                             },
                             popEnterTransition = {
                                 slideIntoContainer(
                                     towards = AnimatedContentTransitionScope.SlideDirection.End,
-                                    animationSpec = tween(320, easing = predictiveEasing),
+                                    animationSpec = motionScheme.defaultSpatialSpec(),
                                     initialOffset = { it / 5 }
                                 ) + scaleIn(
                                     initialScale = 0.94f,
-                                    animationSpec = tween(320, easing = predictiveEasing)
+                                    animationSpec = motionScheme.defaultSpatialSpec()
                                 ) + fadeIn(
                                     initialAlpha = 0.6f,
-                                    animationSpec = tween(320, easing = predictiveEasing)
+                                    animationSpec = motionScheme.defaultEffectsSpec()
                                 )
                             },
                             popExitTransition = {
                                 scaleOut(
                                     targetScale = 0.92f,
-                                    animationSpec = tween(320, easing = predictiveEasing)
+                                    animationSpec = motionScheme.defaultSpatialSpec()
                                 ) + slideOutOfContainer(
                                     towards = AnimatedContentTransitionScope.SlideDirection.End,
-                                    animationSpec = tween(320, easing = predictiveEasing),
+                                    animationSpec = motionScheme.defaultSpatialSpec(),
                                     targetOffset = { it / 4 }
                                 ) + fadeOut(
-                                    animationSpec = tween(190, delayMillis = 130, easing = fadeOutEasing)
+                                    animationSpec = motionScheme.defaultEffectsSpec()
                                 )
                             },
                             predictivePopEnterTransition = { swipeEdge ->
@@ -634,14 +630,14 @@ class MainActivity : FragmentActivity() {
                                 }
                                 slideIntoContainer(
                                     towards = slideDirection,
-                                    animationSpec = tween(350, easing = predictiveEasing),
+                                    animationSpec = motionScheme.defaultSpatialSpec(),
                                     initialOffset = { it / 5 }
                                 ) + scaleIn(
                                     initialScale = 0.94f,
-                                    animationSpec = tween(350, easing = predictiveEasing)
+                                    animationSpec = motionScheme.defaultSpatialSpec()
                                 ) + fadeIn(
                                     initialAlpha = 0.6f,
-                                    animationSpec = tween(350, easing = predictiveEasing)
+                                    animationSpec = motionScheme.defaultEffectsSpec()
                                 )
                             },
                             predictivePopExitTransition = { swipeEdge ->
@@ -654,13 +650,13 @@ class MainActivity : FragmentActivity() {
                                 scaleOut(
                                     targetScale = 0.92f,
                                     transformOrigin = TransformOrigin(pivotX, 0.5f),
-                                    animationSpec = tween(350, easing = predictiveEasing)
+                                    animationSpec = motionScheme.defaultSpatialSpec()
                                 ) + slideOutOfContainer(
                                     towards = slideDirection,
-                                    animationSpec = tween(350, easing = predictiveEasing),
+                                    animationSpec = motionScheme.defaultSpatialSpec(),
                                     targetOffset = { it / 4 }
                                 ) + fadeOut(
-                                    animationSpec = tween(210, delayMillis = 140, easing = fadeOutEasing)
+                                    animationSpec = motionScheme.defaultEffectsSpec()
                                 )
                             }
                         ) {
@@ -744,7 +740,6 @@ class MainActivity : FragmentActivity() {
                                                                         }
                                                                     }
                                                                 },
-                                                                shape = RoundedCornerShape(20.dp),
                                                                 containerColor = if (isRepoReady) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
                                                                 contentColor = if (isRepoReady) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f)
                                                             )
@@ -837,7 +832,6 @@ class MainActivity : FragmentActivity() {
                                                             },
                                                             icon = { Icon(Icons.Outlined.Add, contentDescription = null) },
                                                             text = { Text(stringResource(R.string.fab_new_preset)) },
-                                                            shape = RoundedCornerShape(20.dp),
                                                             containerColor = if (isRepoSelected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
                                                             contentColor = if (isRepoSelected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f)
                                                         )
@@ -901,7 +895,6 @@ class MainActivity : FragmentActivity() {
                                                             },
                                                             icon = { Icon(Icons.Outlined.Add, contentDescription = null) },
                                                             text = { Text(stringResource(R.string.fab_add_schedule)) },
-                                                            shape = RoundedCornerShape(20.dp),
                                                             containerColor = if (isRepoSelected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
                                                             contentColor = if (isRepoSelected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f)
                                                         )
@@ -1009,7 +1002,6 @@ class MainActivity : FragmentActivity() {
                                                     visible = !state.isSaving && !state.editor.isLoadingApps,
                                                     alignment = Alignment.BottomEnd
                                                 ),
-                                                shape = RoundedCornerShape(20.dp),
                                                 icon = { Icon(Icons.Outlined.Check, contentDescription = stringResource(R.string.action_save)) },
                                                 text = { Text(stringResource(R.string.action_save)) }
                                             )
@@ -1314,7 +1306,6 @@ class MainActivity : FragmentActivity() {
                                                     visible = !state.isSaving,
                                                     alignment = Alignment.BottomEnd
                                                 ),
-                                                shape = RoundedCornerShape(20.dp),
                                                 icon = { Icon(Icons.Outlined.Check, contentDescription = stringResource(R.string.action_save)) },
                                                 text = { Text(stringResource(R.string.action_save)) }
                                             )
@@ -1386,7 +1377,6 @@ class MainActivity : FragmentActivity() {
                                                     visible = !uiState.isRunning,
                                                     alignment = Alignment.BottomEnd
                                                 ),
-                                                shape = RoundedCornerShape(20.dp),
                                                 icon = { Icon(Icons.Outlined.PlayArrow, contentDescription = stringResource(R.string.fab_run_tasks)) },
                                                 text = { Text(stringResource(R.string.fab_run_tasks)) }
                                             )
@@ -1625,7 +1615,6 @@ class MainActivity : FragmentActivity() {
                                         ExtendedFloatingActionButton(
                                             text = { Text(stringResource(R.string.fab_restore)) },
                                             icon = { Icon(Icons.Outlined.Restore, contentDescription = stringResource(R.string.topbar_restore_snapshot)) },
-                                            shape = RoundedCornerShape(20.dp),
                                             onClick = { navController.navigate("${Screen.Restore.route}/$snapshotId") }
                                         )
                                     }
@@ -1678,7 +1667,6 @@ class MainActivity : FragmentActivity() {
                                                     visible = !uiState.isRestoring,
                                                     alignment = Alignment.BottomEnd
                                                 ),
-                                                shape = RoundedCornerShape(20.dp),
                                                 icon = { Icon(Icons.Outlined.Restore, contentDescription = stringResource(R.string.fab_start_restore)) },
                                                 text = { Text(stringResource(R.string.fab_start_restore)) }
                                             )
