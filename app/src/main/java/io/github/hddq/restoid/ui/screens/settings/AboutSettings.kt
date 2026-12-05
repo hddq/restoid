@@ -21,24 +21,43 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import io.github.hddq.restoid.BuildConfig
 import io.github.hddq.restoid.R
 import io.github.hddq.restoid.ui.components.ExpressiveCardGroup
 import io.github.hddq.restoid.ui.components.ExpressiveSectionHeader
 import io.github.hddq.restoid.ui.components.expressiveListItemColors
 
+internal fun formatAboutVersionText(
+    baseVersionText: String,
+    isDebugBuild: Boolean,
+    buildGitBranch: String,
+    unknownBranchFallback: String
+): String {
+    if (!isDebugBuild) return baseVersionText
+    val branch = buildGitBranch.trim().ifEmpty { unknownBranchFallback }
+    return "$baseVersionText • $branch"
+}
+
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun AboutSettings(onNavigateToLicenses: () -> Unit) {
     val context = LocalContext.current
-    val versionText = remember {
-        try {
+    val versionText = remember(context) {
+        val notAvailable = context.getString(R.string.not_available)
+        val baseVersion = try {
             val packageInfo = context.packageManager.getPackageInfo(context.packageName, 0)
-            val versionName = packageInfo.versionName ?: context.getString(R.string.not_available)
+            val versionName = packageInfo.versionName ?: notAvailable
             val versionCode = packageInfo.longVersionCode
             "$versionName ($versionCode)"
-        } catch (e: Exception) {
-            context.getString(R.string.not_available)
+        } catch (_: Exception) {
+            notAvailable
         }
+        formatAboutVersionText(
+            baseVersionText = baseVersion,
+            isDebugBuild = BuildConfig.DEBUG,
+            buildGitBranch = BuildConfig.BUILD_GIT_BRANCH,
+            unknownBranchFallback = notAvailable
+        )
     }
     val githubIntent = remember { Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/hddq/restoid")) }
     val issuesIntent = remember { Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/hddq/restoid/issues/new/choose")) }
