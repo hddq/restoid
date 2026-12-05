@@ -138,6 +138,17 @@ class ResticSnapshotParsingTest {
     }
 
     @Test
+    fun parseSnapshotsJson_brokenArrayTail_returnsEmptyList() {
+        val repository = createRepository()
+
+        val snapshots = repository.parseSnapshotsJson(
+            """[{"id":"snap1","time":"2026-11-10T10:00:00Z"},{"id":"snap2","time":"""
+        )
+
+        assertTrue(snapshots.isEmpty())
+    }
+
+    @Test
     fun parseSnapshotsJsonStrict_rejectsMalformedAndIncompleteOutput() {
         val repository = createRepository()
 
