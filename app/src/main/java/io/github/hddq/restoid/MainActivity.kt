@@ -95,7 +95,6 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -1662,7 +1661,7 @@ class MainActivity : FragmentActivity() {
                                             snapshotId
                                         )
                                     )
-                                    val isRestoring by viewModel.isRestoring.collectAsState()
+                                    val isRestoring by viewModel.isRestoring.collectAsStateWithLifecycle()
                                     DestinationScaffold(
                                         titleRes = R.string.topbar_restore_snapshot,
                                         isTopLevel = false,

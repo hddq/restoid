@@ -5,7 +5,6 @@ import android.text.format.Formatter
 import android.widget.Toast
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.rememberScrollState
@@ -111,6 +110,7 @@ import io.github.hddq.restoid.model.CallLogsBackupMetadata
 import io.github.hddq.restoid.model.HealthConnectBackupMetadata
 import io.github.hddq.restoid.model.ContactsBackupMetadata
 import io.github.hddq.restoid.ui.components.AppSortMenuButton
+import io.github.hddq.restoid.ui.components.ExpressiveLabel
 import io.github.hddq.restoid.ui.components.ExpressiveSectionHeader
 import io.github.hddq.restoid.ui.components.ExpressiveTagChip
 import io.github.hddq.restoid.ui.components.expressiveListItemColors
@@ -449,7 +449,7 @@ fun SnapshotDetailsHeader(
         }
     }
 
-    val cardShape = RoundedCornerShape(24.dp)
+    val cardShape = MaterialTheme.shapes.large
 
     Column(
         modifier = modifier.fillMaxWidth(),
@@ -495,11 +495,10 @@ fun SnapshotDetailsHeader(
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Surface(
+                onClick = copySnapshotId,
                 modifier = Modifier
                     .weight(1f)
-                    .fillMaxHeight()
-                    .clip(cardShape)
-                    .clickable(onClick = copySnapshotId),
+                    .fillMaxHeight(),
                 shape = cardShape,
                 color = MaterialTheme.colorScheme.secondaryContainer,
                 contentColor = MaterialTheme.colorScheme.onSecondaryContainer
@@ -723,7 +722,7 @@ fun BackedUpAppItem(
                         verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
                         badges.forEach { labelText ->
-                            BackedUpItemBadge(text = labelText)
+                            ExpressiveLabel(text = labelText)
                         }
                     }
                 }
@@ -739,26 +738,6 @@ fun BackedUpAppItem(
             )
         }
     )
-}
-
-@Composable
-fun BackedUpItemBadge(
-    text: String,
-    modifier: Modifier = Modifier
-) {
-    Surface(
-        modifier = modifier,
-        shape = RoundedCornerShape(6.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerHighest
-    ) {
-        Text(
-            text = text,
-            style = MaterialTheme.typography.labelSmall,
-            fontWeight = FontWeight.Medium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-        )
-    }
 }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)

@@ -8,9 +8,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.outlined.CheckCircle
@@ -34,7 +32,6 @@ import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.SegmentedListItem
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
@@ -56,6 +53,7 @@ import io.github.hddq.restoid.R
 import io.github.hddq.restoid.data.LocalRepository
 import io.github.hddq.restoid.data.RepositoryBackendType
 import io.github.hddq.restoid.data.ResticState
+import io.github.hddq.restoid.ui.components.ExpressiveLabel
 import io.github.hddq.restoid.ui.components.expressiveListItemColors
 import io.github.hddq.restoid.ui.screens.settings.dialogs.ChangePasswordDialog
 import io.github.hddq.restoid.ui.screens.settings.dialogs.SavePasswordDialog
@@ -210,9 +208,15 @@ internal fun SelectableRepositoryRowLayout(
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f, fill = false)
                     )
-                    Surface(
-                        shape = RoundedCornerShape(8.dp),
-                        color = if (isSelected) {
+                    ExpressiveLabel(
+                        text = when (repo.backendType) {
+                            RepositoryBackendType.LOCAL -> stringResource(R.string.repo_backend_local)
+                            RepositoryBackendType.SFTP -> stringResource(R.string.repo_backend_sftp)
+                            RepositoryBackendType.REST -> stringResource(R.string.repo_backend_rest)
+                            RepositoryBackendType.S3 -> stringResource(R.string.repo_backend_s3)
+                            RepositoryBackendType.RCLONE -> stringResource(R.string.repo_backend_rclone)
+                        },
+                        containerColor = if (isSelected) {
                             MaterialTheme.colorScheme.primaryContainer
                         } else {
                             MaterialTheme.colorScheme.surfaceContainerHigh
@@ -222,19 +226,7 @@ internal fun SelectableRepositoryRowLayout(
                         } else {
                             MaterialTheme.colorScheme.onSurfaceVariant
                         }
-                    ) {
-                        Text(
-                            text = when (repo.backendType) {
-                                RepositoryBackendType.LOCAL -> stringResource(R.string.repo_backend_local)
-                                RepositoryBackendType.SFTP -> stringResource(R.string.repo_backend_sftp)
-                                RepositoryBackendType.REST -> stringResource(R.string.repo_backend_rest)
-                                RepositoryBackendType.S3 -> stringResource(R.string.repo_backend_s3)
-                                RepositoryBackendType.RCLONE -> stringResource(R.string.repo_backend_rclone)
-                            },
-                            style = MaterialTheme.typography.labelSmall,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
-                        )
-                    }
+                    )
                 }
                 Text(
                     text = repo.path,

@@ -65,7 +65,6 @@ import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -118,11 +117,11 @@ fun RestoreScreen(
     contentPadding: PaddingValues = PaddingValues(0.dp)
 ) {
     val application = LocalContext.current.applicationContext as RestoidApplication
-    val backupDetails by viewModel.backupDetails.collectAsState()
-    val isLoading by viewModel.isLoading.collectAsState()
-    val allowDowngrade by viewModel.allowDowngrade.collectAsState()
-    val operationBlocked by viewModel.operationBlocked.collectAsState()
-    val customDirectories by viewModel.customDirectories.collectAsState()
+    val backupDetails by viewModel.backupDetails.collectAsStateWithLifecycle()
+    val isLoading by viewModel.isLoading.collectAsStateWithLifecycle()
+    val allowDowngrade by viewModel.allowDowngrade.collectAsStateWithLifecycle()
+    val operationBlocked by viewModel.operationBlocked.collectAsStateWithLifecycle()
+    val customDirectories by viewModel.customDirectories.collectAsStateWithLifecycle()
     val contactsMetadata by viewModel.contactsMetadata.collectAsStateWithLifecycle()
     val callLogsMetadata by viewModel.callLogsMetadata.collectAsStateWithLifecycle()
     val calendarMetadata by viewModel.calendarMetadata.collectAsStateWithLifecycle()
@@ -138,8 +137,8 @@ fun RestoreScreen(
     val selectedCalendarKeys by viewModel.selectedCalendarKeys.collectAsStateWithLifecycle()
     val availableCalendars by viewModel.availableCalendars.collectAsStateWithLifecycle()
 
-    val restoreAppsEnabled by viewModel.restoreAppsEnabled.collectAsState()
-    val restoreCustomDirectoriesEnabled by viewModel.restoreCustomDirectoriesEnabled.collectAsState()
+    val restoreAppsEnabled by viewModel.restoreAppsEnabled.collectAsStateWithLifecycle()
+    val restoreCustomDirectoriesEnabled by viewModel.restoreCustomDirectoriesEnabled.collectAsStateWithLifecycle()
     val restoreDeviceDataEnabled by viewModel.restoreDeviceDataEnabled.collectAsStateWithLifecycle()
     val restoreContactsEnabled by viewModel.restoreContactsEnabled.collectAsStateWithLifecycle()
     val restoreCallLogsEnabled by viewModel.restoreCallLogsEnabled.collectAsStateWithLifecycle()
@@ -149,8 +148,8 @@ fun RestoreScreen(
     val restoreWifiNetworksEnabled by viewModel.restoreWifiNetworksEnabled.collectAsStateWithLifecycle()
     val shizukuAccessState by viewModel.shizukuAccessState.collectAsStateWithLifecycle()
     val hasShizuku = shizukuAccessState == io.github.hddq.restoid.data.ShizukuAccessState.Granted
-    val restoreTypes by viewModel.restoreTypes.collectAsState()
-    val appRestoreTypes by viewModel.appRestoreTypes.collectAsState()
+    val restoreTypes by viewModel.restoreTypes.collectAsStateWithLifecycle()
+    val appRestoreTypes by viewModel.appRestoreTypes.collectAsStateWithLifecycle()
 
     val context = LocalContext.current
     val contactsWritePermissionError = stringResource(R.string.error_contacts_write_permission_required)
@@ -234,7 +233,7 @@ fun RestoreScreen(
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         item {
-            val hasRoot by viewModel.hasRoot.collectAsState()
+            val hasRoot by viewModel.hasRoot.collectAsStateWithLifecycle()
             val selectableBackupDetails = backupDetails.filter { allowDowngrade || !it.isDowngrade }
             val customDirsList = customDirectories.map { io.github.hddq.restoid.model.CustomDirectory(it.key, it.value) }
             val hasContactsInSnapshot = contactsMetadata != null
@@ -384,13 +383,13 @@ fun RestoreAppsConfigScreen(
     modifier: Modifier = Modifier,
     contentPadding: PaddingValues = PaddingValues(0.dp)
 ) {
-    val backupDetails by viewModel.backupDetails.collectAsState()
-    val isLoading by viewModel.isLoading.collectAsState()
-    val allowDowngrade by viewModel.allowDowngrade.collectAsState()
-    val restoreInstallSource by viewModel.restoreInstallSource.collectAsState()
-    val restoreTypes by viewModel.restoreTypes.collectAsState()
-    val appRestoreTypes by viewModel.appRestoreTypes.collectAsState()
-    val hasRoot by viewModel.hasRoot.collectAsState()
+    val backupDetails by viewModel.backupDetails.collectAsStateWithLifecycle()
+    val isLoading by viewModel.isLoading.collectAsStateWithLifecycle()
+    val allowDowngrade by viewModel.allowDowngrade.collectAsStateWithLifecycle()
+    val restoreInstallSource by viewModel.restoreInstallSource.collectAsStateWithLifecycle()
+    val restoreTypes by viewModel.restoreTypes.collectAsStateWithLifecycle()
+    val appRestoreTypes by viewModel.appRestoreTypes.collectAsStateWithLifecycle()
+    val hasRoot by viewModel.hasRoot.collectAsStateWithLifecycle()
 
     if (!hasRoot) {
         Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -501,8 +500,8 @@ fun RestoreCustomDirectoriesConfigScreen(
     modifier: Modifier = Modifier,
     contentPadding: PaddingValues = PaddingValues(0.dp)
 ) {
-    val customDirectories by viewModel.customDirectories.collectAsState()
-    val customDirectoryMetadata by viewModel.customDirectoryMetadata.collectAsState()
+    val customDirectories by viewModel.customDirectories.collectAsStateWithLifecycle()
+    val customDirectoryMetadata by viewModel.customDirectoryMetadata.collectAsStateWithLifecycle()
     val customDirectoriesList = customDirectories.toList()
 
     LazyColumn(
