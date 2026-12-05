@@ -7,7 +7,6 @@ import io.github.hddq.restoid.work.RunTasksWorkRequest
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -68,29 +67,6 @@ class TaskPresetRepositoryTest {
 
         val loaded = presetRepo.getPresetById(repoId, "p-1")
         assertEquals(saved, loaded)
-    }
-
-    @Test
-    fun `duplicatePreset copies config with new ID and cleared lastRunTimestamp`() = runTest {
-        val (presetRepo, _, _) = createFixture()
-        val repoId = "repo-1"
-
-        val original = TaskPreset(
-            id = "p-1",
-            name = "Full Backup",
-            config = RunTasksConfig(backupEnabled = true, selectedPackageNames = listOf("com.a")),
-            lastRunTimestamp = 999_999L
-        )
-        presetRepo.savePreset(repoId, original)
-
-        val copy = presetRepo.duplicatePreset(repoId, "p-1", "Full Backup (Copy)")
-
-        assertNotNull(copy)
-        assertNotEquals(original.id, copy!!.id)
-        assertEquals("Full Backup (Copy)", copy.name)
-        assertEquals(original.config, copy.config)
-        assertNull(copy.lastRunTimestamp)
-        assertEquals(2, presetRepo.getPresets(repoId).size)
     }
 
     @Test
@@ -164,7 +140,7 @@ class TaskPresetRepositoryTest {
     }
 
     @Test
-    fun `savePreset load and duplicatePreset preserve backupTags`() = runTest {
+    fun `savePreset and load preserve backupTags`() = runTest {
         val (presetRepo, _, _) = createFixture()
         val repoId = "repo-1"
 
@@ -182,9 +158,5 @@ class TaskPresetRepositoryTest {
 
         val loaded = presetRepo.getPresetById(repoId, "p-tags")
         assertEquals(listOf("weekly", "photos"), loaded?.config?.backupTags)
-
-        val duplicated = presetRepo.duplicatePreset(repoId, "p-tags", "Tagged Backup (Copy)")
-        assertNotNull(duplicated)
-        assertEquals(listOf("weekly", "photos"), duplicated!!.config.backupTags)
     }
 }

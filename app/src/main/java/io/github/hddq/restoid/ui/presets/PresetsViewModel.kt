@@ -223,15 +223,19 @@ class PresetsViewModel(
         editorController.loadAvailableTags(currentSelectedRepoId())
     }
 
-    fun startEditPreset(preset: TaskPreset) {
+    /** With [asCopy], opens an unsaved copy of [preset] that is only created on save. */
+    fun startEditPreset(preset: TaskPreset, asCopy: Boolean = false) {
         val sessionId = ++addEditSessionId
-        val linkedSchedules = _uiState.value.schedulesByPresetId[preset.id].orEmpty()
-        _addEditState.value = AddEditPresetUiState(
-            id = preset.id,
-            name = preset.name,
-            lastRunTimestamp = preset.lastRunTimestamp,
-            linkedSchedules = linkedSchedules
-        )
+        _addEditState.value = if (asCopy) {
+            AddEditPresetUiState(name = application.getString(R.string.preset_copy_name_format, preset.name))
+        } else {
+            AddEditPresetUiState(
+                id = preset.id,
+                name = preset.name,
+                lastRunTimestamp = preset.lastRunTimestamp,
+                linkedSchedules = _uiState.value.schedulesByPresetId[preset.id].orEmpty()
+            )
+        }
         editorController.applyRunTasksConfig(
             config = preset.config,
             reloadApps = true,
@@ -310,17 +314,9 @@ class PresetsViewModel(
         }
     }
 
-    private fun RunTasksConfig.hasBackup() =
-        backupEnabled || customDirectories.isNotEmpty() || deviceData.anyEnabled()
-
     /** Returns true and shows the warning if another backup preset uses the same tag set. */
     private suspend fun warnIfTagsShared(repoId: String, preset: TaskPreset, action: SharedTagsAction): Boolean {
-        if (!preset.config.hasBackup()) return false
-        val tags = BackupTagRules.sanitizeBackupTags(preset.config.backupTags).toSet()
-        val shared = taskPresetRepository.getPresets(repoId).any {
-            it.id != preset.id && it.config.hasBackup() &&
-                BackupTagRules.sanitizeBackupTags(it.config.backupTags).toSet() == tags
-        }
+        val shared = sharesBackupTags(preset, taskPresetRepository.getPresets(repoId))
         if (shared) _addEditState.update { it.copy(pendingSharedTagsAction = action, isSaving = false) }
         return shared
     }
@@ -362,30 +358,6 @@ class PresetsViewModel(
             _addEditState.update { it.copy(id = saved.id, isSaving = false) }
             initialState = state.copy(id = saved.id, isSaving = false)
             _uiEvents.emit(PresetsUiEvent.NavigateBack(savedPresetId = saved.id))
-        }
-    }
-
-    fun duplicatePreset(preset: TaskPreset) {
-        val repoKey = _uiState.value.selectedRepoKey ?: return
-        val repoId = repositoriesRepository.getRepositoryByKey(repoKey)?.id ?: return
-        val copyName = application.getString(R.string.preset_copy_name_format, preset.name)
-
-        viewModelScope.launch {
-            val duplicated = taskPresetRepository.duplicatePreset(repoId, preset.id, copyName)
-            if (duplicated != null) {
-                loadPresets()
-                Toast.makeText(
-                    application,
-                    application.getString(R.string.toast_preset_duplicated),
-                    Toast.LENGTH_SHORT
-                ).show()
-            } else {
-                Toast.makeText(
-                    application,
-                    application.getString(R.string.toast_preset_save_failed),
-                    Toast.LENGTH_LONG
-                ).show()
-            }
         }
     }
 
@@ -676,4 +648,17 @@ internal fun hasPresetChanges(
     initial: AddEditPresetUiState
 ): Boolean {
     return current.name != initial.name || hasTaskConfigChanges(current.editor, initial.editor)
+}
+
+private fun RunTasksConfig.hasBackup() =
+    backupEnabled || customDirectories.isNotEmpty() || deviceData.anyEnabled()
+
+/** True if [preset] backs something up and another backup preset in [presets] has the same tag set. */
+internal fun sharesBackupTags(preset: TaskPreset, presets: List<TaskPreset>): Boolean {
+    if (!preset.config.hasBackup()) return false
+    val tags = BackupTagRules.sanitizeBackupTags(preset.config.backupTags).toSet()
+    return presets.any {
+        it.id != preset.id && it.config.hasBackup() &&
+            BackupTagRules.sanitizeBackupTags(it.config.backupTags).toSet() == tags
+    }
 }

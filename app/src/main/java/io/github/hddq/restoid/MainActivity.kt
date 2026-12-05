@@ -852,6 +852,13 @@ class MainActivity : FragmentActivity() {
                                                                 navController.navigate(PresetsRoutes.AddEdit)
                                                             }
                                                         },
+                                                        onDuplicatePreset = { preset ->
+                                                            navigateFromTab(Screen.Presets) {
+                                                                selectCreatedPresetInSchedule = false
+                                                                vm.startEditPreset(preset, asCopy = true)
+                                                                navController.navigate(PresetsRoutes.AddEdit)
+                                                            }
+                                                        },
                                                         onNavigateToOperationProgress = {
                                                             navigateFromTab(Screen.Presets) {
                                                                 navController.navigate(Screen.OperationProgress.route) {
