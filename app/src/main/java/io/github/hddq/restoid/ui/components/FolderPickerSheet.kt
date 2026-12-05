@@ -2,10 +2,9 @@
 
 package io.github.hddq.restoid.ui.components
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.SizeTransform
-import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
@@ -15,44 +14,51 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.outlined.ArrowUpward
 import androidx.compose.material.icons.outlined.CreateNewFolder
 import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Folder
+import androidx.compose.material.icons.outlined.FolderOff
 import androidx.compose.material.icons.outlined.SdStorage
 import androidx.compose.material.icons.outlined.Smartphone
-import androidx.compose.material3.IconButtonDefaults
-import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material.icons.outlined.Visibility
+import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SegmentedListItem
 import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -67,16 +73,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.topjohnwu.superuser.Shell
 import io.github.hddq.restoid.R
-import io.github.hddq.restoid.util.StorageUtils
 import io.github.hddq.restoid.util.StorageEntryItem
+import io.github.hddq.restoid.util.StorageUtils
 import io.github.hddq.restoid.util.StorageVolumeItem
 import io.github.hddq.restoid.util.shellQuote
 import kotlinx.coroutines.Dispatchers
@@ -253,23 +256,46 @@ fun FolderPickerSheet(
         }
     }
 
+    val isAtStorageRoot = storageVolumes.any { it.path == currentPath }
+    val upGoesToRoots = isAtStorageRoot && storageVolumes.size > 1
+    val parentPath = remember(currentPath) { File(currentPath).parent }
+    val canNavigateUp = !atRoots && (isAtStorageRoot || parentPath != null || storageVolumes.isNotEmpty())
+
+    val navigateUp: () -> Unit = {
+        if (upGoesToRoots) {
+            targetAtRoots = true
+        } else if (parentPath != null) {
+            scope.launch {
+                val parentListable = withContext(Dispatchers.IO) {
+                    StorageUtils.listChildDirectories(parentPath, showHidden) != null
+                }
+                if (parentListable) {
+                    targetPath = parentPath
+                } else if (storageVolumes.isNotEmpty()) {
+                    targetAtRoots = true
+                }
+            }
+        } else if (storageVolumes.isNotEmpty()) {
+            targetAtRoots = true
+        }
+    }
+
     ModalBottomSheet(
         onDismissRequest = onDismissRequest,
         sheetState = sheetState,
         containerColor = MaterialTheme.colorScheme.surfaceContainerLow
     ) {
+        BackHandler(enabled = canNavigateUp, onBack = navigateUp)
+
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .animateContentSize(
-                    animationSpec = tween(durationMillis = 260, easing = FastOutSlowInEasing)
-                )
-                .padding(start = 16.dp, end = 16.dp, bottom = 28.dp)
+                .fillMaxHeight(0.85f)
+                .padding(start = 16.dp, end = 16.dp, bottom = 16.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
+                verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
@@ -278,372 +304,282 @@ fun FolderPickerSheet(
                         } else {
                             currentPath.substringAfterLast('/').ifEmpty { currentPath }
                         },
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onSurface,
+                        style = MaterialTheme.typography.titleLarge,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
-                    AnimatedVisibility(
-                        visible = !atRoots,
-                        enter = fadeIn(tween(200)) + expandVertically(tween(220)),
-                        exit = fadeOut(tween(150)) + shrinkVertically(tween(200))
-                    ) {
-                        Text(
-                            text = currentPath,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
+                    Text(
+                        text = if (atRoots) "" else currentPath,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.StartEllipsis
+                    )
                 }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    AnimatedVisibility(
-                        visible = !atRoots,
-                        enter = fadeIn(tween(200)),
-                        exit = fadeOut(tween(150))
-                    ) {
-                        IconButton(
-                            onClick = {
-                                newFolderName = ""
-                                newFolderError = null
-                                showNewFolderDialog = true
-                            },
-                            shapes = IconButtonDefaults.shapes()
-                        ) {
-                            Icon(
-                                imageVector = Icons.Outlined.CreateNewFolder,
-                                contentDescription = stringResource(R.string.folder_browser_new_folder),
-                                tint = MaterialTheme.colorScheme.primary
-                            )
-                        }
-                    }
-                    IconButton(
-                        onClick = {
-                            if (!showManualPathField) {
-                                manualPathInput = if (atRoots) {
-                                    storageVolumes.firstOrNull()?.path ?: "/storage/emulated/0"
-                                } else {
-                                    currentPath
-                                }
-                                manualPathError = null
-                            }
-                            showManualPathField = !showManualPathField
-                        },
-                        shapes = IconButtonDefaults.shapes()
-                    ) {
-                        Icon(
-                            imageVector = Icons.Outlined.Edit,
-                            contentDescription = stringResource(R.string.folder_browser_edit_path),
-                            tint = MaterialTheme.colorScheme.primary
+                IconButton(
+                    onClick = navigateUp,
+                    enabled = canNavigateUp,
+                    shapes = IconButtonDefaults.shapes()
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.ArrowUpward,
+                        contentDescription = stringResource(
+                            if (upGoesToRoots) R.string.folder_browser_roots_title else R.string.folder_browser_up
                         )
-                    }
+                    )
+                }
+                IconButton(
+                    onClick = {
+                        newFolderName = ""
+                        newFolderError = null
+                        showNewFolderDialog = true
+                    },
+                    enabled = !atRoots,
+                    shapes = IconButtonDefaults.shapes()
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.CreateNewFolder,
+                        contentDescription = stringResource(R.string.folder_browser_new_folder)
+                    )
+                }
+                IconButton(
+                    onClick = {
+                        if (!showManualPathField) {
+                            manualPathInput = if (atRoots) {
+                                storageVolumes.firstOrNull()?.path ?: "/storage/emulated/0"
+                            } else {
+                                currentPath
+                            }
+                            manualPathError = null
+                        }
+                        showManualPathField = !showManualPathField
+                    },
+                    shapes = IconButtonDefaults.shapes()
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.Edit,
+                        contentDescription = stringResource(R.string.folder_browser_edit_path)
+                    )
                 }
             }
 
             AnimatedVisibility(
                 visible = showManualPathField,
-                enter = fadeIn(tween(200)) + expandVertically(tween(220)),
-                exit = fadeOut(tween(150)) + shrinkVertically(tween(200))
+                enter = fadeIn(tween(150)) + expandVertically(tween(200, easing = FastOutSlowInEasing)),
+                exit = fadeOut(tween(100)) + shrinkVertically(tween(200, easing = FastOutSlowInEasing))
             ) {
-                Column {
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        OutlinedTextField(
-                            value = manualPathInput,
-                            onValueChange = {
-                                manualPathInput = it
-                                manualPathError = null
-                            },
-                            modifier = Modifier.weight(1f),
-                            label = { Text(stringResource(R.string.custom_directories_typed_path_label)) },
-                            placeholder = { Text(stringResource(R.string.custom_directories_typed_path_hint)) },
-                            supportingText = manualPathError?.let { err -> { Text(err) } },
-                            isError = manualPathError != null,
-                            singleLine = true,
-                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
-                            keyboardActions = KeyboardActions(onGo = { navigateToManualPath() })
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        TextButton(onClick = { navigateToManualPath() }, shapes = ButtonDefaults.shapes()) {
-                            Text(stringResource(R.string.action_go))
-                        }
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    OutlinedTextField(
+                        value = manualPathInput,
+                        onValueChange = {
+                            manualPathInput = it
+                            manualPathError = null
+                        },
+                        modifier = Modifier.weight(1f),
+                        label = { Text(stringResource(R.string.custom_directories_typed_path_label)) },
+                        placeholder = { Text(stringResource(R.string.custom_directories_typed_path_hint)) },
+                        supportingText = manualPathError?.let { err -> { Text(err) } },
+                        isError = manualPathError != null,
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
+                        keyboardActions = KeyboardActions(onGo = { navigateToManualPath() })
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    TextButton(onClick = { navigateToManualPath() }, shapes = ButtonDefaults.shapes()) {
+                        Text(stringResource(R.string.action_go))
                     }
                 }
             }
 
-            AnimatedVisibility(
-                visible = !atRoots,
-                enter = fadeIn(tween(200)) + expandVertically(tween(220)),
-                exit = fadeOut(tween(150)) + shrinkVertically(tween(200))
-            ) {
-                Column {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { showHidden = !showHidden }
-                            .padding(vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        val showHiddenLabel = stringResource(
+            Spacer(modifier = Modifier.height(12.dp))
+
+            SegmentedListItem(
+                checked = showHidden,
+                onCheckedChange = { showHidden = it },
+                enabled = !atRoots,
+                shapes = ListItemDefaults.segmentedShapes(index = 0, count = 1)
+                    .let { it.copy(selectedShape = it.shape) },
+                verticalAlignment = Alignment.CenterVertically,
+                colors = expressiveListItemColors(
+                    selectedContainerColor = MaterialTheme.colorScheme.surfaceContainer,
+                    selectedContentColor = MaterialTheme.colorScheme.onSurface
+                ),
+                leadingContent = {
+                    Icon(
+                        imageVector = if (showHidden) Icons.Outlined.Visibility else Icons.Outlined.VisibilityOff,
+                        contentDescription = null
+                    )
+                },
+                trailingContent = {
+                    Switch(
+                        checked = showHidden,
+                        onCheckedChange = null,
+                        enabled = !atRoots,
+                        thumbContent = if (showHidden) {
+                            {
+                                Icon(
+                                    imageVector = Icons.Filled.Check,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(SwitchDefaults.IconSize)
+                                )
+                            }
+                        } else {
+                            null
+                        }
+                    )
+                },
+                content = {
+                    Text(
+                        stringResource(
                             if (allowFiles) R.string.folder_browser_show_hidden_items else R.string.folder_browser_show_hidden
                         )
-                        Text(
-                            text = showHiddenLabel,
-                            style = MaterialTheme.typography.bodyMedium,
-                            modifier = Modifier.weight(1f)
-                        )
-                        Switch(
-                            checked = showHidden,
-                            onCheckedChange = { showHidden = it },
-                            modifier = Modifier.semantics {
-                                contentDescription = showHiddenLabel
-                            }
-                        )
-                    }
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    )
                 }
-            }
+            )
 
-            if (atRoots) {
-                Spacer(modifier = Modifier.height(8.dp))
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-            }
-
-            val isAtStorageRoot = storageVolumes.any { it.path == currentPath }
-            val parentPath = remember(currentPath) { File(currentPath).parent }
-            val canNavigateUp = !atRoots && (isAtStorageRoot || parentPath != null || storageVolumes.isNotEmpty())
-
-            AnimatedVisibility(
-                visible = canNavigateUp,
-                enter = fadeIn(tween(200)) + expandVertically(tween(220)),
-                exit = fadeOut(tween(150)) + shrinkVertically(tween(200))
-            ) {
-                Column {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable {
-                                if (isAtStorageRoot && storageVolumes.size > 1) {
-                                    targetAtRoots = true
-                                } else if (parentPath != null) {
-                                    scope.launch {
-                                        val parentListable = withContext(Dispatchers.IO) {
-                                            StorageUtils.listChildDirectories(parentPath, showHidden) != null
-                                        }
-                                        if (parentListable) {
-                                            targetPath = parentPath
-                                        } else if (storageVolumes.isNotEmpty()) {
-                                            targetAtRoots = true
-                                        }
-                                    }
-                                } else if (storageVolumes.isNotEmpty()) {
-                                    targetAtRoots = true
-                                }
-                            }
-                            .padding(vertical = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(
-                            imageVector = Icons.Outlined.ArrowUpward,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary
-                        )
-                        Spacer(modifier = Modifier.width(16.dp))
-                        Text(
-                            text = if (isAtStorageRoot && storageVolumes.size > 1) {
-                                stringResource(R.string.folder_browser_roots_title)
-                            } else {
-                                stringResource(R.string.folder_browser_up)
-                            },
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = MaterialTheme.colorScheme.primary,
-                            fontWeight = FontWeight.Medium
-                        )
-                    }
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                }
-            }
+            Spacer(modifier = Modifier.height(12.dp))
 
             AnimatedContent(
                 targetState = viewState,
+                contentKey = { it.atRoots to it.path },
                 transitionSpec = {
-                    val goingDeeper = targetState.depth > initialState.depth
-                    val enterSlide = slideInHorizontally(
-                        animationSpec = tween(240, easing = FastOutSlowInEasing),
-                        initialOffsetX = { fullWidth -> if (goingDeeper) fullWidth / 5 else -fullWidth / 5 }
-                    ) + fadeIn(tween(220))
-                    val exitSlide = slideOutHorizontally(
-                        animationSpec = tween(220, easing = FastOutSlowInEasing),
-                        targetOffsetX = { fullWidth -> if (goingDeeper) -fullWidth / 5 else fullWidth / 5 }
-                    ) + fadeOut(tween(160))
-
-                    (enterSlide togetherWith exitSlide).using(
-                        SizeTransform(
-                            clip = true,
-                            sizeAnimationSpec = { _, _ ->
-                                tween(durationMillis = 260, easing = FastOutSlowInEasing)
-                            }
-                        )
-                    )
+                    val direction = if (targetState.depth >= initialState.depth) 1 else -1
+                    (slideInHorizontally(tween(220, easing = FastOutSlowInEasing)) { direction * it / 10 } +
+                        fadeIn(tween(180, delayMillis = 40))) togetherWith
+                        (slideOutHorizontally(tween(220, easing = FastOutSlowInEasing)) { -direction * it / 10 } +
+                            fadeOut(tween(120)))
                 },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f),
                 label = "FolderBrowserListTransition"
             ) { state ->
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(max = 360.dp)
-                ) {
-                    when {
-                        state.isLoading -> {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(160.dp),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                LoadingIndicator()
-                            }
+                when {
+                    state.isLoading -> {
+                        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                            LoadingIndicator()
                         }
+                    }
 
-                        state.atRoots -> {
-                            LazyColumn(modifier = Modifier.fillMaxWidth()) {
-                                itemsIndexed(storageVolumes, key = { _, item -> item.path }) { index, volume ->
-                                    val title = if (volume.isPrimary) {
-                                        stringResource(R.string.folder_browser_internal_storage)
-                                    } else if (volume.path == "/") {
-                                        stringResource(R.string.folder_browser_system_root)
-                                    } else {
-                                        stringResource(R.string.folder_browser_external_storage, volume.name)
-                                    }
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .clickable {
-                                                targetPath = volume.path
-                                                targetAtRoots = false
-                                            }
-                                            .padding(vertical = 12.dp),
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
+                    state.atRoots -> {
+                        LazyColumn(
+                            modifier = Modifier.fillMaxSize(),
+                            verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)
+                        ) {
+                            itemsIndexed(storageVolumes, key = { _, item -> item.path }) { index, volume ->
+                                SegmentedListItem(
+                                    onClick = {
+                                        targetPath = volume.path
+                                        targetAtRoots = false
+                                    },
+                                    shapes = ListItemDefaults.segmentedShapes(index = index, count = storageVolumes.size),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    colors = expressiveListItemColors(),
+                                    leadingContent = {
                                         Icon(
-                            imageVector = when {
-                                volume.isPrimary -> Icons.Outlined.Smartphone
-                                volume.path == "/" -> Icons.Outlined.Folder
-                                else -> Icons.Outlined.SdStorage
-                            },
+                                            imageVector = when {
+                                                volume.isPrimary -> Icons.Outlined.Smartphone
+                                                volume.path == "/" -> Icons.Outlined.Folder
+                                                else -> Icons.Outlined.SdStorage
+                                            },
                                             contentDescription = null,
                                             tint = MaterialTheme.colorScheme.primary
                                         )
-                                        Spacer(modifier = Modifier.width(16.dp))
-                                        Column(modifier = Modifier.weight(1f)) {
-                                            Text(
-                                                text = title,
-                                                style = MaterialTheme.typography.bodyLarge,
-                                                fontWeight = FontWeight.Medium
-                                            )
-                                            Text(
-                                                text = volume.path,
-                                                style = MaterialTheme.typography.bodySmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                                            )
-                                        }
+                                    },
+                                    supportingContent = { Text(volume.path) },
+                                    content = {
+                                        Text(
+                                            when {
+                                                volume.isPrimary -> stringResource(R.string.folder_browser_internal_storage)
+                                                volume.path == "/" -> stringResource(R.string.folder_browser_system_root)
+                                                else -> stringResource(R.string.folder_browser_external_storage, volume.name)
+                                            }
+                                        )
                                     }
-                                    if (index < storageVolumes.size - 1) {
-                                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                                    }
-                                }
+                                )
                             }
                         }
+                    }
 
-                        state.entries == null -> {
-                            Text(
-                                text = stringResource(R.string.folder_browser_cannot_list),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(vertical = 24.dp)
+                    state.entries.isNullOrEmpty() -> {
+                        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                            ExpressiveEmptyState(
+                                icon = if (state.entries == null) Icons.Outlined.FolderOff else Icons.Outlined.Folder,
+                                title = stringResource(
+                                    when {
+                                        state.entries == null -> R.string.folder_browser_cannot_list
+                                        allowFiles -> R.string.folder_browser_empty_items
+                                        else -> R.string.folder_browser_empty
+                                    }
+                                )
                             )
                         }
+                    }
 
-                        state.entries.isEmpty() -> {
-                            Text(
-                                text = stringResource(
-                                    if (allowFiles) R.string.folder_browser_empty_items else R.string.folder_browser_empty
-                                ),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(vertical = 24.dp)
-                            )
-                        }
-
-                        else -> {
-                            val currentEntries = state.entries
-                            LazyColumn(modifier = Modifier.fillMaxWidth()) {
-                                itemsIndexed(currentEntries, key = { _, entry -> entry.name }) { index, entry ->
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .clickable {
-                                                val childPath = File(state.path, entry.name).absolutePath
-                                                if (entry.isDirectory) {
-                                                    targetPath = childPath
-                                                } else {
-                                                    onSelectPath(childPath)
-                                                }
-                                            }
-                                            .padding(vertical = 12.dp),
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
+                    else -> {
+                        val entries = state.entries
+                        LazyColumn(
+                            modifier = Modifier.fillMaxSize(),
+                            verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)
+                        ) {
+                            itemsIndexed(entries, key = { _, entry -> entry.name }) { index, entry ->
+                                SegmentedListItem(
+                                    onClick = {
+                                        val childPath = File(state.path, entry.name).absolutePath
+                                        if (entry.isDirectory) {
+                                            targetPath = childPath
+                                        } else {
+                                            onSelectPath(childPath)
+                                        }
+                                    },
+                                    shapes = ListItemDefaults.segmentedShapes(index = index, count = entries.size),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    colors = expressiveListItemColors(),
+                                    leadingContent = {
                                         Icon(
                                             imageVector = if (entry.isDirectory) Icons.Outlined.Folder else Icons.Outlined.Description,
                                             contentDescription = null,
-                                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                            tint = if (entry.isDirectory) {
+                                                MaterialTheme.colorScheme.primary
+                                            } else {
+                                                MaterialTheme.colorScheme.onSurfaceVariant
+                                            }
                                         )
-                                        Spacer(modifier = Modifier.width(16.dp))
+                                    },
+                                    content = {
                                         Text(
                                             text = entry.name,
                                             maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                            style = MaterialTheme.typography.bodyLarge,
-                                            modifier = Modifier.weight(1f)
+                                            overflow = TextOverflow.Ellipsis
                                         )
                                     }
-                                    if (index < currentEntries.size - 1) {
-                                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                                    }
-                                }
+                                )
                             }
                         }
                     }
                 }
             }
 
-            AnimatedVisibility(
-                visible = !atRoots,
-                enter = fadeIn(tween(200)) + expandVertically(tween(220)),
-                exit = fadeOut(tween(150)) + shrinkVertically(tween(200))
+            Spacer(modifier = Modifier.height(16.dp))
+            val selectButtonHeight = ButtonDefaults.MediumContainerHeight
+            Button(
+                onClick = { onSelectPath(currentPath) },
+                enabled = !atRoots,
+                shapes = ButtonDefaults.shapesFor(selectButtonHeight),
+                contentPadding = ButtonDefaults.contentPaddingFor(selectButtonHeight),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = selectButtonHeight)
             ) {
-                Column {
-                    Spacer(modifier = Modifier.height(16.dp))
-                    val selectButtonHeight = ButtonDefaults.MediumContainerHeight
-                    Button(
-                        onClick = { onSelectPath(currentPath) },
-                        shapes = ButtonDefaults.shapesFor(selectButtonHeight),
-                        contentPadding = ButtonDefaults.contentPaddingFor(selectButtonHeight),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = selectButtonHeight)
-                    ) {
-                        Text(
-                            text = stringResource(R.string.folder_browser_select_this_folder),
-                            style = ButtonDefaults.textStyleFor(selectButtonHeight)
-                        )
-                    }
-                }
+                Text(
+                    text = stringResource(R.string.folder_browser_select_this_folder),
+                    style = ButtonDefaults.textStyleFor(selectButtonHeight)
+                )
             }
         }
     }
