@@ -2,7 +2,7 @@ Restoidは、堅牢なオープンソースのresticエンジンを搭載した�
 
 写真をホームNASにバックアップしたり、暗号化されたスナップショットをクラウドに保存したり、root化されたデバイスでアプリの完全なデータを保持したりする場合でも、Restoidを使用すれば、トラッカー、広告、ベンダーロックインなしで完全にコントロールできます。
 
-Root and Shizuku access are optional: back up custom folders, photos, documents, contacts, and call logs without them. Root is only needed for private app data; Root or Shizuku is needed for Health Connect (Android 16+), Android settings, and Wi-Fi networks.
+root権限やShizukuアクセスはオプションです。これらを使用せずに、カスタムフォルダ、写真、ドキュメント、連絡先、通話履歴をバックアップできます。プライベートなアプリデータのバックアップにはroot権限のみが必要ですが、Health Connect（Android 16以降）、Androidの設定、Wi-Fiネットワークにはroot権限またはShizukuが必要です。
 
 主な機能:
 
@@ -29,18 +29,18 @@ Root and Shizuku access are optional: back up custom folders, photos, documents,
 連絡先と通話履歴
 • root不要で連絡先（グループや写真を含む）および通話履歴をバックアップ・復元できます。手動または自動スケジュールでバックアップを実行可能です。
 
-Health Connect (Root or Shizuku, Android 16+)
-• Lossless backup and live restore of Health Connect data without rebooting or relying on cloud storage providers.
+Health Connect（root権限またはShizuku、Android 16以降）
+• クラウドストレージプロバイダーに依存したり再起動したりすることなく、Health Connectデータをロスレスでバックアップおよびライブ復元できます。
 
-Android Settings & Wi-Fi Networks (Root or Shizuku)
-• Back up and restore categorized Android settings and saved Wi-Fi networks.
+Androidの設定とWi-Fiネットワーク（root権限またはShizuku）
+• カテゴリ分けされたAndroidの設定と保存されたWi-Fiネットワークをバックアップおよび復元します。
 
 自動バックアップスケジュール
 • 定期的なスケジュール（毎日、毎週、またはカスタム間隔）を設定できます。
 • スマートなトリガー条件: 充電中、従量制ではないWi-Fi接続時、またはバッテリー条件が満たされた場合にのみ実行します。
 
 ピンポイントかつ安全な復元
-• アプリ全体または特定の部分を復元します（例： restore data without overwriting the installed APK), custom directories, contacts, call logs, Android settings, Wi-Fi networks, and Health Connect.
+• アプリ全体または特定の部分を復元します（例：インストール済みのAPKを上書きせずにデータを復元)、カスタムディレクトリ、連絡先、通話履歴、Androidの設定、Wi-Fiネットワーク、Health Connect。
 • ダウングレード保護により、新しいバージョンのアプリを古いバージョンで誤って上書き復元してしまうことを防ぎます。
 
 ベンダーロックインなし

@@ -1,1 +1,1 @@
-All-in-one encrypted, deduplicated Android data backup powered by restic.
+Copia de seguridad de datos de Android cifrada, desduplicada y todo en uno con la tecnología de restic.

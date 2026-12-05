@@ -2,7 +2,7 @@ Restoid ist eine moderne, datenschutzfreundliche Backup-Lösung für Android, an
 
 Egal, ob du Fotos auf einem Heim-NAS sichern, verschlüsselte Snapshots in der Cloud speichern oder vollständige App-Daten auf einem gerooteten Gerät bewahren möchtest: Restoid gibt dir die volle Kontrolle – ganz ohne Tracker, Werbung oder proprietäre Bindung.
 
-Root and Shizuku access are optional: back up custom folders, photos, documents, contacts, and call logs without them. Root is only needed for private app data; Root or Shizuku is needed for Health Connect (Android 16+), Android settings, and Wi-Fi networks.
+Root- und Shizuku-Zugriff sind optional: Sichern Sie benutzerdefinierte Ordner, Fotos, Dokumente, Kontakte und Anruflisten ohne diese. Root ist nur für private App-Daten erforderlich; Root oder Shizuku wird für Health Connect (Android 16+), Android-Einstellungen und WLAN-Netzwerke benötigt.
 
 Hauptfunktionen:
 
@@ -29,18 +29,18 @@ Benutzerdefinierte Dateien & Medien
 Kontakte & Anruflisten
 • Sichern und wiederherstellen Sie Ihre Kontakte (einschließlich Gruppen und Fotos) sowie Anruflisten ohne Root-Anforderung; Backups können manuell oder nach automatisierten Zeitplänen ausgeführt werden.
 
-Health Connect (Root or Shizuku, Android 16+)
-• Lossless backup and live restore of Health Connect data without rebooting or relying on cloud storage providers.
+Health Connect (Root oder Shizuku, Android 16+)
+• Verlustfreies Backup und Live-Wiederherstellung von Health Connect-Daten ohne Neustart oder Cloud-Speicheranbieter.
 
-Android Settings & Wi-Fi Networks (Root or Shizuku)
-• Back up and restore categorized Android settings and saved Wi-Fi networks.
+Android-Einstellungen & WLAN-Netzwerke (Root oder Shizuku)
+• Sichern und Wiederherstellen von kategorisierten Android-Einstellungen und gespeicherten WLAN-Netzwerken.
 
 Automatisierte Zeitpläne im Hintergrund
 • Konfiguriere wiederkehrende Zeitpläne (täglich, wöchentlich oder benutzerdefinierte Intervalle).
 • Intelligente Auslöser: Führe Backups nur beim Laden, in unlimitierten WLAN-Netzwerken oder bei erfüllten Akkubedingungen aus.
 
 Gezielte & sichere Wiederherstellung
-• Stelle ganze Apps oder bestimmte Teile wieder her (z. B. restore data without overwriting the installed APK), custom directories, contacts, call logs, Android settings, Wi-Fi networks, and Health Connect.
+• Stelle ganze Apps oder bestimmte Teile wieder her (z. B. Daten wiederherstellen ohne Überschreiben der installierten APK), benutzerdefinierte Verzeichnisse, Kontakte, Anruflisten, Android-Einstellungen, WLAN-Netzwerke und Health Connect.
 • Der Downgrade-Schutz verhindert das versehentliche Wiederherstellen älterer Versionen über neuere.
 
 Keine Anbieterbindung
