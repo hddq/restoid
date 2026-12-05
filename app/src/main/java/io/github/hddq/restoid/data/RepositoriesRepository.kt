@@ -1301,17 +1301,6 @@ class RepositoriesRepository(
         val result = linkedMapOf<String, String>()
         result.putAll(baseEnvironmentVariables)
 
-        // Upgrade legacy or stale SSH_ASKPASS paths so they always point to the current nativeLibraryDir
-        val existingAskpass = result["SSH_ASKPASS"]
-        if (existingAskpass != null && (existingAskpass.contains("/files/sftp-askpass/") || existingAskpass.endsWith("/libssh_askpass.so"))) {
-            val bundledAskpass = binaryManager.getSshAskpassPath()
-            if (bundledAskpass != null) {
-                result["SSH_ASKPASS"] = bundledAskpass
-            } else {
-                result.remove("SSH_ASKPASS")
-            }
-        }
-
         if (result["HOME"].isNullOrBlank()) {
             result["HOME"] = context.filesDir.absolutePath
         }

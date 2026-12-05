@@ -36,17 +36,10 @@ class NotificationRepository(private val context: Context) {
         const val PROGRESS_CHANNEL_ID = "progress_channel"
         const val SUCCESS_CHANNEL_ID = "success_channel"
         const val ERROR_CHANNEL_ID = "error_channel"
-        const val LEGACY_FINISHED_CHANNEL_ID = "finished_channel"
-
-        @Deprecated("Use SUCCESS_CHANNEL_ID or ERROR_CHANNEL_ID instead")
-        const val FINISHED_CHANNEL_ID = LEGACY_FINISHED_CHANNEL_ID
 
         const val PROGRESS_NOTIFICATION_ID = 1
         const val SUCCESS_NOTIFICATION_ID = 2
         const val ERROR_NOTIFICATION_ID = 3
-
-        @Deprecated("Use SUCCESS_NOTIFICATION_ID or ERROR_NOTIFICATION_ID instead")
-        const val FINISHED_NOTIFICATION_ID = SUCCESS_NOTIFICATION_ID
 
         fun finishedNotificationChannelId(success: Boolean): String =
             if (success) SUCCESS_CHANNEL_ID else ERROR_CHANNEL_ID
@@ -118,9 +111,6 @@ class NotificationRepository(private val context: Context) {
     fun createNotificationChannels() {
         val notificationManager: NotificationManager =
             context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-
-        // Clean up legacy channel
-        notificationManager.deleteNotificationChannel(LEGACY_FINISHED_CHANNEL_ID)
 
         // Low importance channel for silent progress updates
         val progressChannel = NotificationChannel(
