@@ -7,9 +7,9 @@ import android.util.Log
 import com.topjohnwu.superuser.Shell
 import io.github.hddq.restoid.R
 import io.github.hddq.restoid.util.StorageUtils
-import io.github.hddq.restoid.util.buildResticOptionFlags
-import io.github.hddq.restoid.util.buildShellEnvironmentPrefix
+import io.github.hddq.restoid.util.buildResticCommand
 import io.github.hddq.restoid.util.isValidResticOptionName
+import io.github.hddq.restoid.util.resticCacheDir
 import io.github.hddq.restoid.util.shellQuote
 import io.github.hddq.restoid.work.isRemoteBackend
 import kotlinx.coroutines.Dispatchers
@@ -475,16 +475,18 @@ class RepositoriesRepository(
                     return@withContext Result.failure(IllegalStateException(context.getString(R.string.settings_error_invalid_restic_options)))
                 }
 
-                val envPrefix = buildShellEnvironmentPrefix(persistedEnvironmentVariables)
-                val resticOptionFlags = buildResticOptionFlags(probeResticOptions)
-
-                val probeResult = Shell.cmd(buildString {
-                    if (envPrefix.isNotEmpty()) append(envPrefix).append(' ')
-                    append("RESTIC_PASSWORD_FILE=").append(shellQuote(passwordFile.absolutePath)).append(' ')
-                    append(shellQuote(resticPath)).append(' ')
-                    if (resticOptionFlags.isNotEmpty()) append(resticOptionFlags).append(' ')
-                    append("-r ").append(shellQuote(normalizedPath)).append(" snapshots --last 1 --json")
-                }).exec()
+                val probeResult = Shell.cmd(
+                    buildResticCommand(
+                        resticPath = resticPath,
+                        repoPath = normalizedPath,
+                        passwordFilePath = passwordFile.absolutePath,
+                        cacheDir = resticCacheDir(context.cacheDir),
+                        subcommand = "snapshots --last 1 --json",
+                        environmentVariables = persistedEnvironmentVariables,
+                        resticOptions = probeResticOptions,
+                        retryLock = false
+                    )
+                ).exec()
 
                 val knownHostEntries = readKnownHostEntries(tempKnownHostsFile)
                 if (knownHostEntries.isEmpty()) {
@@ -756,8 +758,18 @@ class RepositoriesRepository(
 
             val wasEmpty = repositories.value.isEmpty()
             val passwordFile = File.createTempFile("restic-pass", ".tmp", context.cacheDir)
-            val envPrefix = buildShellEnvironmentPrefix(executionEnvironmentVariables)
-            val resticOptionFlags = buildResticOptionFlags(executionResticOptions)
+            val addRepositoryEnvironment = executionEnvironmentVariables + ("HOME" to context.cacheDir.absolutePath)
+            fun addRepositoryCommand(subcommand: String, timeoutSeconds: Int? = null) = buildResticCommand(
+                resticPath = resticPath,
+                repoPath = resolvedPath,
+                passwordFilePath = passwordFile.absolutePath,
+                cacheDir = resticCacheDir(context.cacheDir),
+                subcommand = subcommand,
+                environmentVariables = addRepositoryEnvironment,
+                resticOptions = executionResticOptions,
+                retryLock = false,
+                timeoutSeconds = timeoutSeconds
+            )
 
             try {
                 passwordFile.writeText(password)
@@ -767,15 +779,7 @@ class RepositoriesRepository(
                     val directoryExists = Shell.cmd("[ -d ${shellQuote(resolvedPath)} ]").exec().isSuccess
 
                     if (repoExists) {
-                        val checkResult = Shell.cmd(buildString {
-                            if (envPrefix.isNotEmpty()) append(envPrefix).append(' ')
-                            append("HOME=").append(shellQuote(context.cacheDir.absolutePath)).append(' ')
-                            append("RESTIC_CACHE_DIR=").append(shellQuote(File(context.cacheDir, if (com.topjohnwu.superuser.Shell.getShell().isRoot) "restic" else "restic-user").absolutePath)).append(' ')
-                            append("RESTIC_PASSWORD_FILE=").append(shellQuote(passwordFile.absolutePath)).append(' ')
-                            append(shellQuote(resticPath)).append(' ')
-                            if (resticOptionFlags.isNotEmpty()) append(resticOptionFlags).append(' ')
-                            append("-r ").append(shellQuote(resolvedPath)).append(" list keys --no-lock")
-                        }).exec()
+                        val checkResult = Shell.cmd(addRepositoryCommand("list keys --no-lock")).exec()
                         if (checkResult.isSuccess) {
                             handleSuccessfulRepoAdd(
                                 draftRepository,
@@ -809,13 +813,7 @@ class RepositoriesRepository(
                             }
                         }
 
-                        val initResult = Shell.cmd(buildString {
-                            if (envPrefix.isNotEmpty()) append(envPrefix).append(' ')
-                            append("RESTIC_PASSWORD_FILE=").append(shellQuote(passwordFile.absolutePath)).append(' ')
-                            append(shellQuote(resticPath)).append(' ')
-                            if (resticOptionFlags.isNotEmpty()) append(resticOptionFlags).append(' ')
-                            append("-r ").append(shellQuote(resolvedPath)).append(" init")
-                        }).exec()
+                        val initResult = Shell.cmd(addRepositoryCommand("init")).exec()
                         if (initResult.isSuccess) {
                             handleSuccessfulRepoAdd(
                                 draftRepository,
@@ -843,18 +841,10 @@ class RepositoriesRepository(
                 } else {
                     // For S3: wrap list keys with a timeout so a missing/nonexistent bucket
                     // doesn't cause infinite retrying. `timeout` returns exit code 124 when it kills the process.
-                    val checkCommand = buildString {
-                        if (envPrefix.isNotEmpty()) append(envPrefix).append(' ')
-                        append("HOME=").append(shellQuote(context.cacheDir.absolutePath)).append(' ')
-                        append("RESTIC_CACHE_DIR=").append(shellQuote(File(context.cacheDir, if (com.topjohnwu.superuser.Shell.getShell().isRoot) "restic" else "restic-user").absolutePath)).append(' ')
-                        append("RESTIC_PASSWORD_FILE=").append(shellQuote(passwordFile.absolutePath)).append(' ')
-                        if (backendType == RepositoryBackendType.S3) {
-                            append("timeout ${S3_CHECK_TIMEOUT_SECONDS}s ")
-                        }
-                        append(shellQuote(resticPath)).append(' ')
-                        if (resticOptionFlags.isNotEmpty()) append(resticOptionFlags).append(' ')
-                        append("-r ").append(shellQuote(resolvedPath)).append(" list keys --no-lock")
-                    }
+                    val checkCommand = addRepositoryCommand(
+                        "list keys --no-lock",
+                        timeoutSeconds = S3_CHECK_TIMEOUT_SECONDS.takeIf { backendType == RepositoryBackendType.S3 }
+                    )
                     val (checkResult, checkErrorOutput) = execShellWithCapturedError(checkCommand)
 
                     if (checkResult.isSuccess) {
@@ -883,13 +873,7 @@ class RepositoriesRepository(
                             isMissingS3Bucket = timedOut || bucketMissing
                         }
 
-                        val initCommand = buildString {
-                            if (envPrefix.isNotEmpty()) append(envPrefix).append(' ')
-                            append("RESTIC_PASSWORD_FILE=").append(shellQuote(passwordFile.absolutePath)).append(' ')
-                            append(shellQuote(resticPath)).append(' ')
-                            if (resticOptionFlags.isNotEmpty()) append(resticOptionFlags).append(' ')
-                            append("-r ").append(shellQuote(resolvedPath)).append(" init")
-                        }
+                        val initCommand = addRepositoryCommand("init")
                         val (initResult, initErrorOutput) = execShellWithCapturedError(initCommand)
 
                         if (initResult.isSuccess) {

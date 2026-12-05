@@ -27,8 +27,8 @@ import io.github.hddq.restoid.ui.shared.OperationProgress
 import io.github.hddq.restoid.util.ResticOutputParser
 import io.github.hddq.restoid.util.buildCustomDirectoryRestoreCommand
 import io.github.hddq.restoid.util.buildCustomFileRestoreCommand
-import io.github.hddq.restoid.util.buildResticOptionFlags
-import io.github.hddq.restoid.util.buildShellEnvironmentPrefix
+import io.github.hddq.restoid.util.buildResticCommand
+import io.github.hddq.restoid.util.resticCacheDir
 import io.github.hddq.restoid.util.shellQuote
 import java.io.File
 import java.util.Locale
@@ -309,26 +309,16 @@ class RestoreOperationRunner(
                 ).apply {
                     putAll(repositoriesRepository.getExecutionEnvironmentVariables(request.repositoryKey))
                 }
-                val envPrefix = buildShellEnvironmentPrefix(commandEnvironment)
-                val resticOptionFlags = buildResticOptionFlags(
-                    repositoriesRepository.getExecutionResticOptions(request.repositoryKey)
+                val command = buildResticCommand(
+                    resticPath = resticPath,
+                    repoPath = selectedRepoPath,
+                    passwordFilePath = passwordFile.absolutePath,
+                    cacheDir = resticCacheDir(context.cacheDir),
+                    subcommand = "restore ${shellQuote(currentSnapshot.id)} --target ${shellQuote(tempRestoreDir.absolutePath)}" +
+                        " --exclude-xattr 'security.selinux' $includes --json",
+                    environmentVariables = commandEnvironment,
+                    resticOptions = repositoriesRepository.getExecutionResticOptions(request.repositoryKey)
                 )
-
-                val command = buildString {
-                    if (envPrefix.isNotEmpty()) append(envPrefix).append(' ')
-                    append("RESTIC_PASSWORD_FILE=").append(shellQuote(passwordFile.absolutePath)).append(' ')
-                    append("RESTIC_CACHE_DIR=").append(shellQuote(File(context.cacheDir, if (com.topjohnwu.superuser.Shell.getShell().isRoot) "restic" else "restic-user").absolutePath)).append(' ')
-                    append(shellQuote(resticPath)).append(' ')
-                    append("--retry-lock 5s ")
-                    if (resticOptionFlags.isNotEmpty()) append(resticOptionFlags).append(' ')
-                    append("-r ")
-                    append(shellQuote(selectedRepoPath)).append(' ')
-                    append("restore ").append(shellQuote(currentSnapshot.id)).append(" --target ")
-                    append(shellQuote(tempRestoreDir.absolutePath)).append(' ')
-                    append("--exclude-xattr 'security.selinux' ")
-                    append(includes)
-                    append(" --json")
-                }
 
                 val stdoutCallback = object : CallbackList<String>() {
                     override fun onAddElement(line: String) {

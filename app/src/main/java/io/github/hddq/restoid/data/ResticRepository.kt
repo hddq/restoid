@@ -6,10 +6,10 @@ import com.topjohnwu.superuser.CallbackList
 import com.topjohnwu.superuser.Shell
 import io.github.hddq.restoid.R
 import io.github.hddq.restoid.model.ResticConfig
-import io.github.hddq.restoid.util.buildResticOptionFlags
-import io.github.hddq.restoid.util.buildShellEnvironmentPrefix
+import io.github.hddq.restoid.util.buildResticCommand
 import io.github.hddq.restoid.util.isValidEnvironmentVariableName
 import io.github.hddq.restoid.util.isValidResticOptionName
+import io.github.hddq.restoid.util.resticCacheDir
 import io.github.hddq.restoid.util.shellQuote
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -882,24 +882,17 @@ class ResticRepository(
             val tagFlags = tags.joinToString(" ") { "--tag '$it'" }
             val deviceHostname = PreferencesRepository(context).getDeviceHostname()
 
-            val envPrefix = buildShellEnvironmentPrefix(environmentVariables)
-            val optionFlags = buildResticOptionFlags(resticOptions)
-
             // Use 'cd' to ensure relative paths in the backup for simpler restore.
             // This specific structure prevents absolute path recursion in the snapshot.
-            val command = buildString {
-                append("cd ").append(shellQuote(metadataDir.absolutePath)).append(" && ")
-                if (envPrefix.isNotEmpty()) append(envPrefix).append(' ')
-                append("RESTIC_PASSWORD_FILE=").append(shellQuote(passwordFile.absolutePath)).append(' ')
-                append("RESTIC_CACHE_DIR=").append(shellQuote(File(context.cacheDir, if (com.topjohnwu.superuser.Shell.getShell().isRoot) "restic" else "restic-user").absolutePath)).append(' ')
-                append(shellQuote(resticPath)).append(' ')
-                append("--retry-lock 5s ")
-                if (optionFlags.isNotEmpty()) append(optionFlags).append(' ')
-                append("-r ").append(shellQuote(repoPath)).append(' ')
-                append("backup ").append(shellQuote(repositoryId))
-                append(" --host ").append(shellQuote(deviceHostname))
-                append(" --json ").append(tagFlags)
-            }
+            val command = "cd ${shellQuote(metadataDir.absolutePath)} && " + buildResticCommand(
+                resticPath = resticPath,
+                repoPath = repoPath,
+                passwordFilePath = passwordFile.absolutePath,
+                cacheDir = resticCacheDir(context.cacheDir),
+                subcommand = "backup ${shellQuote(repositoryId)} --host ${shellQuote(deviceHostname)} --json $tagFlags",
+                environmentVariables = environmentVariables,
+                resticOptions = resticOptions
+            )
 
             withContext(Dispatchers.IO) {
                 val result = Shell.cmd(command).exec()

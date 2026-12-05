@@ -35,10 +35,10 @@ import io.github.hddq.restoid.model.HealthConnectBackupMetadata
 import io.github.hddq.restoid.model.WifiNetworksBackupMetadata
 import io.github.hddq.restoid.ui.shared.OperationProgress
 import io.github.hddq.restoid.util.ResticOutputParser
+import io.github.hddq.restoid.util.buildResticCommand
 import io.github.hddq.restoid.util.buildResticExcludeFlags
-import io.github.hddq.restoid.util.buildResticOptionFlags
-import io.github.hddq.restoid.util.buildShellEnvironmentPrefix
 import io.github.hddq.restoid.util.escapeResticPattern
+import io.github.hddq.restoid.util.resticCacheDir
 import io.github.hddq.restoid.util.shellQuote
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -277,8 +277,6 @@ class BackupOperationRunner(
                 excludePatterns
             }
             val excludeFlags = buildResticExcludeFlags(effectiveExcludePatterns)
-            val envPrefix = buildShellEnvironmentPrefix(repositoryEnvironment)
-            val resticOptionFlags = buildResticOptionFlags(repositoryResticOptions)
 
             val deviceHostname = preferencesRepository.getDeviceHostname()
 
@@ -286,19 +284,18 @@ class BackupOperationRunner(
                 stagingRoot?.let { root ->
                     append("cd ").append(shellQuote(root.absolutePath)).append(" && ")
                 }
-                if (envPrefix.isNotEmpty()) append(envPrefix).append(' ')
-                append("RESTIC_PASSWORD_FILE=").append(shellQuote(passwordFile.absolutePath)).append(' ')
-                append("RESTIC_CACHE_DIR=").append(shellQuote(File(context.cacheDir, if (com.topjohnwu.superuser.Shell.getShell().isRoot) "restic" else "restic-user").absolutePath)).append(' ')
-                append(shellQuote(resticPath)).append(' ')
-                append("--retry-lock 5s ")
-                if (resticOptionFlags.isNotEmpty()) append(resticOptionFlags).append(' ')
-                append("-r ")
-                append(shellQuote(currentRepoPath)).append(' ')
-                append("backup --files-from-raw ")
-                append(shellQuote(fileList.absolutePath))
-                append(" --host ").append(shellQuote(deviceHostname))
-                append(" --json --verbose=2 ")
-                append(tagFlags)
+                append(
+                    buildResticCommand(
+                        resticPath = resticPath,
+                        repoPath = currentRepoPath,
+                        passwordFilePath = passwordFile.absolutePath,
+                        cacheDir = resticCacheDir(context.cacheDir),
+                        subcommand = "backup --files-from-raw ${shellQuote(fileList.absolutePath)}" +
+                            " --host ${shellQuote(deviceHostname)} --json --verbose=2 $tagFlags",
+                        environmentVariables = repositoryEnvironment,
+                        resticOptions = repositoryResticOptions
+                    )
+                )
                 if (excludeFlags.isNotEmpty()) {
                     append(' ')
                     append(excludeFlags)
