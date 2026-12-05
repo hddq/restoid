@@ -1060,22 +1060,20 @@ internal fun SnapshotItem(
                     if (hasWifiNetworks) addDeviceBadge(Icons.Outlined.Wifi, R.string.device_data_wifi_networks)
                 }
 
-                val availableAppIcons = apps?.size ?: 0
-                val unshownInstalledOrMissingApps = (appCount - availableAppIcons).coerceAtLeast(0)
-                val totalSlotsNeeded = availableAppIcons + fixedBadges.size + (if (unshownInstalledOrMissingApps > 0) 1 else 0)
-                val hasOverflow = totalSlotsNeeded > maxIconsPossible || unshownInstalledOrMissingApps > 0
-                val visibleSlots = if (hasOverflow) (maxIconsPossible - 1).coerceAtLeast(0) else maxIconsPossible
-                val shownAppsCount = availableAppIcons.coerceAtMost(visibleSlots)
-                val shownFixedCount = (visibleSlots - shownAppsCount).coerceAtLeast(0).coerceAtMost(fixedBadges.size)
-                val overflowCount = (appCount - shownAppsCount).coerceAtLeast(0) + (fixedBadges.size - shownFixedCount)
+                val indicatorSlots = computeSnapshotIndicatorSlots(
+                    maxIconsPossible = maxIconsPossible,
+                    fixedBadgeCount = fixedBadges.size,
+                    appCount = appCount,
+                    availableAppIconCount = apps?.size ?: 0
+                )
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(spacing),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    if (apps != null && shownAppsCount > 0) {
-                        apps.take(shownAppsCount).forEach { app ->
+                    if (apps != null && indicatorSlots.shownAppsCount > 0) {
+                        apps.take(indicatorSlots.shownAppsCount).forEach { app ->
                             AsyncImage(
                                 model = app.icon,
                                 contentDescription = app.name,
@@ -1083,10 +1081,10 @@ internal fun SnapshotItem(
                             )
                         }
                     }
-                    fixedBadges.take(shownFixedCount).forEach { badge ->
+                    fixedBadges.take(indicatorSlots.shownFixedCount).forEach { badge ->
                         badge()
                     }
-                    if (overflowCount > 0) {
+                    if (indicatorSlots.overflowCount > 0) {
                         Box(
                             contentAlignment = Alignment.Center,
                             modifier = Modifier
@@ -1095,7 +1093,7 @@ internal fun SnapshotItem(
                                 .background(MaterialTheme.colorScheme.secondaryContainer)
                         ) {
                             Text(
-                                text = "+$overflowCount",
+                                text = "+${indicatorSlots.overflowCount}",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSecondaryContainer,
                                 fontWeight = FontWeight.Bold
@@ -1120,6 +1118,38 @@ internal fun SnapshotItem(
         }
         }
     }
+}
+
+internal data class SnapshotIndicatorSlots(
+    val shownFixedCount: Int,
+    val shownAppsCount: Int,
+    val overflowCount: Int
+)
+
+internal fun computeSnapshotIndicatorSlots(
+    maxIconsPossible: Int,
+    fixedBadgeCount: Int,
+    appCount: Int,
+    availableAppIconCount: Int
+): SnapshotIndicatorSlots {
+    if (maxIconsPossible <= 0) {
+        return SnapshotIndicatorSlots(shownFixedCount = 0, shownAppsCount = 0, overflowCount = 0)
+    }
+    val clampedFixedCount = fixedBadgeCount.coerceAtLeast(0)
+    val clampedAppCount = appCount.coerceAtLeast(0)
+    val clampedAvailableAppIcons = availableAppIconCount.coerceIn(0, clampedAppCount)
+    val unshownInstalledOrMissingApps = clampedAppCount - clampedAvailableAppIcons
+    val hasOverflow = clampedFixedCount + clampedAvailableAppIcons > maxIconsPossible ||
+        unshownInstalledOrMissingApps > 0
+    val visibleSlots = if (hasOverflow) (maxIconsPossible - 1).coerceAtLeast(0) else maxIconsPossible
+    val shownFixedCount = clampedFixedCount.coerceAtMost(visibleSlots)
+    val shownAppsCount = clampedAvailableAppIcons.coerceAtMost((visibleSlots - shownFixedCount).coerceAtLeast(0))
+    val overflowCount = (clampedAppCount - shownAppsCount) + (clampedFixedCount - shownFixedCount)
+    return SnapshotIndicatorSlots(
+        shownFixedCount = shownFixedCount,
+        shownAppsCount = shownAppsCount,
+        overflowCount = overflowCount
+    )
 }
 
 internal const val SNAPSHOT_HEADER_ID_ROW_TAG = "snapshot_header_id_row"
