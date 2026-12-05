@@ -332,7 +332,13 @@ tasks.register<Exec>("buildBundledRclone") {
     commandLine = listOf("bash", "scripts/build_rclone.sh")
 }
 
-tasks.named("preBuild").configure {
-    dependsOn(tasks.named("buildBundledRestic"))
-    dependsOn(tasks.named("buildBundledRclone"))
+val skipNativeBuilds = providers.gradleProperty("skipNativeBuilds")
+    .map { it.toBoolean() }
+    .orElse(false)
+
+if (!skipNativeBuilds.get()) {
+    tasks.named("preBuild").configure {
+        dependsOn(tasks.named("buildBundledRestic"))
+        dependsOn(tasks.named("buildBundledRclone"))
+    }
 }
