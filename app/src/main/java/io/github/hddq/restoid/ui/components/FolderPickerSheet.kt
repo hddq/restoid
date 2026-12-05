@@ -202,6 +202,7 @@ fun FolderPickerSheet(
             viewState = viewState.copy(
                 atRoots = false,
                 path = targetPath,
+                entries = emptyList(),
                 isLoading = true,
                 depth = targetPath.count { it == '/' }
             )
