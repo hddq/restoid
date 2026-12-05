@@ -1000,35 +1000,8 @@ class RestoreViewModel(
             return
         }
 
-        if (selectedRepository.backendType == RepositoryBackendType.SFTP && !repositoriesRepository.hasSftpCredentials(selectedRepoKey)) {
-            failPreflight(
-                application.getString(R.string.error_sftp_password_not_found_for_repository),
-                application.getString(R.string.summary_sftp_password_not_found)
-            )
-            return
-        }
-
-        if (
-            selectedRepository.backendType == RepositoryBackendType.REST &&
-            selectedRepository.restAuthRequired &&
-            !repositoriesRepository.hasRestCredentials(selectedRepoKey)
-        ) {
-            failPreflight(
-                application.getString(R.string.error_rest_credentials_not_found_for_repository),
-                application.getString(R.string.summary_rest_credentials_not_found)
-            )
-            return
-        }
-
-        if (
-            selectedRepository.backendType == RepositoryBackendType.S3 &&
-            selectedRepository.s3AuthRequired &&
-            !repositoriesRepository.hasS3Credentials(selectedRepoKey)
-        ) {
-            failPreflight(
-                application.getString(R.string.error_s3_credentials_not_found_for_repository),
-                application.getString(R.string.summary_s3_credentials_not_found)
-            )
+        repositoriesRepository.missingCredential(selectedRepoKey, selectedRepository, includePassword = false)?.let {
+            failPreflight(application.getString(it.errorRes), application.getString(it.summaryRes))
             return
         }
 

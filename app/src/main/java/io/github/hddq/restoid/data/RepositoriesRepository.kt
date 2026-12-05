@@ -4,6 +4,7 @@ import android.content.Context
 import android.os.Build
 import android.os.Environment
 import android.util.Log
+import androidx.annotation.StringRes
 import com.topjohnwu.superuser.Shell
 import io.github.hddq.restoid.R
 import io.github.hddq.restoid.util.StorageUtils
@@ -46,6 +47,13 @@ data class S3Credentials(
     val accessKeyId: String,
     val secretAccessKey: String
 )
+
+enum class MissingCredential(@StringRes val errorRes: Int, @StringRes val summaryRes: Int) {
+    PASSWORD(R.string.error_password_not_found_for_repository, R.string.summary_password_not_found),
+    SFTP(R.string.error_sftp_password_not_found_for_repository, R.string.summary_sftp_password_not_found),
+    REST(R.string.error_rest_credentials_not_found_for_repository, R.string.summary_rest_credentials_not_found),
+    S3(R.string.error_s3_credentials_not_found_for_repository, R.string.summary_s3_credentials_not_found)
+}
 
 class RepositoriesRepository(
     private val context: Context,
@@ -217,6 +225,14 @@ class RepositoriesRepository(
     }
 
     fun hasS3Credentials(key: String): Boolean = getS3Credentials(key) != null
+
+    fun missingCredential(key: String, repository: LocalRepository, includePassword: Boolean = true): MissingCredential? = when {
+        includePassword && getRepositoryPassword(key) == null -> MissingCredential.PASSWORD
+        repository.backendType == RepositoryBackendType.SFTP && !hasSftpCredentials(key) -> MissingCredential.SFTP
+        repository.backendType == RepositoryBackendType.REST && repository.restAuthRequired && !hasRestCredentials(key) -> MissingCredential.REST
+        repository.backendType == RepositoryBackendType.S3 && repository.s3AuthRequired && !hasS3Credentials(key) -> MissingCredential.S3
+        else -> null
+    }
 
     fun hasStoredS3Credentials(key: String): Boolean {
         return passwordManager.hasStoredS3AccessKeyId(key) && passwordManager.hasStoredS3SecretAccessKey(key)

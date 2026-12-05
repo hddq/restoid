@@ -296,13 +296,7 @@ class ForgetHostsController(
         }
 
         val password = repositoriesRepository.getRepositoryPassword(selectedRepoKey)
-        val hasMissingBackendCreds = when (repository.backendType) {
-            RepositoryBackendType.SFTP -> !repositoriesRepository.hasSftpCredentials(selectedRepoKey)
-            RepositoryBackendType.REST -> repository.restAuthRequired && !repositoriesRepository.hasRestCredentials(selectedRepoKey)
-            RepositoryBackendType.S3 -> repository.s3AuthRequired && !repositoriesRepository.hasS3Credentials(selectedRepoKey)
-            else -> false
-        }
-        if (password == null || hasMissingBackendCreds) {
+        if (password == null || repositoriesRepository.missingCredential(selectedRepoKey, repository, includePassword = false) != null) {
             if (userInitiated) {
                 updateSlice { it.copy(forgetHostsError = context.getString(R.string.forget_hosts_credentials_required)) }
             }
