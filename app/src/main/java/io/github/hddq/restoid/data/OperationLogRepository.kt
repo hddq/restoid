@@ -2,6 +2,7 @@ package io.github.hddq.restoid.data
 
 import android.content.Context
 import android.content.SharedPreferences
+import io.github.hddq.restoid.util.LenientJson
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -9,7 +10,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.serialization.encodeToString
-import kotlinx.serialization.json.Json
 import java.util.UUID
 
 class OperationLogRepository(
@@ -22,7 +22,6 @@ class OperationLogRepository(
     )
 
     private val lock = Any()
-    private val json = Json { ignoreUnknownKeys = true }
     private var isLoaded = false
     private var activeLogId: String? = null
     private val _logs = MutableStateFlow<List<OperationLogEntry>>(emptyList())
@@ -80,7 +79,7 @@ class OperationLogRepository(
         if (previousActive != null && previousActive.id != id) {
             val updated = (listOf(previousActive) + _logs.value.filterNot { it.id == previousActive.id }).take(MAX_LOG_ENTRIES)
             _logs.value = updated
-            runCatching { json.encodeToString(updated) }.getOrNull()?.let {
+            runCatching { LenientJson.encodeToString(updated) }.getOrNull()?.let {
                 editor.putString(KEY_LOGS, it)
             }
         }
@@ -98,7 +97,7 @@ class OperationLogRepository(
             summary = summary.take(MAX_FIELD_LENGTH),
             error = error?.take(MAX_FIELD_LENGTH)
         )
-        val encoded = runCatching { json.encodeToString(entry) }.getOrNull()
+        val encoded = runCatching { LenientJson.encodeToString(entry) }.getOrNull()
         if (encoded != null) {
             editor.putString(KEY_ACTIVE_LOG, encoded)
         } else {
@@ -151,7 +150,7 @@ class OperationLogRepository(
         if (clearActive) {
             activeLogId = null
         }
-        val encoded = runCatching { json.encodeToString(updated) }.getOrNull()
+        val encoded = runCatching { LenientJson.encodeToString(updated) }.getOrNull()
         prefs.edit().apply {
             if (encoded != null) {
                 putString(KEY_LOGS, encoded)
@@ -189,7 +188,7 @@ class OperationLogRepository(
                     (listOf(activeLog) + loadedLogs).take(MAX_LOG_ENTRIES)
                 }
                 _logs.value = merged
-                val encoded = runCatching { json.encodeToString(merged) }.getOrNull()
+                val encoded = runCatching { LenientJson.encodeToString(merged) }.getOrNull()
                 prefs.edit().apply {
                     if (encoded != null) {
                         putString(KEY_LOGS, encoded)
@@ -209,14 +208,14 @@ class OperationLogRepository(
     private fun loadLogsLocked(): List<OperationLogEntry> {
         val raw = prefs.getString(KEY_LOGS, null) ?: return emptyList()
         return runCatching {
-            json.decodeFromString<List<OperationLogEntry>>(raw)
+            LenientJson.decodeFromString<List<OperationLogEntry>>(raw)
         }.getOrDefault(emptyList())
     }
 
     private fun loadActiveLogLocked(): OperationLogEntry? {
         val raw = prefs.getString(KEY_ACTIVE_LOG, null) ?: return null
         return runCatching {
-            json.decodeFromString<OperationLogEntry>(raw)
+            LenientJson.decodeFromString<OperationLogEntry>(raw)
         }.getOrNull()
     }
 

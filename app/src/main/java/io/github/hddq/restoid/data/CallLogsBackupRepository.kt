@@ -4,7 +4,6 @@ import android.Manifest
 import android.content.ContentProviderOperation
 import android.content.Context
 import android.content.pm.PackageManager
-import android.database.Cursor
 import android.provider.CallLog
 import android.telephony.PhoneNumberUtils
 import android.telephony.TelephonyManager
@@ -13,10 +12,13 @@ import io.github.hddq.restoid.model.BackedUpCallLogEntry
 import io.github.hddq.restoid.model.CallLogsBackupArchive
 import io.github.hddq.restoid.model.buildCallLogDedupKey
 import io.github.hddq.restoid.model.toDedupKey
+import io.github.hddq.restoid.util.PrettyLenientJson
+import io.github.hddq.restoid.util.getIntOrNull
+import io.github.hddq.restoid.util.getLongOrNull
+import io.github.hddq.restoid.util.getStringOrNull
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.encodeToString
-import kotlinx.serialization.json.Json
 import java.io.File
 import java.util.Locale
 
@@ -33,11 +35,6 @@ data class ImportedCallLogsResult(
 )
 
 class CallLogsBackupRepository(private val context: Context) {
-
-    private val json = Json {
-        prettyPrint = true
-        ignoreUnknownKeys = true
-    }
 
     fun hasReadCallLogPermission(): Boolean =
         ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CALL_LOG) == PackageManager.PERMISSION_GRANTED
@@ -121,7 +118,7 @@ class CallLogsBackupRepository(private val context: Context) {
             calls = entries
         )
         val archiveFile = File(outputDir, CALL_LOGS_FILE_NAME)
-        archiveFile.writeText(json.encodeToString(archive))
+        archiveFile.writeText(PrettyLenientJson.encodeToString(archive))
 
         val totalSizeBytes = outputDir.walkTopDown().filter { it.isFile }.sumOf { it.length() }
         ExportedCallLogsResult(
@@ -139,7 +136,7 @@ class CallLogsBackupRepository(private val context: Context) {
         val archiveFile = File(inputDir, CALL_LOGS_FILE_NAME)
         require(archiveFile.exists()) { "Call logs backup file not found: ${archiveFile.absolutePath}" }
 
-        val archive = json.decodeFromString<CallLogsBackupArchive>(archiveFile.readText())
+        val archive = PrettyLenientJson.decodeFromString<CallLogsBackupArchive>(archiveFile.readText())
         val resolver = context.contentResolver
         val deviceCountryIso = resolveDeviceCountryIso()
         val e164Formatter: (String, String) -> String? = { number, country ->
@@ -327,15 +324,6 @@ class CallLogsBackupRepository(private val context: Context) {
         val country = simOrNetwork ?: Locale.getDefault().country.takeIf { it.length == 2 }
         return country?.uppercase(Locale.US)
     }
-
-    private fun Cursor.getStringOrNull(index: Int): String? =
-        if (index < 0 || isNull(index)) null else getString(index)
-
-    private fun Cursor.getIntOrNull(index: Int): Int? =
-        if (index < 0 || isNull(index)) null else getInt(index)
-
-    private fun Cursor.getLongOrNull(index: Int): Long? =
-        if (index < 0 || isNull(index)) null else getLong(index)
 
     companion object {
         const val CALL_LOGS_FILE_NAME = "call_logs.json"

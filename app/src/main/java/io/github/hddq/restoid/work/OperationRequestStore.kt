@@ -1,16 +1,15 @@
 package io.github.hddq.restoid.work
 
 import android.content.Context
+import io.github.hddq.restoid.util.LenientJson
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.encodeToString
-import kotlinx.serialization.json.Json
 import java.io.File
 import java.util.UUID
 
 class OperationRequestStore(context: Context) {
     private val appContext = context.applicationContext
     private val rootDir = File(appContext.filesDir, "operation_requests")
-    private val json = Json { ignoreUnknownKeys = true }
 
     init {
         if (!rootDir.exists()) {
@@ -19,21 +18,21 @@ class OperationRequestStore(context: Context) {
     }
 
     fun saveRestoreRequest(request: RestoreWorkRequest): String {
-        return saveRequest(OperationRequestType.RESTORE, json.encodeToString(request))
+        return saveRequest(OperationRequestType.RESTORE, LenientJson.encodeToString(request))
     }
 
     fun saveRunTasksRequest(request: RunTasksWorkRequest): String {
-        return saveRequest(OperationRequestType.RUN_TASKS, json.encodeToString(request))
+        return saveRequest(OperationRequestType.RUN_TASKS, LenientJson.encodeToString(request))
     }
 
     fun loadRestoreRequest(requestId: String): RestoreWorkRequest {
         val content = loadRequestContent(requestId, OperationRequestType.RESTORE)
-        return json.decodeFromString(content)
+        return LenientJson.decodeFromString(content)
     }
 
     fun loadRunTasksRequest(requestId: String): RunTasksWorkRequest {
         val content = loadRequestContent(requestId, OperationRequestType.RUN_TASKS)
-        return json.decodeFromString(content)
+        return LenientJson.decodeFromString(content)
     }
 
     fun deleteRequest(requestId: String) {

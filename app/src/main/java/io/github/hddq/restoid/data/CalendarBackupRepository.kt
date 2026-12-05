@@ -5,7 +5,6 @@ import android.content.ContentProviderOperation
 import android.content.ContentUris
 import android.content.Context
 import android.content.pm.PackageManager
-import android.database.Cursor
 import android.net.Uri
 import android.provider.CalendarContract
 import androidx.core.content.ContextCompat
@@ -22,10 +21,13 @@ import io.github.hddq.restoid.model.buildCalendarSelectionKey
 import io.github.hddq.restoid.model.filterCalendarsForRestore
 import io.github.hddq.restoid.model.normalizeEventTiming
 import io.github.hddq.restoid.model.summarizeBackedUpCalendars
+import io.github.hddq.restoid.util.PrettyLenientJson
+import io.github.hddq.restoid.util.getIntOrNull
+import io.github.hddq.restoid.util.getLongOrNull
+import io.github.hddq.restoid.util.getStringOrNull
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.encodeToString
-import kotlinx.serialization.json.Json
 import java.io.File
 import java.util.TimeZone
 
@@ -58,11 +60,6 @@ private data class EventInsertResult(
 )
 
 class CalendarBackupRepository(private val context: Context) {
-
-    private val json = Json {
-        prettyPrint = true
-        ignoreUnknownKeys = true
-    }
 
     fun hasReadCalendarPermission(): Boolean =
         ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CALENDAR) == PackageManager.PERMISSION_GRANTED
@@ -224,7 +221,7 @@ class CalendarBackupRepository(private val context: Context) {
             calendars = backedUpCalendars
         )
         val archiveFile = File(outputDir, CALENDAR_FILE_NAME)
-        archiveFile.writeText(json.encodeToString(archive))
+        archiveFile.writeText(PrettyLenientJson.encodeToString(archive))
 
         val totalSizeBytes = outputDir.walkTopDown().filter { it.isFile }.sumOf { it.length() }
         val calendarSummaries = summarizeBackedUpCalendars(
@@ -241,7 +238,7 @@ class CalendarBackupRepository(private val context: Context) {
     }
 
     fun parseCalendarsFromArchiveJson(content: String): List<BackedUpCalendarSummary> {
-        val archive = json.decodeFromString<CalendarBackupArchive>(content)
+        val archive = PrettyLenientJson.decodeFromString<CalendarBackupArchive>(content)
         // Backwards compatibility: compute calendar summaries on demand for legacy snapshots
         // whose restoid.json does not store CalendarBackupMetadata.calendars.
         return summarizeBackedUpCalendars(
@@ -265,7 +262,7 @@ class CalendarBackupRepository(private val context: Context) {
         check(hasReadCalendarPermission()) { "READ_CALENDAR permission is required to restore calendars." }
         check(hasWriteCalendarPermission()) { "WRITE_CALENDAR permission is required to restore calendars." }
 
-        val archive = json.decodeFromString<CalendarBackupArchive>(archiveFile.readText())
+        val archive = PrettyLenientJson.decodeFromString<CalendarBackupArchive>(archiveFile.readText())
         val calendarsToRestore = filterCalendarsForRestore(
             calendars = archive.calendars,
             selectAllCalendars = selectAllCalendars,
@@ -1033,15 +1030,6 @@ class CalendarBackupRepository(private val context: Context) {
             .appendQueryParameter(CalendarContract.Calendars.ACCOUNT_TYPE, CalendarContract.ACCOUNT_TYPE_LOCAL)
             .build()
     }
-
-    private fun Cursor.getStringOrNull(index: Int): String? =
-        if (index < 0 || isNull(index)) null else getString(index)
-
-    private fun Cursor.getIntOrNull(index: Int): Int? =
-        if (index < 0 || isNull(index)) null else getInt(index)
-
-    private fun Cursor.getLongOrNull(index: Int): Long? =
-        if (index < 0 || isNull(index)) null else getLong(index)
 
     companion object {
         const val CALENDAR_FILE_NAME = "calendar.json"

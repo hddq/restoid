@@ -27,10 +27,10 @@ import io.github.hddq.restoid.model.extractDedupKeys
 import io.github.hddq.restoid.model.filterContactsArchiveForRestore
 import io.github.hddq.restoid.model.selectExportedContactGroups
 import io.github.hddq.restoid.model.summarizeBackedUpContactAccounts
+import io.github.hddq.restoid.util.PrettyLenientJson
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.encodeToString
-import kotlinx.serialization.json.Json
 import java.io.File
 import java.nio.file.Files
 import java.nio.file.LinkOption
@@ -80,11 +80,6 @@ internal fun resolveSafePhotoFile(photosDir: File, photoFileName: String): File?
 }
 
 class ContactsBackupRepository(private val context: Context) {
-
-    private val json = Json {
-        prettyPrint = true
-        ignoreUnknownKeys = true
-    }
 
     fun hasReadContactsPermission(): Boolean =
         ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED
@@ -376,7 +371,7 @@ class ContactsBackupRepository(private val context: Context) {
             ),
             contacts = exportedContacts
         )
-        File(outputDir, CONTACTS_FILE_NAME).writeText(json.encodeToString(archive))
+        File(outputDir, CONTACTS_FILE_NAME).writeText(PrettyLenientJson.encodeToString(archive))
 
         val totalSizeBytes = outputDir.walkTopDown().filter { it.isFile }.sumOf { it.length() }
         val accountSummaries = summarizeBackedUpContactAccounts(
@@ -389,7 +384,7 @@ class ContactsBackupRepository(private val context: Context) {
     }
 
     fun parseContactAccountsFromArchiveJson(content: String): List<BackedUpContactAccountSummary> {
-        val archive = json.decodeFromString<ContactsBackupArchive>(content)
+        val archive = PrettyLenientJson.decodeFromString<ContactsBackupArchive>(content)
         // Backwards compatibility: legacy snapshots lack contact account summaries in restoid.json;
         // resolve authenticator labels on the restoring device as a best-effort fallback.
         return summarizeBackedUpContactAccounts(
@@ -412,7 +407,7 @@ class ContactsBackupRepository(private val context: Context) {
         val archiveFile = File(inputDir, CONTACTS_FILE_NAME)
         require(archiveFile.exists()) { "Contacts backup file not found: ${archiveFile.absolutePath}" }
 
-        val rawArchive = json.decodeFromString<ContactsBackupArchive>(archiveFile.readText())
+        val rawArchive = PrettyLenientJson.decodeFromString<ContactsBackupArchive>(archiveFile.readText())
         val archive = filterContactsArchiveForRestore(
             archive = rawArchive,
             selectAllContactAccounts = selectAllContactAccounts,

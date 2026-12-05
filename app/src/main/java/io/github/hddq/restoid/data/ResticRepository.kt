@@ -11,12 +11,12 @@ import io.github.hddq.restoid.util.isValidEnvironmentVariableName
 import io.github.hddq.restoid.util.isValidResticOptionName
 import io.github.hddq.restoid.util.resticCacheDir
 import io.github.hddq.restoid.util.shellQuote
+import io.github.hddq.restoid.util.LenientJson
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.withContext
-import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.contentOrNull
@@ -38,8 +38,6 @@ class ResticRepository(
 
     private val _snapshotsByRepoPath = MutableStateFlow<Map<String, List<SnapshotInfo>>>(emptyMap())
     val snapshotsByRepoPath = _snapshotsByRepoPath.asStateFlow()
-
-    private val json = Json { ignoreUnknownKeys = true }
 
     fun clearSnapshots(repoPath: String? = null) {
         if (repoPath == null) {
@@ -254,7 +252,7 @@ class ResticRepository(
                     environmentVariables = environmentVariables,
                     resticOptions = resticOptions
                 ).getOrThrow()
-                val recoveredMetadata = json.decodeFromString<io.github.hddq.restoid.model.RestoidMetadata>(content)
+                val recoveredMetadata = LenientJson.decodeFromString<io.github.hddq.restoid.model.RestoidMetadata>(content)
                 // If custom directories exist in recovered metadata, compute their sizes from the paths seen
                 val customDirSizes = if (recoveredMetadata.customDirectories.isNotEmpty()) {
                     val prefixes = recoveredMetadata.customDirectories.keys.associateWith { "${it.trimEnd('/')}/" }
@@ -665,7 +663,7 @@ class ResticRepository(
                     trimmed
                 }
             }
-            val root = json.parseToJsonElement(jsonText) as? JsonArray
+            val root = LenientJson.parseToJsonElement(jsonText) as? JsonArray
                 ?: throw IllegalStateException("Unexpected forget dry-run JSON output")
 
             val groups = root.mapNotNull { element ->
@@ -803,7 +801,7 @@ class ResticRepository(
             resticOptions = resticOptions
         )
             .mapCatching { jsonOutput ->
-                json.decodeFromString<ResticConfig>(jsonOutput)
+                LenientJson.decodeFromString<ResticConfig>(jsonOutput)
             }
     }
 
@@ -923,7 +921,7 @@ class ResticRepository(
         return runCatching {
             val trimmed = jsonOutput.trim()
             require(trimmed.isNotEmpty()) { "Empty snapshots JSON output" }
-            val array = json.parseToJsonElement(trimmed).jsonArray
+            val array = LenientJson.parseToJsonElement(trimmed).jsonArray
             array.map { element ->
                 parseSnapshotElement(element.jsonObject)
                     ?: throw IllegalArgumentException("Snapshot entry missing id")
@@ -931,67 +929,17 @@ class ResticRepository(
         }
     }
 
+    // `restic snapshots --json` prints one JSON array on stdout; NDJSON lines are accepted as a fallback.
     internal fun parseSnapshotsJson(jsonOutput: String): List<SnapshotInfo> {
-        val snapshots = mutableListOf<SnapshotInfo>()
         val trimmed = jsonOutput.trim()
-        if (trimmed.isEmpty()) return emptyList()
-
-        try {
-            if (trimmed.startsWith("[")) {
-                val array = json.parseToJsonElement(trimmed).jsonArray
-                array.forEach { element ->
-                    parseSnapshotElement(element.jsonObject)?.let { snapshots.add(it) }
-                }
-                return snapshots
-            }
-        } catch (e: Exception) {
-            // If full array parsing fails, fall back to line-by-line / object-by-object parsing
+        if (trimmed.startsWith("[")) {
+            return runCatching {
+                LenientJson.parseToJsonElement(trimmed).jsonArray.mapNotNull { parseSnapshotElement(it.jsonObject) }
+            }.getOrDefault(emptyList())
         }
-
-        try {
-            if (trimmed.startsWith("[") && trimmed.endsWith("]")) {
-                val content = trimmed.removeSurrounding("[", "]").trim()
-                if (content.isNotEmpty()) {
-                    splitJsonObjects(content).forEach { parseSnapshotObject(it)?.let { s -> snapshots.add(s) } }
-                }
-            } else {
-                trimmed.lines().forEach { line ->
-                    if (line.trim().startsWith("{")) parseSnapshotObject(line.trim())?.let { snapshots.add(it) }
-                }
-            }
-        } catch (e: Exception) {
-            // Parsing failed
+        return trimmed.lines().mapNotNull { line ->
+            line.trim().takeIf { it.startsWith("{") }?.let(::parseSnapshotObject)
         }
-        return snapshots
-    }
-
-    private fun splitJsonObjects(content: String): List<String> {
-        val objects = mutableListOf<String>()
-        var braceCount = 0
-        var start = 0
-        var inString = false
-        var escapeNext = false
-
-        for (i in content.indices) {
-            val char = content[i]
-            if (escapeNext) {
-                escapeNext = false; continue
-            }
-            when (char) {
-                '\\' -> escapeNext = true
-                '"' -> if (!escapeNext) inString = !inString
-                '{' -> if (!inString) braceCount++
-                '}' -> if (!inString) {
-                    braceCount--
-                    if (braceCount == 0) {
-                        objects.add(content.substring(start, i + 1))
-                        start = i + 1
-                        while (start < content.length && (content[start] == ',' || content[start].isWhitespace())) start++
-                    }
-                }
-            }
-        }
-        return objects
     }
 
     internal fun parseSnapshotElement(obj: JsonObject): SnapshotInfo? {
@@ -1008,7 +956,7 @@ class ResticRepository(
 
     internal fun parseSnapshotObject(jsonObj: String): SnapshotInfo? {
         return try {
-            val element = json.parseToJsonElement(jsonObj).jsonObject
+            val element = LenientJson.parseToJsonElement(jsonObj).jsonObject
             parseSnapshotElement(element)
         } catch (e: Exception) {
             val id = extractJsonField(jsonObj, "id") ?: extractJsonField(jsonObj, "short_id") ?: return null

@@ -34,6 +34,7 @@ import io.github.hddq.restoid.model.DeviceDataMetadata
 import io.github.hddq.restoid.model.HealthConnectBackupMetadata
 import io.github.hddq.restoid.model.WifiNetworksBackupMetadata
 import io.github.hddq.restoid.ui.shared.OperationProgress
+import io.github.hddq.restoid.util.DeviceUtils
 import io.github.hddq.restoid.util.ResticOutputParser
 import io.github.hddq.restoid.util.buildResticCommand
 import io.github.hddq.restoid.util.buildResticExcludeFlags
@@ -439,7 +440,7 @@ class BackupOperationRunner(
         val pathsToBackup = mutableListOf<String>()
         val excludePatterns = mutableListOf<String>()
         val appMetadataMap = mutableMapOf<String, AppMetadata>()
-        val currentUserId = getCurrentUserId()
+        val currentUserId = DeviceUtils.currentUserId()
         val anySpecialAccess = selectedApps.any {
             (appBackupTypes[it.packageName] ?: backupTypes).specialAccess
         }
@@ -741,7 +742,7 @@ class BackupOperationRunner(
             )
         }
 
-        val conflicts = findConflictingExclusions(selectedApps, request, getCurrentUserId())
+        val conflicts = findConflictingExclusions(selectedApps, request, DeviceUtils.currentUserId())
         if (conflicts.isNotEmpty()) {
             conflicts.forEach { conflict ->
                 Log.w(
@@ -787,16 +788,8 @@ class BackupOperationRunner(
         }
     }
 
-    private fun getCurrentUserId(): Int {
-        return try {
-            android.os.UserHandle::class.java.getMethod("myUserId").invoke(null) as Int
-        } catch (_: Exception) {
-            android.os.Process.myUid() / 100000
-        }
-    }
-
     private fun generateFilePathsForApp(app: AppInfo, backupTypes: BackupTypeSelection): List<String> {
-        return io.github.hddq.restoid.work.generateFilePathsForApp(app, backupTypes, getCurrentUserId())
+        return io.github.hddq.restoid.work.generateFilePathsForApp(app, backupTypes, DeviceUtils.currentUserId())
     }
 }
 

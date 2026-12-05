@@ -5,12 +5,12 @@ import io.github.hddq.restoid.model.BackupTag
 import io.github.hddq.restoid.model.RestoidMetadata
 import io.github.hddq.restoid.model.Schedule
 import io.github.hddq.restoid.model.TaskPreset
+import io.github.hddq.restoid.util.LenientJson
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.encodeToString
-import kotlinx.serialization.json.Json
 import java.io.File
 import java.io.FileOutputStream
 import java.nio.file.AtomicMoveNotSupportedException
@@ -22,8 +22,6 @@ class MetadataRepository internal constructor(
     private val metadataRoot: File
 ) {
     constructor(context: Context) : this(File(context.filesDir, "metadata"))
-
-    private val json = Json { ignoreUnknownKeys = true }
 
     // LEGACY_SCHEDULE_MIGRATION: per-repo lock to serialize lazy migration checks.
     private val migrationMutexes = ConcurrentHashMap<String, Mutex>()
@@ -69,7 +67,7 @@ class MetadataRepository internal constructor(
         mutex.withLock {
             LegacyScheduleMigration.migrateIfNeeded(
                 repoDir = repoDir,
-                json = json,
+                json = LenientJson,
                 writeTextAtomically = ::writeTextAtomically
             )
         }
@@ -82,7 +80,7 @@ class MetadataRepository internal constructor(
                 val repoDir = File(metadataRoot, repoId)
                 val presetsFile = File(repoDir, PRESETS_FILE_NAME)
                 if (presetsFile.exists()) {
-                    json.decodeFromString<List<TaskPreset>>(presetsFile.readText())
+                    LenientJson.decodeFromString<List<TaskPreset>>(presetsFile.readText())
                 } else {
                     emptyList()
                 }
@@ -99,7 +97,7 @@ class MetadataRepository internal constructor(
                 val repoDir = File(metadataRoot, repoId)
                 if (!repoDir.exists()) repoDir.mkdirs()
                 val presetsFile = File(repoDir, PRESETS_FILE_NAME)
-                writeTextAtomically(presetsFile, json.encodeToString(presets))
+                writeTextAtomically(presetsFile, LenientJson.encodeToString(presets))
                 true
             } catch (e: Exception) {
                 e.printStackTrace()
@@ -115,7 +113,7 @@ class MetadataRepository internal constructor(
                 val repoDir = File(metadataRoot, repoId)
                 val schedulesFile = File(repoDir, SCHEDULES_FILE_NAME)
                 if (schedulesFile.exists()) {
-                    json.decodeFromString<List<Schedule>>(schedulesFile.readText())
+                    LenientJson.decodeFromString<List<Schedule>>(schedulesFile.readText())
                 } else {
                     emptyList()
                 }
@@ -132,7 +130,7 @@ class MetadataRepository internal constructor(
                 val repoDir = File(metadataRoot, repoId)
                 if (!repoDir.exists()) repoDir.mkdirs()
                 val schedulesFile = File(repoDir, SCHEDULES_FILE_NAME)
-                writeTextAtomically(schedulesFile, json.encodeToString(schedules))
+                writeTextAtomically(schedulesFile, LenientJson.encodeToString(schedules))
                 true
             } catch (e: Exception) {
                 e.printStackTrace()
@@ -147,7 +145,7 @@ class MetadataRepository internal constructor(
                 val repoDir = File(metadataRoot, repoId)
                 val tagsFile = File(repoDir, TAGS_FILE_NAME)
                 if (tagsFile.exists()) {
-                    json.decodeFromString<List<BackupTag>>(tagsFile.readText())
+                    LenientJson.decodeFromString<List<BackupTag>>(tagsFile.readText())
                 } else {
                     emptyList()
                 }
@@ -164,7 +162,7 @@ class MetadataRepository internal constructor(
                 val repoDir = File(metadataRoot, repoId)
                 if (!repoDir.exists()) repoDir.mkdirs()
                 val tagsFile = File(repoDir, TAGS_FILE_NAME)
-                writeTextAtomically(tagsFile, json.encodeToString(tags))
+                writeTextAtomically(tagsFile, LenientJson.encodeToString(tags))
                 true
             } catch (e: Exception) {
                 e.printStackTrace()
@@ -184,7 +182,7 @@ class MetadataRepository internal constructor(
 
                 if (metadataFile.exists()) {
                     val content = metadataFile.readText()
-                    json.decodeFromString<RestoidMetadata>(content)
+                    LenientJson.decodeFromString<RestoidMetadata>(content)
                 } else {
                     null
                 }
@@ -201,7 +199,7 @@ class MetadataRepository internal constructor(
                 val repoDir = File(metadataRoot, repoId)
                 if (!repoDir.exists()) repoDir.mkdirs()
                 val metadataFile = File(repoDir, "$snapshotId.json")
-                writeTextAtomically(metadataFile, json.encodeToString(metadata))
+                writeTextAtomically(metadataFile, LenientJson.encodeToString(metadata))
                 true
             } catch (e: Exception) {
                 e.printStackTrace()
@@ -221,7 +219,7 @@ class MetadataRepository internal constructor(
                 ?.associate { file ->
                     val snapshotId = file.nameWithoutExtension
                     val metadata = try {
-                        json.decodeFromString<RestoidMetadata>(file.readText())
+                        LenientJson.decodeFromString<RestoidMetadata>(file.readText())
                     } catch (e: Exception) {
                         null
                     }
