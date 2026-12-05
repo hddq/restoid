@@ -31,6 +31,8 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.input.TextObfuscationMode
+import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Folder
@@ -71,7 +73,7 @@ import androidx.compose.material3.ListItemColors
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.ListItemShapes
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedSecureTextField
 import androidx.compose.material3.SegmentedListItem
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -110,8 +112,6 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -688,7 +688,7 @@ fun HomeScreen(
 
         is CredentialPrompt.Sftp -> if (prompt.keyAuthRequired) {
             var credentials by remember { mutableStateOf("") }
-            var passphrase by remember { mutableStateOf("") }
+            val passphraseState = rememberTextFieldState()
             var passphraseVisible by remember { mutableStateOf(false) }
             var saveCredentials by remember { mutableStateOf(false) }
             var importErrorMessage by remember { mutableStateOf<String?>(null) }
@@ -716,12 +716,10 @@ fun HomeScreen(
 
                         if (prompt.keyPassphraseRequired) {
                             Spacer(modifier = Modifier.height(8.dp))
-                            OutlinedTextField(
-                                value = passphrase,
-                                onValueChange = { passphrase = it },
+                            OutlinedSecureTextField(
+                                state = passphraseState,
                                 label = { Text(stringResource(R.string.label_sftp_key_passphrase)) },
-                                singleLine = true,
-                                visualTransformation = if (passphraseVisible) VisualTransformation.None else PasswordVisualTransformation(),
+                                textObfuscationMode = if (passphraseVisible) TextObfuscationMode.Visible else TextObfuscationMode.Hidden,
                                 trailingIcon = {
                                     val image = if (passphraseVisible) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility
                                     val description = if (passphraseVisible) stringResource(R.string.cd_hide_password) else stringResource(R.string.cd_show_password)
@@ -752,12 +750,13 @@ fun HomeScreen(
                 confirmButton = {
                     Button(
                         onClick = {
+                            val passphrase = passphraseState.text.toString()
                             if (credentials.isNotBlank() && (!prompt.keyPassphraseRequired || passphrase.isNotBlank())) {
                                 onSftpPasswordEntered(credentials, passphrase, saveCredentials)
                             }
                         },
                         shapes = ButtonDefaults.shapes(),
-                        enabled = credentials.isNotBlank() && (!prompt.keyPassphraseRequired || passphrase.isNotBlank())
+                        enabled = credentials.isNotBlank() && (!prompt.keyPassphraseRequired || passphraseState.text.isNotBlank())
                     ) {
                         Text(stringResource(R.string.action_save))
                     }
