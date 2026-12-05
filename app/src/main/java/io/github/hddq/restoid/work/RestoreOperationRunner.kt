@@ -69,7 +69,6 @@ class RestoreOperationRunner(
 
         var operationLockAcquired = false
         var tempRestoreDir: File? = null
-        var passwordFile: File? = null
         var successes = 0
         var failures = 0
         var ssaidRestoredCount = 0
@@ -184,9 +183,6 @@ class RestoreOperationRunner(
             val password = repositoriesRepository.getRepositoryPassword(request.repositoryKey)
                 ?: throw IllegalStateException(context.getString(R.string.restore_error_password_not_found))
 
-            passwordFile = File.createTempFile("restic-pass", ".tmp", context.cacheDir)
-            passwordFile.writeText(password)
-
             tempRestoreDir = File(context.cacheDir, "restic-restore-${System.currentTimeMillis()}").also { it.mkdirs() }
 
             val pathsToRestore = generatePathsToRestore(selectedAppPackages, currentSnapshot, request.restoreTypes, request.appRestoreTypes).toMutableList()
@@ -296,7 +292,7 @@ class RestoreOperationRunner(
                 val command = buildResticCommand(
                     resticPath = resticPath,
                     repoPath = selectedRepoPath,
-                    passwordFilePath = passwordFile.absolutePath,
+                    password = password,
                     cacheDir = resticCacheDir(context.cacheDir),
                     subcommand = "restore ${shellQuote(currentSnapshot.id)} --target ${shellQuote(tempRestoreDir.absolutePath)}" +
                         " --exclude-xattr 'security.selinux' $includes --json",
@@ -1025,7 +1021,6 @@ class RestoreOperationRunner(
             if (operationLockAcquired) {
                 operationLockManager.release()
             }
-            passwordFile?.delete()
             tempRestoreDir?.let { dir -> Shell.cmd("rm -rf ${shellQuote(dir.absolutePath)}").exec() }
         }
 

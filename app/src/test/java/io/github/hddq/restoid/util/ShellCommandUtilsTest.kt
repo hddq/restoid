@@ -14,12 +14,12 @@ class ShellCommandUtilsTest {
         val command = buildResticCommand(
             resticPath = "/data/restic",
             repoPath = "/sdcard/repo",
-            passwordFilePath = "/cache/pass.tmp",
+            password = "pa'ss",
             cacheDir = "/cache/restic",
             subcommand = "snapshots --json"
         )
         assertEquals(
-            "RESTIC_PASSWORD_FILE='/cache/pass.tmp' RESTIC_CACHE_DIR='/cache/restic' '/data/restic' --retry-lock 5s -r '/sdcard/repo' snapshots --json",
+            "RESTIC_PASSWORD_FILE= RESTIC_PASSWORD_COMMAND= RESTIC_PASSWORD='pa'\"'\"'ss' RESTIC_CACHE_DIR='/cache/restic' '/data/restic' --retry-lock 5s -r '/sdcard/repo' snapshots --json",
             command
         )
     }
@@ -29,7 +29,7 @@ class ShellCommandUtilsTest {
         val command = buildResticCommand(
             resticPath = "/data/res tic",
             repoPath = "s3:host/bucket's",
-            passwordFilePath = "/cache/pass.tmp",
+            password = "pa'ss",
             cacheDir = "/cache/restic-user",
             subcommand = "init",
             environmentVariables = mapOf("HOME" to "/cache", "AWS_SECRET_ACCESS_KEY" to "a'b"),
@@ -39,23 +39,23 @@ class ShellCommandUtilsTest {
         )
         assertEquals(
             "AWS_SECRET_ACCESS_KEY='a'\"'\"'b' HOME='/cache' " +
-                "RESTIC_PASSWORD_FILE='/cache/pass.tmp' RESTIC_CACHE_DIR='/cache/restic-user' " +
+                "RESTIC_PASSWORD_FILE= RESTIC_PASSWORD_COMMAND= RESTIC_PASSWORD='pa'\"'\"'ss' RESTIC_CACHE_DIR='/cache/restic-user' " +
                 "timeout 5s '/data/res tic' -o 'sftp.args=-i key' -r 's3:host/bucket'\"'\"'s' init",
             command
         )
     }
 
     @Test
-    fun buildResticCommand_userEnvironmentCannotOverridePasswordFileOrCacheDir() {
+    fun buildResticCommand_userEnvironmentCannotOverridePasswordOrCacheDir() {
         val command = buildResticCommand(
             resticPath = "/data/restic",
             repoPath = "/repo",
-            passwordFilePath = "/cache/pass.tmp",
+            password = "pa'ss",
             cacheDir = "/cache/restic",
             subcommand = "check",
-            environmentVariables = mapOf("RESTIC_PASSWORD_FILE" to "/evil", "RESTIC_CACHE_DIR" to "/evil")
+            environmentVariables = mapOf("RESTIC_PASSWORD" to "/evil", "RESTIC_CACHE_DIR" to "/evil")
         )
-        assertTrue(command.indexOf("RESTIC_PASSWORD_FILE='/evil'") < command.indexOf("RESTIC_PASSWORD_FILE='/cache/pass.tmp'"))
+        assertTrue(command.indexOf("RESTIC_PASSWORD='/evil'") < command.indexOf("RESTIC_PASSWORD='pa'\"'\"'ss'"))
         assertTrue(command.indexOf("RESTIC_CACHE_DIR='/evil'") < command.indexOf("RESTIC_CACHE_DIR='/cache/restic'"))
     }
 

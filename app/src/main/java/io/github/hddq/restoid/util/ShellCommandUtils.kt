@@ -55,7 +55,7 @@ fun resticCacheDir(appCacheDir: File): String {
 fun buildResticCommand(
     resticPath: String,
     repoPath: String,
-    passwordFilePath: String,
+    password: String,
     cacheDir: String,
     subcommand: String,
     environmentVariables: Map<String, String> = emptyMap(),
@@ -65,7 +65,10 @@ fun buildResticCommand(
 ): String = buildString {
     val envPrefix = buildShellEnvironmentPrefix(environmentVariables)
     if (envPrefix.isNotEmpty()) append(envPrefix).append(' ')
-    append("RESTIC_PASSWORD_FILE=").append(shellQuote(passwordFilePath)).append(' ')
+    // Clear user-set password sources; restic prefers them over RESTIC_PASSWORD.
+    // Trim like restic did when it read the password from a file.
+    append("RESTIC_PASSWORD_FILE= RESTIC_PASSWORD_COMMAND= ")
+    append("RESTIC_PASSWORD=").append(shellQuote(password.trim())).append(' ')
     append("RESTIC_CACHE_DIR=").append(shellQuote(cacheDir)).append(' ')
     if (timeoutSeconds != null) append("timeout ").append(timeoutSeconds).append("s ")
     append(shellQuote(resticPath)).append(' ')

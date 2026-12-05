@@ -8,14 +8,13 @@ import io.github.hddq.restoid.util.buildResticCommand
 import io.github.hddq.restoid.util.isValidEnvironmentVariableName
 import io.github.hddq.restoid.util.isValidResticOptionName
 import io.github.hddq.restoid.util.resticCacheDir
+import io.github.hddq.restoid.util.shellQuote
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import java.io.File
 
 /**
  * Low-level execution engine for Restic commands.
  * Handles:
- * - Creating temporary password files
  * - Constructing the shell command with the binary path
  * - Executing via libsu
  * - Returning Result<T>
@@ -36,6 +35,7 @@ class ResticExecutor(
      * @param environmentVariables Optional environment variables to prepend.
      * @param resticOptions Optional restic backend options passed via -o.
      * @param stdoutCallback Optional callback for streaming stdout (e.g., for progress).
+     * @param stdin Optional text piped to restic's stdin (e.g. for `--new-password-file /dev/stdin`).
      */
     suspend fun execute(
         repoPath: String,
@@ -44,7 +44,8 @@ class ResticExecutor(
         failureMessage: String = context.getString(R.string.restic_executor_failure_command),
         environmentVariables: Map<String, String> = emptyMap(),
         resticOptions: Map<String, String> = emptyMap(),
-        stdoutCallback: CallbackList<String>? = null
+        stdoutCallback: CallbackList<String>? = null,
+        stdin: String? = null
     ): Result<String> {
         return withContext(Dispatchers.IO) {
             val resticPath = binaryManager.getBinaryPath()
@@ -58,16 +59,12 @@ class ResticExecutor(
                 return@withContext Result.failure(Exception(context.getString(R.string.restic_executor_failure_invalid_option_name)))
             }
 
-            val passwordFile = File.createTempFile("restic-pass", ".tmp", context.cacheDir)
-
             try {
-                passwordFile.writeText(password)
-
-                // We use RESTIC_PASSWORD_FILE env var to avoid leaking password in process list
-                val fullCommand = buildResticCommand(
+                val stdinPrefix = stdin?.let { "printf '%s\\n' ${shellQuote(it)} | " }.orEmpty()
+                val fullCommand = stdinPrefix + buildResticCommand(
                     resticPath = resticPath,
                     repoPath = repoPath,
-                    passwordFilePath = passwordFile.absolutePath,
+                    password = password,
                     cacheDir = resticCacheDir(context.cacheDir),
                     subcommand = command,
                     environmentVariables = environmentVariables,
@@ -96,9 +93,6 @@ class ResticExecutor(
                 }
             } catch (e: Exception) {
                 Result.failure(e)
-            } finally {
-                // Always clean up the sensitive password file
-                passwordFile.delete()
             }
         }
     }
