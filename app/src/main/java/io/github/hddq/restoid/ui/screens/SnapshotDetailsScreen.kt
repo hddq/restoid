@@ -4,7 +4,6 @@ import android.content.ClipData
 import android.text.format.Formatter
 import android.widget.Toast
 import androidx.compose.animation.animateContentSize
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -80,7 +79,6 @@ import kotlinx.coroutines.withContext
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalClipboard
@@ -114,6 +112,7 @@ import io.github.hddq.restoid.model.HealthConnectBackupMetadata
 import io.github.hddq.restoid.model.ContactsBackupMetadata
 import io.github.hddq.restoid.ui.components.AppSortMenuButton
 import io.github.hddq.restoid.ui.components.ExpressiveSectionHeader
+import io.github.hddq.restoid.ui.components.ExpressiveTagChip
 import io.github.hddq.restoid.ui.components.expressiveListItemColors
 import coil.compose.AsyncImage
 import io.github.hddq.restoid.ui.snapshot.ForgetResult
@@ -590,42 +589,11 @@ fun SnapshotDetailsHeader(
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 userTags.forEach { tagName ->
-                    val tagColorArgb = tagColorsByName[tagName.lowercase()]
-                    val containerColor = if (tagColorArgb != null) {
-                        Color(tagColorArgb).copy(alpha = 0.16f)
-                    } else {
-                        MaterialTheme.colorScheme.surfaceContainerHigh
-                    }
-                    val borderColor = if (tagColorArgb != null) {
-                        Color(tagColorArgb).copy(alpha = 0.45f)
-                    } else {
-                        MaterialTheme.colorScheme.outlineVariant
-                    }
-                    val contentColor = if (tagColorArgb != null) {
-                        MaterialTheme.colorScheme.onSurface
-                    } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant
-                    }
-                    Surface(
-                        modifier = Modifier.height(32.dp),
-                        shape = RoundedCornerShape(16.dp),
-                        color = containerColor,
-                        contentColor = contentColor,
-                        border = BorderStroke(1.dp, borderColor)
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 12.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = tagName,
-                                style = MaterialTheme.typography.labelLarge,
-                                fontWeight = FontWeight.Medium,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                    }
+                    ExpressiveTagChip(
+                        label = tagName,
+                        selected = false,
+                        tagColorArgb = tagColorsByName[tagName.lowercase()]
+                    )
                 }
             }
         }

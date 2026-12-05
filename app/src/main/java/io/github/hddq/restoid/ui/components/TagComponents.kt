@@ -2,10 +2,6 @@
 
 package io.github.hddq.restoid.ui.components
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -17,7 +13,6 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -41,20 +36,23 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.ListItemShapes
 import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SegmentedListItem
 import androidx.compose.material3.Slider
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -69,6 +67,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -92,7 +92,6 @@ fun TagColorDot(
     )
 }
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun ExpressiveTagChip(
     label: String,
@@ -101,95 +100,71 @@ fun ExpressiveTagChip(
     modifier: Modifier = Modifier,
     onClick: (() -> Unit)? = null
 ) {
-    val motionScheme = MaterialTheme.motionScheme
-    val cornerRadius by animateDpAsState(
-        targetValue = if (selected) 10.dp else 16.dp,
-        animationSpec = motionScheme.fastSpatialSpec(),
-        label = "tag_chip_corner_radius"
-    )
-    val targetContainerColor = if (tagColorArgb != null) {
-        val tagColor = Color(tagColorArgb)
-        if (selected) tagColor else tagColor.copy(alpha = 0.16f)
-    } else {
-        if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh
+    val colorScheme = MaterialTheme.colorScheme
+    val tagColor = tagColorArgb?.let { Color(it) }
+    val containerColor = tagColor?.copy(alpha = 0.16f) ?: colorScheme.surfaceContainerHigh
+    val selectedContainerColor = tagColor ?: colorScheme.secondaryContainer
+    val labelColor = if (tagColor != null) colorScheme.onSurface else colorScheme.onSurfaceVariant
+    val selectedLabelColor = when {
+        tagColor == null -> colorScheme.onSecondaryContainer
+        tagColor.luminance() > 0.179f -> Color.Black
+        else -> Color.White
     }
-    val targetBorderColor = if (tagColorArgb != null) {
-        val tagColor = Color(tagColorArgb)
-        if (selected) tagColor else tagColor.copy(alpha = 0.45f)
-    } else {
-        if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.outlineVariant
-    }
-    val targetContentColor = if (tagColorArgb != null) {
-        val tagColor = Color(tagColorArgb)
-        if (selected) {
-            if (tagColor.luminance() > 0.179f) Color.Black else Color.White
-        } else {
-            MaterialTheme.colorScheme.onSurface
-        }
-    } else {
-        if (selected) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant
-    }
-
-    val containerColor by animateColorAsState(
-        targetValue = targetContainerColor,
-        animationSpec = motionScheme.fastEffectsSpec(),
-        label = "tag_chip_container_color"
-    )
-    val borderColor by animateColorAsState(
-        targetValue = targetBorderColor,
-        animationSpec = motionScheme.fastEffectsSpec(),
-        label = "tag_chip_border_color"
-    )
-    val contentColor by animateColorAsState(
-        targetValue = targetContentColor,
-        animationSpec = motionScheme.fastEffectsSpec(),
-        label = "tag_chip_content_color"
-    )
-
-    val chipContent: @Composable () -> Unit = {
-        Row(
-            modifier = Modifier.padding(horizontal = 12.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            AnimatedVisibility(visible = selected) {
-                Icon(
-                    imageVector = Icons.Filled.Check,
-                    contentDescription = null,
-                    modifier = Modifier
-                        .padding(end = 6.dp)
-                        .size(16.dp)
-                )
-            }
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
+    val borderColor = tagColor?.copy(alpha = 0.45f) ?: colorScheme.outlineVariant
+    val chip: @Composable (Modifier) -> Unit = { chipModifier ->
+        FilterChip(
+            selected = selected,
+            onClick = onClick ?: {},
+            label = { Text(text = label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+            shapes = FilterChipDefaults.shapes(
+                shape = RoundedCornerShape(16.dp),
+                selectedShape = RoundedCornerShape(10.dp),
+                pressedShape = RoundedCornerShape(8.dp)
+            ),
+            modifier = chipModifier,
+            enabled = onClick != null,
+            leadingIcon = if (selected) {
+                {
+                    Icon(
+                        imageVector = Icons.Filled.Check,
+                        contentDescription = null,
+                        modifier = Modifier.size(FilterChipDefaults.IconSize)
+                    )
+                }
+            } else {
+                null
+            },
+            colors = FilterChipDefaults.filterChipColors(
+                containerColor = containerColor,
+                labelColor = labelColor,
+                disabledContainerColor = containerColor,
+                disabledLabelColor = labelColor,
+                disabledLeadingIconColor = selectedLabelColor,
+                selectedContainerColor = selectedContainerColor,
+                disabledSelectedContainerColor = selectedContainerColor,
+                selectedLabelColor = selectedLabelColor,
+                selectedLeadingIconColor = selectedLabelColor
+            ),
+            border = FilterChipDefaults.filterChipBorder(
+                enabled = onClick != null,
+                selected = selected,
+                borderColor = borderColor,
+                selectedBorderColor = selectedContainerColor,
+                disabledBorderColor = borderColor,
+                disabledSelectedBorderColor = selectedContainerColor
             )
-        }
+        )
     }
 
     if (onClick != null) {
-        Surface(
-            selected = selected,
-            onClick = onClick,
-            modifier = modifier.height(32.dp),
-            shape = RoundedCornerShape(cornerRadius),
-            color = containerColor,
-            contentColor = contentColor,
-            border = BorderStroke(1.dp, borderColor),
-            content = chipContent
-        )
+        chip(modifier)
     } else {
-        Surface(
-            modifier = modifier.height(32.dp),
-            shape = RoundedCornerShape(cornerRadius),
-            color = containerColor,
-            contentColor = contentColor,
-            border = BorderStroke(1.dp, borderColor),
-            content = chipContent
-        )
+        // Static chip: no 48dp touch-target padding, read as plain text instead of a disabled checkbox.
+        Box(modifier.clearAndSetSemantics { contentDescription = label }) {
+            CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides 0.dp) {
+                chip(Modifier)
+            }
+        }
     }
 }
 

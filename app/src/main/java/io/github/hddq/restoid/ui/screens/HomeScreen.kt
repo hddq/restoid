@@ -2,13 +2,10 @@ package io.github.hddq.restoid.ui.screens
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -37,7 +34,6 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.outlined.CalendarMonth
@@ -100,7 +96,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -135,6 +130,7 @@ import io.github.hddq.restoid.ui.components.ExpressiveEmptyState
 import io.github.hddq.restoid.ui.components.ExpressiveInfoFooter
 import io.github.hddq.restoid.ui.components.ExpressiveSectionHeader
 import io.github.hddq.restoid.ui.components.ExpressiveSwipeActionRow
+import io.github.hddq.restoid.ui.components.ExpressiveTagChip
 import io.github.hddq.restoid.ui.components.PasswordDialog
 import io.github.hddq.restoid.ui.components.SshPrivateKeyField
 import io.github.hddq.restoid.ui.components.SwipeAction
@@ -464,7 +460,7 @@ fun HomeScreen(
                                     items = availableFilterTags,
                                     key = { it }
                                 ) { tagName ->
-                                    ExpressiveTagFilterChip(
+                                    ExpressiveTagChip(
                                         label = tagName,
                                         selected = tagName in uiState.selectedFilterTags,
                                         tagColorArgb = uiState.repoTagsByName[tagName]?.colorArgb,
@@ -898,93 +894,6 @@ private fun ActiveOperationBanner(
                     color = MaterialTheme.colorScheme.error
                 )
             }
-        }
-    }
-}
-
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
-@Composable
-private fun ExpressiveTagFilterChip(
-    label: String,
-    selected: Boolean,
-    tagColorArgb: Int?,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val motionScheme = MaterialTheme.motionScheme
-    val cornerRadius by animateDpAsState(
-        targetValue = if (selected) 10.dp else 16.dp,
-        animationSpec = motionScheme.fastSpatialSpec(),
-        label = "tag_chip_corner_radius"
-    )
-    val targetContainerColor = if (tagColorArgb != null) {
-        val tagColor = Color(tagColorArgb)
-        if (selected) tagColor else tagColor.copy(alpha = 0.16f)
-    } else {
-        if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh
-    }
-    val targetBorderColor = if (tagColorArgb != null) {
-        val tagColor = Color(tagColorArgb)
-        if (selected) tagColor else tagColor.copy(alpha = 0.45f)
-    } else {
-        if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.outlineVariant
-    }
-    val targetContentColor = if (tagColorArgb != null) {
-        val tagColor = Color(tagColorArgb)
-        if (selected) {
-            if (tagColor.luminance() > 0.179f) Color.Black else Color.White
-        } else {
-            MaterialTheme.colorScheme.onSurface
-        }
-    } else {
-        if (selected) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant
-    }
-
-    val containerColor by animateColorAsState(
-        targetValue = targetContainerColor,
-        animationSpec = motionScheme.fastEffectsSpec(),
-        label = "tag_chip_container_color"
-    )
-    val borderColor by animateColorAsState(
-        targetValue = targetBorderColor,
-        animationSpec = motionScheme.fastEffectsSpec(),
-        label = "tag_chip_border_color"
-    )
-    val contentColor by animateColorAsState(
-        targetValue = targetContentColor,
-        animationSpec = motionScheme.fastEffectsSpec(),
-        label = "tag_chip_content_color"
-    )
-
-    Surface(
-        selected = selected,
-        onClick = onClick,
-        modifier = modifier.height(32.dp),
-        shape = RoundedCornerShape(cornerRadius),
-        color = containerColor,
-        contentColor = contentColor,
-        border = BorderStroke(1.dp, borderColor)
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 12.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            AnimatedVisibility(visible = selected) {
-                Icon(
-                    imageVector = Icons.Filled.Check,
-                    contentDescription = null,
-                    modifier = Modifier
-                        .padding(end = 6.dp)
-                        .size(16.dp)
-                )
-            }
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
         }
     }
 }
