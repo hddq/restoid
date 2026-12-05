@@ -48,6 +48,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.HelpOutline
 import androidx.compose.material.icons.automirrored.outlined.Label
+import androidx.compose.material.icons.automirrored.outlined.ManageSearch
 import androidx.compose.material.icons.automirrored.outlined.VolumeUp
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.outlined.AccessibilityNew
@@ -77,7 +78,6 @@ import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.InstallMobile
 import androidx.compose.material.icons.outlined.Inventory2
 import androidx.compose.material.icons.outlined.Key
-import androidx.compose.material.icons.outlined.ManageSearch
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.PermMedia
 import androidx.compose.material.icons.outlined.Refresh
@@ -122,6 +122,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberSliderState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -279,6 +280,21 @@ fun PolicySlider(
     onValueChange: (Int) -> Unit
 ) {
     val isDiscrete = (range.last - range.first) <= 30
+    val steps = if (isDiscrete) (range.last - range.first - 1).coerceAtLeast(0) else 0
+    val valueRange = range.first.toFloat()..range.last.toFloat()
+    val sliderState = key(steps, valueRange) {
+        rememberSliderState(
+            value = value.toFloat(),
+            steps = steps,
+            trackRange = valueRange
+        )
+    }
+    LaunchedEffect(sliderState, value) {
+        val targetValue = value.toFloat().coerceIn(valueRange)
+        if (sliderState.value != targetValue) {
+            sliderState.value = targetValue
+        }
+    }
 
     SegmentedListItem(
         shapes = shapes,
@@ -313,10 +329,12 @@ fun PolicySlider(
                 )
             }
             Slider(
-                value = value.toFloat(),
-                onValueChange = { onValueChange(it.roundToInt()) },
-                valueRange = range.first.toFloat()..range.last.toFloat(),
-                steps = if (isDiscrete) (range.last - range.first - 1).coerceAtLeast(0) else 0
+                state = sliderState,
+                onValueChange = { newValue ->
+                    val rounded = newValue.roundToInt().coerceIn(range)
+                    sliderState.value = rounded.toFloat()
+                    onValueChange(rounded)
+                }
             )
         }
     }
@@ -1886,7 +1904,7 @@ fun CheckConfigScreen(
             TaskRow(
                 title = stringResource(R.string.maintenance_read_all_data),
                 subtitle = stringResource(R.string.run_tasks_check_read_all_data_description),
-                icon = Icons.Outlined.ManageSearch,
+                icon = Icons.AutoMirrored.Outlined.ManageSearch,
                 checked = maintenance.readData,
                 onCheckedChange = onReadDataChange,
                 shapes = ListItemDefaults.segmentedShapes(index = 0, count = 1)
