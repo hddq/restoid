@@ -266,17 +266,6 @@ class NotificationRepository(private val context: Context) {
         NotificationManagerCompat.from(context).cancel(PROGRESS_NOTIFICATION_ID)
     }
 
-    fun showOperationProgressNotification(operationName: String, progress: OperationProgress) {
-        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU &&
-            ActivityCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
-            return
-        }
-
-        NotificationManagerCompat.from(context)
-            .notify(PROGRESS_NOTIFICATION_ID, buildOperationProgressNotification(operationName, progress))
-    }
-
-
     fun showOperationFinishedNotification(
         operationName: String,
         success: Boolean,

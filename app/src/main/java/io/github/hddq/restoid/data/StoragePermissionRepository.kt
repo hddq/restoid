@@ -20,7 +20,7 @@ class StoragePermissionRepository(private val context: Context) {
         return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             Environment.isExternalStorageManager()
         } else {
-            // Fallback for older versions if minSdk is lowered later
+            // Android 10 (API 29) has no all-files access permission; check legacy storage permission
             androidx.core.content.ContextCompat.checkSelfPermission(
                 context,
                 android.Manifest.permission.READ_EXTERNAL_STORAGE

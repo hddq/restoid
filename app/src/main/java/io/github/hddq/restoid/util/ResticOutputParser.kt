@@ -99,10 +99,4 @@ object ResticOutputParser {
             formattedDuration
         )
     }
-
-    // This is likely not needed anymore with JSON parsing, but keep for now.
-    fun findSummaryLine(log: String): String? {
-        val regex = """files:.*?new,.*?changed,.*?unmodified.*?processed.*?added.*?duration:.*?,.*?total""".toRegex()
-        return regex.find(log)?.value
-    }
 }

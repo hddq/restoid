@@ -203,10 +203,6 @@ class SettingsViewModel(
         }
     }
 
-    fun refreshShizukuAccess() {
-        shizukuRepository.refreshStatus()
-    }
-
     fun requestShizukuPermission() {
         shizukuRepository.requestPermission()
     }

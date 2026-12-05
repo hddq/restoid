@@ -18,16 +18,8 @@ class OperationRequestStore(context: Context) {
         }
     }
 
-    fun saveBackupRequest(request: BackupWorkRequest): String {
-        return saveRequest(OperationRequestType.BACKUP, json.encodeToString(request))
-    }
-
     fun saveRestoreRequest(request: RestoreWorkRequest): String {
         return saveRequest(OperationRequestType.RESTORE, json.encodeToString(request))
-    }
-
-    fun saveMaintenanceRequest(request: MaintenanceWorkRequest): String {
-        return saveRequest(OperationRequestType.MAINTENANCE, json.encodeToString(request))
     }
 
     fun saveRunTasksRequest(request: RunTasksWorkRequest): String {

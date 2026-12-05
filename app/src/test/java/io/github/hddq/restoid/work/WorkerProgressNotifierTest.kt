@@ -11,8 +11,7 @@ class WorkerProgressNotifierTest {
     private data class RecordedState(
         val savedLogs: MutableList<Pair<OperationProgress, Long>> = mutableListOf(),
         val runtimeUpdates: MutableList<Pair<OperationProgress, Boolean>> = mutableListOf(),
-        val foregroundUpdates: MutableList<OperationProgress> = mutableListOf(),
-        val workProgressUpdates: MutableList<OperationProgress> = mutableListOf()
+        val foregroundUpdates: MutableList<OperationProgress> = mutableListOf()
     )
 
     private fun createNotifier(
@@ -36,9 +35,6 @@ class WorkerProgressNotifierTest {
             },
             onUpdateForeground = { progress ->
                 recorded.foregroundUpdates += progress
-            },
-            onSetWorkProgress = { progress ->
-                recorded.workProgressUpdates += progress
             }
         )
         return notifier to recorded
@@ -139,7 +135,6 @@ class WorkerProgressNotifierTest {
         }
         assertEquals(listOf(15, 30), persistedIndices)
         assertEquals(listOf(15L, 30L), recorded.savedLogs.map { it.second })
-        assertEquals(listOf(15L, 30L), recorded.workProgressUpdates.map { it.elapsedTime })
         assertFalse(recorded.runtimeUpdates[0].second)
     }
 
