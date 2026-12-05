@@ -133,72 +133,50 @@ object StorageUtils {
      * Lists child directory names inside [path], sorted case-insensitively.
      * Returns null when the directory does not exist or cannot be listed.
      */
-    fun listChildDirectories(path: String, showHidden: Boolean): List<String>? {
-        val dir = File(path)
-        val directChildren = runCatching { dir.listFiles() }.getOrNull()
-        if (directChildren != null) {
-            return directChildren
-                .filter { it.isDirectory && (showHidden || !it.name.startsWith(".")) }
-                .map { it.name }
-                .sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it })
-        }
-
-        val isRoot = runCatching { Shell.getShell().isRoot }.getOrDefault(false)
-        if (!isRoot) return null
-
-        val checkDir = Shell.cmd("[ -d ${shellQuote(path)} ]").exec().isSuccess
-        if (!checkDir) return null
-
-        val findCmd = """find -H ${shellQuote(path)} -mindepth 1 -maxdepth 1 \( -type d -o \( -type l -exec test -d {} \; \) \) -exec sh -c 'name=${'$'}{1##*/}; printf "%s" "${'$'}name" | od -v -An -tx1 | tr -d " \n"; printf "\n"' sh {} \;"""
-        val result = Shell.cmd(findCmd).exec()
-        if (!result.isSuccess) return null
-
-        return result.out
-            .mapNotNull(::decodeHexFilename)
-            .filter { showHidden || !it.startsWith(".") }
-            .sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it })
-    }
+    fun listChildDirectories(path: String, showHidden: Boolean): List<String>? =
+        listChildEntries(path, showHidden, includeFiles = false)?.map { it.name }
 
     /**
      * Lists child directories and, when requested, regular files inside [path].
      * Root shell fallback supports paths hidden from the app process.
      */
     fun listChildEntries(path: String, showHidden: Boolean, includeFiles: Boolean): List<StorageEntryItem>? {
-        val dir = File(path)
-        val directChildren = runCatching { dir.listFiles() }.getOrNull()
-        if (directChildren != null) {
-            return directChildren
-                .filter {
-                    (it.isDirectory || (includeFiles && it.isFile)) &&
-                        (showHidden || !it.name.startsWith("."))
+        val entries = runCatching { File(path).listFiles() }.getOrNull()
+            ?.mapNotNull { file ->
+                when {
+                    file.isDirectory -> StorageEntryItem(file.name, true)
+                    file.isFile -> StorageEntryItem(file.name, false)
+                    else -> null
                 }
-                .map { StorageEntryItem(it.name, it.isDirectory) }
-                .sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.name })
-        }
-
-        val isRoot = runCatching { Shell.getShell().isRoot }.getOrDefault(false)
-        if (!isRoot || !Shell.cmd("[ -d ${shellQuote(path)} ]").exec().isSuccess) return null
-
-        val directoryNames = listChildDirectories(path, showHidden) ?: return null
-        val fileNames = if (includeFiles) {
-            val result = Shell.cmd(
-                """find -H ${shellQuote(path)} -mindepth 1 -maxdepth 1 \( -type f -o \( -type l -exec test -f {} \; \) \) -exec sh -c 'name=${'$'}{1##*/}; printf "%s" "${'$'}name" | od -v -An -tx1 | tr -d " \n"; printf "\n"' sh {} \;"""
-            ).exec()
-            if (!result.isSuccess) return null
-            val dirSet = directoryNames.toSet()
-            result.out
-                .mapNotNull(::decodeHexFilename)
-                .filter { it !in dirSet && (showHidden || !it.startsWith(".")) }
-        } else {
-            emptyList()
-        }
-
-        return (directoryNames.map { StorageEntryItem(it, true) } + fileNames.map { StorageEntryItem(it, false) })
+            }
+            ?: listChildEntriesAsRoot(path)
+            ?: return null
+        return entries
+            .filter { (it.isDirectory || includeFiles) && (showHidden || !it.name.startsWith(".")) }
             .sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.name })
     }
 
-    /** Decodes the ASCII hex records emitted by the root-shell find commands. */
-    private fun decodeHexFilename(value: String): String? {
+    /**
+     * Lists directories and regular files (following symlinks) in [path] with one root shell
+     * command. Each entry is written as a `d`/`f` type tag plus its name and a `/` terminator,
+     * which cannot occur in names, then hex-encoded so any byte survives the line-based output.
+     */
+    private fun listChildEntriesAsRoot(path: String): List<StorageEntryItem>? {
+        if (!runCatching { Shell.getShell().isRoot }.getOrDefault(false)) return null
+        val script = """(cd -- ${shellQuote(path)} 2>/dev/null && for f in * .*; do
+            |if [ -d "${'$'}f" ]; then printf 'd%s/' "${'$'}f"; elif [ -f "${'$'}f" ]; then printf 'f%s/' "${'$'}f"; fi
+            |done | od -v -An -tx1 | tr -d ' \n')""".trimMargin()
+        val result = Shell.cmd(script).exec()
+        if (!result.isSuccess) return null
+        val bytes = decodeHex(result.out.joinToString("")) ?: return null
+        return bytes.toString(Charsets.UTF_8)
+            .split('/')
+            .filter { it.length > 1 }
+            .map { StorageEntryItem(it.substring(1), it[0] == 'd') }
+            .filter { it.name != "." && it.name != ".." }
+    }
+
+    private fun decodeHex(value: String): ByteArray? {
         if (value.length % 2 != 0) return null
         return runCatching {
             ByteArray(value.length / 2) { index ->
@@ -206,7 +184,7 @@ object StorageUtils {
                 val low = Character.digit(value[index * 2 + 1], 16)
                 require(high >= 0 && low >= 0)
                 ((high shl 4) or low).toByte()
-            }.toString(Charsets.UTF_8)
+            }
         }.getOrNull()
     }
 
