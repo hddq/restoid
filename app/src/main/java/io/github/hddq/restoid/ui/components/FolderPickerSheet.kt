@@ -18,8 +18,14 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -61,7 +67,6 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -105,7 +110,6 @@ fun FolderPickerSheet(
     onSelectPath: (String) -> Unit,
     onDismissRequest: () -> Unit
 ) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val scope = rememberCoroutineScope()
 
     var storageVolumes by remember { mutableStateOf<List<StorageVolumeItem>>(emptyList()) }
@@ -258,41 +262,32 @@ fun FolderPickerSheet(
     }
 
     val isAtStorageRoot = storageVolumes.any { it.path == currentPath }
-    val upGoesToRoots = isAtStorageRoot && storageVolumes.size > 1
     val parentPath = remember(currentPath) { File(currentPath).parent }
-    val canNavigateUp = !atRoots && (isAtStorageRoot || parentPath != null || storageVolumes.isNotEmpty())
+    val upGoesToRoots = isAtStorageRoot || parentPath == null
+    val canNavigateUp = !atRoots && (!upGoesToRoots || storageVolumes.isNotEmpty())
 
     val navigateUp: () -> Unit = {
         if (upGoesToRoots) {
             targetAtRoots = true
-        } else if (parentPath != null) {
-            scope.launch {
-                val parentListable = withContext(Dispatchers.IO) {
-                    StorageUtils.listChildDirectories(parentPath, showHidden) != null
-                }
-                if (parentListable) {
-                    targetPath = parentPath
-                } else if (storageVolumes.isNotEmpty()) {
-                    targetAtRoots = true
-                }
-            }
-        } else if (storageVolumes.isNotEmpty()) {
-            targetAtRoots = true
+        } else {
+            targetPath = parentPath
         }
     }
 
     ModalBottomSheet(
         onDismissRequest = onDismissRequest,
-        sheetState = sheetState,
-        containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        contentWindowInsets = { WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal) }
     ) {
         BackHandler(enabled = canNavigateUp, onBack = navigateUp)
+        val listContentPadding = WindowInsets.navigationBars.asPaddingValues().let {
+            PaddingValues(bottom = it.calculateBottomPadding() + 16.dp)
+        }
 
         Column(
             modifier = Modifier
-                .fillMaxWidth()
-                .fillMaxHeight(0.85f)
-                .padding(start = 16.dp, end = 16.dp, bottom = 16.dp)
+                .fillMaxSize()
+                .padding(horizontal = 16.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -398,6 +393,23 @@ fun FolderPickerSheet(
             }
 
             Spacer(modifier = Modifier.height(12.dp))
+            val selectButtonHeight = ButtonDefaults.MediumContainerHeight
+            Button(
+                onClick = { onSelectPath(currentPath) },
+                enabled = !atRoots,
+                shapes = ButtonDefaults.shapesFor(selectButtonHeight),
+                contentPadding = ButtonDefaults.contentPaddingFor(selectButtonHeight),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = selectButtonHeight)
+            ) {
+                Text(
+                    text = stringResource(R.string.folder_browser_select_this_folder),
+                    style = ButtonDefaults.textStyleFor(selectButtonHeight)
+                )
+            }
+
+            Spacer(modifier = Modifier.height(12.dp))
 
             AnimatedContent(
                 targetState = viewState,
@@ -424,6 +436,7 @@ fun FolderPickerSheet(
                     state.atRoots -> {
                         LazyColumn(
                             modifier = Modifier.fillMaxSize(),
+                            contentPadding = listContentPadding,
                             verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)
                         ) {
                             itemsIndexed(storageVolumes, key = { _, item -> item.path }) { index, volume ->
@@ -465,6 +478,7 @@ fun FolderPickerSheet(
                         val entries = state.entries.orEmpty()
                         LazyColumn(
                             modifier = Modifier.fillMaxSize(),
+                            contentPadding = listContentPadding,
                             verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)
                         ) {
                             item(key = "show_hidden") {
@@ -579,23 +593,6 @@ fun FolderPickerSheet(
                 }
             }
 
-            if (!atRoots) {
-                Spacer(modifier = Modifier.height(16.dp))
-                val selectButtonHeight = ButtonDefaults.MediumContainerHeight
-                Button(
-                    onClick = { onSelectPath(currentPath) },
-                    shapes = ButtonDefaults.shapesFor(selectButtonHeight),
-                    contentPadding = ButtonDefaults.contentPaddingFor(selectButtonHeight),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = selectButtonHeight)
-                ) {
-                    Text(
-                        text = stringResource(R.string.folder_browser_select_this_folder),
-                        style = ButtonDefaults.textStyleFor(selectButtonHeight)
-                    )
-                }
-            }
         }
     }
 
