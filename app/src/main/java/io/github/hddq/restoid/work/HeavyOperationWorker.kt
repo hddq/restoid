@@ -122,20 +122,6 @@ class HeavyOperationWorker(
                     saveInProgressLog(initialProgress, startTimeMillis, durable = true)
 
                     when (operationType) {
-                        OperationType.BACKUP -> {
-                            val request = app.operationRequestStore.loadBackupRequest(requestId)
-                            armLossMonitor(request.repositoryKey, request.requireUnmeteredNetwork)
-                            val runner = BackupOperationRunner(
-                                context = applicationContext,
-                                repositoriesRepository = app.repositoriesRepository,
-                                resticBinaryManager = app.resticBinaryManager,
-                                resticRepository = app.resticRepository,
-                                appInfoRepository = app.appInfoRepository,
-                                operationLockManager = app.operationLockManager
-                            )
-                            runner.run(request, notifier::onProgress, shouldStop)
-                        }
-
                         OperationType.RUN_TASKS -> {
                             val request = app.operationRequestStore.loadRunTasksRequest(requestId)
                             scheduleName = request.scheduleName
@@ -170,19 +156,8 @@ class HeavyOperationWorker(
                             runner.run(request, notifier::onProgress, shouldStop)
                         }
 
-                        OperationType.MAINTENANCE -> {
-                            val request = app.operationRequestStore.loadMaintenanceRequest(requestId)
-                            armLossMonitor(request.repositoryKey, requireUnmetered = false)
-                            val runner = MaintenanceOperationRunner(
-                                context = applicationContext,
-                                repositoriesRepository = app.repositoriesRepository,
-                                resticBinaryManager = app.resticBinaryManager,
-                                resticRepository = app.resticRepository,
-                                metadataRepository = app.metadataRepository,
-                                operationLockManager = app.operationLockManager
-                            )
-                            runner.run(request, notifier::onProgress, shouldStop)
-                        }
+                        OperationType.BACKUP, OperationType.MAINTENANCE ->
+                            error("No standalone request for $operationType")
                     }
                 } finally {
                     tickerJob.cancel()
