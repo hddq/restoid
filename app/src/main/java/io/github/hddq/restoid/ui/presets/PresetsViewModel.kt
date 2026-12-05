@@ -26,6 +26,7 @@ import io.github.hddq.restoid.ui.shared.AppSortOrder
 import io.github.hddq.restoid.ui.shared.BackupTypes
 import io.github.hddq.restoid.ui.shared.TaskConfigEditorController
 import io.github.hddq.restoid.ui.shared.TaskConfigEditorState
+import io.github.hddq.restoid.ui.shared.TaskConfigEditorOwner
 import io.github.hddq.restoid.ui.shared.hasTaskConfigChanges
 import io.github.hddq.restoid.ui.shared.normalizeForgetHosts
 import io.github.hddq.restoid.ui.shared.toRunTasksConfig
@@ -34,9 +35,12 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -85,10 +89,10 @@ class PresetsViewModel(
     private val shizukuRepository: ShizukuRepository =
         (application as? io.github.hddq.restoid.RestoidApplication)?.shizukuRepository
             ?: ShizukuRepository(registerListeners = false)
-) : ViewModel() {
+) : ViewModel(), TaskConfigEditorOwner {
 
-    val hasRoot = rootRepository.hasRoot
-    val shizukuAccessState = shizukuRepository.accessState
+    override val hasRoot = rootRepository.hasRoot
+    override val shizukuAccessState = shizukuRepository.accessState
     val allowExternalIntents = preferencesRepository.allowExternalIntents
 
     private val _uiState = MutableStateFlow(PresetsUiState())
@@ -96,6 +100,8 @@ class PresetsViewModel(
 
     private val _addEditState = MutableStateFlow(AddEditPresetUiState())
     val addEditState = _addEditState.asStateFlow()
+    override val editorState = _addEditState.map { it.editor }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, _addEditState.value.editor)
 
     private var initialState: AddEditPresetUiState? = null
     private var addEditSessionId: Long = 0L
@@ -104,7 +110,7 @@ class PresetsViewModel(
     private val _uiEvents = MutableSharedFlow<PresetsUiEvent>(extraBufferCapacity = 2)
     val uiEvents: SharedFlow<PresetsUiEvent> = _uiEvents.asSharedFlow()
 
-    private val editorController = TaskConfigEditorController(
+    override val editorController = TaskConfigEditorController(
         application = application,
         scope = viewModelScope,
         rootRepository = rootRepository,
@@ -549,11 +555,8 @@ class PresetsViewModel(
     fun setBackupEnabled(enabled: Boolean) = editorController.setBackupEnabled(enabled)
     fun setCustomDirectoriesBackupEnabled(enabled: Boolean) = editorController.setCustomDirectoriesBackupEnabled(enabled)
     fun setDeviceDataBackupEnabled(enabled: Boolean) = editorController.setDeviceDataBackupEnabled(enabled)
-    fun setContactsBackupEnabled(enabled: Boolean) = editorController.setContactsBackupEnabled(enabled)
-    fun refreshContactAccounts() = editorController.refreshContactAccounts()
     fun toggleAllContactAccounts() = editorController.toggleAllContactAccounts()
     fun toggleContactAccount(selectionKey: String) = editorController.toggleContactAccount(selectionKey)
-    fun setCallLogsBackupEnabled(enabled: Boolean) = editorController.setCallLogsBackupEnabled(enabled)
     private fun filterPresetForCurrentEnvironment(preset: TaskPreset): TaskPreset {
         if (io.github.hddq.restoid.data.HealthConnectBackupRepository.isSupportedEnvironment()) return preset
         if (!preset.config.deviceData.healthConnect) return preset
@@ -564,50 +567,18 @@ class PresetsViewModel(
         )
     }
 
-    fun setCalendarBackupEnabled(enabled: Boolean) = editorController.setCalendarBackupEnabled(enabled)
-    fun setHealthConnectBackupEnabled(enabled: Boolean) = editorController.setHealthConnectBackupEnabled(enabled)
-    fun setAndroidSettingsBackupEnabled(enabled: Boolean) = editorController.setAndroidSettingsBackupEnabled(enabled)
     fun toggleAllSettingsCategories(availableKeys: Set<String> = AndroidSettingsCategory.allKeys) =
         editorController.toggleAllSettingsCategories(availableKeys)
     fun toggleSettingsCategory(categoryKey: String, availableKeys: Set<String> = AndroidSettingsCategory.allKeys) =
         editorController.toggleSettingsCategory(categoryKey, availableKeys)
-    fun setWifiNetworksBackupEnabled(enabled: Boolean) = editorController.setWifiNetworksBackupEnabled(enabled)
-    fun refreshCalendars() = editorController.refreshCalendars()
     fun toggleAllCalendars() = editorController.toggleAllCalendars()
     fun toggleCalendar(selectionKey: String) = editorController.toggleCalendar(selectionKey)
-    fun addCustomDirectory(uriString: String) = editorController.addCustomDirectory(uriString)
     fun toggleCustomDirectory(uriString: String) = editorController.toggleCustomDirectory(uriString)
-    fun removeCustomDirectory(uriString: String) = editorController.removeCustomDirectory(uriString)
-    fun addExcludedCustomDirectory(uriString: String) = editorController.addExcludedCustomDirectory(uriString)
-    fun toggleExcludedCustomDirectory(uriString: String) = editorController.toggleExcludedCustomDirectory(uriString)
-    fun removeExcludedCustomDirectory(uriString: String) = editorController.removeExcludedCustomDirectory(uriString)
     fun setUnlockRepo(value: Boolean) = editorController.setUnlockRepo(value)
     fun setForgetSnapshots(value: Boolean) = editorController.setForgetSnapshots(value)
     fun setPruneRepo(value: Boolean) = editorController.setPruneRepo(value)
     fun setCheckRepo(value: Boolean) = editorController.setCheckRepo(value)
-    fun setReadData(value: Boolean) = editorController.setReadData(value)
-    fun setKeepLast(value: Int) = editorController.setKeepLast(value)
-    fun setKeepDaily(value: Int) = editorController.setKeepDaily(value)
-    fun setKeepWeekly(value: Int) = editorController.setKeepWeekly(value)
-    fun setKeepMonthly(value: Int) = editorController.setKeepMonthly(value)
-    fun toggleAllForgetHosts() = editorController.toggleAllForgetHosts()
-    fun toggleForgetHost(hostname: String) = editorController.toggleForgetHost(hostname)
-    fun addCustomForgetHost(hostname: String) = editorController.addCustomForgetHost(hostname)
-    fun removeCustomForgetHost(hostname: String) = editorController.removeCustomForgetHost(hostname)
-    fun refreshForgetHosts(userInitiated: Boolean = true) = editorController.refreshForgetHosts(userInitiated)
-    fun runForgetDryRun() = editorController.runForgetDryRun()
-    fun clearForgetDryRun() = editorController.clearForgetDryRun()
-    fun setAppSortOrder(order: AppSortOrder) = editorController.setAppSortOrder(order)
-    fun setSelectAllApps(enabled: Boolean) = editorController.setSelectAllApps(enabled)
-    fun toggleAppSelection(packageName: String) = editorController.toggleAppSelection(packageName)
-    fun toggleAllApps() = editorController.toggleAllApps()
-    fun setAppBackupTypes(packageName: String, backupTypes: BackupTypes) = editorController.setAppBackupTypes(packageName, backupTypes)
-    fun setSelectedAppsBackupTypes(backupTypes: BackupTypes) = editorController.setSelectedAppsBackupTypes(backupTypes)
-    fun refreshAppsList() = editorController.refreshAppsList()
     fun toggleBackupTag(tagName: String) = editorController.toggleBackupTag(tagName)
-    fun toggleForgetTag(tagName: String) = editorController.toggleForgetTag(tagName)
-    fun setForgetGroupByHost(enabled: Boolean) = editorController.setForgetGroupByHost(enabled)
-    fun setForgetGroupByTags(enabled: Boolean) = editorController.setForgetGroupByTags(enabled)
 
     suspend fun createTag(name: String, colorArgb: Int): Result<BackupTag> {
         val repoId = currentSelectedRepoId()
@@ -615,19 +586,19 @@ class PresetsViewModel(
         return editorController.createTag(repoId, name, colorArgb)
     }
 
-    suspend fun createForgetTag(name: String, colorArgb: Int): Result<BackupTag> {
+    override suspend fun createForgetTag(name: String, colorArgb: Int): Result<BackupTag> {
         val repoId = currentSelectedRepoId()
             ?: return Result.failure(IllegalStateException("No repository selected"))
         return editorController.createTag(repoId, name, colorArgb, selectInBackup = false, selectInForget = true)
     }
 
-    suspend fun updateTagColor(name: String, colorArgb: Int): Result<BackupTag> {
+    override suspend fun updateTagColor(name: String, colorArgb: Int): Result<BackupTag> {
         val repoId = currentSelectedRepoId()
             ?: return Result.failure(IllegalStateException("No repository selected"))
         return editorController.updateTagColor(repoId, name, colorArgb)
     }
 
-    suspend fun deleteTag(name: String): Result<Unit> {
+    override suspend fun deleteTag(name: String): Result<Unit> {
         val repoId = currentSelectedRepoId()
             ?: return Result.failure(IllegalStateException("No repository selected"))
         val result = editorController.deleteTag(repoId, name)
