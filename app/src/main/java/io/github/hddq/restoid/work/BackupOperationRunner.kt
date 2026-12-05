@@ -85,12 +85,7 @@ class BackupOperationRunner(
         var fileList: File? = null
         var restoidMetadataFile: File? = null
         var stagingRoot: File? = null
-        var contactsStagingDir: File? = null
-        var callLogsStagingDir: File? = null
-        var calendarStagingDir: File? = null
-        var healthConnectStagingDir: File? = null
-        var androidSettingsStagingDir: File? = null
-        var wifiNetworksStagingDir: File? = null
+        var deviceDataStagingDirs: List<File> = emptyList()
         var isSuccess = false
         var summary = ""
         var finalSummaryProgress: OperationProgress? = null
@@ -158,24 +153,7 @@ class BackupOperationRunner(
             )
             throwIfCancelled()
 
-            if (request.deviceData.contacts) {
-                contactsStagingDir = File(context.cacheDir, ContactsBackupRepository.CONTACTS_RELATIVE_STAGING_PATH)
-            }
-            if (request.deviceData.callLogs) {
-                callLogsStagingDir = File(context.cacheDir, CallLogsBackupRepository.CALL_LOGS_RELATIVE_STAGING_PATH)
-            }
-            if (request.deviceData.calendar) {
-                calendarStagingDir = File(context.cacheDir, CalendarBackupRepository.CALENDAR_RELATIVE_STAGING_PATH)
-            }
-            if (request.deviceData.healthConnect) {
-                healthConnectStagingDir = File(context.cacheDir, HealthConnectBackupRepository.HEALTH_CONNECT_RELATIVE_STAGING_PATH)
-            }
-            if (request.deviceData.androidSettings) {
-                androidSettingsStagingDir = File(context.cacheDir, AndroidSettingsBackupRepository.SETTINGS_RELATIVE_STAGING_PATH)
-            }
-            if (request.deviceData.wifiNetworks) {
-                wifiNetworksStagingDir = File(context.cacheDir, WifiNetworksBackupRepository.WIFI_NETWORKS_RELATIVE_STAGING_PATH)
-            }
+            deviceDataStagingDirs = request.deviceData.enabledTypes().map { File(context.cacheDir, it.relativeStagingPath) }
             val (pathsToBackup, excludePatterns, metadata) = prepareBackupData(
                 selectedApps,
                 request.backupTypes,
@@ -190,14 +168,7 @@ class BackupOperationRunner(
             restoidMetadataFile.writeText(json.encodeToString(metadata))
             pathsToBackup.add(0, restoidMetadataFile.absolutePath)
 
-            val hasDeviceDataBackup = metadata.deviceData?.let {
-                it.contacts != null ||
-                    it.callLogs != null ||
-                    it.calendar != null ||
-                    it.healthConnect != null ||
-                    it.androidSettings != null ||
-                    it.wifiNetworks != null
-            } ?: false
+            val hasDeviceDataBackup = metadata.deviceData != null
             if (pathsToBackup.size <= 1 &&
                 metadata.apps.values.none { it.types.any { type -> type in AppMetadata.METADATA_ONLY_BACKUP_TYPES } } &&
                 metadata.customDirectories.isEmpty() &&
@@ -424,12 +395,7 @@ class BackupOperationRunner(
             stagingRoot?.let { root ->
                 Shell.cmd("rm -rf ${shellQuote(root.absolutePath)}").exec()
             }
-            contactsStagingDir?.deleteRecursively()
-            callLogsStagingDir?.deleteRecursively()
-            calendarStagingDir?.deleteRecursively()
-            healthConnectStagingDir?.deleteRecursively()
-            androidSettingsStagingDir?.deleteRecursively()
-            wifiNetworksStagingDir?.deleteRecursively()
+            deviceDataStagingDirs.forEach { it.deleteRecursively() }
         }
 
         val finalProgress = progressState.copy(
@@ -586,138 +552,109 @@ class BackupOperationRunner(
             val shellPath = io.github.hddq.restoid.util.StorageUtils.resolvePathForShell(realPath)
             excludePatterns.add(escapeResticPattern(shellPath))
         }
-        val contactsMetadata = if (deviceData.contacts) {
+        var deviceDataMetadata: DeviceDataMetadata? = null
+        for (type in deviceData.enabledTypes()) {
             throwIfCancelled()
-            val contactsDir = File(context.cacheDir, ContactsBackupRepository.CONTACTS_RELATIVE_STAGING_PATH)
-            val exported = contactsBackupRepository.exportContacts(
-                outputDir = contactsDir,
-                selectAllContactAccounts = deviceData.selectAllContactAccounts,
-                selectedContactAccountKeys = deviceData.selectedContactAccountKeys,
-                shouldStop = shouldStop
-            )
-            pathsToBackup.add(exported.outputDir.absolutePath)
-            ContactsBackupMetadata(
-                count = exported.contactCount,
-                size = exported.totalSizeBytes,
-                path = exported.outputDir.absolutePath,
-                accounts = exported.accounts
-            )
-        } else {
-            null
-        }
-        val callLogsMetadata = if (deviceData.callLogs) {
-            throwIfCancelled()
-            val callLogsDir = File(context.cacheDir, CallLogsBackupRepository.CALL_LOGS_RELATIVE_STAGING_PATH)
-            val exported = callLogsBackupRepository.exportCallLogs(
-                outputDir = callLogsDir,
-                shouldStop = shouldStop
-            )
-            pathsToBackup.add(exported.outputDir.absolutePath)
-            CallLogsBackupMetadata(
-                count = exported.callLogCount,
-                size = exported.totalSizeBytes,
-                path = exported.outputDir.absolutePath
-            )
-        } else {
-            null
-        }
-        val calendarMetadata = if (deviceData.calendar) {
-            throwIfCancelled()
-            val calendarDir = File(context.cacheDir, CalendarBackupRepository.CALENDAR_RELATIVE_STAGING_PATH)
-            val exported = calendarBackupRepository.exportCalendars(
-                outputDir = calendarDir,
-                selectAllCalendars = deviceData.selectAllCalendars,
-                selectedCalendarKeys = deviceData.selectedCalendarKeys,
-                shouldStop = shouldStop
-            )
-            pathsToBackup.add(exported.outputDir.absolutePath)
-            CalendarBackupMetadata(
-                count = exported.eventCount,
-                size = exported.totalSizeBytes,
-                path = exported.outputDir.absolutePath,
-                calendarCount = exported.calendarCount,
-                calendars = exported.calendars
-            )
-        } else {
-            null
-        }
-        val healthConnectMetadata = if (deviceData.healthConnect) {
-            throwIfCancelled()
-            val hcDir = File(context.cacheDir, HealthConnectBackupRepository.HEALTH_CONNECT_RELATIVE_STAGING_PATH)
-            val exported = healthConnectBackupRepository.exportHealthConnect(
-                outputDir = hcDir,
-                shouldStop = shouldStop
-            )
-            pathsToBackup.add(exported.outputDir.absolutePath)
-            HealthConnectBackupMetadata(
-                count = exported.recordCount,
-                size = exported.totalSizeBytes,
-                path = exported.outputDir.absolutePath
-            )
-        } else {
-            null
-        }
-        val androidSettingsMetadata = if (deviceData.androidSettings) {
-            throwIfCancelled()
-            val settingsDir = File(context.cacheDir, AndroidSettingsBackupRepository.SETTINGS_RELATIVE_STAGING_PATH)
-            val exported = androidSettingsBackupRepository.exportSettings(
-                outputDir = settingsDir,
-                selectAllCategories = deviceData.selectAllSettingsCategories,
-                selectedCategoryKeys = deviceData.selectedSettingsCategoryKeys,
-                shouldStop = shouldStop
-            )
-            pathsToBackup.add(exported.outputDir.absolutePath)
-            AndroidSettingsBackupMetadata(
-                count = exported.settingCount,
-                size = exported.totalSizeBytes,
-                path = exported.outputDir.absolutePath,
-                categories = exported.categories,
-                categoryCounts = exported.categoryCounts
-            )
-        } else {
-            null
-        }
-        val wifiNetworksMetadata = if (deviceData.wifiNetworks) {
-            throwIfCancelled()
-            val wifiDir = File(context.cacheDir, WifiNetworksBackupRepository.WIFI_NETWORKS_RELATIVE_STAGING_PATH)
-            val exported = wifiNetworksBackupRepository.exportWifiNetworks(
-                outputDir = wifiDir,
-                shouldStop = shouldStop
-            )
-            pathsToBackup.add(exported.outputDir.absolutePath)
-            if (exported.skippedCount > 0) {
-                Log.i(
-                    "BackupOperationRunner",
-                    "Skipped ${exported.skippedCount} unsupported/enterprise Wi-Fi network(s) during export"
-                )
+            val outputDir = File(context.cacheDir, type.relativeStagingPath)
+            val current = deviceDataMetadata ?: DeviceDataMetadata()
+            deviceDataMetadata = when (type) {
+                DeviceDataType.CONTACTS -> contactsBackupRepository.exportContacts(
+                    outputDir = outputDir,
+                    selectAllContactAccounts = deviceData.selectAllContactAccounts,
+                    selectedContactAccountKeys = deviceData.selectedContactAccountKeys,
+                    shouldStop = shouldStop
+                ).let { exported ->
+                    pathsToBackup.add(exported.outputDir.absolutePath)
+                    current.copy(
+                        contacts = ContactsBackupMetadata(
+                            count = exported.contactCount,
+                            size = exported.totalSizeBytes,
+                            path = exported.outputDir.absolutePath,
+                            accounts = exported.accounts
+                        )
+                    )
+                }
+                DeviceDataType.CALL_LOGS -> callLogsBackupRepository.exportCallLogs(
+                    outputDir = outputDir,
+                    shouldStop = shouldStop
+                ).let { exported ->
+                    pathsToBackup.add(exported.outputDir.absolutePath)
+                    current.copy(
+                        callLogs = CallLogsBackupMetadata(
+                            count = exported.callLogCount,
+                            size = exported.totalSizeBytes,
+                            path = exported.outputDir.absolutePath
+                        )
+                    )
+                }
+                DeviceDataType.CALENDAR -> calendarBackupRepository.exportCalendars(
+                    outputDir = outputDir,
+                    selectAllCalendars = deviceData.selectAllCalendars,
+                    selectedCalendarKeys = deviceData.selectedCalendarKeys,
+                    shouldStop = shouldStop
+                ).let { exported ->
+                    pathsToBackup.add(exported.outputDir.absolutePath)
+                    current.copy(
+                        calendar = CalendarBackupMetadata(
+                            count = exported.eventCount,
+                            size = exported.totalSizeBytes,
+                            path = exported.outputDir.absolutePath,
+                            calendarCount = exported.calendarCount,
+                            calendars = exported.calendars
+                        )
+                    )
+                }
+                DeviceDataType.HEALTH_CONNECT -> healthConnectBackupRepository.exportHealthConnect(
+                    outputDir = outputDir,
+                    shouldStop = shouldStop
+                ).let { exported ->
+                    pathsToBackup.add(exported.outputDir.absolutePath)
+                    current.copy(
+                        healthConnect = HealthConnectBackupMetadata(
+                            count = exported.recordCount,
+                            size = exported.totalSizeBytes,
+                            path = exported.outputDir.absolutePath
+                        )
+                    )
+                }
+                DeviceDataType.ANDROID_SETTINGS -> androidSettingsBackupRepository.exportSettings(
+                    outputDir = outputDir,
+                    selectAllCategories = deviceData.selectAllSettingsCategories,
+                    selectedCategoryKeys = deviceData.selectedSettingsCategoryKeys,
+                    shouldStop = shouldStop
+                ).let { exported ->
+                    pathsToBackup.add(exported.outputDir.absolutePath)
+                    current.copy(
+                        androidSettings = AndroidSettingsBackupMetadata(
+                            count = exported.settingCount,
+                            size = exported.totalSizeBytes,
+                            path = exported.outputDir.absolutePath,
+                            categories = exported.categories,
+                            categoryCounts = exported.categoryCounts
+                        )
+                    )
+                }
+                DeviceDataType.WIFI_NETWORKS -> wifiNetworksBackupRepository.exportWifiNetworks(
+                    outputDir = outputDir,
+                    shouldStop = shouldStop
+                ).let { exported ->
+                    pathsToBackup.add(exported.outputDir.absolutePath)
+                    if (exported.skippedCount > 0) {
+                        Log.i(
+                            "BackupOperationRunner",
+                            "Skipped ${exported.skippedCount} unsupported/enterprise Wi-Fi network(s) during export"
+                        )
+                    }
+                    current.copy(
+                        wifiNetworks = WifiNetworksBackupMetadata(
+                            count = exported.networkCount,
+                            size = exported.totalSizeBytes,
+                            path = exported.outputDir.absolutePath,
+                            skippedCount = exported.skippedCount
+                        )
+                    )
+                }
             }
-            WifiNetworksBackupMetadata(
-                count = exported.networkCount,
-                size = exported.totalSizeBytes,
-                path = exported.outputDir.absolutePath,
-                skippedCount = exported.skippedCount
-            )
-        } else {
-            null
-        }
-        val deviceDataMetadata = if (
-            contactsMetadata != null ||
-            callLogsMetadata != null ||
-            calendarMetadata != null ||
-            healthConnectMetadata != null ||
-            androidSettingsMetadata != null ||
-            wifiNetworksMetadata != null
-        ) {
-            DeviceDataMetadata(
-                contacts = contactsMetadata,
-                callLogs = callLogsMetadata,
-                calendar = calendarMetadata,
-                healthConnect = healthConnectMetadata,
-                androidSettings = androidSettingsMetadata,
-                wifiNetworks = wifiNetworksMetadata
-            )
-        } else {
-            null
         }
         val metadata = RestoidMetadata(
             apps = appMetadataMap,
@@ -747,78 +684,31 @@ class BackupOperationRunner(
             )
         }
 
-        if (request.deviceData.contacts && !contactsBackupRepository.hasReadContactsPermission()) {
-            return OperationProgress(
-                isFinished = true,
-                error = context.getString(R.string.error_contacts_read_permission_required),
-                finalSummary = context.getString(R.string.summary_contacts_read_permission_required)
-            )
+        val deviceData = request.deviceData
+        val deviceDataError = when {
+            deviceData.contacts && !contactsBackupRepository.hasReadContactsPermission() ->
+                R.string.error_contacts_read_permission_required to R.string.summary_contacts_read_permission_required
+            deviceData.contacts && !deviceData.selectAllContactAccounts && deviceData.selectedContactAccountKeys.isEmpty() ->
+                R.string.error_contacts_none_selected to R.string.summary_contacts_none_selected
+            deviceData.callLogs && !callLogsBackupRepository.hasReadCallLogPermission() ->
+                R.string.error_call_logs_read_permission_required to R.string.summary_call_logs_read_permission_required
+            deviceData.calendar && !calendarBackupRepository.hasReadCalendarPermission() ->
+                R.string.error_calendar_read_permission_required to R.string.summary_calendar_read_permission_required
+            deviceData.calendar && !deviceData.selectAllCalendars && deviceData.selectedCalendarKeys.isEmpty() ->
+                R.string.error_calendar_none_selected to R.string.summary_calendar_none_selected
+            deviceData.healthConnect && !healthConnectBackupRepository.hasBridgeAccess() ->
+                R.string.error_privileged_access_required to R.string.summary_privileged_access_required
+            deviceData.androidSettings && !deviceData.selectAllSettingsCategories && deviceData.selectedSettingsCategoryKeys.isEmpty() ->
+                R.string.error_android_settings_none_selected to R.string.summary_android_settings_none_selected
+            (deviceData.androidSettings || deviceData.wifiNetworks) && !androidSettingsBackupRepository.hasBridgeAccess() ->
+                R.string.error_privileged_access_required to R.string.summary_privileged_access_required
+            else -> null
         }
-
-        if (request.deviceData.contacts &&
-            !request.deviceData.selectAllContactAccounts &&
-            request.deviceData.selectedContactAccountKeys.isEmpty()
-        ) {
+        deviceDataError?.let { (errorRes, summaryRes) ->
             return OperationProgress(
                 isFinished = true,
-                error = context.getString(R.string.error_contacts_none_selected),
-                finalSummary = context.getString(R.string.summary_contacts_none_selected)
-            )
-        }
-
-        if (request.deviceData.callLogs && !callLogsBackupRepository.hasReadCallLogPermission()) {
-            return OperationProgress(
-                isFinished = true,
-                error = context.getString(R.string.error_call_logs_read_permission_required),
-                finalSummary = context.getString(R.string.summary_call_logs_read_permission_required)
-            )
-        }
-
-        if (request.deviceData.calendar && !calendarBackupRepository.hasReadCalendarPermission()) {
-            return OperationProgress(
-                isFinished = true,
-                error = context.getString(R.string.error_calendar_read_permission_required),
-                finalSummary = context.getString(R.string.summary_calendar_read_permission_required)
-            )
-        }
-
-        if (request.deviceData.calendar &&
-            !request.deviceData.selectAllCalendars &&
-            request.deviceData.selectedCalendarKeys.isEmpty()
-        ) {
-            return OperationProgress(
-                isFinished = true,
-                error = context.getString(R.string.error_calendar_none_selected),
-                finalSummary = context.getString(R.string.summary_calendar_none_selected)
-            )
-        }
-
-        if (request.deviceData.healthConnect && !healthConnectBackupRepository.hasBridgeAccess()) {
-            return OperationProgress(
-                isFinished = true,
-                error = context.getString(R.string.error_privileged_access_required),
-                finalSummary = context.getString(R.string.summary_privileged_access_required)
-            )
-        }
-
-        if (request.deviceData.androidSettings &&
-            !request.deviceData.selectAllSettingsCategories &&
-            request.deviceData.selectedSettingsCategoryKeys.isEmpty()
-        ) {
-            return OperationProgress(
-                isFinished = true,
-                error = context.getString(R.string.error_android_settings_none_selected),
-                finalSummary = context.getString(R.string.summary_android_settings_none_selected)
-            )
-        }
-
-        if ((request.deviceData.androidSettings || request.deviceData.wifiNetworks) &&
-            !androidSettingsBackupRepository.hasBridgeAccess()
-        ) {
-            return OperationProgress(
-                isFinished = true,
-                error = context.getString(R.string.error_privileged_access_required),
-                finalSummary = context.getString(R.string.summary_privileged_access_required)
+                error = context.getString(errorRes),
+                finalSummary = context.getString(summaryRes)
             )
         }
 
