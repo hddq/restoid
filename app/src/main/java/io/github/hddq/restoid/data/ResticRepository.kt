@@ -107,7 +107,8 @@ class ResticRepository(
                 strictResult.onSuccess { snapshots ->
                     updateSharedSnapshots(repoPath, snapshots)
                 }.onFailure {
-                    updateSharedSnapshots(repoPath, parseSnapshotsJson(output))
+                    // Keep the current list rather than wiping it when the output is malformed.
+                    parseSnapshotsJson(output).takeIf { it.isNotEmpty() }?.let { updateSharedSnapshots(repoPath, it) }
                 }
                 strictResult
             },
