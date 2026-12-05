@@ -132,22 +132,10 @@ import io.github.hddq.restoid.ui.components.ChangelogDialog
 import io.github.hddq.restoid.ui.components.parseChangelogItems
 import io.github.hddq.restoid.ui.home.HomeViewModel
 import io.github.hddq.restoid.ui.presets.AddEditPresetScreen
-import io.github.hddq.restoid.ui.presets.PresetBackupConfigScreen
-import io.github.hddq.restoid.ui.presets.PresetCheckConfigScreen
-import io.github.hddq.restoid.ui.presets.PresetCustomDirectoriesConfigScreen
-import io.github.hddq.restoid.ui.presets.PresetDeviceDataConfigScreen
-import io.github.hddq.restoid.ui.presets.PresetForgetConfigScreen
-import io.github.hddq.restoid.ui.presets.PresetForgetDryRunScreen
 import io.github.hddq.restoid.ui.presets.PresetsRoutes
 import io.github.hddq.restoid.ui.presets.PresetsScreen
 import io.github.hddq.restoid.ui.presets.PresetsViewModel
 import io.github.hddq.restoid.ui.restore.RestoreViewModel
-import io.github.hddq.restoid.ui.runtasks.BackupConfigScreen
-import io.github.hddq.restoid.ui.runtasks.CustomDirectoriesConfigScreen
-import io.github.hddq.restoid.ui.runtasks.CheckConfigScreen
-import io.github.hddq.restoid.ui.runtasks.DeviceDataConfigScreen
-import io.github.hddq.restoid.ui.runtasks.ForgetConfigScreen
-import io.github.hddq.restoid.ui.runtasks.ForgetDryRunScreen
 import io.github.hddq.restoid.ui.runtasks.RunTasksRoutes
 import io.github.hddq.restoid.ui.runtasks.RunTasksScreen
 import androidx.compose.foundation.layout.fillMaxSize
@@ -165,8 +153,8 @@ import io.github.hddq.restoid.ui.screens.OperationLogsScreen
 import io.github.hddq.restoid.ui.screens.OperationProgressScreen
 import io.github.hddq.restoid.ui.screens.RestoreScreen
 import io.github.hddq.restoid.ui.screens.SettingsScreen
-import io.github.hddq.restoid.ui.screens.SNAPSHOT_FORGOTTEN_RESULT_KEY
 import io.github.hddq.restoid.ui.screens.SnapshotDetailsScreen
+import io.github.hddq.restoid.ui.shared.taskConfigRoutes
 import io.github.hddq.restoid.ui.screens.WelcomeScreen
 import io.github.hddq.restoid.ui.settings.SettingsViewModel
 import io.github.hddq.restoid.ui.theme.RestoidTheme
@@ -985,142 +973,20 @@ class MainActivity : FragmentActivity() {
                                         )
                                     }
                                 }
-                                composable(PresetsRoutes.BackupConfig) { backStackEntry ->
+                                taskConfigRoutes(
+                                    prefix = "presets",
+                                    requireRootForApps = false,
+                                    navController = navController,
+                                    homeUiState = { homeUiState },
+                                    onBack = { this@MainActivity.onBackPressedDispatcher.onBackPressed() }
+                                ) { backStackEntry ->
                                     val parentEntry = remember(backStackEntry) {
                                         navController.getBackStackEntry(TOP_LEVEL_ROUTE)
                                     }
-                                    val vm: PresetsViewModel = viewModel(
+                                    viewModel<PresetsViewModel>(
                                         viewModelStoreOwner = parentEntry,
                                         factory = app.presetsViewModelFactory()
                                     )
-                                    val state by vm.addEditState.collectAsStateWithLifecycle()
-                                    DestinationScaffold(
-                                        titleRes = R.string.topbar_backup_config,
-                                        isTopLevel = false,
-                                        isExiting = transition.targetState == EnterExitState.PostExit,
-                                        onBack = { this@MainActivity.onBackPressedDispatcher.onBackPressed() },
-                                        actions = {
-                                            if (!state.editor.isLoadingApps && state.editor.apps.isNotEmpty()) {
-                                                AppSortMenuButton(
-                                                    sortOrder = state.editor.appSortOrder,
-                                                    onSortOrderChange = vm::setAppSortOrder,
-                                                    showSizeSort = false
-                                                )
-                                            }
-                                        }
-                                    ) { contentPadding ->
-                                        PresetBackupConfigScreen(viewModel = vm, contentPadding = contentPadding)
-                                    }
-                                }
-                                composable(PresetsRoutes.ForgetConfig) { backStackEntry ->
-                                    val parentEntry = remember(backStackEntry) {
-                                        navController.getBackStackEntry(TOP_LEVEL_ROUTE)
-                                    }
-                                    val vm: PresetsViewModel = viewModel(
-                                        viewModelStoreOwner = parentEntry,
-                                        factory = app.presetsViewModelFactory()
-                                    )
-                                    DestinationScaffold(
-                                        titleRes = R.string.topbar_forget_config,
-                                        isTopLevel = false,
-                                        isExiting = transition.targetState == EnterExitState.PostExit,
-                                        onBack = { this@MainActivity.onBackPressedDispatcher.onBackPressed() }
-                                    ) { contentPadding ->
-                                        PresetForgetConfigScreen(
-                                            viewModel = vm,
-                                            onOpenDryRun = {
-                                                vm.runForgetDryRun()
-                                                navController.navigate(PresetsRoutes.ForgetDryRun)
-                                            },
-                                            contentPadding = contentPadding
-                                        )
-                                    }
-                                }
-                                composable(PresetsRoutes.ForgetDryRun) { backStackEntry ->
-                                    val parentEntry = remember(backStackEntry) {
-                                        navController.getBackStackEntry(TOP_LEVEL_ROUTE)
-                                    }
-                                    val vm: PresetsViewModel = viewModel(
-                                        viewModelStoreOwner = parentEntry,
-                                        factory = app.presetsViewModelFactory()
-                                    )
-                                    val snapshotForgotten by backStackEntry.savedStateHandle
-                                        .getStateFlow(SNAPSHOT_FORGOTTEN_RESULT_KEY, false)
-                                        .collectAsStateWithLifecycle()
-                                    LaunchedEffect(snapshotForgotten) {
-                                        if (snapshotForgotten) {
-                                            backStackEntry.savedStateHandle.remove<Boolean>(SNAPSHOT_FORGOTTEN_RESULT_KEY)
-                                            vm.runForgetDryRun()
-                                        }
-                                    }
-                                    DestinationScaffold(
-                                        titleRes = R.string.forget_dry_run_sheet_title,
-                                        isTopLevel = false,
-                                        isExiting = transition.targetState == EnterExitState.PostExit,
-                                        onBack = { this@MainActivity.onBackPressedDispatcher.onBackPressed() }
-                                    ) { contentPadding ->
-                                        PresetForgetDryRunScreen(
-                                            viewModel = vm,
-                                            snapshotsWithMetadata = homeUiState.snapshotsWithMetadata,
-                                            appInfoMap = homeUiState.appInfoMap,
-                                            repoTagsByName = homeUiState.repoTagsByName,
-                                            onSnapshotClick = { snapshotId ->
-                                                navController.navigate("${Screen.SnapshotDetails.route}/$snapshotId")
-                                            },
-                                            contentPadding = contentPadding
-                                        )
-                                    }
-                                }
-                                composable(PresetsRoutes.CheckConfig) { backStackEntry ->
-                                    val parentEntry = remember(backStackEntry) {
-                                        navController.getBackStackEntry(TOP_LEVEL_ROUTE)
-                                    }
-                                    val vm: PresetsViewModel = viewModel(
-                                        viewModelStoreOwner = parentEntry,
-                                        factory = app.presetsViewModelFactory()
-                                    )
-                                    DestinationScaffold(
-                                        titleRes = R.string.topbar_check_config,
-                                        isTopLevel = false,
-                                        isExiting = transition.targetState == EnterExitState.PostExit,
-                                        onBack = { this@MainActivity.onBackPressedDispatcher.onBackPressed() }
-                                    ) { contentPadding ->
-                                        PresetCheckConfigScreen(viewModel = vm, contentPadding = contentPadding)
-                                    }
-                                }
-                                composable(PresetsRoutes.CustomDirectoriesConfig) { backStackEntry ->
-                                    val parentEntry = remember(backStackEntry) {
-                                        navController.getBackStackEntry(TOP_LEVEL_ROUTE)
-                                    }
-                                    val vm: PresetsViewModel = viewModel(
-                                        viewModelStoreOwner = parentEntry,
-                                        factory = app.presetsViewModelFactory()
-                                    )
-                                    DestinationScaffold(
-                                        titleRes = R.string.title_custom_directories,
-                                        isTopLevel = false,
-                                        isExiting = transition.targetState == EnterExitState.PostExit,
-                                        onBack = { this@MainActivity.onBackPressedDispatcher.onBackPressed() }
-                                    ) { contentPadding ->
-                                        PresetCustomDirectoriesConfigScreen(viewModel = vm, contentPadding = contentPadding)
-                                    }
-                                }
-                                composable(PresetsRoutes.DeviceDataConfig) { backStackEntry ->
-                                    val parentEntry = remember(backStackEntry) {
-                                        navController.getBackStackEntry(TOP_LEVEL_ROUTE)
-                                    }
-                                    val vm: PresetsViewModel = viewModel(
-                                        viewModelStoreOwner = parentEntry,
-                                        factory = app.presetsViewModelFactory()
-                                    )
-                                    DestinationScaffold(
-                                        titleRes = R.string.title_device_data,
-                                        isTopLevel = false,
-                                        isExiting = transition.targetState == EnterExitState.PostExit,
-                                        onBack = { this@MainActivity.onBackPressedDispatcher.onBackPressed() }
-                                    ) { contentPadding ->
-                                        PresetDeviceDataConfigScreen(viewModel = vm, contentPadding = contentPadding)
-                                    }
                                 }
                             }
                         navigation(
@@ -1234,143 +1100,20 @@ class MainActivity : FragmentActivity() {
                                         )
                                     }
                                 }
-                                composable(RunTasksRoutes.BackupConfig) { backStackEntry ->
+                                taskConfigRoutes(
+                                    prefix = "run_tasks",
+                                    requireRootForApps = true,
+                                    navController = navController,
+                                    homeUiState = { homeUiState },
+                                    onBack = { this@MainActivity.onBackPressedDispatcher.onBackPressed() }
+                                ) { backStackEntry ->
                                     val parentEntry = remember(backStackEntry) {
                                         navController.getBackStackEntry(Screen.RunTasks.route)
                                     }
-                                    val vm: RunTasksViewModel = viewModel(
+                                    viewModel<RunTasksViewModel>(
                                         viewModelStoreOwner = parentEntry,
                                         factory = app.runTasksViewModelFactory()
                                     )
-                                    val uiState by vm.uiState.collectAsStateWithLifecycle()
-                                    val hasRoot by vm.hasRoot.collectAsStateWithLifecycle()
-                                    DestinationScaffold(
-                                        titleRes = R.string.topbar_backup_config,
-                                        isTopLevel = false,
-                                        isExiting = transition.targetState == EnterExitState.PostExit,
-                                        onBack = { this@MainActivity.onBackPressedDispatcher.onBackPressed() },
-                                        actions = {
-                                            if (hasRoot && !uiState.editor.isLoadingApps && uiState.editor.apps.isNotEmpty()) {
-                                                AppSortMenuButton(
-                                                    sortOrder = uiState.editor.appSortOrder,
-                                                    onSortOrderChange = vm::setAppSortOrder,
-                                                    showSizeSort = false
-                                                )
-                                            }
-                                        }
-                                    ) { contentPadding ->
-                                        BackupConfigScreen(viewModel = vm, contentPadding = contentPadding)
-                                    }
-                                }
-                                composable(RunTasksRoutes.CustomDirectoriesConfig) { backStackEntry ->
-                                    val parentEntry = remember(backStackEntry) {
-                                        navController.getBackStackEntry(Screen.RunTasks.route)
-                                    }
-                                    val vm: RunTasksViewModel = viewModel(
-                                        viewModelStoreOwner = parentEntry,
-                                        factory = app.runTasksViewModelFactory()
-                                    )
-                                    DestinationScaffold(
-                                        titleRes = R.string.title_custom_directories,
-                                        isTopLevel = false,
-                                        isExiting = transition.targetState == EnterExitState.PostExit,
-                                        onBack = { this@MainActivity.onBackPressedDispatcher.onBackPressed() }
-                                    ) { contentPadding ->
-                                        CustomDirectoriesConfigScreen(viewModel = vm, contentPadding = contentPadding)
-                                    }
-                                }
-                                composable(RunTasksRoutes.DeviceDataConfig) { backStackEntry ->
-                                    val parentEntry = remember(backStackEntry) {
-                                        navController.getBackStackEntry(Screen.RunTasks.route)
-                                    }
-                                    val vm: RunTasksViewModel = viewModel(
-                                        viewModelStoreOwner = parentEntry,
-                                        factory = app.runTasksViewModelFactory()
-                                    )
-                                    DestinationScaffold(
-                                        titleRes = R.string.title_device_data,
-                                        isTopLevel = false,
-                                        isExiting = transition.targetState == EnterExitState.PostExit,
-                                        onBack = { this@MainActivity.onBackPressedDispatcher.onBackPressed() }
-                                    ) { contentPadding ->
-                                        DeviceDataConfigScreen(viewModel = vm, contentPadding = contentPadding)
-                                    }
-                                }
-                                composable(RunTasksRoutes.ForgetConfig) { backStackEntry ->
-                                    val parentEntry = remember(backStackEntry) {
-                                        navController.getBackStackEntry(Screen.RunTasks.route)
-                                    }
-                                    val vm: RunTasksViewModel = viewModel(
-                                        viewModelStoreOwner = parentEntry,
-                                        factory = app.runTasksViewModelFactory()
-                                    )
-                                    DestinationScaffold(
-                                        titleRes = R.string.topbar_forget_config,
-                                        isTopLevel = false,
-                                        isExiting = transition.targetState == EnterExitState.PostExit,
-                                        onBack = { this@MainActivity.onBackPressedDispatcher.onBackPressed() }
-                                    ) { contentPadding ->
-                                        ForgetConfigScreen(
-                                            viewModel = vm,
-                                            onOpenDryRun = {
-                                                vm.runForgetDryRun()
-                                                navController.navigate(RunTasksRoutes.ForgetDryRun)
-                                            },
-                                            contentPadding = contentPadding
-                                        )
-                                    }
-                                }
-                                composable(RunTasksRoutes.ForgetDryRun) { backStackEntry ->
-                                    val parentEntry = remember(backStackEntry) {
-                                        navController.getBackStackEntry(Screen.RunTasks.route)
-                                    }
-                                    val vm: RunTasksViewModel = viewModel(
-                                        viewModelStoreOwner = parentEntry,
-                                        factory = app.runTasksViewModelFactory()
-                                    )
-                                    val snapshotForgotten by backStackEntry.savedStateHandle
-                                        .getStateFlow(SNAPSHOT_FORGOTTEN_RESULT_KEY, false)
-                                        .collectAsStateWithLifecycle()
-                                    LaunchedEffect(snapshotForgotten) {
-                                        if (snapshotForgotten) {
-                                            backStackEntry.savedStateHandle.remove<Boolean>(SNAPSHOT_FORGOTTEN_RESULT_KEY)
-                                            vm.runForgetDryRun()
-                                        }
-                                    }
-                                    DestinationScaffold(
-                                        titleRes = R.string.forget_dry_run_sheet_title,
-                                        isTopLevel = false,
-                                        isExiting = transition.targetState == EnterExitState.PostExit,
-                                        onBack = { this@MainActivity.onBackPressedDispatcher.onBackPressed() }
-                                    ) { contentPadding ->
-                                        ForgetDryRunScreen(
-                                            viewModel = vm,
-                                            snapshotsWithMetadata = homeUiState.snapshotsWithMetadata,
-                                            appInfoMap = homeUiState.appInfoMap,
-                                            repoTagsByName = homeUiState.repoTagsByName,
-                                            onSnapshotClick = { snapshotId ->
-                                                navController.navigate("${Screen.SnapshotDetails.route}/$snapshotId")
-                                            },
-                                            contentPadding = contentPadding
-                                        )
-                                    }
-                                }
-                                composable(RunTasksRoutes.CheckConfig) { backStackEntry ->
-                                    val parentEntry = remember(backStackEntry) {
-                                        navController.getBackStackEntry(Screen.RunTasks.route)
-                                    }
-                                    val vm: RunTasksViewModel = viewModel(
-                                        viewModelStoreOwner = parentEntry,
-                                        factory = app.runTasksViewModelFactory()
-                                    )
-                                    DestinationScaffold(
-                                        titleRes = R.string.topbar_check_config,
-                                        isTopLevel = false,
-                                        isExiting = transition.targetState == EnterExitState.PostExit,
-                                        onBack = { this@MainActivity.onBackPressedDispatcher.onBackPressed() }
-                                    ) { contentPadding ->
-                                        CheckConfigScreen(viewModel = vm, contentPadding = contentPadding)
-                                    }
                                 }
                             }
                             composable(
