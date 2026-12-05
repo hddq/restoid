@@ -18,3 +18,4 @@
 - For new features or non-trivial changes, first explain the relevant existing architecture (components, data flow, state management) and how your implementation will integrate with it before writing code.
 - When implementing a feature that could be solved in multiple reasonable ways, briefly present 2-3 approaches with trade-offs and recommend one, then wait for approval before proceeding.
 - If a change touches core architectural layers (ViewModels, repositories, data sources, navigation), outline the affected components and data flow before implementation.
+- `filesDir/metadata` (schedules.json, presets.json) is backed up into restic "metadata" snapshots and restored on repo add; treat its format as snapshot content, not local state.
