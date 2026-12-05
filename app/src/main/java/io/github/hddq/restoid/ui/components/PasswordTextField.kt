@@ -2,8 +2,13 @@
 
 package io.github.hddq.restoid.ui.components
 
+import androidx.compose.foundation.text.KeyboardActionScope
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.KeyboardActionHandler
+import androidx.compose.foundation.text.input.TextObfuscationMode
+import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
@@ -11,18 +16,20 @@ import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
-import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedSecureTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.text.input.VisualTransformation
 import io.github.hddq.restoid.R
 
 @Composable
@@ -38,12 +45,38 @@ fun PasswordTextField(
     keyboardActions: KeyboardActions = KeyboardActions.Default
 ) {
     var visible by remember { mutableStateOf(false) }
-    OutlinedTextField(
-        value = value,
-        onValueChange = onValueChange,
+    val state = rememberTextFieldState(initialText = value)
+    val currentValue by rememberUpdatedState(value)
+    val currentOnValueChange by rememberUpdatedState(onValueChange)
+
+    LaunchedEffect(state) {
+        snapshotFlow { state.text.toString() }
+            .collect { text ->
+                if (text != currentValue) {
+                    currentOnValueChange(text)
+                }
+            }
+    }
+    LaunchedEffect(value) {
+        if (state.text.toString() != value) {
+            state.setTextAndPlaceCursorAtEnd(value)
+        }
+    }
+
+    val keyboardAction = when (keyboardOptions.imeAction) {
+        ImeAction.Done -> keyboardActions.onDone
+        ImeAction.Go -> keyboardActions.onGo
+        ImeAction.Next -> keyboardActions.onNext
+        ImeAction.Previous -> keyboardActions.onPrevious
+        ImeAction.Search -> keyboardActions.onSearch
+        ImeAction.Send -> keyboardActions.onSend
+        else -> null
+    }
+
+    OutlinedSecureTextField(
+        state = state,
         label = { Text(label) },
-        singleLine = true,
-        visualTransformation = if (visible) VisualTransformation.None else PasswordVisualTransformation(),
+        textObfuscationMode = if (visible) TextObfuscationMode.Visible else TextObfuscationMode.Hidden,
         trailingIcon = {
             IconButton(onClick = { visible = !visible }, enabled = enabled, shapes = IconButtonDefaults.shapes()) {
                 Icon(
@@ -55,7 +88,16 @@ fun PasswordTextField(
         isError = isError,
         supportingText = supportingText,
         keyboardOptions = keyboardOptions,
-        keyboardActions = keyboardActions,
+        onKeyboardAction = keyboardAction?.let { action ->
+            KeyboardActionHandler { performDefaultAction ->
+                val scope = object : KeyboardActionScope {
+                    override fun defaultKeyboardAction(imeAction: ImeAction) {
+                        performDefaultAction()
+                    }
+                }
+                scope.action()
+            }
+        },
         modifier = modifier,
         enabled = enabled
     )

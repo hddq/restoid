@@ -6,6 +6,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.text.input.TextObfuscationMode
+import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
@@ -13,8 +15,6 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.hddq.restoid.R
@@ -28,9 +28,9 @@ fun ChangePasswordDialog(
     repositoryKey: String,
     onDismiss: () -> Unit
 ) {
-    var oldPassword by remember { mutableStateOf("") }
-    var newPassword by remember { mutableStateOf("") }
-    var confirmPassword by remember { mutableStateOf("") }
+    val oldPasswordState = rememberTextFieldState()
+    val newPasswordState = rememberTextFieldState()
+    val confirmPasswordState = rememberTextFieldState()
     var passwordVisible by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     val failedChangePasswordMessage = stringResource(R.string.error_failed_change_password)
@@ -51,6 +51,11 @@ fun ChangePasswordDialog(
         }
     }
 
+    val oldPassword = oldPasswordState.text.toString()
+    val newPassword = newPasswordState.text.toString()
+    val confirmPassword = confirmPasswordState.text.toString()
+    val obfuscationMode = if (passwordVisible) TextObfuscationMode.Visible else TextObfuscationMode.Hidden
+
     AlertDialog(
         onDismissRequest = {
             if (changePasswordState != ChangePasswordState.InProgress) {
@@ -60,12 +65,10 @@ fun ChangePasswordDialog(
         title = { Text(stringResource(R.string.dialog_change_password)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(
-                    value = oldPassword,
-                    onValueChange = { oldPassword = it },
+                OutlinedSecureTextField(
+                    state = oldPasswordState,
                     label = { Text(stringResource(R.string.label_old_password)) },
-                    singleLine = true,
-                    visualTransformation = if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
+                    textObfuscationMode = obfuscationMode,
                     trailingIcon = {
                         val image = if (passwordVisible) Icons.Filled.VisibilityOff else Icons.Filled.Visibility
                         IconButton(onClick = { passwordVisible = !passwordVisible }, shapes = IconButtonDefaults.shapes()) {
@@ -75,12 +78,10 @@ fun ChangePasswordDialog(
                     modifier = Modifier.fillMaxWidth(),
                     enabled = changePasswordState != ChangePasswordState.InProgress
                 )
-                OutlinedTextField(
-                    value = newPassword,
-                    onValueChange = { newPassword = it },
+                OutlinedSecureTextField(
+                    state = newPasswordState,
                     label = { Text(stringResource(R.string.label_new_password)) },
-                    singleLine = true,
-                    visualTransformation = if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
+                    textObfuscationMode = obfuscationMode,
                     trailingIcon = {
                         val image = if (passwordVisible) Icons.Filled.VisibilityOff else Icons.Filled.Visibility
                         IconButton(onClick = { passwordVisible = !passwordVisible }, shapes = IconButtonDefaults.shapes()) {
@@ -90,12 +91,10 @@ fun ChangePasswordDialog(
                     modifier = Modifier.fillMaxWidth(),
                     enabled = changePasswordState != ChangePasswordState.InProgress
                 )
-                OutlinedTextField(
-                    value = confirmPassword,
-                    onValueChange = { confirmPassword = it },
+                OutlinedSecureTextField(
+                    state = confirmPasswordState,
                     label = { Text(stringResource(R.string.label_confirm_new_password)) },
-                    singleLine = true,
-                    visualTransformation = if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
+                    textObfuscationMode = obfuscationMode,
                     trailingIcon = {
                         val image = if (passwordVisible) Icons.Filled.VisibilityOff else Icons.Filled.Visibility
                         IconButton(onClick = { passwordVisible = !passwordVisible }, shapes = IconButtonDefaults.shapes()) {

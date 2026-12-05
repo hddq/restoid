@@ -6,6 +6,9 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.TextObfuscationMode
+import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.FolderOpen
@@ -24,7 +27,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import io.github.hddq.restoid.R
 import io.github.hddq.restoid.data.AddRepositoryState
@@ -448,12 +450,26 @@ fun AddRepositoryDialog(
                             modifier = Modifier.fillMaxWidth(),
                             enabled = !isBusy
                         )
-                        OutlinedTextField(
-                            value = uiState.sftpKeyPassphrase,
-                            onValueChange = onSftpKeyPassphraseChange,
+                        val sftpKeyPassphraseState = rememberTextFieldState(initialText = uiState.sftpKeyPassphrase)
+                        val currentPassphrase by rememberUpdatedState(uiState.sftpKeyPassphrase)
+                        val currentOnPassphraseChange by rememberUpdatedState(onSftpKeyPassphraseChange)
+                        LaunchedEffect(sftpKeyPassphraseState) {
+                            snapshotFlow { sftpKeyPassphraseState.text.toString() }
+                                .collect { text ->
+                                    if (text != currentPassphrase) {
+                                        currentOnPassphraseChange(text)
+                                    }
+                                }
+                        }
+                        LaunchedEffect(uiState.sftpKeyPassphrase) {
+                            if (sftpKeyPassphraseState.text.toString() != uiState.sftpKeyPassphrase) {
+                                sftpKeyPassphraseState.setTextAndPlaceCursorAtEnd(uiState.sftpKeyPassphrase)
+                            }
+                        }
+                        OutlinedSecureTextField(
+                            state = sftpKeyPassphraseState,
                             label = { Text(stringResource(R.string.label_sftp_key_passphrase_optional)) },
-                            singleLine = true,
-                            visualTransformation = PasswordVisualTransformation(),
+                            textObfuscationMode = TextObfuscationMode.Hidden,
                             modifier = Modifier.fillMaxWidth(),
                             enabled = !isBusy
                         )
