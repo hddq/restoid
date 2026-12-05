@@ -177,24 +177,8 @@ class RestoreOperationRunner(
             operationLockManager.acquire(selectedRepository.backendType)
             operationLockAcquired = true
 
-            if (selectedRepository.backendType == RepositoryBackendType.SFTP && !repositoriesRepository.hasSftpCredentials(request.repositoryKey)) {
-                throw IllegalStateException(context.getString(R.string.error_sftp_password_not_found_for_repository))
-            }
-
-            if (
-                selectedRepository.backendType == RepositoryBackendType.REST &&
-                selectedRepository.restAuthRequired &&
-                !repositoriesRepository.hasRestCredentials(request.repositoryKey)
-            ) {
-                throw IllegalStateException(context.getString(R.string.error_rest_credentials_not_found_for_repository))
-            }
-
-            if (
-                selectedRepository.backendType == RepositoryBackendType.S3 &&
-                selectedRepository.s3AuthRequired &&
-                !repositoriesRepository.hasS3Credentials(request.repositoryKey)
-            ) {
-                throw IllegalStateException(context.getString(R.string.error_s3_credentials_not_found_for_repository))
+            repositoriesRepository.missingCredential(request.repositoryKey, selectedRepository, includePassword = false)?.let {
+                throw IllegalStateException(context.getString(it.errorRes))
             }
 
             val password = repositoriesRepository.getRepositoryPassword(request.repositoryKey)

@@ -921,13 +921,7 @@ class TaskConfigEditorController(
             return
         }
         val password = repositoriesRepository.getRepositoryPassword(selectedRepoKey)
-        val hasMissingBackendCreds = when (repository.backendType) {
-            RepositoryBackendType.SFTP -> !repositoriesRepository.hasSftpCredentials(selectedRepoKey)
-            RepositoryBackendType.REST -> repository.restAuthRequired && !repositoriesRepository.hasRestCredentials(selectedRepoKey)
-            RepositoryBackendType.S3 -> repository.s3AuthRequired && !repositoriesRepository.hasS3Credentials(selectedRepoKey)
-            else -> false
-        }
-        if (password == null || hasMissingBackendCreds) {
+        if (password == null || repositoriesRepository.missingCredential(selectedRepoKey, repository, includePassword = false) != null) {
             updateState {
                 it.copy(
                     isRunningForgetDryRun = false,
@@ -1366,43 +1360,11 @@ class TaskConfigEditorController(
             )
         }
 
-        if (repositoriesRepository.getRepositoryPassword(selectedRepoKey) == null) {
+        repositoriesRepository.missingCredential(selectedRepoKey, repository)?.let { missing ->
             return OperationProgress(
                 isFinished = true,
-                error = application.getString(R.string.error_password_not_found_for_repository),
-                finalSummary = application.getString(R.string.summary_password_not_found)
-            )
-        }
-
-        if (repository.backendType == RepositoryBackendType.SFTP && !repositoriesRepository.hasSftpCredentials(selectedRepoKey)) {
-            return OperationProgress(
-                isFinished = true,
-                error = application.getString(R.string.error_sftp_password_not_found_for_repository),
-                finalSummary = application.getString(R.string.summary_sftp_password_not_found)
-            )
-        }
-
-        if (
-            repository.backendType == RepositoryBackendType.REST &&
-            repository.restAuthRequired &&
-            !repositoriesRepository.hasRestCredentials(selectedRepoKey)
-        ) {
-            return OperationProgress(
-                isFinished = true,
-                error = application.getString(R.string.error_rest_credentials_not_found_for_repository),
-                finalSummary = application.getString(R.string.summary_rest_credentials_not_found)
-            )
-        }
-
-        if (
-            repository.backendType == RepositoryBackendType.S3 &&
-            repository.s3AuthRequired &&
-            !repositoriesRepository.hasS3Credentials(selectedRepoKey)
-        ) {
-            return OperationProgress(
-                isFinished = true,
-                error = application.getString(R.string.error_s3_credentials_not_found_for_repository),
-                finalSummary = application.getString(R.string.summary_s3_credentials_not_found)
+                error = application.getString(missing.errorRes),
+                finalSummary = application.getString(missing.summaryRes)
             )
         }
 
