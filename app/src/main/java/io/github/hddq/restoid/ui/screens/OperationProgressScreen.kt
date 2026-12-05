@@ -24,13 +24,14 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
 import io.github.hddq.restoid.R
 import io.github.hddq.restoid.RestoidApplication
 import io.github.hddq.restoid.data.OperationType
 import io.github.hddq.restoid.ui.components.ExpressiveEmptyState
 import io.github.hddq.restoid.ui.operation.OperationProgressUiEvent
 import io.github.hddq.restoid.ui.operation.OperationProgressViewModel
-import io.github.hddq.restoid.ui.operation.OperationProgressViewModelFactory
 import io.github.hddq.restoid.ui.shared.ProgressScreenContent
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -42,7 +43,7 @@ fun OperationProgressScreen(
 ) {
     val application = LocalContext.current.applicationContext as RestoidApplication
     val viewModel: OperationProgressViewModel = viewModel(
-        factory = OperationProgressViewModelFactory(application.operationWorkRepository)
+        factory = viewModelFactory { initializer { OperationProgressViewModel(application.operationWorkRepository) } }
     )
     val state by viewModel.state.collectAsStateWithLifecycle()
     var showStopConfirmation by remember { mutableStateOf(false) }

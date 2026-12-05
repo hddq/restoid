@@ -115,6 +115,8 @@ import androidx.lifecycle.LifecycleRegistry
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -129,7 +131,6 @@ import io.github.hddq.restoid.ui.components.AppSortMenuButton
 import io.github.hddq.restoid.ui.components.ChangelogDialog
 import io.github.hddq.restoid.ui.components.parseChangelogItems
 import io.github.hddq.restoid.ui.home.HomeViewModel
-import io.github.hddq.restoid.ui.home.HomeViewModelFactory
 import io.github.hddq.restoid.ui.presets.AddEditPresetScreen
 import io.github.hddq.restoid.ui.presets.PresetBackupConfigScreen
 import io.github.hddq.restoid.ui.presets.PresetCheckConfigScreen
@@ -140,9 +141,7 @@ import io.github.hddq.restoid.ui.presets.PresetForgetDryRunScreen
 import io.github.hddq.restoid.ui.presets.PresetsRoutes
 import io.github.hddq.restoid.ui.presets.PresetsScreen
 import io.github.hddq.restoid.ui.presets.PresetsViewModel
-import io.github.hddq.restoid.ui.presets.PresetsViewModelFactory
 import io.github.hddq.restoid.ui.restore.RestoreViewModel
-import io.github.hddq.restoid.ui.restore.RestoreViewModelFactory
 import io.github.hddq.restoid.ui.runtasks.BackupConfigScreen
 import io.github.hddq.restoid.ui.runtasks.CustomDirectoriesConfigScreen
 import io.github.hddq.restoid.ui.runtasks.CheckConfigScreen
@@ -155,14 +154,11 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.Box
 import io.github.hddq.restoid.ui.runtasks.RunTasksViewModel
-import io.github.hddq.restoid.ui.runtasks.RunTasksViewModelFactory
 import io.github.hddq.restoid.ui.schedules.AddEditScheduleScreen
 import io.github.hddq.restoid.ui.schedules.SchedulesRoutes
 import io.github.hddq.restoid.ui.schedules.SchedulesScreen
 import io.github.hddq.restoid.ui.schedules.SchedulesViewModel
-import io.github.hddq.restoid.ui.schedules.SchedulesViewModelFactory
 import io.github.hddq.restoid.ui.operation.OperationLogsViewModel
-import io.github.hddq.restoid.ui.operation.OperationLogsViewModelFactory
 import io.github.hddq.restoid.ui.screens.HomeScreen
 import io.github.hddq.restoid.ui.screens.LicensesScreen
 import io.github.hddq.restoid.ui.screens.OperationLogsScreen
@@ -173,7 +169,6 @@ import io.github.hddq.restoid.ui.screens.SNAPSHOT_FORGOTTEN_RESULT_KEY
 import io.github.hddq.restoid.ui.screens.SnapshotDetailsScreen
 import io.github.hddq.restoid.ui.screens.WelcomeScreen
 import io.github.hddq.restoid.ui.settings.SettingsViewModel
-import io.github.hddq.restoid.ui.settings.SettingsViewModelFactory
 import io.github.hddq.restoid.ui.theme.RestoidTheme
 import io.github.hddq.restoid.updater.AppUpdateManager
 import io.github.hddq.restoid.updater.AppUpdateProvider
@@ -429,18 +424,22 @@ class MainActivity : FragmentActivity() {
                     }
 
                     val homeViewModel: HomeViewModel = viewModel(
-                        factory = HomeViewModelFactory(
-                            app,
-                            app.repositoriesRepository,
-                            app.resticBinaryManager,
-                            app.resticRepository,
-                            app.appInfoRepository,
-                            app.metadataRepository,
-                            app.operationWorkRepository,
-                            app.rootRepository,
-                            app.storagePermissionRepository,
-                            app.tagRepository
-                        )
+                        factory = viewModelFactory {
+                            initializer {
+                                HomeViewModel(
+                                    app,
+                                    app.repositoriesRepository,
+                                    app.resticBinaryManager,
+                                    app.resticRepository,
+                                    app.appInfoRepository,
+                                    app.metadataRepository,
+                                    app.operationWorkRepository,
+                                    app.rootRepository,
+                                    app.storagePermissionRepository,
+                                    app.tagRepository
+                                )
+                            }
+                        }
                     )
                     val homeUiState by homeViewModel.uiState.collectAsStateWithLifecycle()
 
@@ -663,19 +662,7 @@ class MainActivity : FragmentActivity() {
                         composable(Screen.Welcome.route) { welcomeEntry ->
                             val vm: SettingsViewModel = viewModel(
                                 viewModelStoreOwner = welcomeEntry,
-                                factory = SettingsViewModelFactory(
-                                    applicationContext,
-                                    app.rootRepository,
-                                    app.shizukuRepository,
-                                    app.resticBinaryManager,
-                                    app.resticRepository,
-                                    app.repositoriesRepository,
-                                    app.scheduleRepository,
-                                    app.notificationRepository,
-                                    app.preferencesRepository,
-                                    app.storagePermissionRepository,
-                                    app.localNetworkPermissionRepository
-                                )
+                                factory = app.settingsViewModelFactory()
                             )
                             WelcomeScreen(
                                 viewModel = vm,
@@ -797,19 +784,7 @@ class MainActivity : FragmentActivity() {
                                             Screen.Presets -> {
                                                 val vm: PresetsViewModel = viewModel(
                                                     viewModelStoreOwner = topLevelEntry,
-                                                    factory = PresetsViewModelFactory(
-                                                        app,
-                                                        app.taskPresetRepository,
-                                                        app.scheduleRepository,
-                                                        app.repositoriesRepository,
-                                                        app.appInfoRepository,
-                                                        app.rootRepository,
-                                                        app.resticBinaryManager,
-                                                        app.resticRepository,
-                                                        app.preferencesRepository,
-                                                        app.operationWorkRepository,
-                                                        app.tagRepository
-                                                    )
+                                                    factory = app.presetsViewModelFactory()
                                                 )
                                                 val presetsUiState by vm.uiState.collectAsStateWithLifecycle()
                                                 val isRepoSelected = presetsUiState.selectedRepoKey != null
@@ -867,13 +842,7 @@ class MainActivity : FragmentActivity() {
                                             Screen.Schedules -> {
                                                 val vm: SchedulesViewModel = viewModel(
                                                     viewModelStoreOwner = topLevelEntry,
-                                                    factory = SchedulesViewModelFactory(
-                                                        app,
-                                                        app.scheduleRepository,
-                                                        app.taskPresetRepository,
-                                                        app.repositoriesRepository,
-                                                        app.rootRepository
-                                                    )
+                                                    factory = app.schedulesViewModelFactory()
                                                 )
                                                 val schedulesUiState by vm.uiState.collectAsStateWithLifecycle()
                                                 val isRepoSelected = schedulesUiState.selectedRepoKey != null
@@ -915,19 +884,7 @@ class MainActivity : FragmentActivity() {
                                             Screen.Settings -> {
                                                 val vm: SettingsViewModel = viewModel(
                                                     viewModelStoreOwner = topLevelEntry,
-                                                    factory = SettingsViewModelFactory(
-                                                        applicationContext,
-                                                        app.rootRepository,
-                                                        app.shizukuRepository,
-                                                        app.resticBinaryManager,
-                                                        app.resticRepository,
-                                                        app.repositoriesRepository,
-                                                        app.scheduleRepository,
-                                                        app.notificationRepository,
-                                                        app.preferencesRepository,
-                                                        app.storagePermissionRepository,
-                                                        app.localNetworkPermissionRepository
-                                                    )
+                                                    factory = app.settingsViewModelFactory()
                                                 )
                                                 DestinationScaffold(
                                                     titleRes = R.string.screen_settings,
@@ -962,29 +919,11 @@ class MainActivity : FragmentActivity() {
                                     }
                                     val vm: PresetsViewModel = viewModel(
                                         viewModelStoreOwner = parentEntry,
-                                        factory = PresetsViewModelFactory(
-                                            app,
-                                            app.taskPresetRepository,
-                                            app.scheduleRepository,
-                                            app.repositoriesRepository,
-                                            app.appInfoRepository,
-                                            app.rootRepository,
-                                            app.resticBinaryManager,
-                                            app.resticRepository,
-                                            app.preferencesRepository,
-                                            app.operationWorkRepository,
-                                            app.tagRepository
-                                        )
+                                        factory = app.presetsViewModelFactory()
                                     )
                                     val schedulesVm: SchedulesViewModel = viewModel(
                                         viewModelStoreOwner = parentEntry,
-                                        factory = SchedulesViewModelFactory(
-                                            app,
-                                            app.scheduleRepository,
-                                            app.taskPresetRepository,
-                                            app.repositoriesRepository,
-                                            app.rootRepository
-                                        )
+                                        factory = app.schedulesViewModelFactory()
                                     )
                                     val cameFromScheduleEditor = remember(backStackEntry) {
                                         navController.previousBackStackEntry?.destination?.route == SchedulesRoutes.AddEdit
@@ -1052,19 +991,7 @@ class MainActivity : FragmentActivity() {
                                     }
                                     val vm: PresetsViewModel = viewModel(
                                         viewModelStoreOwner = parentEntry,
-                                        factory = PresetsViewModelFactory(
-                                            app,
-                                            app.taskPresetRepository,
-                                            app.scheduleRepository,
-                                            app.repositoriesRepository,
-                                            app.appInfoRepository,
-                                            app.rootRepository,
-                                            app.resticBinaryManager,
-                                            app.resticRepository,
-                                            app.preferencesRepository,
-                                            app.operationWorkRepository,
-                                            app.tagRepository
-                                        )
+                                        factory = app.presetsViewModelFactory()
                                     )
                                     val state by vm.addEditState.collectAsStateWithLifecycle()
                                     DestinationScaffold(
@@ -1091,19 +1018,7 @@ class MainActivity : FragmentActivity() {
                                     }
                                     val vm: PresetsViewModel = viewModel(
                                         viewModelStoreOwner = parentEntry,
-                                        factory = PresetsViewModelFactory(
-                                            app,
-                                            app.taskPresetRepository,
-                                            app.scheduleRepository,
-                                            app.repositoriesRepository,
-                                            app.appInfoRepository,
-                                            app.rootRepository,
-                                            app.resticBinaryManager,
-                                            app.resticRepository,
-                                            app.preferencesRepository,
-                                            app.operationWorkRepository,
-                                            app.tagRepository
-                                        )
+                                        factory = app.presetsViewModelFactory()
                                     )
                                     DestinationScaffold(
                                         titleRes = R.string.topbar_forget_config,
@@ -1127,19 +1042,7 @@ class MainActivity : FragmentActivity() {
                                     }
                                     val vm: PresetsViewModel = viewModel(
                                         viewModelStoreOwner = parentEntry,
-                                        factory = PresetsViewModelFactory(
-                                            app,
-                                            app.taskPresetRepository,
-                                            app.scheduleRepository,
-                                            app.repositoriesRepository,
-                                            app.appInfoRepository,
-                                            app.rootRepository,
-                                            app.resticBinaryManager,
-                                            app.resticRepository,
-                                            app.preferencesRepository,
-                                            app.operationWorkRepository,
-                                            app.tagRepository
-                                        )
+                                        factory = app.presetsViewModelFactory()
                                     )
                                     val snapshotForgotten by backStackEntry.savedStateHandle
                                         .getStateFlow(SNAPSHOT_FORGOTTEN_RESULT_KEY, false)
@@ -1174,19 +1077,7 @@ class MainActivity : FragmentActivity() {
                                     }
                                     val vm: PresetsViewModel = viewModel(
                                         viewModelStoreOwner = parentEntry,
-                                        factory = PresetsViewModelFactory(
-                                            app,
-                                            app.taskPresetRepository,
-                                            app.scheduleRepository,
-                                            app.repositoriesRepository,
-                                            app.appInfoRepository,
-                                            app.rootRepository,
-                                            app.resticBinaryManager,
-                                            app.resticRepository,
-                                            app.preferencesRepository,
-                                            app.operationWorkRepository,
-                                            app.tagRepository
-                                        )
+                                        factory = app.presetsViewModelFactory()
                                     )
                                     DestinationScaffold(
                                         titleRes = R.string.topbar_check_config,
@@ -1203,19 +1094,7 @@ class MainActivity : FragmentActivity() {
                                     }
                                     val vm: PresetsViewModel = viewModel(
                                         viewModelStoreOwner = parentEntry,
-                                        factory = PresetsViewModelFactory(
-                                            app,
-                                            app.taskPresetRepository,
-                                            app.scheduleRepository,
-                                            app.repositoriesRepository,
-                                            app.appInfoRepository,
-                                            app.rootRepository,
-                                            app.resticBinaryManager,
-                                            app.resticRepository,
-                                            app.preferencesRepository,
-                                            app.operationWorkRepository,
-                                            app.tagRepository
-                                        )
+                                        factory = app.presetsViewModelFactory()
                                     )
                                     DestinationScaffold(
                                         titleRes = R.string.title_custom_directories,
@@ -1232,19 +1111,7 @@ class MainActivity : FragmentActivity() {
                                     }
                                     val vm: PresetsViewModel = viewModel(
                                         viewModelStoreOwner = parentEntry,
-                                        factory = PresetsViewModelFactory(
-                                            app,
-                                            app.taskPresetRepository,
-                                            app.scheduleRepository,
-                                            app.repositoriesRepository,
-                                            app.appInfoRepository,
-                                            app.rootRepository,
-                                            app.resticBinaryManager,
-                                            app.resticRepository,
-                                            app.preferencesRepository,
-                                            app.operationWorkRepository,
-                                            app.tagRepository
-                                        )
+                                        factory = app.presetsViewModelFactory()
                                     )
                                     DestinationScaffold(
                                         titleRes = R.string.title_device_data,
@@ -1266,29 +1133,11 @@ class MainActivity : FragmentActivity() {
                                     }
                                     val vm: SchedulesViewModel = viewModel(
                                         viewModelStoreOwner = parentEntry,
-                                        factory = SchedulesViewModelFactory(
-                                            app,
-                                            app.scheduleRepository,
-                                            app.taskPresetRepository,
-                                            app.repositoriesRepository,
-                                            app.rootRepository
-                                        )
+                                        factory = app.schedulesViewModelFactory()
                                     )
                                     val presetsVm: PresetsViewModel = viewModel(
                                         viewModelStoreOwner = parentEntry,
-                                        factory = PresetsViewModelFactory(
-                                            app,
-                                            app.taskPresetRepository,
-                                            app.scheduleRepository,
-                                            app.repositoriesRepository,
-                                            app.appInfoRepository,
-                                            app.rootRepository,
-                                            app.resticBinaryManager,
-                                            app.resticRepository,
-                                            app.preferencesRepository,
-                                            app.operationWorkRepository,
-                                            app.tagRepository
-                                        )
+                                        factory = app.presetsViewModelFactory()
                                     )
                                     val cameFromPresetEditor = remember(backStackEntry) {
                                         navController.previousBackStackEntry?.destination?.route == PresetsRoutes.AddEdit
@@ -1351,18 +1200,7 @@ class MainActivity : FragmentActivity() {
                                     }
                                     val vm: RunTasksViewModel = viewModel(
                                         viewModelStoreOwner = parentEntry,
-                                        factory = RunTasksViewModelFactory(
-                                            app,
-                                            app.rootRepository,
-                                            app.repositoriesRepository,
-                                            app.resticBinaryManager,
-                                            app.resticRepository,
-                                            app.appInfoRepository,
-                                            app.preferencesRepository,
-                                            app.operationWorkRepository,
-                                            app.taskPresetRepository,
-                                            app.tagRepository
-                                        )
+                                        factory = app.runTasksViewModelFactory()
                                     )
                                     val uiState by vm.uiState.collectAsStateWithLifecycle()
                                     DestinationScaffold(
@@ -1402,18 +1240,7 @@ class MainActivity : FragmentActivity() {
                                     }
                                     val vm: RunTasksViewModel = viewModel(
                                         viewModelStoreOwner = parentEntry,
-                                        factory = RunTasksViewModelFactory(
-                                            app,
-                                            app.rootRepository,
-                                            app.repositoriesRepository,
-                                            app.resticBinaryManager,
-                                            app.resticRepository,
-                                            app.appInfoRepository,
-                                            app.preferencesRepository,
-                                            app.operationWorkRepository,
-                                            app.taskPresetRepository,
-                                            app.tagRepository
-                                        )
+                                        factory = app.runTasksViewModelFactory()
                                     )
                                     val uiState by vm.uiState.collectAsStateWithLifecycle()
                                     val hasRoot by vm.hasRoot.collectAsStateWithLifecycle()
@@ -1441,18 +1268,7 @@ class MainActivity : FragmentActivity() {
                                     }
                                     val vm: RunTasksViewModel = viewModel(
                                         viewModelStoreOwner = parentEntry,
-                                        factory = RunTasksViewModelFactory(
-                                            app,
-                                            app.rootRepository,
-                                            app.repositoriesRepository,
-                                            app.resticBinaryManager,
-                                            app.resticRepository,
-                                            app.appInfoRepository,
-                                            app.preferencesRepository,
-                                            app.operationWorkRepository,
-                                            app.taskPresetRepository,
-                                            app.tagRepository
-                                        )
+                                        factory = app.runTasksViewModelFactory()
                                     )
                                     DestinationScaffold(
                                         titleRes = R.string.title_custom_directories,
@@ -1469,18 +1285,7 @@ class MainActivity : FragmentActivity() {
                                     }
                                     val vm: RunTasksViewModel = viewModel(
                                         viewModelStoreOwner = parentEntry,
-                                        factory = RunTasksViewModelFactory(
-                                            app,
-                                            app.rootRepository,
-                                            app.repositoriesRepository,
-                                            app.resticBinaryManager,
-                                            app.resticRepository,
-                                            app.appInfoRepository,
-                                            app.preferencesRepository,
-                                            app.operationWorkRepository,
-                                            app.taskPresetRepository,
-                                            app.tagRepository
-                                        )
+                                        factory = app.runTasksViewModelFactory()
                                     )
                                     DestinationScaffold(
                                         titleRes = R.string.title_device_data,
@@ -1497,18 +1302,7 @@ class MainActivity : FragmentActivity() {
                                     }
                                     val vm: RunTasksViewModel = viewModel(
                                         viewModelStoreOwner = parentEntry,
-                                        factory = RunTasksViewModelFactory(
-                                            app,
-                                            app.rootRepository,
-                                            app.repositoriesRepository,
-                                            app.resticBinaryManager,
-                                            app.resticRepository,
-                                            app.appInfoRepository,
-                                            app.preferencesRepository,
-                                            app.operationWorkRepository,
-                                            app.taskPresetRepository,
-                                            app.tagRepository
-                                        )
+                                        factory = app.runTasksViewModelFactory()
                                     )
                                     DestinationScaffold(
                                         titleRes = R.string.topbar_forget_config,
@@ -1532,18 +1326,7 @@ class MainActivity : FragmentActivity() {
                                     }
                                     val vm: RunTasksViewModel = viewModel(
                                         viewModelStoreOwner = parentEntry,
-                                        factory = RunTasksViewModelFactory(
-                                            app,
-                                            app.rootRepository,
-                                            app.repositoriesRepository,
-                                            app.resticBinaryManager,
-                                            app.resticRepository,
-                                            app.appInfoRepository,
-                                            app.preferencesRepository,
-                                            app.operationWorkRepository,
-                                            app.taskPresetRepository,
-                                            app.tagRepository
-                                        )
+                                        factory = app.runTasksViewModelFactory()
                                     )
                                     val snapshotForgotten by backStackEntry.savedStateHandle
                                         .getStateFlow(SNAPSHOT_FORGOTTEN_RESULT_KEY, false)
@@ -1578,18 +1361,7 @@ class MainActivity : FragmentActivity() {
                                     }
                                     val vm: RunTasksViewModel = viewModel(
                                         viewModelStoreOwner = parentEntry,
-                                        factory = RunTasksViewModelFactory(
-                                            app,
-                                            app.rootRepository,
-                                            app.repositoriesRepository,
-                                            app.resticBinaryManager,
-                                            app.resticRepository,
-                                            app.appInfoRepository,
-                                            app.preferencesRepository,
-                                            app.operationWorkRepository,
-                                            app.taskPresetRepository,
-                                            app.tagRepository
-                                        )
+                                        factory = app.runTasksViewModelFactory()
                                     )
                                     DestinationScaffold(
                                         titleRes = R.string.topbar_check_config,
@@ -1641,18 +1413,7 @@ class MainActivity : FragmentActivity() {
                                     val snapshotId = parentEntry.arguments?.getString("snapshotId") ?: ""
                                     val viewModel: RestoreViewModel = viewModel(
                                         viewModelStoreOwner = parentEntry,
-                                        factory = RestoreViewModelFactory(
-                                            app,
-                                            app.repositoriesRepository,
-                                            app.rootRepository,
-                                            app.resticBinaryManager,
-                                            app.resticRepository,
-                                            app.appInfoRepository,
-                                            app.metadataRepository,
-                                            app.preferencesRepository,
-                                            app.operationWorkRepository,
-                                            snapshotId
-                                        )
+                                        factory = app.restoreViewModelFactory(snapshotId)
                                     )
                                     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
                                     DestinationScaffold(
@@ -1689,18 +1450,7 @@ class MainActivity : FragmentActivity() {
                                     val snapshotId = parentEntry.arguments?.getString("snapshotId") ?: ""
                                     val vm: RestoreViewModel = viewModel(
                                         viewModelStoreOwner = parentEntry,
-                                        factory = RestoreViewModelFactory(
-                                            app,
-                                            app.repositoriesRepository,
-                                            app.rootRepository,
-                                            app.resticBinaryManager,
-                                            app.resticRepository,
-                                            app.appInfoRepository,
-                                            app.metadataRepository,
-                                            app.preferencesRepository,
-                                            app.operationWorkRepository,
-                                            snapshotId
-                                        )
+                                        factory = app.restoreViewModelFactory(snapshotId)
                                     )
                                     val hasRoot by vm.hasRoot.collectAsStateWithLifecycle()
                                     val uiState by vm.uiState.collectAsStateWithLifecycle()
@@ -1731,18 +1481,7 @@ class MainActivity : FragmentActivity() {
                                     val snapshotId = parentEntry.arguments?.getString("snapshotId") ?: ""
                                     val vm: RestoreViewModel = viewModel(
                                         viewModelStoreOwner = parentEntry,
-                                        factory = RestoreViewModelFactory(
-                                            app,
-                                            app.repositoriesRepository,
-                                            app.rootRepository,
-                                            app.resticBinaryManager,
-                                            app.resticRepository,
-                                            app.appInfoRepository,
-                                            app.metadataRepository,
-                                            app.preferencesRepository,
-                                            app.operationWorkRepository,
-                                            snapshotId
-                                        )
+                                        factory = app.restoreViewModelFactory(snapshotId)
                                     )
                                     DestinationScaffold(
                                         titleRes = R.string.title_custom_directories,
@@ -1763,18 +1502,7 @@ class MainActivity : FragmentActivity() {
                                     val snapshotId = parentEntry.arguments?.getString("snapshotId") ?: ""
                                     val vm: RestoreViewModel = viewModel(
                                         viewModelStoreOwner = parentEntry,
-                                        factory = RestoreViewModelFactory(
-                                            app,
-                                            app.repositoriesRepository,
-                                            app.rootRepository,
-                                            app.resticBinaryManager,
-                                            app.resticRepository,
-                                            app.appInfoRepository,
-                                            app.metadataRepository,
-                                            app.preferencesRepository,
-                                            app.operationWorkRepository,
-                                            snapshotId
-                                        )
+                                        factory = app.restoreViewModelFactory(snapshotId)
                                     )
                                     DestinationScaffold(
                                         titleRes = R.string.title_device_data,
@@ -1827,7 +1555,7 @@ class MainActivity : FragmentActivity() {
                             ) { backStackEntry ->
                                 val initialLogId = backStackEntry.arguments?.getString("logId")
                                 val viewModel: OperationLogsViewModel = viewModel(
-                                    factory = OperationLogsViewModelFactory(app.operationLogRepository)
+                                    factory = viewModelFactory { initializer { OperationLogsViewModel(app.operationLogRepository) } }
                                 )
                                 DestinationScaffold(
                                     titleRes = R.string.screen_operation_logs,
@@ -2292,5 +2020,87 @@ private class TabLifecycleOwner : LifecycleOwner {
         if (registry.currentState.isAtLeast(Lifecycle.State.CREATED)) {
             registry.currentState = Lifecycle.State.DESTROYED
         }
+    }
+}
+
+private fun RestoidApplication.settingsViewModelFactory() = viewModelFactory {
+    initializer {
+        SettingsViewModel(
+            this@settingsViewModelFactory,
+            rootRepository,
+            shizukuRepository,
+            resticBinaryManager,
+            resticRepository,
+            repositoriesRepository,
+            scheduleRepository,
+            notificationRepository,
+            preferencesRepository,
+            storagePermissionRepository,
+            localNetworkPermissionRepository
+        )
+    }
+}
+
+private fun RestoidApplication.presetsViewModelFactory() = viewModelFactory {
+    initializer {
+        PresetsViewModel(
+            application = this@presetsViewModelFactory,
+            taskPresetRepository = taskPresetRepository,
+            scheduleRepository = scheduleRepository,
+            repositoriesRepository = repositoriesRepository,
+            appInfoRepository = appInfoRepository,
+            rootRepository = rootRepository,
+            resticBinaryManager = resticBinaryManager,
+            resticRepository = resticRepository,
+            preferencesRepository = preferencesRepository,
+            operationWorkRepository = operationWorkRepository,
+            tagRepository = tagRepository
+        )
+    }
+}
+
+private fun RestoidApplication.schedulesViewModelFactory() = viewModelFactory {
+    initializer {
+        SchedulesViewModel(
+            application = this@schedulesViewModelFactory,
+            scheduleRepository = scheduleRepository,
+            taskPresetRepository = taskPresetRepository,
+            repositoriesRepository = repositoriesRepository,
+            rootRepository = rootRepository
+        )
+    }
+}
+
+private fun RestoidApplication.runTasksViewModelFactory() = viewModelFactory {
+    initializer {
+        RunTasksViewModel(
+            application = this@runTasksViewModelFactory,
+            rootRepository = rootRepository,
+            repositoriesRepository = repositoriesRepository,
+            resticBinaryManager = resticBinaryManager,
+            resticRepository = resticRepository,
+            appInfoRepository = appInfoRepository,
+            preferencesRepository = preferencesRepository,
+            operationWorkRepository = operationWorkRepository,
+            taskPresetRepository = taskPresetRepository,
+            tagRepository = tagRepository
+        )
+    }
+}
+
+private fun RestoidApplication.restoreViewModelFactory(snapshotId: String) = viewModelFactory {
+    initializer {
+        RestoreViewModel(
+            this@restoreViewModelFactory,
+            repositoriesRepository,
+            rootRepository,
+            resticBinaryManager,
+            resticRepository,
+            appInfoRepository,
+            metadataRepository,
+            preferencesRepository,
+            operationWorkRepository,
+            snapshotId
+        )
     }
 }
