@@ -65,6 +65,8 @@ fun buildResticCommand(
 ): String = buildString {
     val envPrefix = buildShellEnvironmentPrefix(environmentVariables)
     if (envPrefix.isNotEmpty()) append(envPrefix).append(' ')
+    // Clear user-set password sources; restic prefers them over RESTIC_PASSWORD.
+    append("RESTIC_PASSWORD_FILE= RESTIC_PASSWORD_COMMAND= ")
     append("RESTIC_PASSWORD=").append(shellQuote(password)).append(' ')
     append("RESTIC_CACHE_DIR=").append(shellQuote(cacheDir)).append(' ')
     if (timeoutSeconds != null) append("timeout ").append(timeoutSeconds).append("s ")

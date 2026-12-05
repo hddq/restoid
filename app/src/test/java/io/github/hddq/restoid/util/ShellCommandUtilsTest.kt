@@ -19,7 +19,7 @@ class ShellCommandUtilsTest {
             subcommand = "snapshots --json"
         )
         assertEquals(
-            "RESTIC_PASSWORD='pa'\"'\"'ss' RESTIC_CACHE_DIR='/cache/restic' '/data/restic' --retry-lock 5s -r '/sdcard/repo' snapshots --json",
+            "RESTIC_PASSWORD_FILE= RESTIC_PASSWORD_COMMAND= RESTIC_PASSWORD='pa'\"'\"'ss' RESTIC_CACHE_DIR='/cache/restic' '/data/restic' --retry-lock 5s -r '/sdcard/repo' snapshots --json",
             command
         )
     }
@@ -39,7 +39,7 @@ class ShellCommandUtilsTest {
         )
         assertEquals(
             "AWS_SECRET_ACCESS_KEY='a'\"'\"'b' HOME='/cache' " +
-                "RESTIC_PASSWORD='pa'\"'\"'ss' RESTIC_CACHE_DIR='/cache/restic-user' " +
+                "RESTIC_PASSWORD_FILE= RESTIC_PASSWORD_COMMAND= RESTIC_PASSWORD='pa'\"'\"'ss' RESTIC_CACHE_DIR='/cache/restic-user' " +
                 "timeout 5s '/data/res tic' -o 'sftp.args=-i key' -r 's3:host/bucket'\"'\"'s' init",
             command
         )
