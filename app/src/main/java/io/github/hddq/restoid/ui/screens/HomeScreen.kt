@@ -9,7 +9,6 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -32,7 +31,6 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Folder
@@ -75,7 +73,6 @@ import androidx.compose.material3.ListItemShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SegmentedListItem
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import io.github.hddq.restoid.ui.components.PullToRefreshBox
@@ -115,11 +112,9 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import io.github.hddq.restoid.R
 import io.github.hddq.restoid.data.OperationRuntimeState
 import io.github.hddq.restoid.data.OperationType
@@ -128,6 +123,7 @@ import io.github.hddq.restoid.model.AppInfo
 import io.github.hddq.restoid.model.BackupTagRules
 import io.github.hddq.restoid.ui.components.ExpressiveEmptyState
 import io.github.hddq.restoid.ui.components.ExpressiveInfoFooter
+import io.github.hddq.restoid.ui.components.ExpressiveLabel
 import io.github.hddq.restoid.ui.components.ExpressiveSectionHeader
 import io.github.hddq.restoid.ui.components.ExpressiveSwipeActionRow
 import io.github.hddq.restoid.ui.components.ExpressiveTagChip
@@ -839,11 +835,9 @@ private fun ActiveOperationBanner(
     val stageSubtitle = activeOp.progress.stageTitle.takeIf { it.isNotBlank() }
 
     Card(
-        modifier = modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(24.dp))
-            .clickable(onClick = onOpenOperationProgress),
-        shape = RoundedCornerShape(24.dp),
+        onClick = onOpenOperationProgress,
+        modifier = modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.large,
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.secondaryContainer
         )
@@ -1043,7 +1037,7 @@ internal fun SnapshotItem(
                                 )
                                 Text(
                                     text = customDirCount.toString(),
-                                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 12.sp),
+                                    style = MaterialTheme.typography.labelMedium,
                                     color = MaterialTheme.colorScheme.onSecondaryContainer,
                                     fontWeight = FontWeight.Bold
                                 )
@@ -1112,7 +1106,7 @@ internal fun SnapshotItem(
                         ) {
                             Text(
                                 text = "+$overflowCount",
-                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                                style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSecondaryContainer,
                                 fontWeight = FontWeight.Bold
                             )
@@ -1249,23 +1243,12 @@ internal fun SnapshotHeader(
                 )
                 hostname?.takeIf { it.isNotBlank() }?.let { host ->
                     Spacer(modifier = Modifier.width(6.dp))
-                    Surface(
+                    ExpressiveLabel(
+                        text = host,
                         modifier = Modifier
                             .weight(1f, fill = false)
-                            .widthIn(max = 120.dp),
-                        shape = RoundedCornerShape(6.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainerHighest
-                    ) {
-                        Text(
-                            text = host,
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.Medium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
+                            .widthIn(max = 120.dp)
+                    )
                 }
                 if (tagColors.isNotEmpty()) {
                     Spacer(modifier = Modifier.width(6.dp))

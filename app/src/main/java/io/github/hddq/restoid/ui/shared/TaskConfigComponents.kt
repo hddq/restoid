@@ -97,6 +97,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Badge
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -114,7 +115,6 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SegmentedListItem
 import androidx.compose.material3.Slider
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
@@ -168,6 +168,7 @@ import io.github.hddq.restoid.work.ExclusionConflict
 import io.github.hddq.restoid.ui.components.BackupTagPickerSheet
 import io.github.hddq.restoid.ui.components.ExpressiveCardGroup
 import io.github.hddq.restoid.ui.components.ExpressiveCallout
+import io.github.hddq.restoid.ui.components.ExpressiveLabel
 import io.github.hddq.restoid.ui.components.ExpressiveSectionHeader
 import io.github.hddq.restoid.ui.components.PullToRefreshBox
 import io.github.hddq.restoid.ui.components.expressiveListItemColors
@@ -962,16 +963,11 @@ fun ForgetConfigScreen(
                     trailingContent = {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             if (!isEmptySelection && !maintenance.forgetAllHosts) {
-                                Surface(
-                                    shape = RoundedCornerShape(50),
-                                    color = MaterialTheme.colorScheme.secondaryContainer,
+                                Badge(
+                                    containerColor = MaterialTheme.colorScheme.secondaryContainer,
                                     contentColor = MaterialTheme.colorScheme.onSecondaryContainer
                                 ) {
-                                    Text(
-                                        text = selectedHosts.size.toString(),
-                                        style = MaterialTheme.typography.labelMedium,
-                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
-                                    )
+                                    Text(text = selectedHosts.size.toString())
                                 }
                                 Spacer(Modifier.width(8.dp))
                             }
@@ -1025,16 +1021,11 @@ fun ForgetConfigScreen(
                     trailingContent = {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             if (selectedTags.isNotEmpty()) {
-                                Surface(
-                                    shape = RoundedCornerShape(50),
-                                    color = MaterialTheme.colorScheme.secondaryContainer,
+                                Badge(
+                                    containerColor = MaterialTheme.colorScheme.secondaryContainer,
                                     contentColor = MaterialTheme.colorScheme.onSecondaryContainer
                                 ) {
-                                    Text(
-                                        text = selectedTags.size.toString(),
-                                        style = MaterialTheme.typography.labelMedium,
-                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
-                                    )
+                                    Text(text = selectedTags.size.toString())
                                 }
                                 Spacer(Modifier.width(8.dp))
                             }
@@ -1863,17 +1854,11 @@ private fun ForgetHostItemRow(
                     modifier = Modifier.weight(1f, fill = false)
                 )
                 if (option.isCurrentDevice) {
-                    Surface(
-                        shape = RoundedCornerShape(50),
-                        color = MaterialTheme.colorScheme.secondaryContainer,
+                    ExpressiveLabel(
+                        text = stringResource(R.string.forget_hosts_this_device),
+                        containerColor = MaterialTheme.colorScheme.secondaryContainer,
                         contentColor = MaterialTheme.colorScheme.onSecondaryContainer
-                    ) {
-                        Text(
-                            text = stringResource(R.string.forget_hosts_this_device),
-                            style = MaterialTheme.typography.labelSmall,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
-                        )
-                    }
+                    )
                 }
             }
         }

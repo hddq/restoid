@@ -23,7 +23,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import io.github.hddq.restoid.R
 import io.github.hddq.restoid.ui.settings.SettingsViewModel
 
@@ -90,10 +89,7 @@ fun RcloneConfigDialog(
                     shapes = ButtonDefaults.shapes()
                 ) {
                     if (isImporting) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(18.dp),
-                            strokeWidth = 2.dp
-                        )
+                        LoadingIndicator(modifier = Modifier.size(18.dp))
                     } else {
                         Icon(Icons.Outlined.FileOpen, contentDescription = null, modifier = Modifier.size(18.dp))
                     }
@@ -121,10 +117,7 @@ fun RcloneConfigDialog(
                     onValueChange = { configText = it },
                     label = { Text("rclone.conf") },
                     placeholder = { Text(stringResource(R.string.rclone_config_paste_placeholder)) },
-                    textStyle = MaterialTheme.typography.bodySmall.copy(
-                        fontFamily = FontFamily.Monospace,
-                        fontSize = 11.sp
-                    ),
+                    textStyle = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
                     modifier = Modifier
                         .fillMaxWidth()
                         .heightIn(min = 180.dp, max = 320.dp)
