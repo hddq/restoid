@@ -1069,9 +1069,6 @@ internal fun SnapshotItem(
                     horizontalArrangement = Arrangement.spacedBy(spacing),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    fixedBadges.take(indicatorSlots.shownFixedCount).forEach { badge ->
-                        badge()
-                    }
                     if (apps != null && indicatorSlots.shownAppsCount > 0) {
                         apps.take(indicatorSlots.shownAppsCount).forEach { app ->
                             AsyncImage(
@@ -1080,6 +1077,9 @@ internal fun SnapshotItem(
                                 modifier = Modifier.size(iconSize)
                             )
                         }
+                    }
+                    fixedBadges.take(indicatorSlots.shownFixedCount).forEach { badge ->
+                        badge()
                     }
                     if (indicatorSlots.overflowCount > 0) {
                         Box(
