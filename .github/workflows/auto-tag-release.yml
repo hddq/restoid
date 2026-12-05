@@ -123,8 +123,8 @@ jobs:
             exit 1
           fi
 
-          gh pr merge "$PR_NUMBER" --squash
-          echo "Merged Crowdin PR #${PR_NUMBER} into master."
+          gh pr merge "$PR_NUMBER" --squash --delete-branch
+          echo "Merged Crowdin PR #${PR_NUMBER} into master and deleted crowdin branch."
 
       - name: Create release tag and trigger Android Release
         env:
