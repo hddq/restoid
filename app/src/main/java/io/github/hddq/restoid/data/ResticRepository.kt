@@ -814,24 +814,15 @@ class ResticRepository(
         environmentVariables: Map<String, String> = emptyMap(),
         resticOptions: Map<String, String> = emptyMap()
     ): Result<Unit> {
-        return withContext(Dispatchers.IO) {
-            val newPassFile = File.createTempFile("restic-new-pass", ".tmp", context.cacheDir)
-            try {
-                newPassFile.writeText(newPassword)
-                val command = "key passwd --new-password-file ${shellQuote(newPassFile.absolutePath)}"
-                executor.execute(
-                    repoPath,
-                    oldPassword,
-                    command,
-                    context.getString(R.string.restic_failure_change_password),
-                    environmentVariables = environmentVariables,
-                    resticOptions = resticOptions
-                )
-                    .map { Unit }
-            } finally {
-                newPassFile.delete()
-            }
-        }
+        return executor.execute(
+            repoPath,
+            oldPassword,
+            "key passwd --new-password-file /dev/stdin",
+            context.getString(R.string.restic_failure_change_password),
+            environmentVariables = environmentVariables,
+            resticOptions = resticOptions,
+            stdin = newPassword
+        ).map { Unit }
     }
 
     suspend fun restore(
@@ -870,13 +861,9 @@ class ResticRepository(
 
         val resticPath = executor.binaryPath() ?: return
 
-        var passwordFile: File? = null
         try {
             val metadataDir = File(context.filesDir, "metadata")
             if (!metadataDir.exists() || !metadataDir.isDirectory) return
-
-            passwordFile = File.createTempFile("restic-pass-meta", ".tmp", context.cacheDir)
-            passwordFile.writeText(password)
 
             val tags = listOf("restoid", "metadata")
             val tagFlags = tags.joinToString(" ") { "--tag '$it'" }
@@ -887,7 +874,7 @@ class ResticRepository(
             val command = "cd ${shellQuote(metadataDir.absolutePath)} && " + buildResticCommand(
                 resticPath = resticPath,
                 repoPath = repoPath,
-                passwordFilePath = passwordFile.absolutePath,
+                password = password,
                 cacheDir = resticCacheDir(context.cacheDir),
                 subcommand = "backup ${shellQuote(repositoryId)} --host ${shellQuote(deviceHostname)} --json $tagFlags",
                 environmentVariables = environmentVariables,
@@ -927,8 +914,6 @@ class ResticRepository(
             }
         } catch (e: Exception) {
             Log.e("ResticRepo", "Exception during metadata backup", e)
-        } finally {
-            passwordFile?.delete()
         }
     }
 

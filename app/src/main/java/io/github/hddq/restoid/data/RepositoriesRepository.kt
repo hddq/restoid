@@ -412,7 +412,6 @@ class RepositoriesRepository(
             }
 
             val tempKnownHostsFile = File.createTempFile("sftp-known-hosts", ".tmp", context.cacheDir)
-            val passwordFile = File.createTempFile("restic-pass", ".tmp", context.cacheDir)
             val tempSftpKeyFile = if (sftpKeyAuthRequired && sftpKey.isNotBlank()) {
                 val keyFile = File.createTempFile("sftp-key", ".tmp", context.cacheDir)
                 keyFile.writeText(sftpKey.trimEnd() + "\n")
@@ -427,8 +426,6 @@ class RepositoriesRepository(
             }
 
             try {
-                passwordFile.writeText(password)
-
                 val persistedEnvironmentVariables = when {
                     !sftpKeyAuthRequired && sftpPassword.isNotBlank() -> {
                         val envResult = prepareSshAuthenticationEnvironment(
@@ -479,7 +476,7 @@ class RepositoriesRepository(
                     buildResticCommand(
                         resticPath = resticPath,
                         repoPath = normalizedPath,
-                        passwordFilePath = passwordFile.absolutePath,
+                        password = password,
                         cacheDir = resticCacheDir(context.cacheDir),
                         subcommand = "snapshots --last 1 --json",
                         environmentVariables = persistedEnvironmentVariables,
@@ -515,7 +512,6 @@ class RepositoriesRepository(
                     )
                 )
             } finally {
-                passwordFile.delete()
                 tempKnownHostsFile.delete()
                 tempSftpKeyFile?.delete()
             }
@@ -757,12 +753,11 @@ class RepositoriesRepository(
             }
 
             val wasEmpty = repositories.value.isEmpty()
-            val passwordFile = File.createTempFile("restic-pass", ".tmp", context.cacheDir)
             val addRepositoryEnvironment = executionEnvironmentVariables + ("HOME" to context.cacheDir.absolutePath)
             fun addRepositoryCommand(subcommand: String, timeoutSeconds: Int? = null) = buildResticCommand(
                 resticPath = resticPath,
                 repoPath = resolvedPath,
-                passwordFilePath = passwordFile.absolutePath,
+                password = password,
                 cacheDir = resticCacheDir(context.cacheDir),
                 subcommand = subcommand,
                 environmentVariables = addRepositoryEnvironment,
@@ -772,8 +767,6 @@ class RepositoriesRepository(
             )
 
             try {
-                passwordFile.writeText(password)
-
                 if (backendType == RepositoryBackendType.LOCAL) {
                     val repoExists = Shell.cmd("[ -f ${shellQuote(resolvedPath)}/config ]").exec().isSuccess
                     val directoryExists = Shell.cmd("[ -d ${shellQuote(resolvedPath)} ]").exec().isSuccess
@@ -905,7 +898,6 @@ class RepositoriesRepository(
                     }
                 }
             } finally {
-                passwordFile.delete()
                 tempSftpKeyFile?.delete()
             }
         }

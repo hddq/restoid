@@ -83,7 +83,6 @@ class BackupOperationRunner(
 
         var operationLockAcquired = false
         var fileList: File? = null
-        var passwordFile: File? = null
         var restoidMetadataFile: File? = null
         var stagingRoot: File? = null
         var contactsStagingDir: File? = null
@@ -253,9 +252,6 @@ class BackupOperationRunner(
                 effectivePathsToBackup.distinct().joinToString(separator = "\u0000", postfix = "\u0000")
             )
 
-            passwordFile = File.createTempFile("restic-pass", ".tmp", context.cacheDir)
-            passwordFile.writeText(password)
-
             val tags = (listOf("restoid", "backup") + BackupTagRules.sanitizeBackupTags(request.backupTags)).distinct()
             val tagFlags = tags.joinToString(" ") { "--tag ${shellQuote(it)}" }
             val effectiveExcludePatterns = if (stagingRoot != null) {
@@ -288,7 +284,7 @@ class BackupOperationRunner(
                     buildResticCommand(
                         resticPath = resticPath,
                         repoPath = currentRepoPath,
-                        passwordFilePath = passwordFile.absolutePath,
+                        password = password,
                         cacheDir = resticCacheDir(context.cacheDir),
                         subcommand = "backup --files-from-raw ${shellQuote(fileList.absolutePath)}" +
                             " --host ${shellQuote(deviceHostname)} --json --verbose=2 $tagFlags",
@@ -424,7 +420,6 @@ class BackupOperationRunner(
                 operationLockManager.release()
             }
             fileList?.delete()
-            passwordFile?.delete()
             restoidMetadataFile?.delete()
             stagingRoot?.let { root ->
                 Shell.cmd("rm -rf ${shellQuote(root.absolutePath)}").exec()
