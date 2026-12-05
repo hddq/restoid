@@ -18,6 +18,8 @@ import io.github.hddq.restoid.data.ShizukuRepository
 import io.github.hddq.restoid.data.TagRepository
 import io.github.hddq.restoid.data.TaskPresetRepository
 import io.github.hddq.restoid.model.BackupTag
+import io.github.hddq.restoid.model.BackupTagRules
+import io.github.hddq.restoid.work.RunTasksConfig
 import io.github.hddq.restoid.model.Schedule
 import io.github.hddq.restoid.model.TaskPreset
 import io.github.hddq.restoid.ui.shared.AppSortOrder
@@ -57,8 +59,11 @@ data class AddEditPresetUiState(
     val linkedSchedules: List<Schedule> = emptyList(),
     val isSaving: Boolean = false,
     val showConfirmDeleteDialog: Boolean = false,
-    val showDiscardChangesDialog: Boolean = false
+    val showDiscardChangesDialog: Boolean = false,
+    val pendingSharedTagsAction: SharedTagsAction? = null
 )
+
+enum class SharedTagsAction { Save, RunNow }
 
 sealed interface PresetsUiEvent {
     data class NavigateBack(val savedPresetId: String? = null) : PresetsUiEvent
@@ -294,7 +299,33 @@ class PresetsViewModel(
         )
     }
 
-    fun savePreset() {
+    fun onDismissSharedTags() = _addEditState.update { it.copy(pendingSharedTagsAction = null) }
+
+    fun onConfirmSharedTags() {
+        val action = _addEditState.value.pendingSharedTagsAction ?: return
+        _addEditState.update { it.copy(pendingSharedTagsAction = null) }
+        when (action) {
+            SharedTagsAction.Save -> savePreset(allowSharedTags = true)
+            SharedTagsAction.RunNow -> runCurrentPresetNow(allowSharedTags = true)
+        }
+    }
+
+    private fun RunTasksConfig.hasBackup() =
+        backupEnabled || customDirectories.isNotEmpty() || deviceData.anyEnabled()
+
+    /** Returns true and shows the warning if another backup preset uses the same tag set. */
+    private suspend fun warnIfTagsShared(repoId: String, preset: TaskPreset, action: SharedTagsAction): Boolean {
+        if (!preset.config.hasBackup()) return false
+        val tags = BackupTagRules.sanitizeBackupTags(preset.config.backupTags).toSet()
+        val shared = taskPresetRepository.getPresets(repoId).any {
+            it.id != preset.id && it.config.hasBackup() &&
+                BackupTagRules.sanitizeBackupTags(it.config.backupTags).toSet() == tags
+        }
+        if (shared) _addEditState.update { it.copy(pendingSharedTagsAction = action, isSaving = false) }
+        return shared
+    }
+
+    fun savePreset(allowSharedTags: Boolean = false) {
         val repoKey = _uiState.value.selectedRepoKey ?: return
         val repository = repositoriesRepository.getRepositoryByKey(repoKey) ?: return
         val repoId = repository.id ?: return
@@ -316,6 +347,7 @@ class PresetsViewModel(
         val preset = buildPresetFromState(state)
         viewModelScope.launch {
             _addEditState.update { it.copy(isSaving = true) }
+            if (!allowSharedTags && warnIfTagsShared(repoId, preset, SharedTagsAction.Save)) return@launch
             val saved = taskPresetRepository.savePreset(repoId, preset)
             if (saved == null) {
                 _addEditState.update { it.copy(isSaving = false) }
@@ -458,7 +490,7 @@ class PresetsViewModel(
         }
     }
 
-    fun runCurrentPresetNow() {
+    fun runCurrentPresetNow(allowSharedTags: Boolean = false) {
         val repoKey = _uiState.value.selectedRepoKey ?: return
         val repository = repositoriesRepository.getRepositoryByKey(repoKey) ?: return
         val repoId = repository.id ?: return
@@ -486,10 +518,12 @@ class PresetsViewModel(
             error.error?.let { Toast.makeText(application, it, Toast.LENGTH_LONG).show() }
             return
         }
+        val needsSave = state.id == null || hasChanges(state)
 
         val sessionId = addEditSessionId
         viewModelScope.launch {
-            val presetToRun = if (state.id == null || hasChanges(state)) {
+            if (needsSave && !allowSharedTags && warnIfTagsShared(repoId, preset, SharedTagsAction.RunNow)) return@launch
+            val presetToRun = if (needsSave) {
                 _addEditState.update { current ->
                     if (addEditSessionId == sessionId) current.copy(isSaving = true) else current
                 }
