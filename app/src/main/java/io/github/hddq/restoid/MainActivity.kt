@@ -1665,7 +1665,7 @@ class MainActivity : FragmentActivity() {
                                             snapshotId
                                         )
                                     )
-                                    val isRestoring by viewModel.isRestoring.collectAsStateWithLifecycle()
+                                    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
                                     DestinationScaffold(
                                         titleRes = R.string.topbar_restore_snapshot,
                                         isTopLevel = false,
@@ -1675,7 +1675,7 @@ class MainActivity : FragmentActivity() {
                                             ExtendedFloatingActionButton(
                                                 onClick = { viewModel.startRestore() },
                                                 modifier = Modifier.animateFloatingActionButton(
-                                                    visible = !isRestoring,
+                                                    visible = !uiState.isRestoring,
                                                     alignment = Alignment.BottomEnd
                                                 ),
                                                 shape = RoundedCornerShape(20.dp),
@@ -1715,18 +1715,16 @@ class MainActivity : FragmentActivity() {
                                         )
                                     )
                                     val hasRoot by vm.hasRoot.collectAsStateWithLifecycle()
-                                    val isLoading by vm.isLoading.collectAsStateWithLifecycle()
-                                    val backupDetails by vm.backupDetails.collectAsStateWithLifecycle()
-                                    val sortOrder by vm.sortOrder.collectAsStateWithLifecycle()
+                                    val uiState by vm.uiState.collectAsStateWithLifecycle()
                                     DestinationScaffold(
                                         titleRes = R.string.apps_to_restore_title,
                                         isTopLevel = false,
                                         isExiting = transition.targetState == EnterExitState.PostExit,
                                         onBack = { this@MainActivity.onBackPressedDispatcher.onBackPressed() },
                                         actions = {
-                                            if (hasRoot && !isLoading && backupDetails.isNotEmpty()) {
+                                            if (hasRoot && !uiState.isLoading && uiState.backupDetails.isNotEmpty()) {
                                                 AppSortMenuButton(
-                                                    sortOrder = sortOrder,
+                                                    sortOrder = uiState.sortOrder,
                                                     onSortOrderChange = vm::setSortOrder
                                                 )
                                             }
