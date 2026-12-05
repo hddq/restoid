@@ -25,7 +25,6 @@ import androidx.compose.material.icons.outlined.Smartphone
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
@@ -45,7 +44,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -59,6 +57,7 @@ import io.github.hddq.restoid.ui.components.BackupTagPickerSheet
 import io.github.hddq.restoid.ui.components.BackupTagsRow
 import io.github.hddq.restoid.ui.components.ExpressiveCardGroup
 import io.github.hddq.restoid.ui.components.ExpressiveSectionHeader
+import io.github.hddq.restoid.ui.components.ExpressiveTagChip
 import io.github.hddq.restoid.ui.components.TasksGuideBottomSheet
 import io.github.hddq.restoid.ui.home.SnapshotWithMetadata
 import io.github.hddq.restoid.ui.shared.ExclusionConflictWarningCard
@@ -318,16 +317,10 @@ internal fun RunTasksContent(
                         items = uiState.availablePresets,
                         key = { it.id }
                     ) { preset ->
-                        FilterChip(
+                        ExpressiveTagChip(
+                            label = preset.name,
                             selected = uiState.selectedPresetId == preset.id,
-                            onClick = { onSelectPreset(preset.id) },
-                            label = {
-                                Text(
-                                    text = preset.name,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
+                            onClick = { onSelectPreset(preset.id) }
                         )
                     }
                 }
