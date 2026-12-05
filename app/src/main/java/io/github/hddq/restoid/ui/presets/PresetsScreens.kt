@@ -856,13 +856,13 @@ fun AddEditPresetScreen(
         )
     }
 
-    if (state.showSharedTagsDialog) {
+    if (state.pendingSharedTagsAction != null) {
         AlertDialog(
             onDismissRequest = { viewModel.onDismissSharedTags() },
             title = { Text(stringResource(R.string.dialog_preset_shared_tags_title)) },
             text = { Text(stringResource(R.string.dialog_preset_shared_tags_message)) },
             confirmButton = {
-                TextButton(onClick = { viewModel.savePreset(allowSharedTags = true) }, shapes = ButtonDefaults.shapes()) {
+                TextButton(onClick = { viewModel.onConfirmSharedTags() }, shapes = ButtonDefaults.shapes()) {
                     Text(stringResource(R.string.action_save_anyway))
                 }
             },
