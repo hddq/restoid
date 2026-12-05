@@ -863,7 +863,7 @@ fun AddEditPresetScreen(
             text = { Text(stringResource(R.string.dialog_preset_shared_tags_message)) },
             confirmButton = {
                 TextButton(onClick = { viewModel.onConfirmSharedTags() }, shapes = ButtonDefaults.shapes()) {
-                    Text(stringResource(R.string.action_save_anyway))
+                    Text(stringResource(R.string.action_continue_anyway))
                 }
             },
             dismissButton = {

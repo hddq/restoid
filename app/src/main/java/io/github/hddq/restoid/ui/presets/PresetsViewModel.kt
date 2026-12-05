@@ -314,14 +314,14 @@ class PresetsViewModel(
         backupEnabled || customDirectories.isNotEmpty() || deviceData.anyEnabled()
 
     /** Returns true and shows the warning if another backup preset uses the same tag set. */
-    private fun warnIfTagsShared(preset: TaskPreset, action: SharedTagsAction): Boolean {
+    private suspend fun warnIfTagsShared(repoId: String, preset: TaskPreset, action: SharedTagsAction): Boolean {
         if (!preset.config.hasBackup()) return false
         val tags = BackupTagRules.sanitizeBackupTags(preset.config.backupTags).toSet()
-        val shared = _uiState.value.presets.any {
+        val shared = taskPresetRepository.getPresets(repoId).any {
             it.id != preset.id && it.config.hasBackup() &&
                 BackupTagRules.sanitizeBackupTags(it.config.backupTags).toSet() == tags
         }
-        if (shared) _addEditState.update { it.copy(pendingSharedTagsAction = action) }
+        if (shared) _addEditState.update { it.copy(pendingSharedTagsAction = action, isSaving = false) }
         return shared
     }
 
@@ -345,9 +345,9 @@ class PresetsViewModel(
         }
 
         val preset = buildPresetFromState(state)
-        if (!allowSharedTags && warnIfTagsShared(preset, SharedTagsAction.Save)) return
         viewModelScope.launch {
             _addEditState.update { it.copy(isSaving = true) }
+            if (!allowSharedTags && warnIfTagsShared(repoId, preset, SharedTagsAction.Save)) return@launch
             val saved = taskPresetRepository.savePreset(repoId, preset)
             if (saved == null) {
                 _addEditState.update { it.copy(isSaving = false) }
@@ -519,10 +519,10 @@ class PresetsViewModel(
             return
         }
         val needsSave = state.id == null || hasChanges(state)
-        if (needsSave && !allowSharedTags && warnIfTagsShared(preset, SharedTagsAction.RunNow)) return
 
         val sessionId = addEditSessionId
         viewModelScope.launch {
+            if (needsSave && !allowSharedTags && warnIfTagsShared(repoId, preset, SharedTagsAction.RunNow)) return@launch
             val presetToRun = if (needsSave) {
                 _addEditState.update { current ->
                     if (addEditSessionId == sessionId) current.copy(isSaving = true) else current
