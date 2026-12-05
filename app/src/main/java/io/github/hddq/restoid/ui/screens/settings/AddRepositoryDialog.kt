@@ -9,8 +9,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.FolderOpen
-import androidx.compose.material.icons.filled.Visibility
-import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material.icons.outlined.CloudDone
 import androidx.compose.material.icons.outlined.CloudOff
 import androidx.compose.material.icons.outlined.Settings
@@ -27,11 +25,11 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import io.github.hddq.restoid.R
 import io.github.hddq.restoid.data.AddRepositoryState
 import io.github.hddq.restoid.data.RepositoryBackendType
+import io.github.hddq.restoid.ui.components.PasswordTextField
 import io.github.hddq.restoid.ui.components.SshPrivateKeyField
 import io.github.hddq.restoid.ui.settings.AddRepoUiState
 import io.github.hddq.restoid.ui.settings.SftpAuthMethod
@@ -67,10 +65,6 @@ fun AddRepositoryDialog(
     onSelectPath: () -> Unit,
     hasStorageAccess: Boolean = true
 ) {
-    var repositoryPasswordVisible by remember { mutableStateOf(false) }
-    var sftpPasswordVisible by remember { mutableStateOf(false) }
-    var s3SecretAccessKeyVisible by remember { mutableStateOf(false) }
-    var restPasswordVisible by remember { mutableStateOf(false) }
     var backendExpanded by remember { mutableStateOf(false) }
     val isBusy = uiState.state is AddRepositoryState.Initializing
     val hasIncompleteRestCredentials =
@@ -384,10 +378,10 @@ fun AddRepositoryDialog(
                     }
                 }
 
-                OutlinedTextField(
+                PasswordTextField(
                     value = uiState.password,
                     onValueChange = onPasswordChange,
-                    label = { Text(stringResource(R.string.label_repository_password)) },
+                    label = stringResource(R.string.label_repository_password),
                     supportingText = {
                         val explanationRes = if (uiState.backendType == RepositoryBackendType.SFTP) {
                             R.string.repository_password_explanation
@@ -395,15 +389,6 @@ fun AddRepositoryDialog(
                             R.string.repository_password_explanation_general
                         }
                         Text(stringResource(explanationRes))
-                    },
-                    singleLine = true,
-                    visualTransformation = if (repositoryPasswordVisible) VisualTransformation.None else PasswordVisualTransformation(),
-                    trailingIcon = {
-                        val image = if (repositoryPasswordVisible) Icons.Filled.VisibilityOff else Icons.Filled.Visibility
-                        val description = if (repositoryPasswordVisible) stringResource(R.string.cd_hide_password) else stringResource(R.string.cd_show_password)
-                        IconButton(onClick = { repositoryPasswordVisible = !repositoryPasswordVisible }, enabled = !isBusy, shapes = IconButtonDefaults.shapes()) {
-                            Icon(imageVector = image, contentDescription = description)
-                        }
                     },
                     isError = uiState.state is AddRepositoryState.Error,
                     modifier = Modifier.fillMaxWidth(),
@@ -440,19 +425,10 @@ fun AddRepositoryDialog(
                     }
 
                     if (uiState.sftpAuthMethod == SftpAuthMethod.PASSWORD) {
-                        OutlinedTextField(
+                        PasswordTextField(
                             value = uiState.sftpPassword,
                             onValueChange = onSftpPasswordChange,
-                            label = { Text(stringResource(R.string.label_sftp_password)) },
-                            singleLine = true,
-                            visualTransformation = if (sftpPasswordVisible) VisualTransformation.None else PasswordVisualTransformation(),
-                            trailingIcon = {
-                                val image = if (sftpPasswordVisible) Icons.Filled.VisibilityOff else Icons.Filled.Visibility
-                                val description = if (sftpPasswordVisible) stringResource(R.string.cd_hide_password) else stringResource(R.string.cd_show_password)
-                                IconButton(onClick = { sftpPasswordVisible = !sftpPasswordVisible }, enabled = !isBusy, shapes = IconButtonDefaults.shapes()) {
-                                    Icon(imageVector = image, contentDescription = description)
-                                }
-                            },
+                            label = stringResource(R.string.label_sftp_password),
                             isError = uiState.state is AddRepositoryState.Error,
                             modifier = Modifier.fillMaxWidth(),
                             enabled = !isBusy
@@ -495,19 +471,10 @@ fun AddRepositoryDialog(
                         enabled = !isBusy
                     )
 
-                    OutlinedTextField(
+                    PasswordTextField(
                         value = uiState.restPassword,
                         onValueChange = onRestPasswordChange,
-                        label = { Text(stringResource(R.string.label_rest_password)) },
-                        singleLine = true,
-                        visualTransformation = if (restPasswordVisible) VisualTransformation.None else PasswordVisualTransformation(),
-                        trailingIcon = {
-                            val image = if (restPasswordVisible) Icons.Filled.VisibilityOff else Icons.Filled.Visibility
-                            val description = if (restPasswordVisible) stringResource(R.string.cd_hide_password) else stringResource(R.string.cd_show_password)
-                            IconButton(onClick = { restPasswordVisible = !restPasswordVisible }, enabled = !isBusy, shapes = IconButtonDefaults.shapes()) {
-                                Icon(imageVector = image, contentDescription = description)
-                            }
-                        },
+                        label = stringResource(R.string.label_rest_password),
                         isError = uiState.state is AddRepositoryState.Error,
                         modifier = Modifier.fillMaxWidth(),
                         enabled = !isBusy
@@ -525,19 +492,10 @@ fun AddRepositoryDialog(
                         enabled = !isBusy
                     )
 
-                    OutlinedTextField(
+                    PasswordTextField(
                         value = uiState.s3SecretAccessKey,
                         onValueChange = onS3SecretAccessKeyChange,
-                        label = { Text(stringResource(R.string.label_s3_secret_access_key)) },
-                        singleLine = true,
-                        visualTransformation = if (s3SecretAccessKeyVisible) VisualTransformation.None else PasswordVisualTransformation(),
-                        trailingIcon = {
-                            val image = if (s3SecretAccessKeyVisible) Icons.Filled.VisibilityOff else Icons.Filled.Visibility
-                            val description = if (s3SecretAccessKeyVisible) stringResource(R.string.cd_hide_password) else stringResource(R.string.cd_show_password)
-                            IconButton(onClick = { s3SecretAccessKeyVisible = !s3SecretAccessKeyVisible }, enabled = !isBusy, shapes = IconButtonDefaults.shapes()) {
-                                Icon(imageVector = image, contentDescription = description)
-                            }
-                        },
+                        label = stringResource(R.string.label_s3_secret_access_key),
                         isError = uiState.state is AddRepositoryState.Error,
                         modifier = Modifier.fillMaxWidth(),
                         enabled = !isBusy
