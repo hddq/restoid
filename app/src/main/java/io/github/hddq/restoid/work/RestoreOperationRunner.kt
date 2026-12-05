@@ -323,7 +323,7 @@ class RestoreOperationRunner(
                     if (resticOptionFlags.isNotEmpty()) append(resticOptionFlags).append(' ')
                     append("-r ")
                     append(shellQuote(selectedRepoPath)).append(' ')
-                    append("restore ").append(currentSnapshot.id).append(" --target ")
+                    append("restore ").append(shellQuote(currentSnapshot.id)).append(" --target ")
                     append(shellQuote(tempRestoreDir.absolutePath)).append(' ')
                     append("--exclude-xattr 'security.selinux' ")
                     append(includes)
@@ -433,7 +433,7 @@ class RestoreOperationRunner(
                             if (sessionId != null) {
                                 var allWritesSucceeded = true
                                 apkFiles.forEachIndexed { splitIndex, apkFile ->
-                                    val writeCmd = "pm install-write -S ${apkFile.length()} $sessionId '${splitIndex}_${apkFile.name}' '${apkFile.absolutePath}'"
+                                    val writeCmd = "pm install-write -S ${apkFile.length()} $sessionId ${shellQuote("${splitIndex}_${apkFile.name}")} ${shellQuote(apkFile.absolutePath)}"
                                     if (!Shell.cmd(writeCmd).exec().isSuccess) {
                                         allWritesSucceeded = false
                                         return@forEachIndexed
@@ -977,7 +977,7 @@ class RestoreOperationRunner(
             )
             onProgress(progressState)
 
-            tempRestoreDir.let { dir -> Shell.cmd("rm -rf '${dir.absolutePath}'").exec() }
+            tempRestoreDir.let { dir -> Shell.cmd("rm -rf ${shellQuote(dir.absolutePath)}").exec() }
             progressState = progressState.copy(stagePercentage = 1f, overallPercentage = 1f)
             onProgress(progressState)
             throwIfCancelled()
@@ -1052,7 +1052,7 @@ class RestoreOperationRunner(
                 operationLockManager.release()
             }
             passwordFile?.delete()
-            tempRestoreDir?.let { dir -> Shell.cmd("rm -rf '${dir.absolutePath}'").exec() }
+            tempRestoreDir?.let { dir -> Shell.cmd("rm -rf ${shellQuote(dir.absolutePath)}").exec() }
         }
 
         return finalResult
@@ -1153,7 +1153,7 @@ class RestoreOperationRunner(
         val dataMappings = mutableListOf<Pair<File, String>>()
         if (types.data) {
             val legacySource = File(tempRestoreDir, "data/data/$packageName")
-            if (Shell.cmd("[ -e '${legacySource.absolutePath}' ]").exec().isSuccess) {
+            if (Shell.cmd("[ -e ${shellQuote(legacySource.absolutePath)} ]").exec().isSuccess) {
                 dataMappings.add(legacySource to targetDestination)
             } else {
                 findRestoredProfilePackageDir(tempRestoreDir, "data/user", 2, packageName)?.let {
@@ -1192,8 +1192,8 @@ class RestoreOperationRunner(
         }
 
         for ((source, destination) in dataMappings) {
-            if (Shell.cmd("[ -e '${source.absolutePath}' ]").exec().isSuccess) {
-                Shell.cmd("mkdir -p '$destination'").exec()
+            if (Shell.cmd("[ -e ${shellQuote(source.absolutePath)} ]").exec().isSuccess) {
+                Shell.cmd("mkdir -p ${shellQuote(destination)}").exec()
                 val isPrivateAppData = destination.startsWith("/data/user/") || destination.startsWith("/data/user_de/")
                 if (isPrivateAppData) {
                     Shell.cmd("restorecon -F ${shellQuote(destination)}").exec()
