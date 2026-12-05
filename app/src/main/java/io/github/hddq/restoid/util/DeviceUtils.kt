@@ -2,9 +2,13 @@ package io.github.hddq.restoid.util
 
 import android.content.Context
 import android.os.Build
+import android.os.Process
 import android.provider.Settings
 
 object DeviceUtils {
+
+    // Android user ID of this process; equals hidden UserHandle.myUserId() (uid / PER_USER_RANGE).
+    fun currentUserId(): Int = Process.myUid() / 100_000
 
     /**
      * Retrieves the device's human-readable name or model to use as default restic hostname.

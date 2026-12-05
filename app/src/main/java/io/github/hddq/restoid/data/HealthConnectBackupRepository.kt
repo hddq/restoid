@@ -4,8 +4,8 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
-import android.os.Process
 import androidx.core.content.FileProvider
+import io.github.hddq.restoid.util.DeviceUtils
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.awaitCancellation
@@ -61,7 +61,7 @@ class HealthConnectBackupRepository(
         context.revokeUriPermission(SYSTEM_SERVER_PACKAGE, Uri.parse(uri), flags)
     },
     private val isEnvironmentSupported: () -> Boolean = ::isSupportedEnvironment,
-    private val userIdProvider: () -> Int = ::currentAndroidUserId
+    private val userIdProvider: () -> Int = DeviceUtils::currentUserId
 ) {
 
     private val currentUserId: Int
@@ -325,7 +325,6 @@ class HealthConnectBackupRepository(
     }
 
     companion object {
-        private const val PER_USER_RANGE = 100_000
         private const val SYSTEM_SERVER_PACKAGE = "android"
         private val prettyJson = Json { prettyPrint = true }
 
@@ -344,12 +343,10 @@ class HealthConnectBackupRepository(
         const val HEALTH_CONNECT_RELATIVE_STAGING_PATH = "device-data/health-connect"
         internal const val HEALTH_CONNECT_TRANSFER_RELATIVE_PATH = "device-data/health-connect-transfer"
 
-        fun currentAndroidUserId(): Int = Process.myUid() / PER_USER_RANGE
-
         fun isSupportedSdk(): Boolean = Build.VERSION.SDK_INT >= MIN_SUPPORTED_SDK
 
         fun isSupportedEnvironment(): Boolean =
-            isSupportedSdk() && currentAndroidUserId() == 0
+            isSupportedSdk() && DeviceUtils.currentUserId() == 0
 
         internal fun zipSingleEntry(
             sourceFile: File,

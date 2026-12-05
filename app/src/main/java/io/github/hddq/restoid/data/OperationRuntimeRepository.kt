@@ -3,12 +3,12 @@ package io.github.hddq.restoid.data
 import android.content.Context
 import io.github.hddq.restoid.R
 import io.github.hddq.restoid.ui.shared.OperationProgress
+import io.github.hddq.restoid.util.LenientJson
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
-import kotlinx.serialization.json.Json
 
 data class OperationRuntimeState(
     val operationType: OperationType? = null,
@@ -21,7 +21,6 @@ data class OperationRuntimeState(
 class OperationRuntimeRepository(context: Context) {
     private val appContext = context.applicationContext
     private val prefs = appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-    private val json = Json { ignoreUnknownKeys = true }
 
     private val _state = MutableStateFlow(loadState())
     val state = _state.asStateFlow()
@@ -114,14 +113,14 @@ class OperationRuntimeRepository(context: Context) {
 
     private fun loadState(): OperationRuntimeState {
         val encoded = prefs.getString(KEY_STATE, null) ?: return OperationRuntimeState()
-        return runCatching { json.decodeFromString<PersistedState>(encoded).toRuntimeState() }
+        return runCatching { LenientJson.decodeFromString<PersistedState>(encoded).toRuntimeState() }
             .getOrElse { OperationRuntimeState() }
     }
 
     private fun updateState(newState: OperationRuntimeState, persist: Boolean = true) {
         _state.value = newState
         if (!persist) return
-        val encoded = runCatching { json.encodeToString(PersistedState.fromRuntimeState(newState)) }.getOrNull()
+        val encoded = runCatching { LenientJson.encodeToString(PersistedState.fromRuntimeState(newState)) }.getOrNull()
         if (encoded == null) {
             prefs.edit().remove(KEY_STATE).apply()
             return

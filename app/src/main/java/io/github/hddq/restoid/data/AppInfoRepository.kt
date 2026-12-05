@@ -8,11 +8,11 @@ import android.content.pm.PackageManager
 import android.content.pm.PermissionInfo
 import android.os.Build
 import io.github.hddq.restoid.model.AppInfo
+import io.github.hddq.restoid.util.LenientJson
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import kotlinx.serialization.json.Json
 import java.io.File
 
 /**
@@ -28,10 +28,6 @@ class AppInfoRepository(private val context: Context) {
     private val diskCache = mutableMapOf<String, CachedAppInfo>()
 
     private val cacheFile = File(context.filesDir, "app_info_cache.json")
-    private val json = Json {
-        ignoreUnknownKeys = true
-        prettyPrint = false // Use false for smaller file size
-    }
     private val cacheMutex = Mutex()
     private var isDiskCacheLoaded = false
 
@@ -42,7 +38,7 @@ class AppInfoRepository(private val context: Context) {
         try {
             val content = cacheFile.readText()
             if (content.isNotBlank()) {
-                val cachedItems = json.decodeFromString<Map<String, CachedAppInfo>>(content)
+                val cachedItems = LenientJson.decodeFromString<Map<String, CachedAppInfo>>(content)
                 diskCache.putAll(cachedItems)
             }
         } catch (e: Exception) {
@@ -54,7 +50,7 @@ class AppInfoRepository(private val context: Context) {
     private suspend fun saveCacheToDisk() = cacheMutex.withLock {
         withContext(Dispatchers.IO) {
             try {
-                val content = json.encodeToString(diskCache)
+                val content = LenientJson.encodeToString(diskCache)
                 cacheFile.writeText(content)
             } catch (e: Exception) {
                 // Handle serialization/write error, e.g., log it.

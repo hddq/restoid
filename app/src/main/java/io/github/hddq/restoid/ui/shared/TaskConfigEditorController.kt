@@ -24,6 +24,7 @@ import io.github.hddq.restoid.model.CalendarInfo
 import io.github.hddq.restoid.model.ContactAccountInfo
 import io.github.hddq.restoid.model.CustomDirectory
 import io.github.hddq.restoid.model.MaintenanceConfig
+import io.github.hddq.restoid.util.DeviceUtils
 import io.github.hddq.restoid.util.StorageUtils
 import io.github.hddq.restoid.work.BackupWorkRequest
 import io.github.hddq.restoid.work.DeviceDataBackupSelection
@@ -1393,9 +1394,7 @@ class TaskConfigEditorController(
 
         val effectiveBackupTypes = state.backupTypes.toSelection()
         val appBackupTypes = state.appBackupTypes.mapValues { it.value.toSelection() }
-        val currentUserId = runCatching {
-            android.os.UserHandle::class.java.getMethod("myUserId").invoke(null) as Int
-        }.getOrElse { android.os.Process.myUid() / 100000 }
+        val currentUserId = DeviceUtils.currentUserId()
 
         val dummyRequest = BackupWorkRequest(
             repositoryKey = "",

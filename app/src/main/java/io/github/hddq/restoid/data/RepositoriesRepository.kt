@@ -13,12 +13,13 @@ import io.github.hddq.restoid.util.isValidResticOptionName
 import io.github.hddq.restoid.util.resticCacheDir
 import io.github.hddq.restoid.util.shellQuote
 import io.github.hddq.restoid.work.isRemoteBackend
+import io.github.hddq.restoid.util.LenientJson
+import io.github.hddq.restoid.util.PrettyLenientJson
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.encodeToString
-import kotlinx.serialization.json.Json
 import java.io.File
 import java.security.MessageDigest
 import java.util.Base64
@@ -78,12 +79,10 @@ class RepositoriesRepository(
     private val _selectedRepository = MutableStateFlow<String?>(null)
     val selectedRepository = _selectedRepository.asStateFlow()
 
-    private val json = Json { ignoreUnknownKeys = true }
-
     private fun readStoredRepositories(): List<LocalRepository> {
         return prefs.getStringSet(REPOS_KEY, emptySet()).orEmpty().mapNotNull { jsonString ->
             try {
-                json.decodeFromString<LocalRepository>(jsonString)
+                LenientJson.decodeFromString<LocalRepository>(jsonString)
             } catch (_: Exception) {
                 null
             }
@@ -383,7 +382,7 @@ class RepositoriesRepository(
         val currentJsonSet = prefs.getStringSet(REPOS_KEY, emptySet())?.toMutableSet() ?: mutableSetOf()
         val repoToRemoveJson = currentJsonSet.find {
             try {
-                val decoded = json.decodeFromString<LocalRepository>(it)
+                val decoded = LenientJson.decodeFromString<LocalRepository>(it)
                 repositoryKey(decoded) == key
             } catch (_: Exception) {
                 false
@@ -1047,8 +1046,6 @@ class RepositoriesRepository(
                         if (!it.exists()) it.mkdirs()
                     }
                     val latestMetadataFile = File(repoMetadataDir, "${latestBackupSnapshot.id}.json")
-                    val jsonPretty = Json { prettyPrint = true; ignoreUnknownKeys = true }
-
                     if (!latestMetadataFile.exists()) {
                         resticRepository.recoverMetadataFromSnapshot(
                             repoPath = repoPath,
@@ -1057,11 +1054,11 @@ class RepositoriesRepository(
                             environmentVariables = environmentVariables,
                             resticOptions = resticOptions
                         ).onSuccess { recovered ->
-                            latestMetadataFile.writeText(jsonPretty.encodeToString(io.github.hddq.restoid.model.RestoidMetadata.serializer(), recovered))
+                            latestMetadataFile.writeText(PrettyLenientJson.encodeToString(io.github.hddq.restoid.model.RestoidMetadata.serializer(), recovered))
                         }
                     } else {
                         runCatching {
-                            val existing = json.decodeFromString<io.github.hddq.restoid.model.RestoidMetadata>(latestMetadataFile.readText())
+                            val existing = LenientJson.decodeFromString<io.github.hddq.restoid.model.RestoidMetadata>(latestMetadataFile.readText())
                             val needsSizes = existing.apps.values.any {
                                 it.size == 0L && it.detailedSizes.isEmpty() && it.types.any { type ->
                                     type !in io.github.hddq.restoid.model.AppMetadata.METADATA_ONLY_BACKUP_TYPES
@@ -1076,7 +1073,7 @@ class RepositoriesRepository(
                                     environmentVariables = environmentVariables,
                                     resticOptions = resticOptions
                                 ).onSuccess { updated ->
-                                    latestMetadataFile.writeText(jsonPretty.encodeToString(io.github.hddq.restoid.model.RestoidMetadata.serializer(), updated))
+                                    latestMetadataFile.writeText(PrettyLenientJson.encodeToString(io.github.hddq.restoid.model.RestoidMetadata.serializer(), updated))
                                 }
                             }
                         }
@@ -1210,7 +1207,7 @@ class RepositoriesRepository(
 
     private fun saveRepository(repository: LocalRepository) {
         val currentJsonSet = prefs.getStringSet(REPOS_KEY, emptySet())?.toMutableSet() ?: mutableSetOf()
-        val repoJson = json.encodeToString(repository)
+        val repoJson = LenientJson.encodeToString(repository)
         currentJsonSet.add(repoJson)
         prefs.edit().putStringSet(REPOS_KEY, currentJsonSet).apply()
     }

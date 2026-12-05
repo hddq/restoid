@@ -3,7 +3,6 @@ package io.github.hddq.restoid.work
 import android.content.Context
 import android.os.Build
 import android.os.SystemClock
-import android.os.UserHandle
 import android.util.Log
 import com.topjohnwu.superuser.CallbackList
 import com.topjohnwu.superuser.Shell
@@ -24,6 +23,7 @@ import io.github.hddq.restoid.data.SpecialPermissionsManager
 import io.github.hddq.restoid.data.SsaidManager
 import io.github.hddq.restoid.data.WifiNetworksBackupRepository
 import io.github.hddq.restoid.ui.shared.OperationProgress
+import io.github.hddq.restoid.util.DeviceUtils
 import io.github.hddq.restoid.util.ResticOutputParser
 import io.github.hddq.restoid.util.buildCustomDirectoryRestoreCommand
 import io.github.hddq.restoid.util.buildCustomFileRestoreCommand
@@ -294,7 +294,7 @@ class RestoreOperationRunner(
                         val apkFiles = restoredContentDir?.walk()?.filter { it.isFile && it.extension == "apk" }?.toList() ?: emptyList()
 
                         if (apkFiles.isNotEmpty()) {
-                            val targetUserId = getCurrentUserId()
+                            val targetUserId = DeviceUtils.currentUserId()
                             val installCreateCommands = buildInstallCreateCommands(
                                 targetUserId = targetUserId,
                                 allowDowngrade = request.allowDowngrade,
@@ -378,7 +378,7 @@ class RestoreOperationRunner(
                         } else {
                             null
                         }
-                        val currentUserId = getCurrentUserId()
+                        val currentUserId = DeviceUtils.currentUserId()
                         val installed = isPackageInstalled(packageName)
 
                         if (!restoreMetadataGrant(
@@ -644,7 +644,7 @@ class RestoreOperationRunner(
             // device data) so final UIDs exist and the window before reboot is as narrow as possible.
             if (pendingSsaidRestores.isNotEmpty()) {
                 throwIfCancelled()
-                val ssaidResult = SsaidManager(context).restoreSsaids(getCurrentUserId(), pendingSsaidRestores)
+                val ssaidResult = SsaidManager(context).restoreSsaids(DeviceUtils.currentUserId(), pendingSsaidRestores)
                 ssaidRestoredCount = ssaidResult.restoredPackages.size
 
                 for ((pkg, reason) in ssaidResult.failuresByPackage) {
@@ -780,14 +780,6 @@ class RestoreOperationRunner(
         val snapshots = snapshotsResult.getOrNull() ?: return null
         return snapshots.find { it.id == request.snapshotId } ?: snapshots.find { it.id.startsWith(request.snapshotId) }
     }
-    private fun getCurrentUserId(): Int {
-        return try {
-            UserHandle::class.java.getMethod("myUserId").invoke(null) as Int
-        } catch (_: Exception) {
-            android.os.Process.myUid() / 100000
-        }
-    }
-
     private fun ceDataPath(userId: Int, packageName: String) = "/data/user/$userId/$packageName"
 
     private fun deDataPath(userId: Int, packageName: String) = "/data/user_de/$userId/$packageName"
@@ -843,7 +835,7 @@ class RestoreOperationRunner(
     ): Boolean {
         var allSucceeded = true
 
-        val currentUserId = getCurrentUserId()
+        val currentUserId = DeviceUtils.currentUserId()
         val targetDestination = ceDataPath(currentUserId, packageName)
         val ownerResult = Shell.cmd("stat -c '%u:%g' ${shellQuote(targetDestination)}").exec()
         if (!ownerResult.isSuccess || ownerResult.out.isEmpty()) return false
@@ -1025,7 +1017,7 @@ class RestoreOperationRunner(
         if (permissions.isEmpty()) return emptyList()
 
         val failures = mutableListOf<String>()
-        val currentUserId = getCurrentUserId()
+        val currentUserId = DeviceUtils.currentUserId()
         permissions.forEach { permission ->
             val result = Shell.cmd("pm grant --user $currentUserId ${shellQuote(packageName)} ${shellQuote(permission)}").exec()
             if (!result.isSuccess) {
