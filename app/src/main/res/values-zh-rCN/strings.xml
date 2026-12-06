@@ -92,6 +92,8 @@
     <string name="device_data_contacts_not_in_snapshot">此快照中未包含</string>
     <string name="device_data_call_logs">通话记录</string>
     <string name="device_data_call_logs_permission_required">需要通话记录访问权限</string>
+    <string name="device_data_sms">SMS</string>
+    <string name="device_data_sms_permission_required">SMS permission required</string>
     <string name="device_data_permissions_required">需要权限</string>
     <string name="device_data_not_in_snapshot">此快照中未包含</string>
     <string name="device_data_none_selected">未选择任何项目</string>
@@ -104,6 +106,10 @@
         <item quantity="other">%1$d 条通话记录</item>
     </plurals>
     <string name="device_data_call_logs_count_size">%1$s - 大小：%2$s</string>
+    <plurals name="device_data_sms_count">
+        <item quantity="other">%1$d messages</item>
+    </plurals>
+    <string name="device_data_sms_count_size">%1$s - 大小：%2$s</string>
     <string name="device_data_health_connect">健康数据共享</string>
     <string name="device_data_health_connect_root_required">需要 Root 权限</string>
     <string name="device_data_health_connect_android_14_required">需要 Android 14 或更高版本</string>
@@ -153,6 +159,13 @@
     <string name="settings_category_lineage_extras_desc">Status bar clock/battery, traffic monitor, buttons, LiveDisplay, and charging control</string>
     <string name="error_privileged_access_required">Root or Shizuku access is required.</string>
     <string name="summary_privileged_access_required">Root or Shizuku access required</string>
+    <string name="dialog_missing_permissions_title">Missing permissions</string>
+    <string name="dialog_missing_permissions_skip_message">Some selected items cannot run because required permissions or access are missing:</string>
+    <string name="dialog_missing_permissions_blocked_message">Cannot run because required permissions or access are missing:</string>
+    <string name="dialog_missing_permissions_item_format">• %1$s — %2$s</string>
+    <string name="action_skip_and_run">Skip &amp; run</string>
+    <string name="action_skip_and_restore">Skip &amp; restore</string>
+    <string name="permission_reason_all_files_access">需要所有文件访问权限</string>
     <string name="error_android_settings_none_selected">Select at least one Android settings category to back up.</string>
     <string name="summary_android_settings_none_selected">No settings categories selected</string>
     <string name="restore_error_android_settings_none_selected">Select at least one Android settings category to restore.</string>
@@ -229,6 +242,9 @@
     <string name="summary_health_connect_root_required">请授予 Root 权限后重试。</string>
     <string name="error_call_logs_read_permission_restore_required">恢复通话记录需要 READ_CALL_LOG 权限。</string>
     <string name="error_call_logs_write_permission_required">恢复通话记录需要通话记录访问权限。</string>
+    <string name="error_sms_read_permission_required">SMS permission is required to back up SMS messages.</string>
+    <string name="summary_sms_read_permission_required">Grant SMS permission, then try again.</string>
+    <string name="error_sms_default_app_required">Restoid must be set as the default SMS app to restore SMS messages.</string>
     <string name="error_calendar_read_permission_required">备份日历需要日历访问权限。</string>
     <string name="summary_calendar_read_permission_required">请授予日历访问权限后重试。</string>
     <string name="error_calendar_none_selected">未选择要备份的日历。</string>
@@ -513,6 +529,8 @@
     <string name="permissions_contacts_description">可选。备份和恢复联系人需要此权限。</string>
     <string name="permissions_call_logs_title">通话记录</string>
     <string name="permissions_call_logs_description">可选。备份和恢复通话记录需要此权限。</string>
+    <string name="permissions_sms_title">SMS</string>
+    <string name="permissions_sms_description">Optional. Needed to back up SMS messages.</string>
     <string name="permissions_calendar_title">日历</string>
     <string name="permissions_calendar_description">可选。备份和恢复日历需要此权限。</string>
     <string name="action_check_again">重新检查</string>
@@ -668,6 +686,13 @@
     <string name="restore_failure_contacts_selection_not_found">此快照中未找到任何选中的联系人账号。</string>
     <string name="restore_failure_call_logs">%1$d 条通话记录恢复失败。</string>
     <string name="restore_failure_call_logs_missing">快照中未找到通话记录备份数据。</string>
+    <string name="restore_failure_messages">Failed to restore %1$d messages.</string>
+    <string name="restore_failure_messages_missing">Messages backup data not found in snapshot.</string>
+    <string name="action_continue">Continue</string>
+    <string name="dialog_default_sms_restore_title">Set Restoid as default SMS app?</string>
+    <string name="dialog_default_sms_restore_message">Android requires Restoid to temporarily be your default SMS app to restore messages. Switch back to your messaging app after restore completes.</string>
+    <string name="notification_default_sms_warning_title">Restoid is still your default SMS app</string>
+    <string name="notification_default_sms_warning_body">Tap to open Default apps settings and switch back to your messaging app.</string>
     <string name="restore_failure_calendar">%1$d 个日程恢复失败。</string>
     <string name="restore_failure_calendar_missing">快照中未找到日历备份数据。</string>
     <string name="restore_failure_health_connect">%1$d 条健康数据共享记录恢复失败。</string>
@@ -725,6 +750,8 @@
     <string name="channel_successful_description">当备份或恢复成功完成时发出提醒。</string>
     <string name="channel_failed_operations">失败操作</string>
     <string name="channel_failed_description">当备份或恢复操作失败或遇到错误时发出提醒。</string>
+    <string name="channel_warnings">Warnings</string>
+    <string name="channel_warnings_description">Alerts when Restoid needs you to take action, such as switching the default SMS app back.</string>
     <plurals name="notification_files_progress">
         <item quantity="other">%1$d/%2$d 个文件</item>
     </plurals>
