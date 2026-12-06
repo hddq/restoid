@@ -60,6 +60,7 @@ data class TaskConfigEditorState(
     val isLoadingContactAccounts: Boolean = false,
     val callLogsBackupEnabled: Boolean = false,
     val messagesBackupEnabled: Boolean = false,
+    val includeMmsBackup: Boolean = true,
     val calendarBackupEnabled: Boolean = false,
     val selectAllCalendars: Boolean = true,
     val selectedCalendarKeys: Set<String> = emptySet(),
@@ -150,7 +151,7 @@ fun inspectTaskExecutionPermissions(
     val messagesBlocked = config.deviceData.messages && !permissions.hasReadSms
     if (messagesBlocked) {
         blocked += SkippedTaskItem(
-            itemLabel = stringFor(R.string.device_data_sms),
+            itemLabel = stringFor(R.string.device_data_messages),
             reason = stringFor(R.string.device_data_sms_permission_required)
         )
     }
@@ -289,6 +290,7 @@ fun TaskConfigEditorState.toRunTasksConfig(): RunTasksConfig {
             selectedContactAccountKeys = selectedContactAccountKeys,
             callLogs = deviceDataBackupEnabled && callLogsBackupEnabled,
             messages = deviceDataBackupEnabled && messagesBackupEnabled,
+            includeMms = includeMmsBackup,
             calendar = deviceDataBackupEnabled && calendarBackupEnabled,
             selectAllCalendars = selectAllCalendars,
             selectedCalendarKeys = selectedCalendarKeys,
@@ -398,6 +400,7 @@ fun TaskConfigEditorState.withAppliedRunTasksConfig(
         selectedContactAccountKeys = config.deviceData.selectedContactAccountKeys,
         callLogsBackupEnabled = config.deviceData.callLogs,
         messagesBackupEnabled = config.deviceData.messages,
+        includeMmsBackup = config.deviceData.includeMms,
         calendarBackupEnabled = config.deviceData.calendar,
         selectAllCalendars = config.deviceData.selectAllCalendars,
         selectedCalendarKeys = config.deviceData.selectedCalendarKeys,
@@ -430,6 +433,7 @@ fun hasTaskConfigChanges(
         current.selectedContactAccountKeys != initial.selectedContactAccountKeys ||
         current.callLogsBackupEnabled != initial.callLogsBackupEnabled ||
         current.messagesBackupEnabled != initial.messagesBackupEnabled ||
+        current.includeMmsBackup != initial.includeMmsBackup ||
         current.calendarBackupEnabled != initial.calendarBackupEnabled ||
         current.selectAllCalendars != initial.selectAllCalendars ||
         current.selectedCalendarKeys != initial.selectedCalendarKeys ||
@@ -781,6 +785,10 @@ class TaskConfigEditorController(
 
     fun setMessagesBackupEnabled(enabled: Boolean) {
         mutateConfig { it.copy(messagesBackupEnabled = enabled) }
+    }
+
+    fun setIncludeMmsBackup(includeMms: Boolean) {
+        mutateConfig { it.copy(includeMmsBackup = includeMms) }
     }
 
     fun setCalendarBackupEnabled(enabled: Boolean) {

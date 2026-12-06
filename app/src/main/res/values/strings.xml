@@ -102,6 +102,11 @@
     <string name="device_data_call_logs">Call Logs</string>
     <string name="device_data_call_logs_permission_required">Call logs permission required</string>
     <string name="device_data_sms">SMS</string>
+    <string name="device_data_messages">SMS &amp; MMS</string>
+    <string name="device_data_messages_include_mms">Include MMS</string>
+    <string name="device_data_messages_include_mms_description">Back up multimedia messages and attachments</string>
+    <string name="device_data_messages_include_mms_subtitle">SMS &amp; MMS</string>
+    <string name="device_data_messages_sms_only_subtitle">SMS only</string>
     <string name="device_data_sms_permission_required">SMS permission required</string>
     <string name="device_data_permissions_required">Permissions required</string>
     <string name="device_data_not_in_snapshot">Not included in this snapshot</string>
@@ -118,9 +123,14 @@
     </plurals>
     <string name="device_data_call_logs_count_size">%1$s - Size: %2$s</string>
     <plurals name="device_data_sms_count">
-        <item quantity="one">%1$d message</item>
-        <item quantity="other">%1$d messages</item>
+        <item quantity="one">%1$d SMS</item>
+        <item quantity="other">%1$d SMS</item>
     </plurals>
+    <plurals name="device_data_mms_count">
+        <item quantity="one">%1$d MMS</item>
+        <item quantity="other">%1$d MMS</item>
+    </plurals>
+    <string name="device_data_messages_sms_mms_count">%1$s, %2$s</string>
     <string name="device_data_sms_count_size">%1$s - Size: %2$s</string>
     <string name="device_data_health_connect">Health Connect</string>
     <string name="device_data_health_connect_root_required">Root access required</string>

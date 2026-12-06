@@ -1192,7 +1192,7 @@ internal fun SnapshotItem(
                     }
                     if (hasContacts) addDeviceBadge(Icons.Outlined.Contacts, R.string.device_data_contacts)
                     if (hasCallLogs) addDeviceBadge(Icons.Outlined.Call, R.string.device_data_call_logs)
-                    if (hasMessages) addDeviceBadge(Icons.Outlined.Sms, R.string.device_data_sms)
+                    if (hasMessages) addDeviceBadge(Icons.Outlined.Sms, R.string.device_data_messages)
                     if (hasCalendar) addDeviceBadge(Icons.Outlined.CalendarMonth, R.string.device_data_calendar)
                     if (hasHealthConnect) addDeviceBadge(Icons.Outlined.MonitorHeart, R.string.device_data_health_connect)
                     if (hasAndroidSettings) addDeviceBadge(Icons.Outlined.Tune, R.string.device_data_android_settings)

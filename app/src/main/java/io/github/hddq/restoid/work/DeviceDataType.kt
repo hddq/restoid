@@ -20,7 +20,7 @@ enum class DeviceDataType(
 ) {
     CONTACTS(ContactsBackupRepository.CONTACTS_RELATIVE_STAGING_PATH, ContactsBackupRepository.CONTACTS_FILE_NAME, R.string.device_data_contacts, R.string.restore_failure_contacts_missing, true),
     CALL_LOGS(CallLogsBackupRepository.CALL_LOGS_RELATIVE_STAGING_PATH, CallLogsBackupRepository.CALL_LOGS_FILE_NAME, R.string.device_data_call_logs, R.string.restore_failure_call_logs_missing, true),
-    MESSAGES(MessagesBackupRepository.MESSAGES_RELATIVE_STAGING_PATH, MessagesBackupRepository.MESSAGES_FILE_NAME, R.string.device_data_sms, R.string.restore_failure_messages_missing, true),
+    MESSAGES(MessagesBackupRepository.MESSAGES_RELATIVE_STAGING_PATH, MessagesBackupRepository.MESSAGES_FILE_NAME, R.string.device_data_messages, R.string.restore_failure_messages_missing, true),
     CALENDAR(CalendarBackupRepository.CALENDAR_RELATIVE_STAGING_PATH, CalendarBackupRepository.CALENDAR_FILE_NAME, R.string.device_data_calendar, R.string.restore_failure_calendar_missing, true),
     HEALTH_CONNECT(HealthConnectBackupRepository.HEALTH_CONNECT_RELATIVE_STAGING_PATH, HealthConnectBackupRepository.HEALTH_CONNECT_MANIFEST_FILE_NAME, R.string.device_data_health_connect, R.string.restore_failure_health_connect_missing, true),
     ANDROID_SETTINGS(AndroidSettingsBackupRepository.SETTINGS_RELATIVE_STAGING_PATH, AndroidSettingsBackupRepository.SETTINGS_FILE_NAME, R.string.device_data_android_settings, R.string.restore_failure_android_settings_missing, false),

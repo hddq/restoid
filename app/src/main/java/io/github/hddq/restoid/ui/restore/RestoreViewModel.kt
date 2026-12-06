@@ -147,6 +147,7 @@ data class RestoreUiState(
     val restoreContactsEnabled: Boolean = false,
     val restoreCallLogsEnabled: Boolean = false,
     val restoreMessagesEnabled: Boolean = false,
+    val restoreIncludeMms: Boolean = true,
     val restoreCalendarEnabled: Boolean = false,
     val restoreHealthConnectEnabled: Boolean = false,
     val restoreAndroidSettingsEnabled: Boolean = false,
@@ -369,6 +370,7 @@ class RestoreViewModel(
                 restoreContactsEnabled = deviceData?.contacts != null,
                 restoreCallLogsEnabled = deviceData?.callLogs != null,
                 restoreMessagesEnabled = deviceData?.messages != null,
+                restoreIncludeMms = (deviceData?.messages?.mmsCount ?: 0) > 0,
                 restoreCalendarEnabled = deviceData?.calendar != null,
                 restoreHealthConnectEnabled = healthConnectEnabled,
                 restoreAndroidSettingsEnabled = androidSettingsEnabled,
@@ -398,6 +400,7 @@ class RestoreViewModel(
     fun setRestoreContactsEnabled(enabled: Boolean) = _uiState.update { it.copy(restoreContactsEnabled = enabled) }
     fun setRestoreCallLogsEnabled(enabled: Boolean) = _uiState.update { it.copy(restoreCallLogsEnabled = enabled) }
     fun setRestoreMessagesEnabled(enabled: Boolean) = _uiState.update { it.copy(restoreMessagesEnabled = enabled) }
+    fun setRestoreIncludeMms(includeMms: Boolean) = _uiState.update { it.copy(restoreIncludeMms = includeMms) }
     fun setRestoreCalendarEnabled(enabled: Boolean) = _uiState.update { it.copy(restoreCalendarEnabled = enabled) }
     fun setRestoreHealthConnectEnabled(enabled: Boolean) = _uiState.update { it.copy(restoreHealthConnectEnabled = enabled) }
     fun setRestoreAndroidSettingsEnabled(enabled: Boolean) = _uiState.update { it.copy(restoreAndroidSettingsEnabled = enabled) }
@@ -903,6 +906,7 @@ class RestoreViewModel(
                 selectedContactAccountKeys = if (s.contactAccounts.selectAll) emptySet() else s.contactAccounts.selectedKeys,
                 callLogs = restoreCallLogs,
                 messages = restoreMessages,
+                includeMms = s.restoreIncludeMms,
                 calendar = restoreCalendar,
                 selectAllCalendars = s.calendars.selectAll,
                 selectedCalendarKeys = if (s.calendars.selectAll) emptySet() else s.calendars.selectedKeys,

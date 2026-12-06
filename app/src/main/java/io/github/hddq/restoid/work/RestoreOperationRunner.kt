@@ -608,6 +608,7 @@ class RestoreOperationRunner(
                         ).let { listOf(failure(it.failedCount, R.string.restore_failure_call_logs)) }
                         DeviceDataType.MESSAGES -> messagesBackupRepository.importMessages(
                             inputDir = sourceDir,
+                            includeMms = request.deviceData.includeMms,
                             shouldStop = shouldStop,
                             onMessageProcessed = onItemProcessed
                         ).let { listOf(failure(it.failedCount, R.string.restore_failure_messages)) }

@@ -108,6 +108,7 @@ import io.github.hddq.restoid.ui.restore.RestoreViewModel
 import io.github.hddq.restoid.ui.shared.AndroidSettingsOptionsBottomSheet
 import io.github.hddq.restoid.ui.shared.CalendarOptionsBottomSheet
 import io.github.hddq.restoid.ui.shared.ContactsOptionsBottomSheet
+import io.github.hddq.restoid.ui.shared.MessagesOptionsBottomSheet
 import io.github.hddq.restoid.ui.shared.MissingPermissionsDialog
 import io.github.hddq.restoid.ui.shared.TaskRow
 import io.github.hddq.restoid.ui.shared.rememberPermissionsMap
@@ -311,7 +312,7 @@ fun RestoreScreen(
                         )
                     }
                     if (callLogsActive) add(formatCallLogsSummary(context, uiState.callLogsMetadata!!))
-                    if (messagesActive) add(formatMessagesSummary(context, uiState.messagesMetadata!!))
+                    if (messagesActive) add(formatMessagesSummary(context, uiState.messagesMetadata!!, uiState.restoreIncludeMms))
                     if (calendarActive) {
                         add(
                             formatRestoreCalendarSubtitle(
@@ -625,6 +626,7 @@ fun RestoreDeviceDataConfigScreen(
         restoreContactsEnabled = uiState.restoreContactsEnabled,
         restoreCallLogsEnabled = uiState.restoreCallLogsEnabled,
         restoreMessagesEnabled = uiState.restoreMessagesEnabled,
+        restoreIncludeMms = uiState.restoreIncludeMms,
         restoreCalendarEnabled = uiState.restoreCalendarEnabled,
         restoreHealthConnectEnabled = uiState.restoreHealthConnectEnabled,
         restoreAndroidSettingsEnabled = uiState.restoreAndroidSettingsEnabled,
@@ -647,6 +649,7 @@ fun RestoreDeviceDataConfigScreen(
         onContactsEnabledChange = viewModel::setRestoreContactsEnabled,
         onCallLogsEnabledChange = viewModel::setRestoreCallLogsEnabled,
         onMessagesEnabledChange = viewModel::setRestoreMessagesEnabled,
+        onIncludeMmsChange = viewModel::setRestoreIncludeMms,
         onCalendarEnabledChange = viewModel::setRestoreCalendarEnabled,
         onHealthConnectEnabledChange = viewModel::setRestoreHealthConnectEnabled,
         onAndroidSettingsEnabledChange = viewModel::setRestoreAndroidSettingsEnabled,
@@ -684,6 +687,7 @@ internal fun RestoreDeviceDataConfigContent(
     restoreContactsEnabled: Boolean,
     restoreCallLogsEnabled: Boolean,
     restoreMessagesEnabled: Boolean = false,
+    restoreIncludeMms: Boolean = true,
     restoreCalendarEnabled: Boolean,
     restoreHealthConnectEnabled: Boolean = false,
     restoreAndroidSettingsEnabled: Boolean = false,
@@ -706,6 +710,7 @@ internal fun RestoreDeviceDataConfigContent(
     onContactsEnabledChange: (Boolean) -> Unit = {},
     onCallLogsEnabledChange: (Boolean) -> Unit = {},
     onMessagesEnabledChange: (Boolean) -> Unit = {},
+    onIncludeMmsChange: (Boolean) -> Unit = {},
     onCalendarEnabledChange: (Boolean) -> Unit = {},
     onHealthConnectEnabledChange: (Boolean) -> Unit = {},
     onAndroidSettingsEnabledChange: (Boolean) -> Unit = {},
@@ -728,6 +733,7 @@ internal fun RestoreDeviceDataConfigContent(
 ) {
     val context = LocalContext.current
     var showContactsOptionsSheet by rememberSaveable { mutableStateOf(false) }
+    var showMessagesOptionsSheet by rememberSaveable { mutableStateOf(false) }
     var showCalendarOptionsSheet by rememberSaveable { mutableStateOf(false) }
     var showAndroidSettingsOptionsSheet by rememberSaveable { mutableStateOf(false) }
 
@@ -758,9 +764,10 @@ internal fun RestoreDeviceDataConfigContent(
 
     val messagesAvailable = messagesMetadata != null
     val messagesChecked = messagesAvailable && restoreMessagesEnabled
+    val hasMmsInSnapshot = (messagesMetadata?.mmsCount ?: 0) > 0
     val messagesSubtitle = when {
         messagesMetadata == null -> stringResource(R.string.device_data_not_in_snapshot)
-        else -> formatMessagesSummary(context, messagesMetadata)
+        else -> formatMessagesSummary(context, messagesMetadata, restoreIncludeMms && hasMmsInSnapshot)
     }
 
     val calendarAvailable = calendarMetadata != null
@@ -889,11 +896,16 @@ internal fun RestoreDeviceDataConfigContent(
                     shapes = ListItemDefaults.segmentedShapes(index = 1, count = 7)
                 )
                 TaskRow(
-                    title = stringResource(R.string.device_data_sms),
+                    title = stringResource(R.string.device_data_messages),
                     subtitle = messagesSubtitle,
                     icon = Icons.Outlined.Sms,
                     checked = messagesChecked,
                     onCheckedChange = onMessagesEnabledChange,
+                    onNavigate = if (messagesAvailable && hasMmsInSnapshot) {
+                        { showMessagesOptionsSheet = true }
+                    } else {
+                        null
+                    },
                     enabled = messagesAvailable,
                     shapes = ListItemDefaults.segmentedShapes(index = 2, count = 7)
                 )
@@ -980,6 +992,19 @@ internal fun RestoreDeviceDataConfigContent(
             errorMessage = contactAccountsError,
             onRetry = onRetrySnapshotContactAccounts,
             emptyMessage = stringResource(R.string.device_data_contacts_accounts_snapshot_empty)
+        )
+    }
+
+    if (showMessagesOptionsSheet && messagesAvailable && hasMmsInSnapshot) {
+        MessagesOptionsBottomSheet(
+            includeMms = restoreIncludeMms,
+            onIncludeMmsChange = onIncludeMmsChange,
+            onDismissRequest = { showMessagesOptionsSheet = false },
+            subtitle = pluralStringResource(
+                R.plurals.device_data_mms_count,
+                messagesMetadata.mmsCount,
+                messagesMetadata.mmsCount
+            )
         )
     }
 
@@ -1085,12 +1110,26 @@ private fun formatCallLogsSummary(context: Context, metadata: CallLogsBackupMeta
     return context.getString(R.string.device_data_call_logs_count_size, countText, sizeText)
 }
 
-private fun formatMessagesSummary(context: Context, metadata: MessagesBackupMetadata): String {
-    val countText = context.resources.getQuantityString(
+private fun formatMessagesSummary(
+    context: Context,
+    metadata: MessagesBackupMetadata,
+    includeMms: Boolean = true
+): String {
+    val smsText = context.resources.getQuantityString(
         R.plurals.device_data_sms_count,
         metadata.smsCount,
         metadata.smsCount
     )
+    val countText = if (includeMms && metadata.mmsCount > 0) {
+        val mmsText = context.resources.getQuantityString(
+            R.plurals.device_data_mms_count,
+            metadata.mmsCount,
+            metadata.mmsCount
+        )
+        context.getString(R.string.device_data_messages_sms_mms_count, smsText, mmsText)
+    } else {
+        smsText
+    }
     val sizeText = Formatter.formatShortFileSize(context, metadata.size)
     return context.getString(R.string.device_data_sms_count_size, countText, sizeText)
 }

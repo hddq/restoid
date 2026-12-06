@@ -267,6 +267,14 @@ class PreferencesRepository(private val context: Context) {
         return prefs.getBoolean("runtasks_device_data_messages_enabled", false)
     }
 
+    fun saveDeviceDataIncludeMms(includeMms: Boolean) {
+        prefs.edit().putBoolean("runtasks_device_data_include_mms", includeMms).apply()
+    }
+
+    fun loadDeviceDataIncludeMms(): Boolean {
+        return prefs.getBoolean("runtasks_device_data_include_mms", true)
+    }
+
     fun savePreviousDefaultSmsPackage(packageName: String?) {
         prefs.edit().apply {
             if (packageName.isNullOrBlank()) {
