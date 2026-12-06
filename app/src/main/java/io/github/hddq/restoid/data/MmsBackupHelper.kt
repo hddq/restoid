@@ -52,6 +52,7 @@ internal class MmsBackupHelper(private val context: Context) {
             val dateSentIdx = c.getColumnIndex(Telephony.Mms.DATE_SENT)
             val mTypeIdx = c.getColumnIndex(Telephony.Mms.MESSAGE_TYPE)
             val ctIdx = c.getColumnIndex(Telephony.Mms.CONTENT_TYPE)
+            val ctLocIdx = c.getColumnIndex(Telephony.Mms.CONTENT_LOCATION)
             val subIdx = c.getColumnIndex(Telephony.Mms.SUBJECT)
             val subCsIdx = c.getColumnIndex(Telephony.Mms.SUBJECT_CHARSET)
             val readIdx = c.getColumnIndex(Telephony.Mms.READ)
@@ -86,6 +87,7 @@ internal class MmsBackupHelper(private val context: Context) {
                             ?.let(::normalizeMmsTimestampSeconds),
                         messageType = c.getIntOrNull(mTypeIdx),
                         contentType = c.getStringOrNull(ctIdx),
+                        contentLocation = c.getStringOrNull(ctLocIdx),
                         subject = c.getStringOrNull(subIdx),
                         subjectCharset = c.getIntOrNull(subCsIdx),
                         read = c.getIntOrNull(readIdx),
@@ -215,13 +217,14 @@ internal class MmsBackupHelper(private val context: Context) {
 
     private fun queryMmsAddresses(mmsId: Long): List<BackedUpMmsAddress> {
         val addresses = mutableListOf<BackedUpMmsAddress>()
-        context.contentResolver.query(
+        val cursor = context.contentResolver.query(
             Uri.parse("content://mms/$mmsId/addr"),
             arrayOf(Telephony.Mms.Addr.ADDRESS, Telephony.Mms.Addr.TYPE, Telephony.Mms.Addr.CHARSET),
             null,
             null,
             null
-        )?.use { c ->
+        ) ?: throw IllegalStateException("MMS addr query returned null cursor for message $mmsId")
+        cursor.use { c ->
             while (c.moveToNext()) {
                 val address = c.getStringOrNull(0)?.trim().orEmpty()
                 val type = c.getIntOrNull(1) ?: continue
@@ -238,7 +241,7 @@ internal class MmsBackupHelper(private val context: Context) {
         shouldStop: () -> Boolean
     ): List<BackedUpMmsPart> {
         val parts = mutableListOf<BackedUpMmsPart>()
-        context.contentResolver.query(
+        val cursor = context.contentResolver.query(
             Uri.parse("content://mms/$mmsId/part"),
             arrayOf(
                 Telephony.Mms.Part._ID,
@@ -255,7 +258,8 @@ internal class MmsBackupHelper(private val context: Context) {
             null,
             null,
             "${Telephony.Mms.Part.SEQ} ASC, ${Telephony.Mms.Part._ID} ASC"
-        )?.use { c ->
+        ) ?: throw IllegalStateException("MMS part query returned null cursor for message $mmsId")
+        cursor.use { c ->
             while (c.moveToNext() && !shouldStop()) {
                 val partId = c.getLongOrNull(0) ?: continue
                 val seq = c.getIntOrNull(1)
@@ -337,19 +341,19 @@ internal class MmsBackupHelper(private val context: Context) {
             throw IllegalStateException("MMS attachment stream returned null for part $partId ($contentType)")
         }
 
-        if (!attachmentsDir.exists()) attachmentsDir.mkdirs()
-        val tempFile = File.createTempFile("mms-part-", ".tmp", attachmentsDir)
-        return try {
-            val digest = MessageDigest.getInstance("SHA-256")
-            var totalBytes = 0L
-            inputStream.use { rawIn ->
+        return inputStream.use { rawIn ->
+            if (!attachmentsDir.exists()) attachmentsDir.mkdirs()
+            val tempFile = File.createTempFile("mms-part-", ".tmp", attachmentsDir)
+            try {
+                val digest = MessageDigest.getInstance("SHA-256")
+                var totalBytes = 0L
                 DigestInputStream(rawIn, digest).use { dis ->
                     FileOutputStream(tempFile).use { out ->
                         val buffer = ByteArray(IO_BUFFER_SIZE)
                         while (true) {
                             if (shouldStop()) {
                                 tempFile.delete()
-                                return null
+                                return@use
                             }
                             val read = dis.read(buffer)
                             if (read <= 0) break
@@ -358,33 +362,33 @@ internal class MmsBackupHelper(private val context: Context) {
                         }
                     }
                 }
-            }
-            if (totalBytes == 0L) {
+                if (shouldStop() || totalBytes == 0L) {
+                    tempFile.delete()
+                    return@use null
+                }
+                val hash = bytesToHex(digest.digest())
+                val ext = resolveAttachmentExtension(contentType, suggestedName)
+                val fileName = if (ext.isNotEmpty()) "$hash.$ext" else hash
+                val targetFile = File(attachmentsDir, fileName)
+                if (targetFile.exists()) {
+                    tempFile.delete()
+                } else if (!tempFile.renameTo(targetFile)) {
+                    tempFile.copyTo(targetFile, overwrite = true)
+                    tempFile.delete()
+                }
+                ExportedBinaryPart(
+                    relativePath = "$ATTACHMENTS_DIR_NAME/$fileName",
+                    sha256 = hash,
+                    sizeBytes = totalBytes
+                )
+            } catch (e: Exception) {
                 tempFile.delete()
-                return null
-            }
-            val hash = bytesToHex(digest.digest())
-            val ext = resolveAttachmentExtension(contentType, suggestedName)
-            val fileName = if (ext.isNotEmpty()) "$hash.$ext" else hash
-            val targetFile = File(attachmentsDir, fileName)
-            if (targetFile.exists()) {
-                tempFile.delete()
-            } else if (!tempFile.renameTo(targetFile)) {
-                tempFile.copyTo(targetFile, overwrite = true)
-                tempFile.delete()
-            }
-            ExportedBinaryPart(
-                relativePath = "$ATTACHMENTS_DIR_NAME/$fileName",
-                sha256 = hash,
-                sizeBytes = totalBytes
-            )
-        } catch (e: Exception) {
-            tempFile.delete()
-            if (hasTextFallback) {
-                Log.w(TAG, "Failed to export MMS part $partId ($contentType), using text fallback", e)
-                null
-            } else {
-                throw IllegalStateException("Failed to export MMS attachment part $partId ($contentType)", e)
+                if (hasTextFallback) {
+                    Log.w(TAG, "Failed to export MMS part $partId ($contentType), using text fallback", e)
+                    null
+                } else {
+                    throw IllegalStateException("Failed to export MMS attachment part $partId ($contentType)", e)
+                }
             }
         }
     }
@@ -418,6 +422,7 @@ internal class MmsBackupHelper(private val context: Context) {
                 entry.messageType ?: if (entry.msgBox == Telephony.Mms.MESSAGE_BOX_INBOX) 132 else 128
             )
             put(Telephony.Mms.CONTENT_TYPE, entry.contentType ?: DEFAULT_MMS_CONTENT_TYPE)
+            entry.contentLocation?.let { put(Telephony.Mms.CONTENT_LOCATION, it) }
             put(Telephony.Mms.MMS_VERSION, entry.version ?: 18)
             put(Telephony.Mms.READ, entry.read ?: 1)
             put(Telephony.Mms.SEEN, entry.seen ?: 1)
@@ -479,9 +484,9 @@ internal class MmsBackupHelper(private val context: Context) {
                     ?: throw IllegalStateException("MMS part insert returned null")
 
                 if (attachmentFile != null) {
-                    val outStream = resolver.openOutputStream(insertedPartUri)
-                        ?: throw IllegalStateException("Failed to open output stream for $insertedPartUri")
                     FileInputStream(attachmentFile).use { input ->
+                        val outStream = resolver.openOutputStream(insertedPartUri)
+                            ?: throw IllegalStateException("Failed to open output stream for $insertedPartUri")
                         outStream.use { output ->
                             val buffer = ByteArray(IO_BUFFER_SIZE)
                             while (true) {
@@ -566,7 +571,7 @@ internal class MmsBackupHelper(private val context: Context) {
         shouldStop: () -> Boolean
     ): List<String> {
         val fingerprints = mutableListOf<String>()
-        context.contentResolver.query(
+        val cursor = context.contentResolver.query(
             Uri.parse("content://mms/$mmsId/part"),
             arrayOf(
                 Telephony.Mms.Part._ID,
@@ -579,7 +584,8 @@ internal class MmsBackupHelper(private val context: Context) {
             null,
             null,
             null
-        )?.use { c ->
+        ) ?: throw IllegalStateException("Existing MMS part query returned null cursor for message $mmsId")
+        cursor.use { c ->
             while (c.moveToNext() && !shouldStop()) {
                 val partId = c.getLongOrNull(0) ?: continue
                 val seq = c.getIntOrNull(1)
@@ -673,9 +679,10 @@ internal class MmsBackupHelper(private val context: Context) {
 
         internal fun resolveAttachmentFile(inputDir: File, relativePath: String): File? {
             if (relativePath.isBlank()) return null
-            val attachmentsRoot = File(inputDir, ATTACHMENTS_DIR_NAME).canonicalFile
+            val expectedRoot = File(inputDir.canonicalFile, ATTACHMENTS_DIR_NAME)
+            if (expectedRoot.canonicalFile != expectedRoot) return null
             val candidate = File(inputDir, relativePath).canonicalFile
-            val rootPrefix = attachmentsRoot.path + File.separator
+            val rootPrefix = expectedRoot.path + File.separator
             if (!candidate.path.startsWith(rootPrefix)) return null
             return candidate.takeIf { it.isFile }
         }

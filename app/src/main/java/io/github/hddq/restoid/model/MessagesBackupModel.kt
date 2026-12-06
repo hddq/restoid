@@ -59,6 +59,7 @@ data class BackedUpMmsEntry(
     val dateSentSeconds: Long? = null,
     val messageType: Int? = null,
     val contentType: String? = null,
+    val contentLocation: String? = null,
     val subject: String? = null,
     val subjectCharset: Int? = null,
     val read: Int? = null,

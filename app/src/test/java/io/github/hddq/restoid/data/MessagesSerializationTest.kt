@@ -141,6 +141,7 @@ class MessagesSerializationTest {
                     dateSentSeconds = 1_709_999_995L,
                     messageType = 132,
                     contentType = "application/vnd.wap.multipart.related",
+                    contentLocation = "http://mmsc.example.invalid/msg/42",
                     subject = "Weekend photos",
                     read = 1,
                     seen = 1,
@@ -245,6 +246,28 @@ class MessagesSerializationTest {
             assertNull(MmsBackupHelper.resolveAttachmentFile(tempRoot, "attachments/missing.jpg"))
             assertNull(MmsBackupHelper.resolveAttachmentFile(tempRoot, "attachments"))
             assertNull(MmsBackupHelper.resolveAttachmentFile(tempRoot, ""))
+
+            val outsideDir = Files.createTempDirectory("mms-outside-test").toFile()
+            try {
+                val secretFile = File(outsideDir, "secret.txt").apply { writeText("top-secret") }
+
+                val symlinkedFile = File(attachmentsDir, "linked.jpg")
+                Files.createSymbolicLink(symlinkedFile.toPath(), secretFile.toPath())
+                assertNull(MmsBackupHelper.resolveAttachmentFile(tempRoot, "attachments/linked.jpg"))
+
+                val symlinkedRootParent = Files.createTempDirectory("mms-symlink-root-test").toFile()
+                try {
+                    Files.createSymbolicLink(
+                        File(symlinkedRootParent, MmsBackupHelper.ATTACHMENTS_DIR_NAME).toPath(),
+                        outsideDir.toPath()
+                    )
+                    assertNull(MmsBackupHelper.resolveAttachmentFile(symlinkedRootParent, "attachments/secret.txt"))
+                } finally {
+                    symlinkedRootParent.deleteRecursively()
+                }
+            } finally {
+                outsideDir.deleteRecursively()
+            }
         } finally {
             tempRoot.deleteRecursively()
         }
