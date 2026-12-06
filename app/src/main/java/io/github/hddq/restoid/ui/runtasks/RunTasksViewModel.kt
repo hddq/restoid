@@ -153,6 +153,7 @@ class RunTasksViewModel(
             selectedContactAccountKeys = preferencesRepository.loadDeviceDataSelectedContactAccountKeys(),
             callLogsBackupEnabled = preferencesRepository.loadDeviceDataCallLogsEnabled(),
             messagesBackupEnabled = preferencesRepository.loadDeviceDataMessagesEnabled(),
+            messagesIncludeMms = preferencesRepository.loadDeviceDataMessagesIncludeMms(),
             calendarBackupEnabled = preferencesRepository.loadDeviceDataCalendarEnabled(),
             selectAllCalendars = preferencesRepository.loadDeviceDataSelectAllCalendars(),
             selectedCalendarKeys = preferencesRepository.loadDeviceDataSelectedCalendarKeys(),
@@ -374,6 +375,7 @@ class RunTasksViewModel(
         )
         preferencesRepository.saveDeviceDataCallLogsEnabled(editor.callLogsBackupEnabled)
         preferencesRepository.saveDeviceDataMessagesEnabled(editor.messagesBackupEnabled)
+        preferencesRepository.saveDeviceDataMessagesIncludeMms(editor.messagesIncludeMms)
         preferencesRepository.saveDeviceDataCalendarEnabled(editor.calendarBackupEnabled)
         preferencesRepository.saveDeviceDataCalendarSelection(
             editor.selectAllCalendars,

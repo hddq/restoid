@@ -38,6 +38,7 @@ data class DeviceDataBackupSelection(
     val selectedContactAccountKeys: Set<String> = emptySet(),
     val callLogs: Boolean = false,
     val messages: Boolean = false,
+    val includeMms: Boolean = true,
     val calendar: Boolean = false,
     val selectAllCalendars: Boolean = true,
     val selectedCalendarKeys: Set<String> = emptySet(),
@@ -59,6 +60,7 @@ data class DeviceDataRestoreSelection(
     val selectedContactAccountKeys: Set<String> = emptySet(),
     val callLogs: Boolean = false,
     val messages: Boolean = false,
+    val includeMms: Boolean = true,
     val calendar: Boolean = false,
     // Backwards compatibility: older serialized restore requests omit these fields and expect all calendars to be restored.
     val selectAllCalendars: Boolean = true,
