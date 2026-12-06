@@ -65,7 +65,6 @@ jobs:
           java-version: ${{ env.JAVA_VERSION }}
 
       - name: Set up Go
-        if: steps.native-cache.outputs.cache-hit != 'true'
         uses: actions/setup-go@v7
         with:
           go-version-file: '.go-version'
@@ -73,6 +72,12 @@ jobs:
             restic/go.sum
             rclone/go.sum
             ssh-bridge/go.sum
+
+      - name: Run ssh-bridge Go tests
+        run: |
+          set -euo pipefail
+          cd ssh-bridge
+          go test -race ./...
 
       - name: Set up Android SDK
         uses: android-actions/setup-android@v4

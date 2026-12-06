@@ -22,6 +22,7 @@ type testServerOpts struct {
 	expectedPassword string
 	kbdInteractive   bool
 	authorizedKey    ssh.PublicKey
+	exitStatus       uint32
 }
 
 func startTestSSHServer(t *testing.T, opts testServerOpts) (host, port string, hostSigner ssh.Signer, cleanup func()) {
@@ -79,7 +80,7 @@ func startTestSSHServer(t *testing.T, opts testServerOpts) (host, port string, h
 			if err != nil {
 				return
 			}
-			go handleTestSSHConn(conn, serverCfg)
+			go handleTestSSHConn(conn, serverCfg, opts.exitStatus)
 		}
 	}()
 
@@ -90,7 +91,7 @@ func startTestSSHServer(t *testing.T, opts testServerOpts) (host, port string, h
 	return host, port, hostSigner, func() { _ = ln.Close() }
 }
 
-func handleTestSSHConn(conn net.Conn, serverCfg *ssh.ServerConfig) {
+func handleTestSSHConn(conn net.Conn, serverCfg *ssh.ServerConfig, exitStatus uint32) {
 	defer conn.Close()
 	_, chans, reqs, err := ssh.NewServerConn(conn, serverCfg)
 	if err != nil {
@@ -112,10 +113,10 @@ func handleTestSSHConn(conn net.Conn, serverCfg *ssh.ServerConfig) {
 			for req := range in {
 				if req.Type == "subsystem" && len(req.Payload) >= 4 && string(req.Payload[4:]) == "sftp" {
 					_ = req.Reply(true, nil)
-					// Echo stdin back to stdout with a prefix, then send exit-status 0.
+					// Echo stdin back to stdout with a prefix, then send exit-status.
 					data, _ := io.ReadAll(ch)
 					_, _ = fmt.Fprintf(ch, "echo:%s", string(data))
-					_, _ = ch.SendRequest("exit-status", false, ssh.Marshal(struct{ Status uint32 }{0}))
+					_, _ = ch.SendRequest("exit-status", false, ssh.Marshal(struct{ Status uint32 }{exitStatus}))
 					return
 				}
 				_ = req.Reply(false, nil)
@@ -282,5 +283,36 @@ func TestStrictHostKeyRejection(t *testing.T) {
 	)
 	if err == nil {
 		t.Fatal("expected error for untrusted host key, got nil")
+	}
+	if !strings.Contains(err.Error(), "host key verification failed") {
+		t.Fatalf("expected host key verification error, got: %v", err)
+	}
+}
+
+func TestRemoteNonZeroExitStatusPropagated(t *testing.T) {
+	host, port, _, cleanup := startTestSSHServer(t, testServerOpts{
+		expectedUser:     "backup",
+		expectedPassword: "pw",
+		exitStatus:       42,
+	})
+	defer cleanup()
+
+	knownHosts := filepath.Join(t.TempDir(), "known_hosts")
+	if err := run([]string{"-probe", "-host", host, "-port", port, "-known-hosts", knownHosts}, strings.NewReader(""), io.Discard, io.Discard); err != nil {
+		t.Fatalf("probe failed: %v", err)
+	}
+
+	t.Setenv("RESTOID_SSH_PASSWORD", "pw")
+	err := run(
+		[]string{"-host", host, "-port", port, "-user", "backup", "-known-hosts", knownHosts},
+		strings.NewReader("payload"),
+		io.Discard,
+		io.Discard,
+	)
+	if err == nil {
+		t.Fatal("expected error for non-zero remote exit-status, got nil")
+	}
+	if !strings.Contains(err.Error(), "status 42") {
+		t.Fatalf("expected exit status 42 in error, got: %v", err)
 	}
 }

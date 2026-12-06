@@ -136,6 +136,12 @@ jobs:
           set -euo pipefail
           ./scripts/build_ssh.sh
 
+      - name: Run ssh-bridge Go tests
+        run: |
+          set -euo pipefail
+          cd ssh-bridge
+          go test -race ./...
+
       - name: Set up Gradle cache
         uses: gradle/actions/setup-gradle@v6
 

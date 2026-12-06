@@ -112,6 +112,18 @@ class SftpRepositorySpecTest {
             SftpRepositorySpec.Parsed(host = "nas", port = "22", user = "me@corp"),
             SftpRepositorySpec.parse("sftp:me@corp@nas:/srv/repo")
         )
+        assertEquals(
+            SftpRepositorySpec.Parsed(host = "nas_backup", port = "2222", user = "me"),
+            SftpRepositorySpec.parse("sftp://me@nas_backup:2222/repo")
+        )
+        assertEquals(
+            SftpRepositorySpec.Parsed(host = "nas", port = "2222", user = "me:corp"),
+            SftpRepositorySpec.parse("sftp://me%3Acorp@nas:2222/repo")
+        )
+        assertEquals(
+            SftpRepositorySpec.Parsed(host = "nas", port = "2222", user = "me+1"),
+            SftpRepositorySpec.parse("sftp://me+1:ignored@nas:2222/repo")
+        )
         assertEquals(null, SftpRepositorySpec.parse("rest:https://example.com"))
     }
 }

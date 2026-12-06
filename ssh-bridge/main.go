@@ -205,51 +205,82 @@ func runSftpSubsystem(cfg config, stdin io.Reader, stdout, stderr io.Writer) err
 
 	client, err := dialSSH(addr, clientCfg)
 	if err != nil {
+		var keyErr *knownhosts.KeyError
+		if errors.As(err, &keyErr) {
+			if len(keyErr.Want) > 0 {
+				return fmt.Errorf("host key verification failed for %s: remote host key has changed (key mismatch)", addr)
+			}
+			return fmt.Errorf("host key verification failed for %s: server key is unknown", addr)
+		}
 		return fmt.Errorf("ssh connection to %s failed: %w", addr, err)
 	}
 	defer client.Close()
 
-	session, err := client.NewSession()
+	ch, inReqs, err := client.OpenChannel("session", nil)
 	if err != nil {
 		return fmt.Errorf("failed to open ssh session: %w", err)
 	}
-	defer session.Close()
+	defer ch.Close()
 
-	stdinPipe, err := session.StdinPipe()
+	ok, err := ch.SendRequest("subsystem", true, ssh.Marshal(struct{ Subsystem string }{"sftp"}))
 	if err != nil {
-		return fmt.Errorf("failed to open ssh stdin pipe: %w", err)
-	}
-	stdoutPipe, err := session.StdoutPipe()
-	if err != nil {
-		return fmt.Errorf("failed to open ssh stdout pipe: %w", err)
-	}
-	stderrPipe, err := session.StderrPipe()
-	if err != nil {
-		return fmt.Errorf("failed to open ssh stderr pipe: %w", err)
-	}
-
-	if err := session.RequestSubsystem("sftp"); err != nil {
 		return fmt.Errorf("failed to start sftp subsystem: %w", err)
 	}
+	if !ok {
+		return errors.New("server rejected sftp subsystem request")
+	}
+
+	exitErrCh := make(chan error, 1)
+	go func() {
+		for req := range inReqs {
+			switch req.Type {
+			case "exit-status":
+				var status struct{ Status uint32 }
+				if err := ssh.Unmarshal(req.Payload, &status); err == nil && status.Status != 0 {
+					exitErrCh <- fmt.Errorf("remote sftp subsystem exited with status %d", status.Status)
+				} else {
+					exitErrCh <- nil
+				}
+				return
+			case "exit-signal":
+				var sig struct {
+					Signal string
+					Core   bool
+					Msg    string
+					Lang   string
+				}
+				if err := ssh.Unmarshal(req.Payload, &sig); err == nil {
+					exitErrCh <- fmt.Errorf("remote sftp subsystem terminated by signal %s", sig.Signal)
+				} else {
+					exitErrCh <- errors.New("remote sftp subsystem terminated by signal")
+				}
+				return
+			}
+			if req.WantReply {
+				_ = req.Reply(false, nil)
+			}
+		}
+		exitErrCh <- nil
+	}()
 
 	go func() {
-		_, _ = io.Copy(stdinPipe, stdin)
-		_ = stdinPipe.Close()
+		_, _ = io.Copy(ch, stdin)
+		_ = ch.CloseWrite()
 	}()
 
 	var wg sync.WaitGroup
 	wg.Add(2)
 	go func() {
 		defer wg.Done()
-		_, _ = io.Copy(stdout, stdoutPipe)
+		_, _ = io.Copy(stdout, ch)
 	}()
 	go func() {
 		defer wg.Done()
-		_, _ = io.Copy(stderr, stderrPipe)
+		_, _ = io.Copy(stderr, ch.Stderr())
 	}()
 
 	wg.Wait()
-	return nil
+	return <-exitErrCh
 }
 
 func buildAuthMethods(cfg config) ([]ssh.AuthMethod, error) {

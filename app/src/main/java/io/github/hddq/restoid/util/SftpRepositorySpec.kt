@@ -38,11 +38,49 @@ object SftpRepositorySpec {
         val trimmed = spec.trim()
         return when {
             trimmed.startsWith("sftp://") -> {
-                val uri = runCatching { java.net.URI(trimmed) }.getOrNull() ?: return null
-                val rawHost = uri.host?.takeIf { it.isNotBlank() } ?: return null
-                val host = rawHost.removePrefix("[").removeSuffix("]")
-                val port = if (uri.port > 0) uri.port.toString() else DEFAULT_PORT.toString()
-                val user = uri.userInfo?.substringBefore(':').orEmpty()
+                val withoutScheme = trimmed.removePrefix("sftp://")
+                val slashIndex = withoutScheme.indexOf('/')
+                if (slashIndex <= 0) return null
+                val authority = withoutScheme.substring(0, slashIndex)
+                val atIndex = authority.lastIndexOf('@')
+                val (user, hostPort) = if (atIndex >= 0) {
+                    // Split any literal ":password" separator before percent-decoding so encoded
+                    // colons (%3A) in the username are preserved.
+                    val rawUser = authority.substring(0, atIndex).substringBefore(':')
+                    val decodedUser = percentDecode(rawUser) ?: return null
+                    decodedUser to authority.substring(atIndex + 1)
+                } else {
+                    "" to authority
+                }
+
+                val (host, rawPort) = if (hostPort.startsWith("[")) {
+                    val closing = hostPort.indexOf(']')
+                    if (closing <= 1) return null
+                    val h = hostPort.substring(1, closing)
+                    val rest = hostPort.substring(closing + 1)
+                    val p = when {
+                        rest.isEmpty() -> ""
+                        rest.startsWith(":") -> rest.substring(1)
+                        else -> return null
+                    }
+                    h to p
+                } else {
+                    val colonIndex = hostPort.lastIndexOf(':')
+                    if (colonIndex >= 0) {
+                        hostPort.substring(0, colonIndex) to hostPort.substring(colonIndex + 1)
+                    } else {
+                        hostPort to ""
+                    }
+                }
+
+                if (host.isBlank()) return null
+                val port = if (rawPort.isEmpty()) {
+                    DEFAULT_PORT.toString()
+                } else {
+                    val portNum = rawPort.toIntOrNull()?.takeIf { rawPort.all(Char::isDigit) && it in 1..65535 }
+                        ?: return null
+                    portNum.toString()
+                }
                 Parsed(host = host, port = port, user = user)
             }
             trimmed.startsWith("sftp:") -> {
@@ -172,6 +210,29 @@ object SftpRepositorySpec {
                 append("%02X".format(byte.toInt() and 0xFF))
             }
         }
+    }
+
+    private fun percentDecode(value: String): String? {
+        if (!value.contains('%')) return value
+        val out = java.io.ByteArrayOutputStream(value.length)
+        var i = 0
+        while (i < value.length) {
+            val ch = value[i]
+            if (ch == '%') {
+                if (i + 2 >= value.length) return null
+                val hi = Character.digit(value[i + 1], 16)
+                val lo = Character.digit(value[i + 2], 16)
+                if (hi < 0 || lo < 0) return null
+                out.write((hi shl 4) or lo)
+                i += 3
+            } else {
+                for (b in ch.toString().toByteArray(Charsets.UTF_8)) {
+                    out.write(b.toInt() and 0xFF)
+                }
+                i++
+            }
+        }
+        return out.toString(Charsets.UTF_8.name())
     }
 
     private fun String.removePrefixIgnoreCase(prefix: String): String =
