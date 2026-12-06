@@ -121,20 +121,10 @@ jobs:
           set -euo pipefail
           "$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/clang" --version
 
-      - name: Build restic binaries
+      - name: Build native dependency binaries
         run: |
           set -euo pipefail
-          ./scripts/build_restic.sh
-
-      - name: Build rclone binaries
-        run: |
-          set -euo pipefail
-          ./scripts/build_rclone.sh
-
-      - name: Build ssh-bridge binaries
-        run: |
-          set -euo pipefail
-          ./scripts/build_ssh.sh
+          ./scripts/build_dependencies.sh
 
       - name: Run ssh-bridge Go tests
         run: |
