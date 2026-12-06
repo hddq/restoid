@@ -298,6 +298,12 @@ class PrivilegedBridgeImpl : IPrivilegedBridge.Stub() {
                 )
             }
             val mode = if (allowed) "allow" else "default"
+            // Android 17+ hides "restricted" rows (including ones we insert without the SMS role)
+            // from queries unless this app-op is allowed, which breaks deduplication on repeat
+            // restores. Best-effort: older releases don't know this op.
+            runProcess(
+                listOf("cmd", "appops", "set", "--user", userId.toString(), sanitized, "READ_RESTRICTED_MESSAGES", mode)
+            )
             val proc = runProcess(
                 listOf("cmd", "appops", "set", "--user", userId.toString(), sanitized, "WRITE_SMS", mode)
             )
