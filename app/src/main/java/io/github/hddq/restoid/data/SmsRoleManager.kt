@@ -121,6 +121,33 @@ class SmsRoleManager(
         }
     }
 
+    /**
+     * Runs [block] with Root/Shizuku-granted access to Android 17+ "restricted" SMS rows, which
+     * are hidden from apps that are not the default SMS app. Falls back to plain access otherwise.
+     */
+    suspend fun <T> withRestrictedSmsReadAccess(block: suspend () -> T): T {
+        if (isDefaultSmsApp() || !canAutoSwapRole()) return block()
+        val userId = userIdProvider()
+        setRestrictedSmsReadAccess(userId, true)
+        return try {
+            block()
+        } finally {
+            setRestrictedSmsReadAccess(userId, false)
+        }
+    }
+
+    private suspend fun setRestrictedSmsReadAccess(userId: Int, allowed: Boolean) {
+        withContext(NonCancellable) {
+            runCatching {
+                bridgeClient.withBridge { bridge ->
+                    bridge.setRestrictedSmsReadAccess(userId, context.packageName, allowed)
+                }
+            }.onFailure { e ->
+                Log.w(TAG, "Failed to set READ_RESTRICTED_MESSAGES app-op (allowed=$allowed)", e)
+            }
+        }
+    }
+
     companion object {
         private const val TAG = "SmsRoleManager"
 
