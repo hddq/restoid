@@ -115,37 +115,9 @@ class MessagesSerializationTest {
     }
 
     @Test
-    fun `parseRoleHoldersOutput handles multiline and semicolon separated output`() {
-        assertEquals(
-            listOf("com.android.messaging"),
-            PrivilegedBridgeImpl.parseRoleHoldersOutput("com.android.messaging\n")
-        )
-        assertEquals(
-            listOf("com.a.sms", "com.b.sms"),
-            PrivilegedBridgeImpl.parseRoleHoldersOutput("com.a.sms; com.b.sms\n")
-        )
-        assertEquals(
-            emptyList<String>(),
-            PrivilegedBridgeImpl.parseRoleHoldersOutput("  \n\t ")
-        )
-    }
-
-    @Test
-    fun `SmsRoleManager bridge JSON parsers handle ok and error responses`() {
+    fun `SmsRoleManager bridge JSON parser handles ok and error responses`() {
         assertTrue(SmsRoleManager.parseBridgeOk("""{"ok":true}"""))
         assertFalse(SmsRoleManager.parseBridgeOk("""{"ok":false,"error":"denied"}"""))
         assertFalse(SmsRoleManager.parseBridgeOk("not json"))
-
-        assertEquals(
-            "com.android.messaging",
-            SmsRoleManager.parseBridgePackage("""{"ok":true,"packageName":"com.android.messaging"}""")
-        )
-        assertEquals(
-            SmsRoleManager.BridgeRoleLookup(null),
-            SmsRoleManager.parseBridgeRoleLookup("""{"ok":true,"packageName":""}""")
-        )
-        assertNull(SmsRoleManager.parseBridgeRoleLookup("""{"ok":false,"error":"failed"}"""))
-        assertNull(SmsRoleManager.parseBridgePackage("""{"ok":true,"packageName":""}"""))
-        assertNull(SmsRoleManager.parseBridgePackage("""{"ok":false,"error":"failed"}"""))
     }
 }

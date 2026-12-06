@@ -284,26 +284,6 @@ class PrivilegedBridgeImpl : IPrivilegedBridge.Stub() {
         }
     }
 
-    override fun getDefaultSmsApp(userId: Int): String {
-        return try {
-            val proc = runProcess(
-                listOf("cmd", "role", "get-role-holders", "--user", userId.toString(), ROLE_SMS)
-            )
-            if (proc.exitCode != 0) {
-                val detail = (proc.stderr.ifBlank { proc.stdout }).trim()
-                return errorJson(detail.ifEmpty { "exit code ${proc.exitCode}" })
-            }
-            val pkg = parseRoleHoldersOutput(proc.stdout).firstOrNull().orEmpty()
-            JSONObject().apply {
-                put("ok", true)
-                put("packageName", pkg)
-            }.toString()
-        } catch (t: Throwable) {
-            Log.e(TAG, "getDefaultSmsApp failed", t)
-            errorJson(t.message ?: t.javaClass.simpleName)
-        }
-    }
-
     override fun setDefaultSmsApp(userId: Int, packageName: String): String {
         val sanitized = packageName.trim()
         if (sanitized.isEmpty() || sanitized.any { it.isWhitespace() }) {
@@ -332,30 +312,33 @@ class PrivilegedBridgeImpl : IPrivilegedBridge.Stub() {
         }
     }
 
-    override fun removeDefaultSmsApp(userId: Int, packageName: String): String {
+    override fun setSmsWriteAccess(userId: Int, packageName: String, allowed: Boolean): String {
         val sanitized = packageName.trim()
         if (sanitized.isEmpty() || sanitized.any { it.isWhitespace() }) {
             return errorJson("Invalid package name")
         }
         return try {
-            val proc = runProcess(
-                listOf(
-                    "cmd", "role", "remove-role-holder",
-                    "--user", userId.toString(),
-                    ROLE_SMS, sanitized,
-                    ROLE_FLAG_DONT_KILL_APP
+            if (allowed) {
+                // Best-effort grant READ_SMS so querying existing SMS for deduplication works
+                // even on a fresh install; never revoked afterwards so Android won't kill the app.
+                runProcess(
+                    listOf("pm", "grant", "--user", userId.toString(), sanitized, "android.permission.READ_SMS")
                 )
+            }
+            val mode = if (allowed) "allow" else "default"
+            val proc = runProcess(
+                listOf("cmd", "appops", "set", "--user", userId.toString(), sanitized, "WRITE_SMS", mode)
             )
             if (proc.exitCode != 0) {
                 val detail = (proc.stderr.ifBlank { proc.stdout }).trim()
-                Log.w(TAG, "Failed to remove default SMS app '$sanitized': $detail")
+                Log.w(TAG, "Failed to set WRITE_SMS=$mode for '$sanitized': $detail")
                 return errorJson(detail.ifEmpty { "exit code ${proc.exitCode}" })
             }
             JSONObject().apply {
                 put("ok", true)
             }.toString()
         } catch (t: Throwable) {
-            Log.e(TAG, "removeDefaultSmsApp failed", t)
+            Log.e(TAG, "setSmsWriteAccess failed", t)
             errorJson(t.message ?: t.javaClass.simpleName)
         }
     }
@@ -577,17 +560,8 @@ class PrivilegedBridgeImpl : IPrivilegedBridge.Stub() {
     companion object {
         private const val TAG = "PrivilegedBridge"
         private const val ROLE_SMS = "android.app.role.SMS"
-        // RoleManager.MANAGE_HOLDERS_FLAG_DONT_KILL_APP (0x1): prevents Android from killing
-        // Restoid's process when ROLE_SMS (and its auto-granted permissions) are revoked on swap-back.
         private const val ROLE_FLAG_DONT_KILL_APP = "1"
         const val ERR_CANCELLED = "Operation cancelled"
-
-        internal fun parseRoleHoldersOutput(output: String): List<String> =
-            output.lineSequence()
-                .flatMap { it.split(';').asSequence() }
-                .map { it.trim() }
-                .filter { it.isNotEmpty() }
-                .toList()
 
         internal fun buildSettingsListCommand(ns: SettingsNamespace, userId: Int): List<String> =
             if (ns.isLineage) {
