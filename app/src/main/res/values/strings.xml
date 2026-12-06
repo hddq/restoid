@@ -264,7 +264,6 @@
     <string name="error_call_logs_write_permission_required">Call logs permission is required to restore call logs.</string>
     <string name="error_sms_read_permission_required">SMS permission is required to back up SMS messages.</string>
     <string name="summary_sms_read_permission_required">Grant SMS permission, then try again.</string>
-    <string name="error_sms_read_permission_restore_required">READ_SMS permission is required to restore SMS messages.</string>
     <string name="error_sms_default_app_required">Restoid must be set as the default SMS app to restore SMS messages.</string>
     <string name="error_calendar_read_permission_required">Calendar permission is required to back up calendars.</string>
     <string name="summary_calendar_read_permission_required">Grant Calendar permission, then try again.</string>
@@ -760,18 +759,10 @@
     <string name="restore_failure_messages">Failed to restore %1$d messages.</string>
     <string name="restore_failure_messages_missing">Messages backup data not found in snapshot.</string>
     <string name="action_continue">Continue</string>
-    <string name="action_change_default_sms_app">Change</string>
     <string name="dialog_default_sms_restore_title">Set Restoid as default SMS app?</string>
     <string name="dialog_default_sms_restore_message">Android requires Restoid to temporarily be your default SMS app to restore messages. Switch back to your messaging app after restore completes.</string>
-    <string name="home_default_sms_warning_title">Restoid is set as default SMS app</string>
-    <string name="home_default_sms_warning_message">Incoming messages may not work properly until you switch back to your messaging app.</string>
-    <string name="home_default_sms_warning_message_with_app">Incoming messages may not work properly until you switch back to %1$s.</string>
-    <string name="restore_switch_back_sms_title">Switch back your default SMS app</string>
-    <string name="restore_switch_back_sms_message">Restoid is still set as your default SMS app. Open Default apps settings to switch back.</string>
-    <string name="restore_switch_back_sms_message_with_app">Restoid is still set as your default SMS app. Open Default apps settings to switch back to %1$s.</string>
     <string name="notification_default_sms_warning_title">Restoid is still your default SMS app</string>
     <string name="notification_default_sms_warning_body">Tap to open Default apps settings and switch back to your messaging app.</string>
-    <string name="notification_default_sms_warning_body_with_app">Tap to open Default apps settings and switch back to %1$s.</string>
     <string name="restore_failure_calendar">Failed to restore %1$d calendar events.</string>
     <string name="restore_failure_calendar_missing">Calendar backup data not found in snapshot.</string>
     <string name="restore_failure_health_connect">Failed to restore %1$d Health Connect records.</string>
@@ -834,6 +825,8 @@
     <string name="channel_successful_description">Alerts when a backup or restore has finished successfully.</string>
     <string name="channel_failed_operations">Failed Operations</string>
     <string name="channel_failed_description">Alerts when a backup or restore operation fails or encounters errors.</string>
+    <string name="channel_warnings">Warnings</string>
+    <string name="channel_warnings_description">Alerts when Restoid needs you to take action, such as switching the default SMS app back.</string>
     <plurals name="notification_files_progress">
         <item quantity="one">%1$d/%2$d file</item>
         <item quantity="other">%1$d/%2$d files</item>

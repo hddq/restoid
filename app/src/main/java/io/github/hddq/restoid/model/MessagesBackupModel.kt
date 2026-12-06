@@ -42,20 +42,9 @@ internal fun normalizeMessageAddressForDedup(
     return normalizePhoneForDedup(trimmed, defaultCountryIso, e164Formatter).ifEmpty { trimmed }
 }
 
-internal fun sha256Hex(value: String): String {
-    val digest = MessageDigest.getInstance("SHA-256").digest(value.toByteArray(Charsets.UTF_8))
-    return buildString(digest.size * 2) {
-        for (b in digest) {
-            append(HEX_CHARS[(b.toInt() ushr 4) and 0x0F])
-            append(HEX_CHARS[b.toInt() and 0x0F])
-        }
-    }
-}
-
-private val HEX_CHARS = charArrayOf(
-    '0', '1', '2', '3', '4', '5', '6', '7',
-    '8', '9', 'a', 'b', 'c', 'd', 'e', 'f'
-)
+internal fun sha256Hex(value: String): String =
+    MessageDigest.getInstance("SHA-256").digest(value.toByteArray(Charsets.UTF_8))
+        .joinToString("") { "%02x".format(it) }
 
 internal fun buildSmsDedupKey(
     address: String?,

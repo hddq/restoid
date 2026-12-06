@@ -129,10 +129,8 @@ class RestoreOperationRunner(
                     R.string.error_call_logs_read_permission_restore_required
                 deviceData.callLogs && !callLogsBackupRepository.hasWriteCallLogPermission() ->
                     R.string.error_call_logs_write_permission_required
-                deviceData.messages && !messagesBackupRepository.isDefaultSmsApp() && !messagesBackupRepository.canAutoSwapDefaultSmsRole() ->
+                deviceData.messages && !messagesBackupRepository.canWriteSms() ->
                     R.string.error_sms_default_app_required
-                deviceData.messages && !messagesBackupRepository.hasReadSmsPermission() && !messagesBackupRepository.canAutoSwapDefaultSmsRole() ->
-                    R.string.error_sms_read_permission_restore_required
                 deviceData.calendar && !calendarBackupRepository.hasReadCalendarPermission() ->
                     R.string.error_calendar_read_permission_restore_required
                 deviceData.calendar && !calendarBackupRepository.hasWriteCalendarPermission() ->

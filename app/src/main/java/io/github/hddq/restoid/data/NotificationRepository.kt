@@ -37,6 +37,7 @@ class NotificationRepository(private val context: Context) {
         const val PROGRESS_CHANNEL_ID = "progress_channel"
         const val SUCCESS_CHANNEL_ID = "success_channel"
         const val ERROR_CHANNEL_ID = "error_channel"
+        const val WARNING_CHANNEL_ID = "warning_channel"
 
         const val PROGRESS_NOTIFICATION_ID = 1
         const val SUCCESS_NOTIFICATION_ID = 2
@@ -143,6 +144,16 @@ class NotificationRepository(private val context: Context) {
             description = context.getString(R.string.channel_failed_description)
         }
         notificationManager.createNotificationChannel(errorChannel)
+
+        // High importance channel for warnings that need user action, e.g. switching the default SMS app back
+        val warningChannel = NotificationChannel(
+            WARNING_CHANNEL_ID,
+            context.getString(R.string.channel_warnings),
+            NotificationManager.IMPORTANCE_HIGH
+        ).apply {
+            description = context.getString(R.string.channel_warnings_description)
+        }
+        notificationManager.createNotificationChannel(warningChannel)
     }
 
     private fun createPendingIntent(logId: String? = null): PendingIntent {
@@ -280,7 +291,7 @@ class NotificationRepository(private val context: Context) {
             .notify(notificationId, buildOperationFinishedNotification(operationName, success, summary, logId))
     }
 
-    fun showDefaultSmsWarningNotification(previousAppLabel: String? = null) {
+    fun showDefaultSmsWarningNotification() {
         if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU &&
             ActivityCompat.checkSelfPermission(
                 context,
@@ -299,12 +310,8 @@ class NotificationRepository(private val context: Context) {
             settingsIntent,
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         )
-        val body = if (!previousAppLabel.isNullOrBlank()) {
-            context.getString(R.string.notification_default_sms_warning_body_with_app, previousAppLabel)
-        } else {
-            context.getString(R.string.notification_default_sms_warning_body)
-        }
-        val notification = NotificationCompat.Builder(context, ERROR_CHANNEL_ID)
+        val body = context.getString(R.string.notification_default_sms_warning_body)
+        val notification = NotificationCompat.Builder(context, WARNING_CHANNEL_ID)
             .setContentTitle(context.getString(R.string.notification_default_sms_warning_title))
             .setContentText(body)
             .setStyle(NotificationCompat.BigTextStyle().bigText(body))
@@ -316,10 +323,6 @@ class NotificationRepository(private val context: Context) {
 
         NotificationManagerCompat.from(context)
             .notify(DEFAULT_SMS_WARNING_NOTIFICATION_ID, notification)
-    }
-
-    fun cancelDefaultSmsWarningNotification() {
-        NotificationManagerCompat.from(context).cancel(DEFAULT_SMS_WARNING_NOTIFICATION_ID)
     }
 
 

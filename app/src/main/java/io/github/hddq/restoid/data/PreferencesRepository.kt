@@ -267,20 +267,6 @@ class PreferencesRepository(private val context: Context) {
         return prefs.getBoolean("runtasks_device_data_messages_enabled", false)
     }
 
-    fun savePreviousDefaultSmsPackage(packageName: String?) {
-        prefs.edit().apply {
-            if (packageName.isNullOrBlank()) {
-                remove("previous_default_sms_package")
-            } else {
-                putString("previous_default_sms_package", packageName)
-            }
-        }.apply()
-    }
-
-    fun loadPreviousDefaultSmsPackage(): String? {
-        return prefs.getString("previous_default_sms_package", null)?.takeIf { it.isNotBlank() }
-    }
-
     fun saveDeviceDataCalendarSelection(selectAll: Boolean, selectedKeys: Set<String>) {
         with(prefs.edit()) {
             putBoolean("runtasks_device_data_select_all_calendars", selectAll)

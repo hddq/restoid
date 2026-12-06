@@ -210,31 +210,10 @@ fun HomeScreen(
 ) {
     var showForceStopDialog by remember { mutableStateOf(false) }
     val context = LocalContext.current
-    val application = context.applicationContext as io.github.hddq.restoid.RestoidApplication
     val lifecycleOwner = LocalLifecycleOwner.current
     val currentOnCheckStoragePermission by rememberUpdatedState(onCheckStoragePermission)
     val currentOnRefreshRepoTags by rememberUpdatedState(onRefreshRepoTags)
     var nowEpochMinute by remember { mutableLongStateOf(System.currentTimeMillis() / 60_000L) }
-    val activeOp = uiState.activeOperation
-    val isOperationActive = activeOp.isRunning || activeOp.stopRequested
-    val currentIsOperationActive by rememberUpdatedState(isOperationActive)
-    val smsRoleManager = remember(context) { io.github.hddq.restoid.data.SmsRoleManager(context) }
-    var isDefaultSmsApp by remember { mutableStateOf(smsRoleManager.isDefaultSmsApp()) }
-    var previousDefaultSmsAppLabel by remember { mutableStateOf(smsRoleManager.getSavedPreviousDefaultSmsAppLabel()) }
-
-    fun refreshDefaultSmsStatus() {
-        val held = smsRoleManager.isDefaultSmsApp()
-        isDefaultSmsApp = held
-        if (held) {
-            previousDefaultSmsAppLabel = smsRoleManager.getSavedPreviousDefaultSmsAppLabel()
-        } else {
-            previousDefaultSmsAppLabel = null
-            if (!currentIsOperationActive) {
-                smsRoleManager.clearSavedPreviousDefaultSmsPackage()
-                application.notificationRepository.cancelDefaultSmsWarningNotification()
-            }
-        }
-    }
 
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
@@ -242,7 +221,6 @@ fun HomeScreen(
                 nowEpochMinute = System.currentTimeMillis() / 60_000L
                 currentOnCheckStoragePermission()
                 currentOnRefreshRepoTags()
-                refreshDefaultSmsStatus()
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -260,6 +238,8 @@ fun HomeScreen(
             }
         }
     }
+    val activeOp = uiState.activeOperation
+    val isOperationActive = activeOp.isRunning || activeOp.stopRequested
     val isSelectionMode = uiState.selectedSnapshotIds.isNotEmpty()
     val hapticFeedback = LocalHapticFeedback.current
 
@@ -270,7 +250,6 @@ fun HomeScreen(
     LaunchedEffect(isOperationActive) {
         if (!isOperationActive) {
             showForceStopDialog = false
-            refreshDefaultSmsStatus()
         }
     }
 
@@ -291,12 +270,6 @@ fun HomeScreen(
                     activeOp = activeOp,
                     onOpenOperationProgress = onOpenOperationProgress,
                     onForceStopClick = { showForceStopDialog = true },
-                    modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 8.dp)
-                )
-            } else if (isDefaultSmsApp) {
-                DefaultSmsAppWarningBanner(
-                    previousAppLabel = previousDefaultSmsAppLabel,
-                    onActionClick = { smsRoleManager.openDefaultAppsSettings(context) },
                     modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 8.dp)
                 )
             }
@@ -826,73 +799,6 @@ fun HomeScreen(
             onDismiss = onDismissCredentialPrompt,
             saveCredentialsLabel = stringResource(homeCredentialsSaveLabel(HomeCredentialPrompt.S3_CREDENTIALS))
         )
-    }
-}
-
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
-@Composable
-private fun DefaultSmsAppWarningBanner(
-    previousAppLabel: String?,
-    onActionClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val bodyText = if (!previousAppLabel.isNullOrBlank()) {
-        stringResource(R.string.home_default_sms_warning_message_with_app, previousAppLabel)
-    } else {
-        stringResource(R.string.home_default_sms_warning_message)
-    }
-
-    Card(
-        onClick = onActionClick,
-        modifier = modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.large,
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.errorContainer
-        )
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Row(
-                modifier = Modifier.weight(1f),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                Icon(
-                    imageVector = Icons.Outlined.Sms,
-                    contentDescription = null,
-                    modifier = Modifier.size(24.dp),
-                    tint = MaterialTheme.colorScheme.onErrorContainer
-                )
-                Column {
-                    Text(
-                        text = stringResource(R.string.home_default_sms_warning_title),
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onErrorContainer
-                    )
-                    Text(
-                        text = bodyText,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onErrorContainer.copy(alpha = 0.85f)
-                    )
-                }
-            }
-            Spacer(modifier = Modifier.width(8.dp))
-            TextButton(
-                onClick = onActionClick,
-                shapes = ButtonDefaults.shapes(),
-                colors = ButtonDefaults.textButtonColors(
-                    contentColor = MaterialTheme.colorScheme.onErrorContainer
-                )
-            ) {
-                Text(text = stringResource(R.string.action_change_default_sms_app))
-            }
-        }
     }
 }
 

@@ -298,7 +298,6 @@ class PrivilegedBridgeImpl : IPrivilegedBridge.Stub() {
                 )
             }
             val mode = if (allowed) "allow" else "default"
-            setRestrictedMessagesOp(userId, sanitized, mode)
             val proc = runProcess(
                 listOf("cmd", "appops", "set", "--user", userId.toString(), sanitized, "WRITE_SMS", mode)
             )
@@ -311,23 +310,9 @@ class PrivilegedBridgeImpl : IPrivilegedBridge.Stub() {
                 put("ok", true)
             }.toString()
         } catch (t: Throwable) {
+            Log.e(TAG, "setSmsWriteAccess failed", t)
             errorJson(t.message ?: t.javaClass.simpleName)
         }
-    }
-
-    override fun setRestrictedSmsReadAccess(userId: Int, packageName: String, allowed: Boolean) {
-        val sanitized = packageName.trim()
-        if (sanitized.isEmpty() || sanitized.any { it.isWhitespace() }) return
-        runCatching { setRestrictedMessagesOp(userId, sanitized, if (allowed) "allow" else "default") }
-            .onFailure { Log.w(TAG, "setRestrictedSmsReadAccess failed", it) }
-    }
-
-    // Android 17+ hides "restricted" SMS rows (including ones inserted without the SMS role) from
-    // queries unless this app-op is allowed. Best-effort: older releases don't know this op.
-    private fun setRestrictedMessagesOp(userId: Int, packageName: String, mode: String) {
-        runProcess(
-            listOf("cmd", "appops", "set", "--user", userId.toString(), packageName, "READ_RESTRICTED_MESSAGES", mode)
-        )
     }
 
     @Suppress("DEPRECATION")

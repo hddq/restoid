@@ -109,8 +109,7 @@ fun ProgressScreenContent(
     operationType: String, // e.g., "Backup", "Restore"
     onDone: () -> Unit,
     modifier: Modifier = Modifier,
-    contentPadding: PaddingValues = PaddingValues(0.dp),
-    postFinishContent: (@Composable () -> Unit)? = null
+    contentPadding: PaddingValues = PaddingValues(0.dp)
 ) {
     val context = LocalContext.current
     val operationComplete = stringResource(R.string.progress_operation_complete, operationType)
@@ -185,10 +184,6 @@ fun ProgressScreenContent(
                             modifier = Modifier.padding(16.dp),
                             textAlign = TextAlign.Center
                         )
-                    }
-                    if (postFinishContent != null) {
-                        Spacer(Modifier.height(16.dp))
-                        postFinishContent()
                     }
                     Spacer(Modifier.height(32.dp))
                     val doneButtonHeight = ButtonDefaults.MediumContainerHeight

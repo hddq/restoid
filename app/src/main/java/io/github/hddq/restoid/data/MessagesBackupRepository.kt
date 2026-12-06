@@ -44,9 +44,7 @@ class MessagesBackupRepository(
     fun hasReadSmsPermission(): Boolean =
         ContextCompat.checkSelfPermission(context, Manifest.permission.READ_SMS) == PackageManager.PERMISSION_GRANTED
 
-    fun isDefaultSmsApp(): Boolean = smsRoleManager.isDefaultSmsApp()
-
-    fun canAutoSwapDefaultSmsRole(): Boolean = smsRoleManager.canAutoSwapRole()
+    fun canWriteSms(): Boolean = smsRoleManager.isDefaultSmsApp() || smsRoleManager.canUsePrivilegedAccess()
 
     suspend fun exportMessages(
         outputDir: File,
@@ -56,55 +54,53 @@ class MessagesBackupRepository(
         outputDir.mkdirs()
 
         val entries = mutableListOf<BackedUpSmsEntry>()
-        smsRoleManager.withRestrictedSmsReadAccess {
-            val cursor = context.contentResolver.query(
-                Telephony.Sms.CONTENT_URI,
-                null,
-                null,
-                null,
-                "${Telephony.Sms.DATE} ASC"
-            ) ?: throw IllegalStateException("SMS query returned null cursor")
-    
-            cursor.use { c ->
-                val addressIdx = c.getColumnIndex(Telephony.Sms.ADDRESS)
-                val bodyIdx = c.getColumnIndex(Telephony.Sms.BODY)
-                val dateIdx = c.getColumnIndex(Telephony.Sms.DATE)
-                val dateSentIdx = c.getColumnIndex(Telephony.Sms.DATE_SENT)
-                val typeIdx = c.getColumnIndex(Telephony.Sms.TYPE)
-                val readIdx = c.getColumnIndex(Telephony.Sms.READ)
-                val seenIdx = c.getColumnIndex(Telephony.Sms.SEEN)
-                val statusIdx = c.getColumnIndex(Telephony.Sms.STATUS)
-                val lockedIdx = c.getColumnIndex(Telephony.Sms.LOCKED)
-                val subjectIdx = c.getColumnIndex(Telephony.Sms.SUBJECT)
-                val protocolIdx = c.getColumnIndex(Telephony.Sms.PROTOCOL)
-                val serviceCenterIdx = c.getColumnIndex(Telephony.Sms.SERVICE_CENTER)
-                val replyPathIdx = c.getColumnIndex(Telephony.Sms.REPLY_PATH_PRESENT)
-                val errorCodeIdx = c.getColumnIndex(Telephony.Sms.ERROR_CODE)
-                val restrictedIdx = c.getColumnIndex(RESTRICTED_COLUMN)
-    
-                while (c.moveToNext() && !shouldStop()) {
-                    val date = c.getLongOrNull(dateIdx) ?: continue
-                    val type = c.getIntOrNull(typeIdx) ?: continue
-                    entries.add(
-                        BackedUpSmsEntry(
-                            address = c.getStringOrNull(addressIdx),
-                            body = c.getStringOrNull(bodyIdx),
-                            date = date,
-                            dateSent = c.getLongOrNull(dateSentIdx),
-                            type = type,
-                            read = c.getIntOrNull(readIdx),
-                            seen = c.getIntOrNull(seenIdx),
-                            status = c.getIntOrNull(statusIdx),
-                            locked = c.getIntOrNull(lockedIdx),
-                            subject = c.getStringOrNull(subjectIdx),
-                            protocol = c.getIntOrNull(protocolIdx),
-                            serviceCenter = c.getStringOrNull(serviceCenterIdx),
-                            replyPathPresent = c.getIntOrNull(replyPathIdx),
-                            errorCode = c.getIntOrNull(errorCodeIdx),
-                            restricted = c.getIntOrNull(restrictedIdx)
-                        )
+        val cursor = context.contentResolver.query(
+            Telephony.Sms.CONTENT_URI,
+            null,
+            null,
+            null,
+            "${Telephony.Sms.DATE} ASC"
+        ) ?: throw IllegalStateException("SMS query returned null cursor")
+
+        cursor.use { c ->
+            val addressIdx = c.getColumnIndex(Telephony.Sms.ADDRESS)
+            val bodyIdx = c.getColumnIndex(Telephony.Sms.BODY)
+            val dateIdx = c.getColumnIndex(Telephony.Sms.DATE)
+            val dateSentIdx = c.getColumnIndex(Telephony.Sms.DATE_SENT)
+            val typeIdx = c.getColumnIndex(Telephony.Sms.TYPE)
+            val readIdx = c.getColumnIndex(Telephony.Sms.READ)
+            val seenIdx = c.getColumnIndex(Telephony.Sms.SEEN)
+            val statusIdx = c.getColumnIndex(Telephony.Sms.STATUS)
+            val lockedIdx = c.getColumnIndex(Telephony.Sms.LOCKED)
+            val subjectIdx = c.getColumnIndex(Telephony.Sms.SUBJECT)
+            val protocolIdx = c.getColumnIndex(Telephony.Sms.PROTOCOL)
+            val serviceCenterIdx = c.getColumnIndex(Telephony.Sms.SERVICE_CENTER)
+            val replyPathIdx = c.getColumnIndex(Telephony.Sms.REPLY_PATH_PRESENT)
+            val errorCodeIdx = c.getColumnIndex(Telephony.Sms.ERROR_CODE)
+            val restrictedIdx = c.getColumnIndex(RESTRICTED_COLUMN)
+
+            while (c.moveToNext() && !shouldStop()) {
+                val date = c.getLongOrNull(dateIdx) ?: continue
+                val type = c.getIntOrNull(typeIdx) ?: continue
+                entries.add(
+                    BackedUpSmsEntry(
+                        address = c.getStringOrNull(addressIdx),
+                        body = c.getStringOrNull(bodyIdx),
+                        date = date,
+                        dateSent = c.getLongOrNull(dateSentIdx),
+                        type = type,
+                        read = c.getIntOrNull(readIdx),
+                        seen = c.getIntOrNull(seenIdx),
+                        status = c.getIntOrNull(statusIdx),
+                        locked = c.getIntOrNull(lockedIdx),
+                        subject = c.getStringOrNull(subjectIdx),
+                        protocol = c.getIntOrNull(protocolIdx),
+                        serviceCenter = c.getStringOrNull(serviceCenterIdx),
+                        replyPathPresent = c.getIntOrNull(replyPathIdx),
+                        errorCode = c.getIntOrNull(errorCodeIdx),
+                        restricted = c.getIntOrNull(restrictedIdx)
                     )
-                }
+                )
             }
         }
 
@@ -137,7 +133,7 @@ class MessagesBackupRepository(
             return@withContext ImportedMessagesResult(0, 0, 0)
         }
 
-        smsRoleManager.withTemporaryDefaultSmsRole {
+        smsRoleManager.withSmsWriteAccess {
             importSmsEntries(archive.sms, archive.countryIso, shouldStop, onMessageProcessed)
         }
     }

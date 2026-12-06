@@ -57,8 +57,7 @@ class SmsDeliverReceiver : BroadcastReceiver() {
         try {
             val app = context.applicationContext as? RestoidApplication
             if (app != null && !app.operationRuntimeRepository.state.value.isRunning) {
-                val previousLabel = SmsRoleManager(context).getSavedPreviousDefaultSmsAppLabel()
-                app.notificationRepository.showDefaultSmsWarningNotification(previousLabel)
+                app.notificationRepository.showDefaultSmsWarningNotification()
             }
         } catch (_: Throwable) {
         }
@@ -75,8 +74,7 @@ class MmsWapPushDeliverReceiver : BroadcastReceiver() {
         try {
             val app = context.applicationContext as? RestoidApplication
             if (app != null && !app.operationRuntimeRepository.state.value.isRunning) {
-                val previousLabel = SmsRoleManager(context).getSavedPreviousDefaultSmsAppLabel()
-                app.notificationRepository.showDefaultSmsWarningNotification(previousLabel)
+                app.notificationRepository.showDefaultSmsWarningNotification()
             }
         } catch (_: Throwable) {
         }

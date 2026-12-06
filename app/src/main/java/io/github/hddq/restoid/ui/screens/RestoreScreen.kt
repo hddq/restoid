@@ -203,7 +203,6 @@ fun RestoreScreen(
                 TextButton(
                     onClick = {
                         showDefaultSmsRoleDialog = false
-                        smsRoleManager.savePreviousDefaultSmsPackageIfNeeded()
                         val roleIntent = smsRoleManager.createRequestRoleIntent()
                         if (roleIntent != null) {
                             defaultSmsRoleLauncher.launch(roleIntent)
