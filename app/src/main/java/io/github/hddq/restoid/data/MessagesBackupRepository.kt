@@ -4,6 +4,7 @@ import android.Manifest
 import android.content.ContentProviderOperation
 import android.content.Context
 import android.content.pm.PackageManager
+import android.os.Build
 import android.provider.Telephony
 import android.telephony.PhoneNumberUtils
 import android.telephony.TelephonyManager
@@ -79,6 +80,7 @@ class MessagesBackupRepository(
                 val serviceCenterIdx = c.getColumnIndex(Telephony.Sms.SERVICE_CENTER)
                 val replyPathIdx = c.getColumnIndex(Telephony.Sms.REPLY_PATH_PRESENT)
                 val errorCodeIdx = c.getColumnIndex(Telephony.Sms.ERROR_CODE)
+                val restrictedIdx = c.getColumnIndex(RESTRICTED_COLUMN)
     
                 while (c.moveToNext() && !shouldStop()) {
                     val date = c.getLongOrNull(dateIdx) ?: continue
@@ -98,7 +100,8 @@ class MessagesBackupRepository(
                             protocol = c.getIntOrNull(protocolIdx),
                             serviceCenter = c.getStringOrNull(serviceCenterIdx),
                             replyPathPresent = c.getIntOrNull(replyPathIdx),
-                            errorCode = c.getIntOrNull(errorCodeIdx)
+                            errorCode = c.getIntOrNull(errorCodeIdx),
+                            restricted = c.getIntOrNull(restrictedIdx)
                         )
                     )
                 }
@@ -286,6 +289,7 @@ class MessagesBackupRepository(
                     entry.serviceCenter?.let { withValue(Telephony.Sms.SERVICE_CENTER, it) }
                     entry.replyPathPresent?.let { withValue(Telephony.Sms.REPLY_PATH_PRESENT, it) }
                     entry.errorCode?.let { withValue(Telephony.Sms.ERROR_CODE, it) }
+                    if (Build.VERSION.SDK_INT >= 37) withValue(RESTRICTED_COLUMN, entry.restricted ?: 0)
                 }
             }
             .build()
@@ -346,6 +350,9 @@ class MessagesBackupRepository(
         const val MESSAGES_FILE_NAME = "messages.json"
         const val MESSAGES_RELATIVE_STAGING_PATH = "device-data/messages"
         private const val TAG = "MessagesBackupRepository"
+        // Android 17+ column; rows inserted without it default to restricted (hidden from apps
+        // that are not the default SMS app), so restore writes the backed-up value or 0.
+        private const val RESTRICTED_COLUMN = "restricted"
         private const val INSERT_BATCH_SIZE = 100
         private const val PROGRESS_CALLBACK_STRIDE = 10
     }

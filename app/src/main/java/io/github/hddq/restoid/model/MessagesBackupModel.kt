@@ -25,7 +25,8 @@ data class BackedUpSmsEntry(
     val protocol: Int? = null,
     val serviceCenter: String? = null,
     val replyPathPresent: Int? = null,
-    val errorCode: Int? = null
+    val errorCode: Int? = null,
+    val restricted: Int? = null
 )
 
 internal fun normalizeMessageAddressForDedup(
