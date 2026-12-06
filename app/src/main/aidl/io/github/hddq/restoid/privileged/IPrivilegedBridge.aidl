@@ -6,5 +6,7 @@ interface IPrivilegedBridge {
     String importSettings(String payloadJson);
     String exportWifiNetworks();
     String importWifiNetworks(String payloadJson);
+    String getDefaultSmsApp(int userId);
+    String setDefaultSmsApp(int userId, String packageName);
     void cancelCurrentOperation();
 }

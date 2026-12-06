@@ -32,6 +32,7 @@ import androidx.compose.material.icons.outlined.Lan
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.Security
 import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.Sms
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -432,7 +433,7 @@ internal fun PermissionsSectionsContent(
                         arrayOf(Manifest.permission.READ_CONTACTS, Manifest.permission.WRITE_CONTACTS)
                     )
                 },
-                shapes = ListItemDefaults.segmentedShapes(index = 0, count = 3)
+                shapes = ListItemDefaults.segmentedShapes(index = 0, count = 4)
             )
             PermissionItemRow(
                 icon = Icons.Outlined.Call,
@@ -449,7 +450,22 @@ internal fun PermissionsSectionsContent(
                         arrayOf(Manifest.permission.READ_CALL_LOG, Manifest.permission.WRITE_CALL_LOG)
                     )
                 },
-                shapes = ListItemDefaults.segmentedShapes(index = 1, count = 3)
+                shapes = ListItemDefaults.segmentedShapes(index = 1, count = 4)
+            )
+            PermissionItemRow(
+                icon = Icons.Outlined.Sms,
+                title = stringResource(R.string.permissions_sms_title),
+                subtitle = if (deviceDataPermissions.smsGranted) {
+                    stringResource(R.string.permissions_status_granted)
+                } else {
+                    stringResource(R.string.permissions_sms_description)
+                },
+                granted = deviceDataPermissions.smsGranted,
+                actionLabel = if (!deviceDataPermissions.smsGranted) stringResource(R.string.action_grant) else null,
+                onAction = {
+                    onRequestDeviceDataPermissions(arrayOf(Manifest.permission.READ_SMS))
+                },
+                shapes = ListItemDefaults.segmentedShapes(index = 2, count = 4)
             )
             PermissionItemRow(
                 icon = Icons.Outlined.CalendarMonth,
@@ -466,7 +482,7 @@ internal fun PermissionsSectionsContent(
                         arrayOf(Manifest.permission.READ_CALENDAR, Manifest.permission.WRITE_CALENDAR)
                     )
                 },
-                shapes = ListItemDefaults.segmentedShapes(index = 2, count = 3)
+                shapes = ListItemDefaults.segmentedShapes(index = 3, count = 4)
             )
         }
     }

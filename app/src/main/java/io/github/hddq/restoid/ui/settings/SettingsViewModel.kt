@@ -52,6 +52,7 @@ enum class ChangePasswordState { Idle, InProgress, Success, Error }
 data class DeviceDataPermissionsState(
     val contactsGranted: Boolean = false,
     val callLogsGranted: Boolean = false,
+    val smsGranted: Boolean = false,
     val calendarGranted: Boolean = false
 )
 
@@ -249,6 +250,7 @@ class SettingsViewModel(
         return DeviceDataPermissionsState(
             contactsGranted = hasAll(Manifest.permission.READ_CONTACTS, Manifest.permission.WRITE_CONTACTS),
             callLogsGranted = hasAll(Manifest.permission.READ_CALL_LOG, Manifest.permission.WRITE_CALL_LOG),
+            smsGranted = hasAll(Manifest.permission.READ_SMS),
             calendarGranted = hasAll(Manifest.permission.READ_CALENDAR, Manifest.permission.WRITE_CALENDAR)
         )
     }

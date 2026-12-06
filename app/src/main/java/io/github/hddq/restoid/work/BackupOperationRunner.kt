@@ -12,6 +12,7 @@ import io.github.hddq.restoid.data.CalendarBackupRepository
 import io.github.hddq.restoid.data.CallLogsBackupRepository
 import io.github.hddq.restoid.data.ContactsBackupRepository
 import io.github.hddq.restoid.data.HealthConnectBackupRepository
+import io.github.hddq.restoid.data.MessagesBackupRepository
 import io.github.hddq.restoid.data.OperationLockManager
 import io.github.hddq.restoid.data.PreferencesRepository
 import io.github.hddq.restoid.data.RepositoriesRepository
@@ -32,6 +33,7 @@ import io.github.hddq.restoid.model.RestoidMetadata
 import io.github.hddq.restoid.model.CustomDirectoryMetadata
 import io.github.hddq.restoid.model.DeviceDataMetadata
 import io.github.hddq.restoid.model.HealthConnectBackupMetadata
+import io.github.hddq.restoid.model.MessagesBackupMetadata
 import io.github.hddq.restoid.model.WifiNetworksBackupMetadata
 import io.github.hddq.restoid.ui.shared.OperationProgress
 import io.github.hddq.restoid.util.DeviceUtils
@@ -56,6 +58,7 @@ class BackupOperationRunner(
     private val preferencesRepository: PreferencesRepository = PreferencesRepository(context),
     private val contactsBackupRepository: ContactsBackupRepository = ContactsBackupRepository(context),
     private val callLogsBackupRepository: CallLogsBackupRepository = CallLogsBackupRepository(context),
+    private val messagesBackupRepository: MessagesBackupRepository = MessagesBackupRepository(context),
     private val calendarBackupRepository: CalendarBackupRepository = CalendarBackupRepository(context),
     private val healthConnectBackupRepository: HealthConnectBackupRepository = HealthConnectBackupRepository(context),
     private val androidSettingsBackupRepository: AndroidSettingsBackupRepository = AndroidSettingsBackupRepository(context),
@@ -588,6 +591,19 @@ class BackupOperationRunner(
                         )
                     )
                 }
+                DeviceDataType.MESSAGES -> messagesBackupRepository.exportMessages(
+                    outputDir = outputDir,
+                    shouldStop = shouldStop
+                ).let { exported ->
+                    pathsToBackup.add(exported.outputDir.absolutePath)
+                    current.copy(
+                        messages = MessagesBackupMetadata(
+                            smsCount = exported.smsCount,
+                            size = exported.totalSizeBytes,
+                            path = exported.outputDir.absolutePath
+                        )
+                    )
+                }
                 DeviceDataType.CALENDAR -> calendarBackupRepository.exportCalendars(
                     outputDir = outputDir,
                     selectAllCalendars = deviceData.selectAllCalendars,
@@ -693,6 +709,8 @@ class BackupOperationRunner(
                 R.string.error_contacts_none_selected to R.string.summary_contacts_none_selected
             deviceData.callLogs && !callLogsBackupRepository.hasReadCallLogPermission() ->
                 R.string.error_call_logs_read_permission_required to R.string.summary_call_logs_read_permission_required
+            deviceData.messages && !messagesBackupRepository.hasReadSmsPermission() ->
+                R.string.error_sms_read_permission_required to R.string.summary_sms_read_permission_required
             deviceData.calendar && !calendarBackupRepository.hasReadCalendarPermission() ->
                 R.string.error_calendar_read_permission_required to R.string.summary_calendar_read_permission_required
             deviceData.calendar && !deviceData.selectAllCalendars && deviceData.selectedCalendarKeys.isEmpty() ->

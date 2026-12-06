@@ -32,6 +32,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.MonitorHeart
+import androidx.compose.material.icons.outlined.Sms
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material.icons.outlined.Wifi
 import androidx.compose.material.icons.outlined.Call
@@ -109,6 +110,7 @@ import io.github.hddq.restoid.model.BackupTag
 import io.github.hddq.restoid.model.BackupTagRules
 import io.github.hddq.restoid.model.CalendarBackupMetadata
 import io.github.hddq.restoid.model.CallLogsBackupMetadata
+import io.github.hddq.restoid.model.MessagesBackupMetadata
 import io.github.hddq.restoid.model.HealthConnectBackupMetadata
 import io.github.hddq.restoid.model.ContactsBackupMetadata
 import io.github.hddq.restoid.ui.components.AppSortMenuButton
@@ -249,6 +251,7 @@ internal fun SnapshotDetailsContent(
                 val dirsList = customDirs.toList()
                 val contactsMeta = metadata?.deviceData?.contacts
                 val callLogsMeta = metadata?.deviceData?.callLogs
+                val messagesMeta = metadata?.deviceData?.messages
                 val calendarMeta = metadata?.deviceData?.calendar
                 val healthConnectMeta = metadata?.deviceData?.healthConnect
                 val androidSettingsMeta = metadata?.deviceData?.androidSettings
@@ -256,6 +259,7 @@ internal fun SnapshotDetailsContent(
                 val deviceDataItemsCount =
                     (if (contactsMeta != null) 1 else 0) +
                         (if (callLogsMeta != null) 1 else 0) +
+                        (if (messagesMeta != null) 1 else 0) +
                         (if (calendarMeta != null) 1 else 0) +
                         (if (healthConnectMeta != null) 1 else 0) +
                         (if (androidSettingsMeta != null) 1 else 0) +
@@ -349,6 +353,15 @@ internal fun SnapshotDetailsContent(
                                 )
                             }
                         }
+                        if (messagesMeta != null) {
+                            val currentIndex = deviceDataIndex++
+                            item(key = "device_data_messages", contentType = "device_data_messages") {
+                                BackedUpMessagesItem(
+                                    metadata = messagesMeta,
+                                    shapes = ListItemDefaults.segmentedShapes(index = currentIndex, count = deviceDataItemsCount)
+                                )
+                            }
+                        }
                         if (calendarMeta != null) {
                             val currentIndex = deviceDataIndex++
                             item(key = "device_data_calendar", contentType = "device_data_calendar") {
@@ -387,7 +400,7 @@ internal fun SnapshotDetailsContent(
                         }
                     }
 
-                    if (backupDetails.isEmpty() && customDirs.isEmpty() && contactsMeta == null && callLogsMeta == null && calendarMeta == null && healthConnectMeta == null && androidSettingsMeta == null && wifiNetworksMeta == null && !isLoading) {
+                    if (backupDetails.isEmpty() && customDirs.isEmpty() && contactsMeta == null && callLogsMeta == null && messagesMeta == null && calendarMeta == null && healthConnectMeta == null && androidSettingsMeta == null && wifiNetworksMeta == null && !isLoading) {
                         item(key = "empty_metadata", contentType = "empty_metadata") {
                             if (metadata == null) {
                                 Text(
@@ -1043,6 +1056,44 @@ fun BackedUpCallLogsItem(
         content = {
             Text(
                 stringResource(R.string.device_data_call_logs),
+                fontWeight = FontWeight.Bold,
+                style = MaterialTheme.typography.titleMedium
+            )
+        }
+    )
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+fun BackedUpMessagesItem(
+    metadata: MessagesBackupMetadata,
+    modifier: Modifier = Modifier,
+    shapes: ListItemShapes = ListItemDefaults.segmentedShapes(index = 0, count = 1)
+) {
+    val context = LocalContext.current
+    val countText = pluralStringResource(R.plurals.device_data_sms_count, metadata.smsCount, metadata.smsCount)
+    val sizeText = Formatter.formatShortFileSize(context, metadata.size)
+    SegmentedListItem(
+        shapes = shapes,
+        modifier = modifier,
+        verticalAlignment = Alignment.CenterVertically,
+        colors = expressiveListItemColors(),
+        leadingContent = {
+            Icon(
+                Icons.Outlined.Sms,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary
+            )
+        },
+        supportingContent = {
+            Text(
+                stringResource(R.string.device_data_sms_count_size, countText, sizeText),
+                style = MaterialTheme.typography.bodySmall
+            )
+        },
+        content = {
+            Text(
+                stringResource(R.string.device_data_sms),
                 fontWeight = FontWeight.Bold,
                 style = MaterialTheme.typography.titleMedium
             )

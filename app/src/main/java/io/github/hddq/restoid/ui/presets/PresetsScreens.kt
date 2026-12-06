@@ -473,10 +473,12 @@ fun AddEditPresetScreen(
     val (deviceDataPermissions, requestDeviceDataPermissions) = rememberPermissionsMap(
         Manifest.permission.READ_CONTACTS,
         Manifest.permission.READ_CALL_LOG,
+        Manifest.permission.READ_SMS,
         Manifest.permission.READ_CALENDAR
     )
     val hasReadContactsPermission = deviceDataPermissions[Manifest.permission.READ_CONTACTS] == true
     val hasReadCallLogPermission = deviceDataPermissions[Manifest.permission.READ_CALL_LOG] == true
+    val hasReadSmsPermission = deviceDataPermissions[Manifest.permission.READ_SMS] == true
     val hasReadCalendarPermission = deviceDataPermissions[Manifest.permission.READ_CALENDAR] == true
 
     val hasUnsavedChanges = remember(state) { viewModel.hasChanges(state) }
@@ -647,6 +649,7 @@ fun AddEditPresetScreen(
                         subtitle = buildDeviceDataSubtitle(
                             contactsEnabled = editor.contactsBackupEnabled,
                             callLogsEnabled = editor.callLogsBackupEnabled,
+                            messagesEnabled = editor.messagesBackupEnabled,
                             calendarEnabled = editor.calendarBackupEnabled,
                             healthConnectEnabled = editor.healthConnectBackupEnabled,
                             androidSettingsEnabled = editor.androidSettingsBackupEnabled,
@@ -654,6 +657,7 @@ fun AddEditPresetScreen(
                             deviceDataBackupEnabled = editor.deviceDataBackupEnabled,
                             hasReadContactsPermission = hasReadContactsPermission,
                             hasReadCallLogPermission = hasReadCallLogPermission,
+                            hasReadSmsPermission = hasReadSmsPermission,
                             hasReadCalendarPermission = hasReadCalendarPermission,
                             hasRoot = hasRoot,
                             hasShizuku = hasShizuku,
@@ -670,6 +674,9 @@ fun AddEditPresetScreen(
                                     }
                                     if (editor.callLogsBackupEnabled && !hasReadCallLogPermission) {
                                         add(Manifest.permission.READ_CALL_LOG)
+                                    }
+                                    if (editor.messagesBackupEnabled && !hasReadSmsPermission) {
+                                        add(Manifest.permission.READ_SMS)
                                     }
                                     if (editor.calendarBackupEnabled && !hasReadCalendarPermission) {
                                         add(Manifest.permission.READ_CALENDAR)

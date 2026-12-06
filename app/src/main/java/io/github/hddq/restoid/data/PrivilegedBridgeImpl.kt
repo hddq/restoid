@@ -284,6 +284,49 @@ class PrivilegedBridgeImpl : IPrivilegedBridge.Stub() {
         }
     }
 
+    override fun getDefaultSmsApp(userId: Int): String {
+        return try {
+            val proc = runProcess(
+                listOf("cmd", "role", "get-role-holders", "--user", userId.toString(), ROLE_SMS)
+            )
+            if (proc.exitCode != 0) {
+                val detail = (proc.stderr.ifBlank { proc.stdout }).trim()
+                return errorJson(detail.ifEmpty { "exit code ${proc.exitCode}" })
+            }
+            val pkg = parseRoleHoldersOutput(proc.stdout).firstOrNull().orEmpty()
+            JSONObject().apply {
+                put("ok", true)
+                put("packageName", pkg)
+            }.toString()
+        } catch (t: Throwable) {
+            Log.e(TAG, "getDefaultSmsApp failed", t)
+            errorJson(t.message ?: t.javaClass.simpleName)
+        }
+    }
+
+    override fun setDefaultSmsApp(userId: Int, packageName: String): String {
+        val sanitized = packageName.trim()
+        if (sanitized.isEmpty() || sanitized.any { it.isWhitespace() }) {
+            return errorJson("Invalid package name")
+        }
+        return try {
+            val proc = runProcess(
+                listOf("cmd", "role", "add-role-holder", "--user", userId.toString(), ROLE_SMS, sanitized)
+            )
+            if (proc.exitCode != 0) {
+                val detail = (proc.stderr.ifBlank { proc.stdout }).trim()
+                Log.w(TAG, "Failed to set default SMS app to '$sanitized': $detail")
+                return errorJson(detail.ifEmpty { "exit code ${proc.exitCode}" })
+            }
+            JSONObject().apply {
+                put("ok", true)
+            }.toString()
+        } catch (t: Throwable) {
+            Log.e(TAG, "setDefaultSmsApp failed", t)
+            errorJson(t.message ?: t.javaClass.simpleName)
+        }
+    }
+
     @Suppress("DEPRECATION")
     private fun exportWifiViaService(): Pair<List<WifiNetworkEntry>, Int>? {
         return runCatching {
@@ -500,7 +543,15 @@ class PrivilegedBridgeImpl : IPrivilegedBridge.Stub() {
 
     companion object {
         private const val TAG = "PrivilegedBridge"
+        private const val ROLE_SMS = "android.app.role.SMS"
         const val ERR_CANCELLED = "Operation cancelled"
+
+        internal fun parseRoleHoldersOutput(output: String): List<String> =
+            output.lineSequence()
+                .flatMap { it.split(';').asSequence() }
+                .map { it.trim() }
+                .filter { it.isNotEmpty() }
+                .toList()
 
         internal fun buildSettingsListCommand(ns: SettingsNamespace, userId: Int): List<String> =
             if (ns.isLineage) {

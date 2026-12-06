@@ -39,6 +39,8 @@ class PrivilegedShizukuService : IPrivilegedBridge.Stub() {
     override fun importSettings(payloadJson: String): String = delegate.importSettings(payloadJson)
     override fun exportWifiNetworks(): String = delegate.exportWifiNetworks()
     override fun importWifiNetworks(payloadJson: String): String = delegate.importWifiNetworks(payloadJson)
+    override fun getDefaultSmsApp(userId: Int): String = delegate.getDefaultSmsApp(userId)
+    override fun setDefaultSmsApp(userId: Int, packageName: String): String = delegate.setDefaultSmsApp(userId, packageName)
     override fun cancelCurrentOperation() = delegate.cancelCurrentOperation()
 }
 

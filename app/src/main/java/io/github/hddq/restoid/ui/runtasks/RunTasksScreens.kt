@@ -92,10 +92,12 @@ fun RunTasksScreen(
     val (deviceDataPermissions, requestDeviceDataPermissions) = rememberPermissionsMap(
         Manifest.permission.READ_CONTACTS,
         Manifest.permission.READ_CALL_LOG,
+        Manifest.permission.READ_SMS,
         Manifest.permission.READ_CALENDAR
     )
     val hasReadContactsPermission = deviceDataPermissions[Manifest.permission.READ_CONTACTS] == true
     val hasReadCallLogPermission = deviceDataPermissions[Manifest.permission.READ_CALL_LOG] == true
+    val hasReadSmsPermission = deviceDataPermissions[Manifest.permission.READ_SMS] == true
     val hasReadCalendarPermission = deviceDataPermissions[Manifest.permission.READ_CALENDAR] == true
 
     DisposableEffect(lifecycleOwner) {
@@ -157,6 +159,7 @@ fun RunTasksScreen(
         hasShizuku = hasShizuku,
         hasReadContactsPermission = hasReadContactsPermission,
         hasReadCallLogPermission = hasReadCallLogPermission,
+        hasReadSmsPermission = hasReadSmsPermission,
         hasReadCalendarPermission = hasReadCalendarPermission,
         onSelectPreset = viewModel::selectPreset,
         onSetBackupEnabled = viewModel::setBackupEnabled,
@@ -172,6 +175,9 @@ fun RunTasksScreen(
                     }
                     if (uiState.editor.callLogsBackupEnabled && !hasReadCallLogPermission) {
                         add(Manifest.permission.READ_CALL_LOG)
+                    }
+                    if (uiState.editor.messagesBackupEnabled && !hasReadSmsPermission) {
+                        add(Manifest.permission.READ_SMS)
                     }
                     if (uiState.editor.calendarBackupEnabled && !hasReadCalendarPermission) {
                         add(Manifest.permission.READ_CALENDAR)
@@ -281,6 +287,7 @@ internal fun RunTasksContent(
     hasShizuku: Boolean = false,
     hasReadContactsPermission: Boolean = true,
     hasReadCallLogPermission: Boolean = true,
+    hasReadSmsPermission: Boolean = true,
     hasReadCalendarPermission: Boolean = true,
     onSelectPreset: (String) -> Unit = {},
     onSetBackupEnabled: (Boolean) -> Unit = {},
@@ -379,6 +386,7 @@ internal fun RunTasksContent(
                         subtitle = buildDeviceDataSubtitle(
                             contactsEnabled = editor.contactsBackupEnabled,
                             callLogsEnabled = editor.callLogsBackupEnabled,
+                            messagesEnabled = editor.messagesBackupEnabled,
                             calendarEnabled = editor.calendarBackupEnabled,
                             healthConnectEnabled = editor.healthConnectBackupEnabled,
                             androidSettingsEnabled = editor.androidSettingsBackupEnabled,
@@ -386,6 +394,7 @@ internal fun RunTasksContent(
                             deviceDataBackupEnabled = editor.deviceDataBackupEnabled,
                             hasReadContactsPermission = hasReadContactsPermission,
                             hasReadCallLogPermission = hasReadCallLogPermission,
+                            hasReadSmsPermission = hasReadSmsPermission,
                             hasReadCalendarPermission = hasReadCalendarPermission,
                             hasRoot = hasRoot,
                             hasShizuku = hasShizuku,

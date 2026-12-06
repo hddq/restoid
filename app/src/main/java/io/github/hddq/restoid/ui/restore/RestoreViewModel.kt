@@ -28,6 +28,7 @@ import io.github.hddq.restoid.model.ContactAccountInfo
 import io.github.hddq.restoid.model.ContactsBackupMetadata
 import io.github.hddq.restoid.model.CustomDirectoryMetadata
 import io.github.hddq.restoid.model.HealthConnectBackupMetadata
+import io.github.hddq.restoid.model.MessagesBackupMetadata
 import io.github.hddq.restoid.model.RestoidMetadata
 import io.github.hddq.restoid.model.WifiNetworksBackupMetadata
 import io.github.hddq.restoid.model.toCalendarInfo
@@ -107,6 +108,7 @@ fun RestoreTypeSelection.toUiModel(): RestoreTypes {
 sealed interface RestoreUiEvent {
     data object NavigateToOperationProgress : RestoreUiEvent
     data class RequestDeviceDataPermissions(val permissions: List<String>) : RestoreUiEvent
+    data object RequestDefaultSmsRole : RestoreUiEvent
     data class ShowError(val message: String) : RestoreUiEvent
 }
 
@@ -144,6 +146,7 @@ data class RestoreUiState(
     val restoreDeviceDataEnabled: Boolean = false,
     val restoreContactsEnabled: Boolean = false,
     val restoreCallLogsEnabled: Boolean = false,
+    val restoreMessagesEnabled: Boolean = false,
     val restoreCalendarEnabled: Boolean = false,
     val restoreHealthConnectEnabled: Boolean = false,
     val restoreAndroidSettingsEnabled: Boolean = false,
@@ -155,6 +158,7 @@ data class RestoreUiState(
     val customDirectoryMetadata: Map<String, CustomDirectoryMetadata> get() = metadata?.customDirectories ?: emptyMap()
     val contactsMetadata: ContactsBackupMetadata? get() = metadata?.deviceData?.contacts
     val callLogsMetadata: CallLogsBackupMetadata? get() = metadata?.deviceData?.callLogs
+    val messagesMetadata: MessagesBackupMetadata? get() = metadata?.deviceData?.messages
     val calendarMetadata: CalendarBackupMetadata? get() = metadata?.deviceData?.calendar
     val healthConnectMetadata: HealthConnectBackupMetadata? get() = metadata?.deviceData?.healthConnect
     val androidSettingsMetadata: AndroidSettingsBackupMetadata? get() = metadata?.deviceData?.androidSettings
@@ -364,6 +368,7 @@ class RestoreViewModel(
                 restoreCustomDirectoriesEnabled = state.restoreCustomDirectoriesEnabled || customDirectories.isNotEmpty(),
                 restoreContactsEnabled = deviceData?.contacts != null,
                 restoreCallLogsEnabled = deviceData?.callLogs != null,
+                restoreMessagesEnabled = deviceData?.messages != null,
                 restoreCalendarEnabled = deviceData?.calendar != null,
                 restoreHealthConnectEnabled = healthConnectEnabled,
                 restoreAndroidSettingsEnabled = androidSettingsEnabled,
@@ -372,6 +377,7 @@ class RestoreViewModel(
                 selectedSettingsCategoryKeys = emptySet(),
                 restoreDeviceDataEnabled = deviceData?.contacts != null ||
                     deviceData?.callLogs != null ||
+                    deviceData?.messages != null ||
                     deviceData?.calendar != null ||
                     healthConnectEnabled ||
                     androidSettingsEnabled ||
@@ -391,6 +397,7 @@ class RestoreViewModel(
     fun setRestoreDeviceDataEnabled(enabled: Boolean) = _uiState.update { it.copy(restoreDeviceDataEnabled = enabled) }
     fun setRestoreContactsEnabled(enabled: Boolean) = _uiState.update { it.copy(restoreContactsEnabled = enabled) }
     fun setRestoreCallLogsEnabled(enabled: Boolean) = _uiState.update { it.copy(restoreCallLogsEnabled = enabled) }
+    fun setRestoreMessagesEnabled(enabled: Boolean) = _uiState.update { it.copy(restoreMessagesEnabled = enabled) }
     fun setRestoreCalendarEnabled(enabled: Boolean) = _uiState.update { it.copy(restoreCalendarEnabled = enabled) }
     fun setRestoreHealthConnectEnabled(enabled: Boolean) = _uiState.update { it.copy(restoreHealthConnectEnabled = enabled) }
     fun setRestoreAndroidSettingsEnabled(enabled: Boolean) = _uiState.update { it.copy(restoreAndroidSettingsEnabled = enabled) }
@@ -657,6 +664,7 @@ class RestoreViewModel(
 
         val rawRestoreContacts = s.restoreDeviceDataEnabled && s.contactsMetadata != null && s.restoreContactsEnabled
         val rawRestoreCallLogs = s.restoreDeviceDataEnabled && s.callLogsMetadata != null && s.restoreCallLogsEnabled
+        val rawRestoreMessages = s.restoreDeviceDataEnabled && s.messagesMetadata != null && s.restoreMessagesEnabled
         val rawRestoreCalendar = s.restoreDeviceDataEnabled && s.calendarMetadata != null && s.restoreCalendarEnabled
         val isHealthConnectSupportedSdk = io.github.hddq.restoid.data.HealthConnectBackupRepository.isSupportedSdk()
         val isHealthConnectSupportedEnv = io.github.hddq.restoid.data.HealthConnectBackupRepository.isSupportedEnvironment()
@@ -674,7 +682,7 @@ class RestoreViewModel(
             return
         }
 
-        if (rawSelectedApps.isEmpty() && rawSelectedCustomDirectories.isEmpty() && !rawRestoreContacts && !rawRestoreCallLogs && !rawRestoreCalendar && !rawRestoreHealthConnect && !rawRestoreAndroidSettings && !rawRestoreWifiNetworks) {
+        if (rawSelectedApps.isEmpty() && rawSelectedCustomDirectories.isEmpty() && !rawRestoreContacts && !rawRestoreCallLogs && !rawRestoreMessages && !rawRestoreCalendar && !rawRestoreHealthConnect && !rawRestoreAndroidSettings && !rawRestoreWifiNetworks) {
             failPreflight(application.getString(R.string.restore_error_no_items_selected))
             return
         }
@@ -796,6 +804,7 @@ class RestoreViewModel(
         val selectedCustomDirectories = if (customDirsBlocked) emptyList() else rawSelectedCustomDirectories
         val restoreContacts = rawRestoreContacts && !contactsBlocked
         val restoreCallLogs = rawRestoreCallLogs && !callLogsBlocked
+        val restoreMessages = rawRestoreMessages
         val restoreCalendar = rawRestoreCalendar && !calendarBlocked
         val restoreHealthConnect = rawRestoreHealthConnect && healthConnectReasonRes == null
         val restoreAndroidSettings = rawRestoreAndroidSettings && !androidSettingsBlocked
@@ -805,6 +814,7 @@ class RestoreViewModel(
             selectedCustomDirectories.isNotEmpty() ||
             restoreContacts ||
             restoreCallLogs ||
+            restoreMessages ||
             restoreCalendar ||
             restoreHealthConnect ||
             restoreAndroidSettings ||
@@ -860,6 +870,19 @@ class RestoreViewModel(
             return
         }
 
+        if (operationWorkRepository.operationState.value.isRunning) {
+            _uiState.update { it.copy(operationBlocked = true) }
+            return
+        }
+
+        if (restoreMessages && !hasPrivilegedAccess) {
+            val smsRoleManager = io.github.hddq.restoid.data.SmsRoleManager(application)
+            if (!smsRoleManager.isDefaultSmsApp()) {
+                _uiEvents.tryEmit(RestoreUiEvent.RequestDefaultSmsRole)
+                return
+            }
+        }
+
         val request = RestoreWorkRequest(
             repositoryKey = selectedRepoKey,
             snapshotId = currentSnapshot.id,
@@ -879,6 +902,7 @@ class RestoreViewModel(
                 selectAllContactAccounts = s.contactAccounts.selectAll,
                 selectedContactAccountKeys = if (s.contactAccounts.selectAll) emptySet() else s.contactAccounts.selectedKeys,
                 callLogs = restoreCallLogs,
+                messages = restoreMessages,
                 calendar = restoreCalendar,
                 selectAllCalendars = s.calendars.selectAll,
                 selectedCalendarKeys = if (s.calendars.selectAll) emptySet() else s.calendars.selectedKeys,

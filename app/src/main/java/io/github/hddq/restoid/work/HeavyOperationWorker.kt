@@ -236,6 +236,14 @@ class HeavyOperationWorker(
                 finalResult.progress.finalSummary,
                 logId = logEntry.id
             )
+            if (operationType == OperationType.RESTORE) {
+                val smsRoleManager = io.github.hddq.restoid.data.SmsRoleManager(applicationContext)
+                if (smsRoleManager.isDefaultSmsApp()) {
+                    notificationRepository.showDefaultSmsWarningNotification(
+                        smsRoleManager.getSavedPreviousDefaultSmsAppLabel()
+                    )
+                }
+            }
         }
 
         return if (finalResult.success) Result.success() else Result.failure()

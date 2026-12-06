@@ -12,6 +12,7 @@ import io.github.hddq.restoid.data.CalendarBackupRepository
 import io.github.hddq.restoid.data.CallLogsBackupRepository
 import io.github.hddq.restoid.data.ContactsBackupRepository
 import io.github.hddq.restoid.data.HealthConnectBackupRepository
+import io.github.hddq.restoid.data.MessagesBackupRepository
 import io.github.hddq.restoid.data.MetadataRepository
 import io.github.hddq.restoid.data.OperationLockManager
 import io.github.hddq.restoid.data.RepositoriesRepository
@@ -42,6 +43,7 @@ class RestoreOperationRunner(
     private val operationLockManager: OperationLockManager,
     private val contactsBackupRepository: ContactsBackupRepository = ContactsBackupRepository(context),
     private val callLogsBackupRepository: CallLogsBackupRepository = CallLogsBackupRepository(context),
+    private val messagesBackupRepository: MessagesBackupRepository = MessagesBackupRepository(context),
     private val calendarBackupRepository: CalendarBackupRepository = CalendarBackupRepository(context),
     private val healthConnectBackupRepository: HealthConnectBackupRepository = HealthConnectBackupRepository(context),
     private val androidSettingsBackupRepository: AndroidSettingsBackupRepository = AndroidSettingsBackupRepository(context),
@@ -127,6 +129,10 @@ class RestoreOperationRunner(
                     R.string.error_call_logs_read_permission_restore_required
                 deviceData.callLogs && !callLogsBackupRepository.hasWriteCallLogPermission() ->
                     R.string.error_call_logs_write_permission_required
+                deviceData.messages && !messagesBackupRepository.isDefaultSmsApp() && !messagesBackupRepository.canAutoSwapDefaultSmsRole() ->
+                    R.string.error_sms_default_app_required
+                deviceData.messages && !messagesBackupRepository.hasReadSmsPermission() && !messagesBackupRepository.canAutoSwapDefaultSmsRole() ->
+                    R.string.error_sms_read_permission_restore_required
                 deviceData.calendar && !calendarBackupRepository.hasReadCalendarPermission() ->
                     R.string.error_calendar_read_permission_restore_required
                 deviceData.calendar && !calendarBackupRepository.hasWriteCalendarPermission() ->
@@ -600,6 +606,11 @@ class RestoreOperationRunner(
                             shouldStop = shouldStop,
                             onCallLogProcessed = onItemProcessed
                         ).let { listOf(failure(it.failedCount, R.string.restore_failure_call_logs)) }
+                        DeviceDataType.MESSAGES -> messagesBackupRepository.importMessages(
+                            inputDir = sourceDir,
+                            shouldStop = shouldStop,
+                            onMessageProcessed = onItemProcessed
+                        ).let { listOf(failure(it.failedCount, R.string.restore_failure_messages)) }
                         DeviceDataType.CALENDAR -> calendarBackupRepository.importCalendars(
                             inputDir = sourceDir,
                             selectAllCalendars = request.deviceData.selectAllCalendars,

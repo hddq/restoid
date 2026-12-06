@@ -6,6 +6,7 @@ import io.github.hddq.restoid.data.CalendarBackupRepository
 import io.github.hddq.restoid.data.CallLogsBackupRepository
 import io.github.hddq.restoid.data.ContactsBackupRepository
 import io.github.hddq.restoid.data.HealthConnectBackupRepository
+import io.github.hddq.restoid.data.MessagesBackupRepository
 import io.github.hddq.restoid.data.WifiNetworksBackupRepository
 import io.github.hddq.restoid.model.DeviceDataMetadata
 
@@ -19,6 +20,7 @@ enum class DeviceDataType(
 ) {
     CONTACTS(ContactsBackupRepository.CONTACTS_RELATIVE_STAGING_PATH, ContactsBackupRepository.CONTACTS_FILE_NAME, R.string.device_data_contacts, R.string.restore_failure_contacts_missing, true),
     CALL_LOGS(CallLogsBackupRepository.CALL_LOGS_RELATIVE_STAGING_PATH, CallLogsBackupRepository.CALL_LOGS_FILE_NAME, R.string.device_data_call_logs, R.string.restore_failure_call_logs_missing, true),
+    MESSAGES(MessagesBackupRepository.MESSAGES_RELATIVE_STAGING_PATH, MessagesBackupRepository.MESSAGES_FILE_NAME, R.string.device_data_sms, R.string.restore_failure_messages_missing, true),
     CALENDAR(CalendarBackupRepository.CALENDAR_RELATIVE_STAGING_PATH, CalendarBackupRepository.CALENDAR_FILE_NAME, R.string.device_data_calendar, R.string.restore_failure_calendar_missing, true),
     HEALTH_CONNECT(HealthConnectBackupRepository.HEALTH_CONNECT_RELATIVE_STAGING_PATH, HealthConnectBackupRepository.HEALTH_CONNECT_MANIFEST_FILE_NAME, R.string.device_data_health_connect, R.string.restore_failure_health_connect_missing, true),
     ANDROID_SETTINGS(AndroidSettingsBackupRepository.SETTINGS_RELATIVE_STAGING_PATH, AndroidSettingsBackupRepository.SETTINGS_FILE_NAME, R.string.device_data_android_settings, R.string.restore_failure_android_settings_missing, false),
@@ -31,6 +33,7 @@ private fun enabledTypes(vararg flags: Pair<DeviceDataType, Boolean>) =
 fun DeviceDataBackupSelection.enabledTypes(): List<DeviceDataType> = enabledTypes(
     DeviceDataType.CONTACTS to contacts,
     DeviceDataType.CALL_LOGS to callLogs,
+    DeviceDataType.MESSAGES to messages,
     DeviceDataType.CALENDAR to calendar,
     DeviceDataType.HEALTH_CONNECT to healthConnect,
     DeviceDataType.ANDROID_SETTINGS to androidSettings,
@@ -40,6 +43,7 @@ fun DeviceDataBackupSelection.enabledTypes(): List<DeviceDataType> = enabledType
 fun DeviceDataRestoreSelection.enabledTypes(): List<DeviceDataType> = enabledTypes(
     DeviceDataType.CONTACTS to contacts,
     DeviceDataType.CALL_LOGS to callLogs,
+    DeviceDataType.MESSAGES to messages,
     DeviceDataType.CALENDAR to calendar,
     DeviceDataType.HEALTH_CONNECT to healthConnect,
     DeviceDataType.ANDROID_SETTINGS to androidSettings,
@@ -49,6 +53,7 @@ fun DeviceDataRestoreSelection.enabledTypes(): List<DeviceDataType> = enabledTyp
 fun DeviceDataMetadata.pathFor(type: DeviceDataType): String? = when (type) {
     DeviceDataType.CONTACTS -> contacts?.path
     DeviceDataType.CALL_LOGS -> callLogs?.path
+    DeviceDataType.MESSAGES -> messages?.path
     DeviceDataType.CALENDAR -> calendar?.path
     DeviceDataType.HEALTH_CONNECT -> healthConnect?.path
     DeviceDataType.ANDROID_SETTINGS -> androidSettings?.path

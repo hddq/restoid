@@ -53,6 +53,7 @@ import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.RadioButtonUnchecked
 import androidx.compose.material.icons.outlined.Restore
 import androidx.compose.material.icons.outlined.SelectAll
+import androidx.compose.material.icons.outlined.Sms
 import androidx.compose.material.icons.outlined.Storage
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material.icons.outlined.VisibilityOff
@@ -89,6 +90,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -108,6 +110,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
@@ -209,10 +212,33 @@ fun HomeScreen(
 ) {
     var showForceStopDialog by remember { mutableStateOf(false) }
     val context = LocalContext.current
+    val application = context.applicationContext as io.github.hddq.restoid.RestoidApplication
     val lifecycleOwner = LocalLifecycleOwner.current
+    val coroutineScope = rememberCoroutineScope()
     val currentOnCheckStoragePermission by rememberUpdatedState(onCheckStoragePermission)
     val currentOnRefreshRepoTags by rememberUpdatedState(onRefreshRepoTags)
     var nowEpochMinute by remember { mutableLongStateOf(System.currentTimeMillis() / 60_000L) }
+    val smsRoleManager = remember(context) { io.github.hddq.restoid.data.SmsRoleManager(context) }
+    var isDefaultSmsApp by remember { mutableStateOf(smsRoleManager.isDefaultSmsApp()) }
+    var previousDefaultSmsAppLabel by remember { mutableStateOf(smsRoleManager.getSavedPreviousDefaultSmsAppLabel()) }
+    var canAutoRestoreDefaultSms by remember {
+        mutableStateOf(smsRoleManager.canAutoSwapRole() && smsRoleManager.getSavedPreviousDefaultSmsPackage() != null)
+    }
+    var isRestoringDefaultSms by remember { mutableStateOf(false) }
+
+    fun refreshDefaultSmsStatus() {
+        val held = smsRoleManager.isDefaultSmsApp()
+        isDefaultSmsApp = held
+        if (held) {
+            previousDefaultSmsAppLabel = smsRoleManager.getSavedPreviousDefaultSmsAppLabel()
+            canAutoRestoreDefaultSms = smsRoleManager.canAutoSwapRole() && smsRoleManager.getSavedPreviousDefaultSmsPackage() != null
+        } else {
+            previousDefaultSmsAppLabel = null
+            canAutoRestoreDefaultSms = false
+            smsRoleManager.clearSavedPreviousDefaultSmsPackage()
+            application.notificationRepository.cancelDefaultSmsWarningNotification()
+        }
+    }
 
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
@@ -220,6 +246,7 @@ fun HomeScreen(
                 nowEpochMinute = System.currentTimeMillis() / 60_000L
                 currentOnCheckStoragePermission()
                 currentOnRefreshRepoTags()
+                refreshDefaultSmsStatus()
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -249,6 +276,7 @@ fun HomeScreen(
     LaunchedEffect(isOperationActive) {
         if (!isOperationActive) {
             showForceStopDialog = false
+            refreshDefaultSmsStatus()
         }
     }
 
@@ -269,6 +297,28 @@ fun HomeScreen(
                     activeOp = activeOp,
                     onOpenOperationProgress = onOpenOperationProgress,
                     onForceStopClick = { showForceStopDialog = true },
+                    modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 8.dp)
+                )
+            } else if (isDefaultSmsApp) {
+                DefaultSmsAppWarningBanner(
+                    previousAppLabel = previousDefaultSmsAppLabel,
+                    canAutoRestore = canAutoRestoreDefaultSms,
+                    isRestoring = isRestoringDefaultSms,
+                    onActionClick = {
+                        if (canAutoRestoreDefaultSms && !isRestoringDefaultSms) {
+                            isRestoringDefaultSms = true
+                            coroutineScope.launch {
+                                val restored = smsRoleManager.restorePreviousDefaultSmsAppPrivileged()
+                                isRestoringDefaultSms = false
+                                refreshDefaultSmsStatus()
+                                if (!restored) {
+                                    smsRoleManager.openDefaultAppsSettings(context)
+                                }
+                            }
+                        } else {
+                            smsRoleManager.openDefaultAppsSettings(context)
+                        }
+                    },
                     modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 8.dp)
                 )
             }
@@ -803,6 +853,81 @@ fun HomeScreen(
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
+private fun DefaultSmsAppWarningBanner(
+    previousAppLabel: String?,
+    canAutoRestore: Boolean,
+    isRestoring: Boolean,
+    onActionClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val bodyText = if (!previousAppLabel.isNullOrBlank()) {
+        stringResource(R.string.home_default_sms_warning_message_with_app, previousAppLabel)
+    } else {
+        stringResource(R.string.home_default_sms_warning_message)
+    }
+    val actionLabel = if (canAutoRestore && !previousAppLabel.isNullOrBlank()) {
+        stringResource(R.string.action_restore_default_sms_app)
+    } else {
+        stringResource(R.string.action_change_default_sms_app)
+    }
+
+    Card(
+        onClick = onActionClick,
+        modifier = modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.large,
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.errorContainer
+        )
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Row(
+                modifier = Modifier.weight(1f),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.Sms,
+                    contentDescription = null,
+                    modifier = Modifier.size(24.dp),
+                    tint = MaterialTheme.colorScheme.onErrorContainer
+                )
+                Column {
+                    Text(
+                        text = stringResource(R.string.home_default_sms_warning_title),
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onErrorContainer
+                    )
+                    Text(
+                        text = bodyText,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onErrorContainer.copy(alpha = 0.85f)
+                    )
+                }
+            }
+            Spacer(modifier = Modifier.width(8.dp))
+            TextButton(
+                onClick = onActionClick,
+                enabled = !isRestoring,
+                shapes = ButtonDefaults.shapes(),
+                colors = ButtonDefaults.textButtonColors(
+                    contentColor = MaterialTheme.colorScheme.onErrorContainer
+                )
+            ) {
+                Text(text = actionLabel)
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
 private fun ActiveOperationBanner(
     activeOp: OperationRuntimeState,
     onOpenOperationProgress: () -> Unit,
@@ -999,6 +1124,7 @@ internal fun SnapshotItem(
             val customDirCount = snapshotWithMetadata.metadata?.customDirectories?.size ?: 0
             val hasContacts = snapshotWithMetadata.metadata?.deviceData?.contacts != null
             val hasCallLogs = snapshotWithMetadata.metadata?.deviceData?.callLogs != null
+            val hasMessages = snapshotWithMetadata.metadata?.deviceData?.messages != null
             val hasCalendar = snapshotWithMetadata.metadata?.deviceData?.calendar != null
             val hasHealthConnect = snapshotWithMetadata.metadata?.deviceData?.healthConnect != null
             val hasAndroidSettings = snapshotWithMetadata.metadata?.deviceData?.androidSettings != null
@@ -1006,6 +1132,7 @@ internal fun SnapshotItem(
             val totalCount = appCount + customDirCount +
                 (if (hasContacts) 1 else 0) +
                 (if (hasCallLogs) 1 else 0) +
+                (if (hasMessages) 1 else 0) +
                 (if (hasCalendar) 1 else 0) +
                 (if (hasHealthConnect) 1 else 0) +
                 (if (hasAndroidSettings) 1 else 0) +
@@ -1053,6 +1180,7 @@ internal fun SnapshotItem(
                     }
                     if (hasContacts) addDeviceBadge(Icons.Outlined.Contacts, R.string.device_data_contacts)
                     if (hasCallLogs) addDeviceBadge(Icons.Outlined.Call, R.string.device_data_call_logs)
+                    if (hasMessages) addDeviceBadge(Icons.Outlined.Sms, R.string.device_data_sms)
                     if (hasCalendar) addDeviceBadge(Icons.Outlined.CalendarMonth, R.string.device_data_calendar)
                     if (hasHealthConnect) addDeviceBadge(Icons.Outlined.MonitorHeart, R.string.device_data_health_connect)
                     if (hasAndroidSettings) addDeviceBadge(Icons.Outlined.Tune, R.string.device_data_android_settings)

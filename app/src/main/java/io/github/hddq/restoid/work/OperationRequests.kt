@@ -37,6 +37,7 @@ data class DeviceDataBackupSelection(
     val selectAllContactAccounts: Boolean = true,
     val selectedContactAccountKeys: Set<String> = emptySet(),
     val callLogs: Boolean = false,
+    val messages: Boolean = false,
     val calendar: Boolean = false,
     val selectAllCalendars: Boolean = true,
     val selectedCalendarKeys: Set<String> = emptySet(),
@@ -47,7 +48,7 @@ data class DeviceDataBackupSelection(
     val wifiNetworks: Boolean = false
 ) {
     fun anyEnabled(): Boolean =
-        contacts || callLogs || calendar || healthConnect || androidSettings || wifiNetworks
+        contacts || callLogs || messages || calendar || healthConnect || androidSettings || wifiNetworks
 }
 
 @Serializable
@@ -57,6 +58,7 @@ data class DeviceDataRestoreSelection(
     val selectAllContactAccounts: Boolean = true,
     val selectedContactAccountKeys: Set<String> = emptySet(),
     val callLogs: Boolean = false,
+    val messages: Boolean = false,
     val calendar: Boolean = false,
     // Backwards compatibility: older serialized restore requests omit these fields and expect all calendars to be restored.
     val selectAllCalendars: Boolean = true,
@@ -68,7 +70,7 @@ data class DeviceDataRestoreSelection(
     val wifiNetworks: Boolean = false
 ) {
     fun anyEnabled(): Boolean =
-        contacts || callLogs || calendar || healthConnect || androidSettings || wifiNetworks
+        contacts || callLogs || messages || calendar || healthConnect || androidSettings || wifiNetworks
 }
 
 @Serializable

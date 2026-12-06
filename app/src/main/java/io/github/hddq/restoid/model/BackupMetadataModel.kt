@@ -51,6 +51,13 @@ data class CallLogsBackupMetadata(
 )
 
 @Serializable
+data class MessagesBackupMetadata(
+    val smsCount: Int = 0,
+    val size: Long,
+    val path: String
+)
+
+@Serializable
 data class CalendarBackupMetadata(
     val count: Int,
     val size: Long,
@@ -89,6 +96,7 @@ data class WifiNetworksBackupMetadata(
 data class DeviceDataMetadata(
     val contacts: ContactsBackupMetadata? = null,
     val callLogs: CallLogsBackupMetadata? = null,
+    val messages: MessagesBackupMetadata? = null,
     val calendar: CalendarBackupMetadata? = null,
     val healthConnect: HealthConnectBackupMetadata? = null,
     val androidSettings: AndroidSettingsBackupMetadata? = null,
