@@ -186,12 +186,11 @@ data class RunTasksWorkRequest(
 
 fun RunTasksConfig.toWorkRequest(
     repositoryKey: String,
-    hasRoot: Boolean,
     presetName: String? = null,
     scheduleName: String? = null,
     requireUnmeteredNetwork: Boolean = false
 ): RunTasksWorkRequest {
-    val backupAppsEnabled = backupEnabled && hasRoot
+    val backupAppsEnabled = backupEnabled
     val effectiveSelectAllApps = backupAppsEnabled && selectAllApps
     val hasCustomDirectories = customDirectories.isNotEmpty()
     val hasDeviceData = deviceData.anyEnabled()

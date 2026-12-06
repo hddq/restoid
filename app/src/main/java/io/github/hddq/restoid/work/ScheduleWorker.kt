@@ -45,7 +45,6 @@ class ScheduleWorker(
         val effectiveScheduleName = schedule.name?.takeIf { it.isNotBlank() } ?: preset.name
         val workRequest = preset.config.toWorkRequest(
             repositoryKey = repoKey,
-            hasRoot = true,
             presetName = preset.name,
             scheduleName = effectiveScheduleName,
             requireUnmeteredNetwork = schedule.triggerConditions.requireUnmeteredNetwork

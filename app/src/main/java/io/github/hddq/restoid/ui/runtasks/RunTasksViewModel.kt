@@ -26,9 +26,11 @@ import io.github.hddq.restoid.ui.shared.OperationProgress
 import io.github.hddq.restoid.ui.shared.TaskConfigEditorController
 import io.github.hddq.restoid.ui.shared.TaskConfigEditorState
 import io.github.hddq.restoid.ui.shared.TaskConfigEditorOwner
+import io.github.hddq.restoid.ui.shared.TaskExecutionPreflight
 import io.github.hddq.restoid.ui.shared.normalizeForgetHosts
 import io.github.hddq.restoid.ui.shared.toRunTasksConfig
 import io.github.hddq.restoid.work.OperationWorkRepository
+import io.github.hddq.restoid.work.RunTasksConfig
 import io.github.hddq.restoid.work.toWorkRequest
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -49,6 +51,7 @@ data class RunTasksUiState(
     val availablePresets: List<TaskPreset> = emptyList(),
     val selectedPresetId: String? = null,
     val showSavePresetDialog: Boolean = false,
+    val pendingPermissionPreflight: TaskExecutionPreflight? = null,
     val isRunning: Boolean = false,
     val progress: OperationProgress = OperationProgress()
 )
@@ -137,7 +140,7 @@ class RunTasksViewModel(
         }
         return TaskConfigEditorState(
             isLoadingApps = true,
-            backupEnabled = preferencesRepository.loadRunTasksBackupEnabled(),
+            backupEnabled = preferencesRepository.loadRunTasksBackupEnabled(defaultValue = hasRoot.value),
             selectAllApps = selectAllApps,
             excludedPackageNames = excludedPackages,
             backupTypes = preferencesRepository.loadBackupTypes(),
@@ -284,10 +287,7 @@ class RunTasksViewModel(
         val startEditVersion = editVersion
         val newPreset = TaskPreset(
             name = trimmedName,
-            config = currentEditor.toRunTasksConfig(
-                hasRoot = hasRoot.value,
-                hasShizuku = shizukuAccessState.value == ShizukuAccessState.Granted
-            )
+            config = currentEditor.toRunTasksConfig()
         )
 
         viewModelScope.launch {
@@ -418,11 +418,47 @@ class RunTasksViewModel(
         }
 
         val hasShizuku = shizukuAccessState.value == ShizukuAccessState.Granted
-        val config = state.editor.toRunTasksConfig(
+        val config = state.editor.toRunTasksConfig()
+        val hasAnyTask = config.backupEnabled ||
+            config.customDirectories.isNotEmpty() ||
+            config.deviceData.anyEnabled() ||
+            config.unlockRepo ||
+            config.forgetSnapshots ||
+            config.pruneRepo ||
+            config.checkRepo
+        if (!hasAnyTask) {
+            val noTasksError = OperationProgress(
+                isFinished = true,
+                error = application.getString(R.string.maintenance_error_no_tasks),
+                finalSummary = application.getString(R.string.maintenance_summary_no_tasks)
+            )
+            noTasksError.error?.let { Toast.makeText(application, it, Toast.LENGTH_LONG).show() }
+            _uiState.update { it.copy(isRunning = false, progress = noTasksError) }
+            return
+        }
+
+        val preflight = editorController.inspectExecutionPermissions(
+            config = config,
             hasRoot = hasRoot.value,
-            supportsHealthConnect = io.github.hddq.restoid.data.HealthConnectBackupRepository.isSupportedEnvironment(),
             hasShizuku = hasShizuku
         )
+        if (preflight.blockedItems.isNotEmpty()) {
+            if (preflight.hasRunnableTasks) {
+                val filteredError = editorController.validateForExecution(
+                    config = preflight.filteredConfig,
+                    hasRoot = hasRoot.value,
+                    hasShizuku = hasShizuku
+                )
+                if (filteredError != null) {
+                    filteredError.error?.let { Toast.makeText(application, it, Toast.LENGTH_LONG).show() }
+                    _uiState.update { it.copy(isRunning = false, progress = filteredError) }
+                    return
+                }
+            }
+            _uiState.update { it.copy(pendingPermissionPreflight = preflight) }
+            return
+        }
+
         val errorState = editorController.validateForExecution(
             config = config,
             hasRoot = hasRoot.value,
@@ -434,6 +470,35 @@ class RunTasksViewModel(
             return
         }
 
+        enqueueRun(config, state)
+    }
+
+    fun dismissPermissionPreflight() {
+        _uiState.update { it.copy(pendingPermissionPreflight = null) }
+    }
+
+    fun confirmRunWithoutSkipped() {
+        val state = _uiState.value
+        val preflight = state.pendingPermissionPreflight ?: return
+        _uiState.update { it.copy(pendingPermissionPreflight = null) }
+        if (!preflight.hasRunnableTasks || state.isRunning) return
+
+        val hasShizuku = shizukuAccessState.value == ShizukuAccessState.Granted
+        val errorState = editorController.validateForExecution(
+            config = preflight.filteredConfig,
+            hasRoot = hasRoot.value,
+            hasShizuku = hasShizuku
+        )
+        if (errorState != null) {
+            errorState.error?.let { Toast.makeText(application, it, Toast.LENGTH_LONG).show() }
+            _uiState.update { it.copy(isRunning = false, progress = errorState) }
+            return
+        }
+
+        enqueueRun(preflight.filteredConfig, state)
+    }
+
+    private fun enqueueRun(config: RunTasksConfig, state: RunTasksUiState) {
         val selectedRepoKey = repositoriesRepository.selectedRepository.value ?: run {
             _uiState.update {
                 it.copy(
@@ -454,7 +519,6 @@ class RunTasksViewModel(
 
         val request = config.toWorkRequest(
             repositoryKey = selectedRepoKey,
-            hasRoot = hasRoot.value,
             presetName = selectedPreset?.name
         )
 

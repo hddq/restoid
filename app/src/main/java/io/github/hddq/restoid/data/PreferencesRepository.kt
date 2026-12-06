@@ -105,8 +105,8 @@ class PreferencesRepository(private val context: Context) {
         prefs.edit().putBoolean("runtasks_backup_enabled", enabled).apply()
     }
 
-    fun loadRunTasksBackupEnabled(): Boolean {
-        return prefs.getBoolean("runtasks_backup_enabled", true)
+    fun loadRunTasksBackupEnabled(defaultValue: Boolean = true): Boolean {
+        return prefs.getBoolean("runtasks_backup_enabled", defaultValue)
     }
 
     fun saveRunTasksSelectedApps(

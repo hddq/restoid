@@ -86,7 +86,6 @@ class PresetIntentWorker(
                 val repoKey = app.repositoriesRepository.repositoryKey(resolution.repository)
                 val workRequest = resolution.preset.config.toWorkRequest(
                     repositoryKey = repoKey,
-                    hasRoot = app.preferencesRepository.loadHasRoot(),
                     presetName = resolution.preset.name
                 )
                 val enqueued = app.operationWorkRepository.enqueueRunTasks(workRequest)

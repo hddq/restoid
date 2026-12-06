@@ -14,7 +14,7 @@ class TaskConfigEditorTagsTest {
             backupTags = listOf(" weekly ", "restoid", "bad,tag", "weekly", "photos")
         )
 
-        val config = state.toRunTasksConfig(hasRoot = false)
+        val config = state.toRunTasksConfig()
 
         assertEquals(listOf("weekly", "photos"), config.backupTags)
     }
@@ -49,7 +49,7 @@ class TaskConfigEditorTagsTest {
             )
         )
 
-        val config = state.toRunTasksConfig(hasRoot = false)
+        val config = state.toRunTasksConfig()
         assertEquals(listOf("weekly", "photos"), config.forgetTags)
 
         val applied = TaskConfigEditorState().withAppliedRunTasksConfig(
