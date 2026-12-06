@@ -278,7 +278,7 @@ tasks.register<Exec>("buildBundledRestic") {
     description = "Builds restic binary from submodule using bash script"
 
     inputs.files(
-        rootProject.file("scripts/build_restic.sh"),
+        rootProject.file("scripts/build_dependencies.sh"),
         rootProject.file(".go-version"),
     ).withPropertyName("resticBuildInputs")
         .withPathSensitivity(PathSensitivity.RELATIVE)
@@ -299,7 +299,7 @@ tasks.register<Exec>("buildBundledRestic") {
     ).withPropertyName("resticBinaries")
 
     workingDir = rootProject.projectDir
-    commandLine = listOf("bash", "scripts/build_restic.sh")
+    commandLine = listOf("bash", "scripts/build_dependencies.sh", "restic")
 }
 
 // This task builds the rclone binary from the submodule for each required Android architecture.
@@ -308,7 +308,7 @@ tasks.register<Exec>("buildBundledRclone") {
     description = "Builds rclone binary from submodule using bash script"
 
     inputs.files(
-        rootProject.file("scripts/build_rclone.sh"),
+        rootProject.file("scripts/build_dependencies.sh"),
         rootProject.file(".go-version"),
     ).withPropertyName("rcloneBuildInputs")
         .withPathSensitivity(PathSensitivity.RELATIVE)
@@ -329,7 +329,7 @@ tasks.register<Exec>("buildBundledRclone") {
     ).withPropertyName("rcloneBinaries")
 
     workingDir = rootProject.projectDir
-    commandLine = listOf("bash", "scripts/build_rclone.sh")
+    commandLine = listOf("bash", "scripts/build_dependencies.sh", "rclone")
 }
 
 // This task builds restoid's SSH-to-SFTP bridge for each required Android architecture.
@@ -338,7 +338,7 @@ tasks.register<Exec>("buildBundledSsh") {
     description = "Builds ssh-bridge binary from source using bash script"
 
     inputs.files(
-        rootProject.file("scripts/build_ssh.sh"),
+        rootProject.file("scripts/build_dependencies.sh"),
         rootProject.file(".go-version"),
     ).withPropertyName("sshBuildInputs")
         .withPathSensitivity(PathSensitivity.RELATIVE)
@@ -358,7 +358,7 @@ tasks.register<Exec>("buildBundledSsh") {
     ).withPropertyName("sshBinaries")
 
     workingDir = rootProject.projectDir
-    commandLine = listOf("bash", "scripts/build_ssh.sh")
+    commandLine = listOf("bash", "scripts/build_dependencies.sh", "ssh")
 }
 
 val skipNativeBuilds = providers.gradleProperty("skipNativeBuilds")

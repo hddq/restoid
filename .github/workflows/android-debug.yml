@@ -33,7 +33,7 @@ jobs:
               git ls-tree -r HEAD ssh-bridge
               echo "ndk=$NDK_VER"
               echo "minSdk=$MIN_SDK"
-              cat .go-version scripts/build_restic.sh scripts/build_rclone.sh scripts/build_ssh.sh
+              cat .go-version scripts/build_dependencies.sh
             } | sha256sum | cut -d' ' -f1
           )
           echo "ndk_version=$NDK_VER" >> "$GITHUB_OUTPUT"
@@ -96,23 +96,11 @@ jobs:
           set -euo pipefail
           "$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/clang" --version
 
-      - name: Build restic binaries
+      - name: Build native dependency binaries
         if: steps.native-cache.outputs.cache-hit != 'true'
         run: |
           set -euo pipefail
-          ./scripts/build_restic.sh
-
-      - name: Build rclone binaries
-        if: steps.native-cache.outputs.cache-hit != 'true'
-        run: |
-          set -euo pipefail
-          ./scripts/build_rclone.sh
-
-      - name: Build ssh-bridge binaries
-        if: steps.native-cache.outputs.cache-hit != 'true'
-        run: |
-          set -euo pipefail
-          ./scripts/build_ssh.sh
+          ./scripts/build_dependencies.sh
 
       - name: Verify bundled native binaries
         run: |
