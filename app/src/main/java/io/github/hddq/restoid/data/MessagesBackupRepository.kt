@@ -12,7 +12,6 @@ import androidx.core.content.ContextCompat
 import io.github.hddq.restoid.model.BackedUpSmsEntry
 import io.github.hddq.restoid.model.MessagesBackupArchive
 import io.github.hddq.restoid.model.buildSmsDedupKey
-import io.github.hddq.restoid.model.normalizeMessageAddressForDedup
 import io.github.hddq.restoid.model.toDedupKey
 import io.github.hddq.restoid.util.PrettyLenientJson
 import io.github.hddq.restoid.util.getIntOrNull
@@ -82,6 +81,8 @@ class MessagesBackupRepository(
             while (c.moveToNext() && !shouldStop()) {
                 val date = c.getLongOrNull(dateIdx) ?: continue
                 val type = c.getIntOrNull(typeIdx) ?: continue
+                // Drafts are skipped: inserting one makes the provider delete existing drafts in that thread.
+                if (type == Telephony.Sms.MESSAGE_TYPE_DRAFT) continue
                 entries.add(
                     BackedUpSmsEntry(
                         address = c.getStringOrNull(addressIdx),
@@ -129,12 +130,13 @@ class MessagesBackupRepository(
         require(archiveFile.exists()) { "Messages backup file not found: ${archiveFile.absolutePath}" }
 
         val archive = PrettyLenientJson.decodeFromString<MessagesBackupArchive>(archiveFile.readText())
-        if (archive.sms.isEmpty()) {
+        val smsEntries = archive.sms.filter { it.type != Telephony.Sms.MESSAGE_TYPE_DRAFT }
+        if (smsEntries.isEmpty()) {
             return@withContext ImportedMessagesResult(0, 0, 0)
         }
 
         smsRoleManager.withSmsWriteAccess {
-            importSmsEntries(archive.sms, archive.countryIso, shouldStop, onMessageProcessed)
+            importSmsEntries(smsEntries, archive.countryIso, shouldStop, onMessageProcessed)
         }
     }
 
@@ -153,9 +155,7 @@ class MessagesBackupRepository(
             PhoneNumberUtils.formatNumberToE164(number, country)
         }
 
-        val (existingKeysRaw, existingDraftAddressesRaw) = loadExistingSmsState(countryIso, e164Formatter)
-        val existingKeys = existingKeysRaw.toMutableSet()
-        val existingDraftAddresses = existingDraftAddressesRaw.toMutableSet()
+        val existingKeys = loadExistingSmsKeys(countryIso, e164Formatter).toMutableSet()
 
         var restoredCount = 0
         var skippedCount = 0
@@ -187,9 +187,8 @@ class MessagesBackupRepository(
                 }
             } catch (batchEx: Exception) {
                 android.util.Log.w(TAG, "SMS batch insert failed, falling back to single inserts", batchEx)
-                val (reloadedKeys, reloadedDrafts) = loadExistingSmsState(countryIso, e164Formatter)
+                val reloadedKeys = loadExistingSmsKeys(countryIso, e164Formatter)
                 existingKeys.addAll(reloadedKeys)
-                existingDraftAddresses.addAll(reloadedDrafts)
                 pendingEntries.forEach { (entry, key) ->
                     if (shouldStop()) return@forEach
                     if (key in reloadedKeys) {
@@ -238,13 +237,6 @@ class MessagesBackupRepository(
             }
 
             val dedupKey = entry.toDedupKey(countryIso, e164Formatter)
-            if (entry.type == Telephony.Sms.MESSAGE_TYPE_DRAFT) {
-                val draftAddr = normalizeMessageAddressForDedup(entry.address, countryIso, e164Formatter)
-                if (!existingDraftAddresses.add(draftAddr)) {
-                    skippedCount++
-                    continue
-                }
-            }
             if (!existingKeys.add(dedupKey)) {
                 skippedCount++
                 continue
@@ -291,12 +283,11 @@ class MessagesBackupRepository(
             .build()
     }
 
-    private fun loadExistingSmsState(
+    private fun loadExistingSmsKeys(
         defaultCountryIso: String?,
         e164Formatter: (String, String) -> String?
-    ): Pair<Set<String>, Set<String>> {
+    ): Set<String> {
         val keys = HashSet<String>()
-        val draftAddresses = HashSet<String>()
         val cursor = context.contentResolver.query(
             Telephony.Sms.CONTENT_URI,
             arrayOf(
@@ -316,9 +307,6 @@ class MessagesBackupRepository(
                 val date = c.getLongOrNull(1) ?: continue
                 val type = c.getIntOrNull(2) ?: continue
                 val body = c.getStringOrNull(3)
-                if (type == Telephony.Sms.MESSAGE_TYPE_DRAFT) {
-                    draftAddresses.add(normalizeMessageAddressForDedup(address, defaultCountryIso, e164Formatter))
-                }
                 keys.add(
                     buildSmsDedupKey(
                         address = address,
@@ -331,7 +319,7 @@ class MessagesBackupRepository(
                 )
             }
         }
-        return keys to draftAddresses
+        return keys
     }
 
     private fun resolveDeviceCountryIso(): String? {

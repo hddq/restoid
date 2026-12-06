@@ -38,11 +38,11 @@ class SmsRoleManager(
         if (isDefaultSmsApp()) return block()
         check(canUsePrivilegedAccess()) { "Restoid must be set as the default SMS app to restore messages." }
         val userId = userIdProvider()
-        val acquired = withContext(NonCancellable) {
-            bridgeClient.withBridge { parseBridgeOk(it.setSmsWriteAccess(userId, context.packageName, true)) }
-        }
-        check(acquired) { "Failed to grant temporary SMS write access." }
         return try {
+            val acquired = withContext(NonCancellable) {
+                bridgeClient.withBridge { parseBridgeOk(it.setSmsWriteAccess(userId, context.packageName, true)) }
+            }
+            check(acquired) { "Failed to grant temporary SMS write access." }
             block()
         } finally {
             withContext(NonCancellable) {
