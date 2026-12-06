@@ -300,7 +300,7 @@ jobs:
         id: publish_release
         uses: softprops/action-gh-release@v3
         with:
-          name: Restoid ${{ github.ref_name }}
+          name: ${{ github.ref_name }}
           tag_name: ${{ github.ref_name }}
           prerelease: ${{ contains(github.ref_name, '-') }}
           # Notes are generated above against the last stable release; don't let GitHub add a second set.
