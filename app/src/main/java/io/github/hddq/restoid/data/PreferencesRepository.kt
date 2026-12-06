@@ -259,6 +259,14 @@ class PreferencesRepository(private val context: Context) {
         return prefs.getBoolean("runtasks_device_data_wifi_networks_enabled", false)
     }
 
+    fun saveDeviceDataMessagesEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean("runtasks_device_data_messages_enabled", enabled).apply()
+    }
+
+    fun loadDeviceDataMessagesEnabled(): Boolean {
+        return prefs.getBoolean("runtasks_device_data_messages_enabled", false)
+    }
+
     fun saveDeviceDataCalendarSelection(selectAll: Boolean, selectedKeys: Set<String>) {
         with(prefs.edit()) {
             putBoolean("runtasks_device_data_select_all_calendars", selectAll)

@@ -9,6 +9,7 @@ import io.github.hddq.restoid.data.AppInfoRepository
 import io.github.hddq.restoid.data.CalendarBackupRepository
 import io.github.hddq.restoid.data.CallLogsBackupRepository
 import io.github.hddq.restoid.data.ContactsBackupRepository
+import io.github.hddq.restoid.data.MessagesBackupRepository
 import io.github.hddq.restoid.data.ForgetDryRunResult
 import io.github.hddq.restoid.data.PreferencesRepository
 import io.github.hddq.restoid.data.RepositoriesRepository
@@ -58,6 +59,7 @@ data class TaskConfigEditorState(
     val availableContactAccounts: List<ContactAccountInfo> = emptyList(),
     val isLoadingContactAccounts: Boolean = false,
     val callLogsBackupEnabled: Boolean = false,
+    val messagesBackupEnabled: Boolean = false,
     val calendarBackupEnabled: Boolean = false,
     val selectAllCalendars: Boolean = true,
     val selectedCalendarKeys: Set<String> = emptySet(),
@@ -93,6 +95,7 @@ data class TaskPermissionSnapshot(
     val hasAllFilesAccess: Boolean,
     val hasReadContacts: Boolean,
     val hasReadCallLog: Boolean,
+    val hasReadSms: Boolean = true,
     val hasReadCalendar: Boolean,
     val supportsHealthConnectSdk: Boolean = true,
     val supportsHealthConnectEnv: Boolean = true
@@ -141,6 +144,14 @@ fun inspectTaskExecutionPermissions(
         blocked += SkippedTaskItem(
             itemLabel = stringFor(R.string.device_data_call_logs),
             reason = stringFor(R.string.device_data_call_logs_permission_required)
+        )
+    }
+
+    val messagesBlocked = config.deviceData.messages && !permissions.hasReadSms
+    if (messagesBlocked) {
+        blocked += SkippedTaskItem(
+            itemLabel = stringFor(R.string.device_data_sms),
+            reason = stringFor(R.string.device_data_sms_permission_required)
         )
     }
 
@@ -196,6 +207,7 @@ fun inspectTaskExecutionPermissions(
             deviceData = config.deviceData.copy(
                 contacts = config.deviceData.contacts && !contactsBlocked,
                 callLogs = config.deviceData.callLogs && !callLogsBlocked,
+                messages = config.deviceData.messages && !messagesBlocked,
                 calendar = config.deviceData.calendar && !calendarBlocked,
                 healthConnect = config.deviceData.healthConnect && healthConnectReasonRes == null,
                 androidSettings = config.deviceData.androidSettings && !androidSettingsBlocked,
@@ -276,6 +288,7 @@ fun TaskConfigEditorState.toRunTasksConfig(): RunTasksConfig {
             selectAllContactAccounts = selectAllContactAccounts,
             selectedContactAccountKeys = selectedContactAccountKeys,
             callLogs = deviceDataBackupEnabled && callLogsBackupEnabled,
+            messages = deviceDataBackupEnabled && messagesBackupEnabled,
             calendar = deviceDataBackupEnabled && calendarBackupEnabled,
             selectAllCalendars = selectAllCalendars,
             selectedCalendarKeys = selectedCalendarKeys,
@@ -384,6 +397,7 @@ fun TaskConfigEditorState.withAppliedRunTasksConfig(
         selectAllContactAccounts = config.deviceData.selectAllContactAccounts,
         selectedContactAccountKeys = config.deviceData.selectedContactAccountKeys,
         callLogsBackupEnabled = config.deviceData.callLogs,
+        messagesBackupEnabled = config.deviceData.messages,
         calendarBackupEnabled = config.deviceData.calendar,
         selectAllCalendars = config.deviceData.selectAllCalendars,
         selectedCalendarKeys = config.deviceData.selectedCalendarKeys,
@@ -415,6 +429,7 @@ fun hasTaskConfigChanges(
         current.selectAllContactAccounts != initial.selectAllContactAccounts ||
         current.selectedContactAccountKeys != initial.selectedContactAccountKeys ||
         current.callLogsBackupEnabled != initial.callLogsBackupEnabled ||
+        current.messagesBackupEnabled != initial.messagesBackupEnabled ||
         current.calendarBackupEnabled != initial.calendarBackupEnabled ||
         current.selectAllCalendars != initial.selectAllCalendars ||
         current.selectedCalendarKeys != initial.selectedCalendarKeys ||
@@ -762,6 +777,10 @@ class TaskConfigEditorController(
 
     fun setCallLogsBackupEnabled(enabled: Boolean) {
         mutateConfig { it.copy(callLogsBackupEnabled = enabled) }
+    }
+
+    fun setMessagesBackupEnabled(enabled: Boolean) {
+        mutateConfig { it.copy(messagesBackupEnabled = enabled) }
     }
 
     fun setCalendarBackupEnabled(enabled: Boolean) {
@@ -1371,6 +1390,7 @@ class TaskConfigEditorController(
                 hasAllFilesAccess = hasAllFilesAccess,
                 hasReadContacts = contactsBackupRepository.hasReadContactsPermission(),
                 hasReadCallLog = CallLogsBackupRepository(application).hasReadCallLogPermission(),
+                hasReadSms = MessagesBackupRepository(application).hasReadSmsPermission(),
                 hasReadCalendar = calendarBackupRepository.hasReadCalendarPermission(),
                 supportsHealthConnectSdk = io.github.hddq.restoid.data.HealthConnectBackupRepository.isSupportedSdk(),
                 supportsHealthConnectEnv = io.github.hddq.restoid.data.HealthConnectBackupRepository.isSupportedEnvironment()
@@ -1389,6 +1409,7 @@ class TaskConfigEditorController(
         val hasCustomDirs = config.customDirectories.isNotEmpty()
         val hasContactsBackup = config.deviceData.contacts
         val hasCallLogsBackup = config.deviceData.callLogs
+        val hasMessagesBackup = config.deviceData.messages
         val hasCalendarBackup = config.deviceData.calendar
         val hasHealthConnectBackup = config.deviceData.healthConnect
         val hasAndroidSettingsBackup = config.deviceData.androidSettings
@@ -1425,6 +1446,14 @@ class TaskConfigEditorController(
                 isFinished = true,
                 error = application.getString(R.string.error_call_logs_read_permission_required),
                 finalSummary = application.getString(R.string.summary_call_logs_read_permission_required)
+            )
+        }
+
+        if (hasMessagesBackup && !MessagesBackupRepository(application).hasReadSmsPermission()) {
+            return OperationProgress(
+                isFinished = true,
+                error = application.getString(R.string.error_sms_read_permission_required),
+                finalSummary = application.getString(R.string.summary_sms_read_permission_required)
             )
         }
 

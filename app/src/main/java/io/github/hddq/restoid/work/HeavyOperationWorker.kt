@@ -236,6 +236,11 @@ class HeavyOperationWorker(
                 finalResult.progress.finalSummary,
                 logId = logEntry.id
             )
+            if (operationType == OperationType.RESTORE &&
+                io.github.hddq.restoid.data.SmsRoleManager(applicationContext).isDefaultSmsApp()
+            ) {
+                notificationRepository.showDefaultSmsWarningNotification()
+            }
         }
 
         return if (finalResult.success) Result.success() else Result.failure()

@@ -284,6 +284,37 @@ class PrivilegedBridgeImpl : IPrivilegedBridge.Stub() {
         }
     }
 
+    override fun setSmsWriteAccess(userId: Int, packageName: String, allowed: Boolean): String {
+        val sanitized = packageName.trim()
+        if (sanitized.isEmpty() || sanitized.any { it.isWhitespace() }) {
+            return errorJson("Invalid package name")
+        }
+        return try {
+            if (allowed) {
+                // Best-effort grant READ_SMS so querying existing SMS for deduplication works
+                // even on a fresh install; never revoked afterwards so Android won't kill the app.
+                runProcess(
+                    listOf("pm", "grant", "--user", userId.toString(), sanitized, "android.permission.READ_SMS")
+                )
+            }
+            val mode = if (allowed) "allow" else "default"
+            val proc = runProcess(
+                listOf("cmd", "appops", "set", "--user", userId.toString(), sanitized, "WRITE_SMS", mode)
+            )
+            if (proc.exitCode != 0) {
+                val detail = (proc.stderr.ifBlank { proc.stdout }).trim()
+                Log.w(TAG, "Failed to set WRITE_SMS=$mode for '$sanitized': $detail")
+                return errorJson(detail.ifEmpty { "exit code ${proc.exitCode}" })
+            }
+            JSONObject().apply {
+                put("ok", true)
+            }.toString()
+        } catch (t: Throwable) {
+            Log.e(TAG, "setSmsWriteAccess failed", t)
+            errorJson(t.message ?: t.javaClass.simpleName)
+        }
+    }
+
     @Suppress("DEPRECATION")
     private fun exportWifiViaService(): Pair<List<WifiNetworkEntry>, Int>? {
         return runCatching {

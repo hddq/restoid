@@ -53,6 +53,7 @@ import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.RadioButtonUnchecked
 import androidx.compose.material.icons.outlined.Restore
 import androidx.compose.material.icons.outlined.SelectAll
+import androidx.compose.material.icons.outlined.Sms
 import androidx.compose.material.icons.outlined.Storage
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material.icons.outlined.VisibilityOff
@@ -999,6 +1000,7 @@ internal fun SnapshotItem(
             val customDirCount = snapshotWithMetadata.metadata?.customDirectories?.size ?: 0
             val hasContacts = snapshotWithMetadata.metadata?.deviceData?.contacts != null
             val hasCallLogs = snapshotWithMetadata.metadata?.deviceData?.callLogs != null
+            val hasMessages = snapshotWithMetadata.metadata?.deviceData?.messages != null
             val hasCalendar = snapshotWithMetadata.metadata?.deviceData?.calendar != null
             val hasHealthConnect = snapshotWithMetadata.metadata?.deviceData?.healthConnect != null
             val hasAndroidSettings = snapshotWithMetadata.metadata?.deviceData?.androidSettings != null
@@ -1006,6 +1008,7 @@ internal fun SnapshotItem(
             val totalCount = appCount + customDirCount +
                 (if (hasContacts) 1 else 0) +
                 (if (hasCallLogs) 1 else 0) +
+                (if (hasMessages) 1 else 0) +
                 (if (hasCalendar) 1 else 0) +
                 (if (hasHealthConnect) 1 else 0) +
                 (if (hasAndroidSettings) 1 else 0) +
@@ -1053,6 +1056,7 @@ internal fun SnapshotItem(
                     }
                     if (hasContacts) addDeviceBadge(Icons.Outlined.Contacts, R.string.device_data_contacts)
                     if (hasCallLogs) addDeviceBadge(Icons.Outlined.Call, R.string.device_data_call_logs)
+                    if (hasMessages) addDeviceBadge(Icons.Outlined.Sms, R.string.device_data_sms)
                     if (hasCalendar) addDeviceBadge(Icons.Outlined.CalendarMonth, R.string.device_data_calendar)
                     if (hasHealthConnect) addDeviceBadge(Icons.Outlined.MonitorHeart, R.string.device_data_health_connect)
                     if (hasAndroidSettings) addDeviceBadge(Icons.Outlined.Tune, R.string.device_data_android_settings)

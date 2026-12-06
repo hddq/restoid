@@ -66,6 +66,7 @@ import androidx.compose.material.icons.outlined.Code
 import androidx.compose.material.icons.outlined.Contacts
 import androidx.compose.material.icons.outlined.DateRange
 import androidx.compose.material.icons.outlined.MonitorHeart
+import androidx.compose.material.icons.outlined.Sms
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Description
@@ -2634,6 +2635,7 @@ fun MissingPermissionsDialog(
 fun buildDeviceDataSubtitle(
     contactsEnabled: Boolean,
     callLogsEnabled: Boolean,
+    messagesEnabled: Boolean = false,
     calendarEnabled: Boolean = false,
     healthConnectEnabled: Boolean = false,
     androidSettingsEnabled: Boolean = false,
@@ -2641,6 +2643,7 @@ fun buildDeviceDataSubtitle(
     deviceDataBackupEnabled: Boolean,
     hasReadContactsPermission: Boolean,
     hasReadCallLogPermission: Boolean,
+    hasReadSmsPermission: Boolean = true,
     hasReadCalendarPermission: Boolean = true,
     hasRoot: Boolean = true,
     hasShizuku: Boolean = false,
@@ -2648,6 +2651,7 @@ fun buildDeviceDataSubtitle(
 ): String {
     if (!contactsEnabled &&
         !callLogsEnabled &&
+        !messagesEnabled &&
         !calendarEnabled &&
         !healthConnectEnabled &&
         !androidSettingsEnabled &&
@@ -2661,6 +2665,7 @@ fun buildDeviceDataSubtitle(
         val isHealthConnectSupportedEnv = io.github.hddq.restoid.data.HealthConnectBackupRepository.isSupportedEnvironment()
         val missingContacts = contactsEnabled && !hasReadContactsPermission
         val missingCallLogs = callLogsEnabled && !hasReadCallLogPermission
+        val missingMessages = messagesEnabled && !hasReadSmsPermission
         val missingCalendar = calendarEnabled && !hasReadCalendarPermission
         val missingHealthConnectSdk = healthConnectEnabled && !isHealthConnectSupportedSdk
         val missingHealthConnectPrimaryUser = healthConnectEnabled && isHealthConnectSupportedSdk && !isHealthConnectSupportedEnv
@@ -2672,6 +2677,7 @@ fun buildDeviceDataSubtitle(
         val missingCount = listOf(
             missingContacts,
             missingCallLogs,
+            missingMessages,
             missingCalendar,
             missingHealthConnectSdk,
             missingHealthConnectPrimaryUser,
@@ -2681,6 +2687,7 @@ fun buildDeviceDataSubtitle(
             missingCount > 1 -> return context.getString(R.string.device_data_permissions_required)
             missingContacts -> return context.getString(R.string.device_data_contacts_permission_required)
             missingCallLogs -> return context.getString(R.string.device_data_call_logs_permission_required)
+            missingMessages -> return context.getString(R.string.device_data_sms_permission_required)
             missingCalendar -> return context.getString(R.string.device_data_calendar_permission_required)
             missingHealthConnectSdk -> return context.getString(R.string.device_data_health_connect_android_16_required)
             missingHealthConnectPrimaryUser -> return context.getString(R.string.device_data_health_connect_primary_user_required)
@@ -2690,6 +2697,7 @@ fun buildDeviceDataSubtitle(
     return buildList {
         if (contactsEnabled) add(context.getString(R.string.device_data_contacts))
         if (callLogsEnabled) add(context.getString(R.string.device_data_call_logs))
+        if (messagesEnabled) add(context.getString(R.string.device_data_sms))
         if (calendarEnabled) add(context.getString(R.string.device_data_calendar))
         if (healthConnectEnabled) add(context.getString(R.string.device_data_health_connect))
         if (androidSettingsEnabled) add(context.getString(R.string.device_data_android_settings))
@@ -2748,6 +2756,7 @@ fun DeviceDataConfigScreen(
     availableContactAccounts: List<ContactAccountInfo> = emptyList(),
     isLoadingContactAccounts: Boolean = false,
     callLogsEnabled: Boolean,
+    messagesEnabled: Boolean = false,
     calendarEnabled: Boolean = false,
     selectAllCalendars: Boolean = true,
     selectedCalendarKeys: Set<String> = emptySet(),
@@ -2765,6 +2774,7 @@ fun DeviceDataConfigScreen(
     onToggleContactAccount: (String) -> Unit = {},
     onRefreshContactAccounts: () -> Unit = {},
     onCallLogsEnabledChange: (Boolean) -> Unit,
+    onMessagesEnabledChange: (Boolean) -> Unit = {},
     onCalendarEnabledChange: (Boolean) -> Unit = {},
     onToggleAllCalendars: () -> Unit = {},
     onToggleCalendar: (String) -> Unit = {},
@@ -2787,6 +2797,10 @@ fun DeviceDataConfigScreen(
     val (hasReadCallLogPermission, requestReadCallLogPermission) = rememberPermissionsState(
         Manifest.permission.READ_CALL_LOG,
         onGranted = { onCallLogsEnabledChange(true) }
+    )
+    val (hasReadSmsPermission, requestReadSmsPermission) = rememberPermissionsState(
+        Manifest.permission.READ_SMS,
+        onGranted = { onMessagesEnabledChange(true) }
     )
     val (hasReadCalendarPermission, requestReadCalendarPermission) = rememberPermissionsState(
         Manifest.permission.READ_CALENDAR,
@@ -2899,7 +2913,7 @@ fun DeviceDataConfigScreen(
                         }
                         showContactsOptionsSheet = true
                     },
-                    shapes = ListItemDefaults.segmentedShapes(index = 0, count = 6)
+                    shapes = ListItemDefaults.segmentedShapes(index = 0, count = 7)
                 )
                 TaskRow(
                     title = stringResource(R.string.device_data_call_logs),
@@ -2913,7 +2927,21 @@ fun DeviceDataConfigScreen(
                     onCheckedChange = { enabled ->
                         if (enabled && !hasReadCallLogPermission) requestReadCallLogPermission() else onCallLogsEnabledChange(enabled)
                     },
-                    shapes = ListItemDefaults.segmentedShapes(index = 1, count = 6)
+                    shapes = ListItemDefaults.segmentedShapes(index = 1, count = 7)
+                )
+                TaskRow(
+                    title = stringResource(R.string.device_data_sms),
+                    subtitle = if (messagesEnabled && !hasReadSmsPermission) {
+                        stringResource(R.string.device_data_sms_permission_required)
+                    } else {
+                        null
+                    },
+                    icon = Icons.Outlined.Sms,
+                    checked = messagesEnabled,
+                    onCheckedChange = { enabled ->
+                        if (enabled && !hasReadSmsPermission) requestReadSmsPermission() else onMessagesEnabledChange(enabled)
+                    },
+                    shapes = ListItemDefaults.segmentedShapes(index = 2, count = 7)
                 )
                 TaskRow(
                     title = stringResource(R.string.device_data_calendar),
@@ -2933,7 +2961,7 @@ fun DeviceDataConfigScreen(
                         }
                         showCalendarOptionsSheet = true
                     },
-                    shapes = ListItemDefaults.segmentedShapes(index = 2, count = 6)
+                    shapes = ListItemDefaults.segmentedShapes(index = 3, count = 7)
                 )
                 val isHealthConnectSupportedSdk = io.github.hddq.restoid.data.HealthConnectBackupRepository.isSupportedSdk()
                 val isHealthConnectSupportedEnv = io.github.hddq.restoid.data.HealthConnectBackupRepository.isSupportedEnvironment()
@@ -2954,7 +2982,7 @@ fun DeviceDataConfigScreen(
                         }
                     },
                     enabled = healthConnectAvailable || healthConnectEnabled,
-                    shapes = ListItemDefaults.segmentedShapes(index = 3, count = 6)
+                    shapes = ListItemDefaults.segmentedShapes(index = 4, count = 7)
                 )
                 TaskRow(
                     title = stringResource(R.string.device_data_android_settings),
@@ -2972,7 +3000,7 @@ fun DeviceDataConfigScreen(
                         null
                     },
                     enabled = hasPrivilegedAccess || androidSettingsEnabled,
-                    shapes = ListItemDefaults.segmentedShapes(index = 4, count = 6)
+                    shapes = ListItemDefaults.segmentedShapes(index = 5, count = 7)
                 )
                 TaskRow(
                     title = stringResource(R.string.device_data_wifi_networks),
@@ -2989,7 +3017,7 @@ fun DeviceDataConfigScreen(
                         }
                     },
                     enabled = hasPrivilegedAccess || wifiNetworksEnabled,
-                    shapes = ListItemDefaults.segmentedShapes(index = 5, count = 6)
+                    shapes = ListItemDefaults.segmentedShapes(index = 6, count = 7)
                 )
             }
         }

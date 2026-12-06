@@ -4,6 +4,8 @@ import android.Manifest
 import android.content.Context
 import android.text.format.Formatter
 import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -48,9 +50,12 @@ import androidx.compose.material.icons.outlined.PermMedia
 import androidx.compose.material.icons.outlined.SdCard
 import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material.icons.outlined.Smartphone
+import androidx.compose.material.icons.outlined.Sms
 import androidx.compose.material.icons.outlined.Storage
 import androidx.compose.material.icons.outlined.Storefront
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
@@ -63,6 +68,7 @@ import androidx.compose.material3.SegmentedListItem
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -90,6 +96,7 @@ import io.github.hddq.restoid.model.CalendarBackupMetadata
 import io.github.hddq.restoid.model.CalendarInfo
 import io.github.hddq.restoid.model.CallLogsBackupMetadata
 import io.github.hddq.restoid.model.HealthConnectBackupMetadata
+import io.github.hddq.restoid.model.MessagesBackupMetadata
 import io.github.hddq.restoid.model.ContactAccountInfo
 import io.github.hddq.restoid.model.ContactsBackupMetadata
 import io.github.hddq.restoid.ui.components.ExpressiveCardGroup
@@ -149,6 +156,19 @@ fun RestoreScreen(
         deviceDataPermissions[Manifest.permission.READ_CALENDAR] == true &&
             deviceDataPermissions[Manifest.permission.WRITE_CALENDAR] == true
 
+    val smsRoleManager = remember(context) { io.github.hddq.restoid.data.SmsRoleManager(context) }
+    val defaultSmsRequiredError = stringResource(R.string.error_sms_default_app_required)
+    var showDefaultSmsRoleDialog by rememberSaveable { mutableStateOf(false) }
+    val defaultSmsRoleLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult()
+    ) {
+        if (smsRoleManager.isDefaultSmsApp()) {
+            viewModel.continueRestoreAfterSmsRole()
+        } else {
+            Toast.makeText(context, defaultSmsRequiredError, Toast.LENGTH_LONG).show()
+        }
+    }
+
     LaunchedEffect(uiState.operationBlocked) {
         if (uiState.operationBlocked) {
             Toast.makeText(application, application.getString(R.string.error_operation_already_running), Toast.LENGTH_SHORT).show()
@@ -164,11 +184,46 @@ fun RestoreScreen(
                     pendingStartRestore = true
                     requestDeviceDataPermissions(event.permissions.toTypedArray())
                 }
+                RestoreUiEvent.RequestDefaultSmsRole -> {
+                    showDefaultSmsRoleDialog = true
+                }
                 is RestoreUiEvent.ShowError -> {
                     Toast.makeText(context, event.message, Toast.LENGTH_LONG).show()
                 }
             }
         }
+    }
+
+    if (showDefaultSmsRoleDialog) {
+        AlertDialog(
+            onDismissRequest = { showDefaultSmsRoleDialog = false },
+            title = { Text(text = stringResource(R.string.dialog_default_sms_restore_title)) },
+            text = { Text(text = stringResource(R.string.dialog_default_sms_restore_message)) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showDefaultSmsRoleDialog = false
+                        val roleIntent = smsRoleManager.createRequestRoleIntent()
+                        if (roleIntent != null) {
+                            defaultSmsRoleLauncher.launch(roleIntent)
+                        } else {
+                            Toast.makeText(context, defaultSmsRequiredError, Toast.LENGTH_LONG).show()
+                        }
+                    },
+                    shapes = ButtonDefaults.shapes()
+                ) {
+                    Text(text = stringResource(R.string.action_continue))
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = { showDefaultSmsRoleDialog = false },
+                    shapes = ButtonDefaults.shapes()
+                ) {
+                    Text(text = stringResource(R.string.action_cancel))
+                }
+            }
+        )
     }
 
     LazyColumn(
@@ -187,12 +242,14 @@ fun RestoreScreen(
             val customDirsList = uiState.customDirectories.map { io.github.hddq.restoid.model.CustomDirectory(it.key, it.value) }
             val hasContactsInSnapshot = uiState.contactsMetadata != null
             val hasCallLogsInSnapshot = uiState.callLogsMetadata != null
+            val hasMessagesInSnapshot = uiState.messagesMetadata != null
             val hasCalendarInSnapshot = uiState.calendarMetadata != null
             val hasHealthConnectInSnapshot = uiState.healthConnectMetadata != null
             val hasAndroidSettingsInSnapshot = uiState.androidSettingsMetadata != null
             val hasWifiNetworksInSnapshot = uiState.wifiNetworksMetadata != null
             val hasDeviceDataInSnapshot = hasContactsInSnapshot ||
                 hasCallLogsInSnapshot ||
+                hasMessagesInSnapshot ||
                 hasCalendarInSnapshot ||
                 hasHealthConnectInSnapshot ||
                 hasAndroidSettingsInSnapshot ||
@@ -202,6 +259,7 @@ fun RestoreScreen(
             val isHealthConnectSupportedEnv = io.github.hddq.restoid.data.HealthConnectBackupRepository.isSupportedEnvironment()
             val contactsActive = hasContactsInSnapshot && uiState.restoreContactsEnabled
             val callLogsActive = hasCallLogsInSnapshot && uiState.restoreCallLogsEnabled
+            val messagesActive = hasMessagesInSnapshot && uiState.restoreMessagesEnabled
             val calendarActive = hasCalendarInSnapshot && uiState.restoreCalendarEnabled
             val healthConnectActive = hasHealthConnectInSnapshot && uiState.restoreHealthConnectEnabled
             val androidSettingsActive = hasAndroidSettingsInSnapshot && uiState.restoreAndroidSettingsEnabled
@@ -226,7 +284,7 @@ fun RestoreScreen(
             ).count { it }
             val deviceDataSubtitle = when {
                 !hasDeviceDataInSnapshot -> stringResource(R.string.device_data_not_in_snapshot)
-                !contactsActive && !callLogsActive && !calendarActive && !healthConnectActive && !androidSettingsActive && !wifiNetworksActive -> stringResource(R.string.device_data_none_selected)
+                !contactsActive && !callLogsActive && !messagesActive && !calendarActive && !healthConnectActive && !androidSettingsActive && !wifiNetworksActive -> stringResource(R.string.device_data_none_selected)
                 uiState.restoreDeviceDataEnabled && missingPermissionsCount > 1 -> stringResource(R.string.device_data_permissions_required)
                 uiState.restoreDeviceDataEnabled && missingContacts -> stringResource(R.string.device_data_contacts_permission_required)
                 uiState.restoreDeviceDataEnabled && missingCallLogs -> stringResource(R.string.device_data_call_logs_permission_required)
@@ -252,6 +310,7 @@ fun RestoreScreen(
                         )
                     }
                     if (callLogsActive) add(formatCallLogsSummary(context, uiState.callLogsMetadata!!))
+                    if (messagesActive) add(formatMessagesSummary(context, uiState.messagesMetadata!!))
                     if (calendarActive) {
                         add(
                             formatRestoreCalendarSubtitle(
@@ -555,6 +614,7 @@ fun RestoreDeviceDataConfigScreen(
     RestoreDeviceDataConfigContent(
         contactsMetadata = uiState.contactsMetadata,
         callLogsMetadata = uiState.callLogsMetadata,
+        messagesMetadata = uiState.messagesMetadata,
         calendarMetadata = uiState.calendarMetadata,
         healthConnectMetadata = uiState.healthConnectMetadata,
         androidSettingsMetadata = uiState.androidSettingsMetadata,
@@ -563,6 +623,7 @@ fun RestoreDeviceDataConfigScreen(
         hasShizuku = hasShizuku,
         restoreContactsEnabled = uiState.restoreContactsEnabled,
         restoreCallLogsEnabled = uiState.restoreCallLogsEnabled,
+        restoreMessagesEnabled = uiState.restoreMessagesEnabled,
         restoreCalendarEnabled = uiState.restoreCalendarEnabled,
         restoreHealthConnectEnabled = uiState.restoreHealthConnectEnabled,
         restoreAndroidSettingsEnabled = uiState.restoreAndroidSettingsEnabled,
@@ -584,6 +645,7 @@ fun RestoreDeviceDataConfigScreen(
         calendarsError = uiState.calendars.error,
         onContactsEnabledChange = viewModel::setRestoreContactsEnabled,
         onCallLogsEnabledChange = viewModel::setRestoreCallLogsEnabled,
+        onMessagesEnabledChange = viewModel::setRestoreMessagesEnabled,
         onCalendarEnabledChange = viewModel::setRestoreCalendarEnabled,
         onHealthConnectEnabledChange = viewModel::setRestoreHealthConnectEnabled,
         onAndroidSettingsEnabledChange = viewModel::setRestoreAndroidSettingsEnabled,
@@ -611,6 +673,7 @@ fun RestoreDeviceDataConfigScreen(
 internal fun RestoreDeviceDataConfigContent(
     contactsMetadata: ContactsBackupMetadata?,
     callLogsMetadata: CallLogsBackupMetadata?,
+    messagesMetadata: MessagesBackupMetadata? = null,
     calendarMetadata: CalendarBackupMetadata?,
     healthConnectMetadata: HealthConnectBackupMetadata? = null,
     androidSettingsMetadata: io.github.hddq.restoid.model.AndroidSettingsBackupMetadata? = null,
@@ -619,6 +682,7 @@ internal fun RestoreDeviceDataConfigContent(
     hasShizuku: Boolean = false,
     restoreContactsEnabled: Boolean,
     restoreCallLogsEnabled: Boolean,
+    restoreMessagesEnabled: Boolean = false,
     restoreCalendarEnabled: Boolean,
     restoreHealthConnectEnabled: Boolean = false,
     restoreAndroidSettingsEnabled: Boolean = false,
@@ -640,6 +704,7 @@ internal fun RestoreDeviceDataConfigContent(
     calendarsError: String? = null,
     onContactsEnabledChange: (Boolean) -> Unit = {},
     onCallLogsEnabledChange: (Boolean) -> Unit = {},
+    onMessagesEnabledChange: (Boolean) -> Unit = {},
     onCalendarEnabledChange: (Boolean) -> Unit = {},
     onHealthConnectEnabledChange: (Boolean) -> Unit = {},
     onAndroidSettingsEnabledChange: (Boolean) -> Unit = {},
@@ -688,6 +753,13 @@ internal fun RestoreDeviceDataConfigContent(
         callLogsMetadata == null -> stringResource(R.string.device_data_not_in_snapshot)
         restoreCallLogsEnabled && !hasCallLogsPermission -> stringResource(R.string.device_data_call_logs_permission_required)
         else -> formatCallLogsSummary(context, callLogsMetadata)
+    }
+
+    val messagesAvailable = messagesMetadata != null
+    val messagesChecked = messagesAvailable && restoreMessagesEnabled
+    val messagesSubtitle = when {
+        messagesMetadata == null -> stringResource(R.string.device_data_not_in_snapshot)
+        else -> formatMessagesSummary(context, messagesMetadata)
     }
 
     val calendarAvailable = calendarMetadata != null
@@ -798,7 +870,7 @@ internal fun RestoreDeviceDataConfigContent(
                         null
                     },
                     enabled = contactsAvailable,
-                    shapes = ListItemDefaults.segmentedShapes(index = 0, count = 6)
+                    shapes = ListItemDefaults.segmentedShapes(index = 0, count = 7)
                 )
                 TaskRow(
                     title = stringResource(R.string.device_data_call_logs),
@@ -813,7 +885,16 @@ internal fun RestoreDeviceDataConfigContent(
                         }
                     },
                     enabled = callLogsAvailable,
-                    shapes = ListItemDefaults.segmentedShapes(index = 1, count = 6)
+                    shapes = ListItemDefaults.segmentedShapes(index = 1, count = 7)
+                )
+                TaskRow(
+                    title = stringResource(R.string.device_data_sms),
+                    subtitle = messagesSubtitle,
+                    icon = Icons.Outlined.Sms,
+                    checked = messagesChecked,
+                    onCheckedChange = onMessagesEnabledChange,
+                    enabled = messagesAvailable,
+                    shapes = ListItemDefaults.segmentedShapes(index = 2, count = 7)
                 )
                 TaskRow(
                     title = stringResource(R.string.device_data_calendar),
@@ -834,7 +915,7 @@ internal fun RestoreDeviceDataConfigContent(
                         null
                     },
                     enabled = calendarAvailable,
-                    shapes = ListItemDefaults.segmentedShapes(index = 2, count = 6)
+                    shapes = ListItemDefaults.segmentedShapes(index = 3, count = 7)
                 )
                 TaskRow(
                     title = stringResource(R.string.device_data_health_connect),
@@ -847,7 +928,7 @@ internal fun RestoreDeviceDataConfigContent(
                         }
                     },
                     enabled = healthConnectAvailable || healthConnectChecked,
-                    shapes = ListItemDefaults.segmentedShapes(index = 3, count = 6)
+                    shapes = ListItemDefaults.segmentedShapes(index = 4, count = 7)
                 )
                 TaskRow(
                     title = stringResource(R.string.device_data_android_settings),
@@ -865,7 +946,7 @@ internal fun RestoreDeviceDataConfigContent(
                         null
                     },
                     enabled = androidSettingsAvailable || androidSettingsChecked,
-                    shapes = ListItemDefaults.segmentedShapes(index = 4, count = 6)
+                    shapes = ListItemDefaults.segmentedShapes(index = 5, count = 7)
                 )
                 TaskRow(
                     title = stringResource(R.string.device_data_wifi_networks),
@@ -878,7 +959,7 @@ internal fun RestoreDeviceDataConfigContent(
                         }
                     },
                     enabled = wifiNetworksAvailable || wifiNetworksChecked,
-                    shapes = ListItemDefaults.segmentedShapes(index = 5, count = 6)
+                    shapes = ListItemDefaults.segmentedShapes(index = 6, count = 7)
                 )
             }
         }
@@ -1001,6 +1082,16 @@ private fun formatCallLogsSummary(context: Context, metadata: CallLogsBackupMeta
     )
     val sizeText = Formatter.formatShortFileSize(context, metadata.size)
     return context.getString(R.string.device_data_call_logs_count_size, countText, sizeText)
+}
+
+private fun formatMessagesSummary(context: Context, metadata: MessagesBackupMetadata): String {
+    val countText = context.resources.getQuantityString(
+        R.plurals.device_data_sms_count,
+        metadata.smsCount,
+        metadata.smsCount
+    )
+    val sizeText = Formatter.formatShortFileSize(context, metadata.size)
+    return context.getString(R.string.device_data_sms_count_size, countText, sizeText)
 }
 
 private fun formatHealthConnectSummary(context: Context, metadata: HealthConnectBackupMetadata): String {
