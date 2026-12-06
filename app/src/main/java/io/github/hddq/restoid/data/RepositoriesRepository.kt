@@ -333,8 +333,7 @@ class RepositoriesRepository(
     private fun withBundledSshCommand(options: Map<String, String>): Map<String, String> {
         val bundledPath = binaryManager.getSshBridgePath() ?: return options
         val saved = options["sftp.command"]
-        val isStaleBundled = saved != null &&
-            (File(saved).name == "librestoid_ssh.so" || !File(saved).exists())
+        val isStaleBundled = saved != null && File(saved).name == "librestoid_ssh.so"
         if (saved != null && !isStaleBundled) return options
         // restic forbids setting both sftp.command and sftp.args; drop any legacy persisted sftp.args.
         return (options - "sftp.args") + ("sftp.command" to bundledPath)

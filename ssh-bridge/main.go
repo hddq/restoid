@@ -160,6 +160,17 @@ func probeHostKey(cfg config) (string, error) {
 	clientCfg := &ssh.ClientConfig{
 		User:    cfg.user,
 		Timeout: cfg.timeout,
+		// Negotiate raw host keys (never host certificates) so the recorded known_hosts
+		// entry can be verified directly by knownhosts.New without a CA authority.
+		HostKeyAlgorithms: []string{
+			ssh.KeyAlgoED25519,
+			ssh.KeyAlgoECDSA256,
+			ssh.KeyAlgoECDSA384,
+			ssh.KeyAlgoECDSA521,
+			ssh.KeyAlgoRSASHA512,
+			ssh.KeyAlgoRSASHA256,
+			ssh.KeyAlgoRSA,
+		},
 		HostKeyCallback: func(_ string, _ net.Addr, key ssh.PublicKey) error {
 			capturedKey = key
 			return errProbeCaptured
@@ -280,7 +291,12 @@ func runSftpSubsystem(cfg config, stdin io.Reader, stdout, stderr io.Writer) err
 	}()
 
 	wg.Wait()
-	return <-exitErrCh
+	select {
+	case err := <-exitErrCh:
+		return err
+	case <-time.After(2 * time.Second):
+		return nil
+	}
 }
 
 func buildAuthMethods(cfg config) ([]ssh.AuthMethod, error) {
@@ -336,8 +352,8 @@ func preferredHostKeyAlgorithms(knownHostsPath, addr string) []string {
 		if line == "" || strings.HasPrefix(line, "#") {
 			continue
 		}
-		_, hosts, pubKey, _, _, err := ssh.ParseKnownHosts([]byte(line))
-		if err != nil || pubKey == nil {
+		marker, hosts, pubKey, _, _, err := ssh.ParseKnownHosts([]byte(line))
+		if err != nil || pubKey == nil || marker == "cert-authority" || marker == "revoked" {
 			continue
 		}
 		if slices.Contains(hosts, normalized) {

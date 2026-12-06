@@ -226,10 +226,12 @@ object SftpRepositorySpec {
                 out.write((hi shl 4) or lo)
                 i += 3
             } else {
-                for (b in ch.toString().toByteArray(Charsets.UTF_8)) {
+                val codePoint = value.codePointAt(i)
+                val charCount = Character.charCount(codePoint)
+                for (b in value.substring(i, i + charCount).toByteArray(Charsets.UTF_8)) {
                     out.write(b.toInt() and 0xFF)
                 }
-                i++
+                i += charCount
             }
         }
         return out.toString(Charsets.UTF_8.name())
