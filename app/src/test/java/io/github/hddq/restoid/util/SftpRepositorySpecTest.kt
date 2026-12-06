@@ -85,4 +85,33 @@ class SftpRepositorySpecTest {
         assertEquals(fail(Error.INVALID_PORT), spec("nas", port = "70000", user = "me", path = "/srv/repo"))
         assertEquals(fail(Error.INVALID_PORT), spec("nas", port = "0", user = "me", path = "/srv/repo"))
     }
+
+    @Test
+    fun parse_extractsHostPortAndUser() {
+        assertEquals(
+            SftpRepositorySpec.Parsed(host = "nas", port = "22", user = "me"),
+            SftpRepositorySpec.parse("sftp:me@nas:/srv/repo")
+        )
+        assertEquals(
+            SftpRepositorySpec.Parsed(host = "nas", port = "2222", user = "me"),
+            SftpRepositorySpec.parse("sftp://me@nas:2222//srv/repo")
+        )
+        assertEquals(
+            SftpRepositorySpec.Parsed(host = "fd00::1", port = "22", user = "me"),
+            SftpRepositorySpec.parse("sftp://me@[fd00::1]//srv/repo")
+        )
+        assertEquals(
+            SftpRepositorySpec.Parsed(host = "fd00::1", port = "2222", user = "me"),
+            SftpRepositorySpec.parse("sftp://me@[fd00::1]:2222//srv/repo")
+        )
+        assertEquals(
+            SftpRepositorySpec.Parsed(host = "nas", port = "2222", user = "me@corp"),
+            SftpRepositorySpec.parse("sftp://me%40corp@nas:2222//srv/my%20repo%231")
+        )
+        assertEquals(
+            SftpRepositorySpec.Parsed(host = "nas", port = "22", user = "me@corp"),
+            SftpRepositorySpec.parse("sftp:me@corp@nas:/srv/repo")
+        )
+        assertEquals(null, SftpRepositorySpec.parse("rest:https://example.com"))
+    }
 }

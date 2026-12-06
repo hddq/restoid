@@ -61,12 +61,12 @@ class ResticBinaryManagerTest {
     }
 
     @Test
-    fun sshAskpass_resolvedWhenPresent() {
-        val tempDir = Files.createTempDirectory("restoid_test_native_libs_askpass").toFile()
+    fun sshBridge_resolvedWhenPresent() {
+        val tempDir = Files.createTempDirectory("restoid_test_native_libs_ssh").toFile()
         try {
-            val askpassBin = File(tempDir, "libssh_askpass.so")
-            askpassBin.writeText("#!/bin/sh\n")
-            askpassBin.setExecutable(true)
+            val sshBin = File(tempDir, "librestoid_ssh.so")
+            sshBin.writeText("#!/bin/sh\n")
+            sshBin.setExecutable(true)
 
             val manager = ResticBinaryManager(
                 context = FakeContext(),
@@ -74,8 +74,8 @@ class ResticBinaryManagerTest {
                 stringResolver = { "not_found" }
             )
 
-            assertNotNull(manager.getSshAskpassPath())
-            assertEquals(askpassBin.absolutePath, manager.getSshAskpassPath())
+            assertNotNull(manager.getSshBridgePath())
+            assertEquals(sshBin.absolutePath, manager.getSshBridgePath())
         } finally {
             tempDir.deleteRecursively()
         }

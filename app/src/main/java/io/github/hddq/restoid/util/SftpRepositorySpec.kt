@@ -17,12 +17,51 @@ object SftpRepositorySpec {
 
     enum class Error { MISSING_HOST, MISSING_USER, MISSING_PATH, INVALID_PORT }
 
+    data class Parsed(
+        val host: String,
+        val port: String,
+        val user: String
+    )
+
     sealed interface Result {
         data class Success(val spec: String) : Result
         data class Failure(val error: Error) : Result
     }
 
     private const val DEFAULT_PORT = 22
+
+    /**
+     * Parses a normalized restic SFTP repository specification (`sftp://user@host[:port]/path` or
+     * `sftp:user@host:path`) into its SSH connection components, mirroring restic's `sftp.ParseConfig`.
+     */
+    fun parse(spec: String): Parsed? {
+        val trimmed = spec.trim()
+        return when {
+            trimmed.startsWith("sftp://") -> {
+                val uri = runCatching { java.net.URI(trimmed) }.getOrNull() ?: return null
+                val rawHost = uri.host?.takeIf { it.isNotBlank() } ?: return null
+                val host = rawHost.removePrefix("[").removeSuffix("]")
+                val port = if (uri.port > 0) uri.port.toString() else DEFAULT_PORT.toString()
+                val user = uri.userInfo?.substringBefore(':').orEmpty()
+                Parsed(host = host, port = port, user = user)
+            }
+            trimmed.startsWith("sftp:") -> {
+                val withoutScheme = trimmed.removePrefix("sftp:")
+                val colonIndex = withoutScheme.indexOf(':')
+                if (colonIndex <= 0) return null
+                val authority = withoutScheme.substring(0, colonIndex)
+                val parts = authority.split("@")
+                val (user, host) = when (parts.size) {
+                    1 -> "" to parts[0]
+                    2 -> parts[0] to parts[1]
+                    else -> "${parts[0]}@${parts[1]}" to parts.drop(2).joinToString("@")
+                }
+                if (host.isBlank()) return null
+                Parsed(host = host, port = DEFAULT_PORT.toString(), user = user)
+            }
+            else -> null
+        }
+    }
 
     fun build(host: String, port: String, user: String, path: String): Result {
         var normalizedUser = user.trim().removeSuffix("@")

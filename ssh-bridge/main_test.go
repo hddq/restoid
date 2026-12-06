@@ -1,0 +1,286 @@
+package main
+
+import (
+	"bytes"
+	"crypto/ed25519"
+	"crypto/rand"
+	"encoding/pem"
+	"errors"
+	"fmt"
+	"io"
+	"net"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"golang.org/x/crypto/ssh"
+)
+
+type testServerOpts struct {
+	expectedUser     string
+	expectedPassword string
+	kbdInteractive   bool
+	authorizedKey    ssh.PublicKey
+}
+
+func startTestSSHServer(t *testing.T, opts testServerOpts) (host, port string, hostSigner ssh.Signer, cleanup func()) {
+	t.Helper()
+
+	_, hostPriv, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatalf("generate host key: %v", err)
+	}
+	hostSigner, err = ssh.NewSignerFromKey(hostPriv)
+	if err != nil {
+		t.Fatalf("host signer: %v", err)
+	}
+
+	serverCfg := &ssh.ServerConfig{}
+	if opts.expectedPassword != "" {
+		if opts.kbdInteractive {
+			serverCfg.KeyboardInteractiveCallback = func(conn ssh.ConnMetadata, client ssh.KeyboardInteractiveChallenge) (*ssh.Permissions, error) {
+				if conn.User() != opts.expectedUser {
+					return nil, errors.New("bad user")
+				}
+				answers, err := client("", "", []string{"Password: "}, []bool{false})
+				if err != nil || len(answers) != 1 || answers[0] != opts.expectedPassword {
+					return nil, errors.New("bad password")
+				}
+				return &ssh.Permissions{}, nil
+			}
+		} else {
+			serverCfg.PasswordCallback = func(conn ssh.ConnMetadata, pass []byte) (*ssh.Permissions, error) {
+				if conn.User() == opts.expectedUser && string(pass) == opts.expectedPassword {
+					return &ssh.Permissions{}, nil
+				}
+				return nil, errors.New("invalid credentials")
+			}
+		}
+	}
+	if opts.authorizedKey != nil {
+		serverCfg.PublicKeyCallback = func(conn ssh.ConnMetadata, key ssh.PublicKey) (*ssh.Permissions, error) {
+			if conn.User() == opts.expectedUser && bytes.Equal(key.Marshal(), opts.authorizedKey.Marshal()) {
+				return &ssh.Permissions{}, nil
+			}
+			return nil, errors.New("unauthorized key")
+		}
+	}
+	serverCfg.AddHostKey(hostSigner)
+
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatalf("listen: %v", err)
+	}
+
+	go func() {
+		for {
+			conn, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			go handleTestSSHConn(conn, serverCfg)
+		}
+	}()
+
+	host, port, err = net.SplitHostPort(ln.Addr().String())
+	if err != nil {
+		t.Fatalf("split host/port: %v", err)
+	}
+	return host, port, hostSigner, func() { _ = ln.Close() }
+}
+
+func handleTestSSHConn(conn net.Conn, serverCfg *ssh.ServerConfig) {
+	defer conn.Close()
+	_, chans, reqs, err := ssh.NewServerConn(conn, serverCfg)
+	if err != nil {
+		return
+	}
+	go ssh.DiscardRequests(reqs)
+
+	for newChan := range chans {
+		if newChan.ChannelType() != "session" {
+			_ = newChan.Reject(ssh.UnknownChannelType, "unsupported")
+			continue
+		}
+		ch, requests, err := newChan.Accept()
+		if err != nil {
+			continue
+		}
+		go func(ch ssh.Channel, in <-chan *ssh.Request) {
+			defer ch.Close()
+			for req := range in {
+				if req.Type == "subsystem" && len(req.Payload) >= 4 && string(req.Payload[4:]) == "sftp" {
+					_ = req.Reply(true, nil)
+					// Echo stdin back to stdout with a prefix, then send exit-status 0.
+					data, _ := io.ReadAll(ch)
+					_, _ = fmt.Fprintf(ch, "echo:%s", string(data))
+					_, _ = ch.SendRequest("exit-status", false, ssh.Marshal(struct{ Status uint32 }{0}))
+					return
+				}
+				_ = req.Reply(false, nil)
+			}
+		}(ch, requests)
+	}
+}
+
+func generateTestClientKey(t *testing.T, passphrase string) (keyPath string, pub ssh.PublicKey) {
+	t.Helper()
+
+	pubKey, privKey, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatalf("generate client key: %v", err)
+	}
+	pub, err = ssh.NewPublicKey(pubKey)
+	if err != nil {
+		t.Fatalf("ssh public key: %v", err)
+	}
+
+	var block *pem.Block
+	if passphrase != "" {
+		block, err = ssh.MarshalPrivateKeyWithPassphrase(privKey, "", []byte(passphrase))
+	} else {
+		block, err = ssh.MarshalPrivateKey(privKey, "")
+	}
+	if err != nil {
+		t.Fatalf("marshal private key: %v", err)
+	}
+
+	keyPath = filepath.Join(t.TempDir(), "id_ed25519")
+	if err := os.WriteFile(keyPath, pem.EncodeToMemory(block), 0o600); err != nil {
+		t.Fatalf("write private key: %v", err)
+	}
+	return keyPath, pub
+}
+
+func TestProbeAndPasswordAuth(t *testing.T) {
+	host, port, _, cleanup := startTestSSHServer(t, testServerOpts{
+		expectedUser:     "backup",
+		expectedPassword: "secret-password",
+	})
+	defer cleanup()
+
+	knownHosts := filepath.Join(t.TempDir(), "known_hosts")
+
+	// 1. Probe host key without credentials
+	var out, errBuf bytes.Buffer
+	err := run([]string{"-probe", "-host", host, "-port", port, "-known-hosts", knownHosts}, strings.NewReader(""), &out, &errBuf)
+	if err != nil {
+		t.Fatalf("probe failed: %v", err)
+	}
+	content, err := os.ReadFile(knownHosts)
+	if err != nil {
+		t.Fatalf("read known_hosts: %v", err)
+	}
+	if !strings.Contains(string(content), "ssh-ed25519") {
+		t.Fatalf("unexpected known_hosts content: %q", string(content))
+	}
+
+	// 2. Connect with password via env var and verify SFTP subsystem stdio piping
+	t.Setenv("RESTOID_SSH_PASSWORD", "secret-password")
+	out.Reset()
+	errBuf.Reset()
+	err = run(
+		[]string{"-host", host, "-port", port, "-user", "backup", "-known-hosts", knownHosts},
+		strings.NewReader("hello-sftp"),
+		&out,
+		&errBuf,
+	)
+	if err != nil {
+		t.Fatalf("password sftp run failed: %v", err)
+	}
+	if out.String() != "echo:hello-sftp" {
+		t.Fatalf("unexpected stdout: %q", out.String())
+	}
+}
+
+func TestKeyboardInteractiveAuth(t *testing.T) {
+	host, port, _, cleanup := startTestSSHServer(t, testServerOpts{
+		expectedUser:     "pamuser",
+		expectedPassword: "pam-password",
+		kbdInteractive:   true,
+	})
+	defer cleanup()
+
+	knownHosts := filepath.Join(t.TempDir(), "known_hosts")
+	if err := run([]string{"-probe", "-host", host, "-port", port, "-known-hosts", knownHosts}, strings.NewReader(""), io.Discard, io.Discard); err != nil {
+		t.Fatalf("probe failed: %v", err)
+	}
+
+	t.Setenv("RESTOID_SSH_PASSWORD", "pam-password")
+	var out bytes.Buffer
+	err := run(
+		[]string{"-host", host, "-port", port, "-user", "pamuser", "-known-hosts", knownHosts},
+		strings.NewReader("kbd-ok"),
+		&out,
+		io.Discard,
+	)
+	if err != nil {
+		t.Fatalf("keyboard-interactive run failed: %v", err)
+	}
+	if out.String() != "echo:kbd-ok" {
+		t.Fatalf("unexpected stdout: %q", out.String())
+	}
+}
+
+func TestKeyAuthWithAndWithoutPassphrase(t *testing.T) {
+	for _, passphrase := range []string{"", "top-secret-passphrase"} {
+		name := "unencrypted"
+		if passphrase != "" {
+			name = "encrypted"
+		}
+		t.Run(name, func(t *testing.T) {
+			keyPath, pub := generateTestClientKey(t, passphrase)
+			host, port, _, cleanup := startTestSSHServer(t, testServerOpts{
+				expectedUser:  "keyuser",
+				authorizedKey: pub,
+			})
+			defer cleanup()
+
+			knownHosts := filepath.Join(t.TempDir(), "known_hosts")
+			if err := run([]string{"-probe", "-host", host, "-port", port, "-known-hosts", knownHosts}, strings.NewReader(""), io.Discard, io.Discard); err != nil {
+				t.Fatalf("probe failed: %v", err)
+			}
+
+			t.Setenv("RESTOID_SSH_KEY_PASSPHRASE", passphrase)
+			var out bytes.Buffer
+			err := run(
+				[]string{"-host", host, "-port", port, "-user", "keyuser", "-known-hosts", knownHosts, "-identity", keyPath},
+				strings.NewReader("key-ok"),
+				&out,
+				io.Discard,
+			)
+			if err != nil {
+				t.Fatalf("key auth run failed: %v", err)
+			}
+			if out.String() != "echo:key-ok" {
+				t.Fatalf("unexpected stdout: %q", out.String())
+			}
+		})
+	}
+}
+
+func TestStrictHostKeyRejection(t *testing.T) {
+	host, port, _, cleanup := startTestSSHServer(t, testServerOpts{
+		expectedUser:     "backup",
+		expectedPassword: "pw",
+	})
+	defer cleanup()
+
+	// Empty known_hosts must reject unknown server.
+	knownHosts := filepath.Join(t.TempDir(), "known_hosts")
+	if err := os.WriteFile(knownHosts, nil, 0o600); err != nil {
+		t.Fatalf("write empty known_hosts: %v", err)
+	}
+
+	t.Setenv("RESTOID_SSH_PASSWORD", "pw")
+	err := run(
+		[]string{"-host", host, "-port", port, "-user", "backup", "-known-hosts", knownHosts},
+		strings.NewReader(""),
+		io.Discard,
+		io.Discard,
+	)
+	if err == nil {
+		t.Fatal("expected error for untrusted host key, got nil")
+	}
+}
