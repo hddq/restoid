@@ -75,7 +75,10 @@ data class AddEditPresetUiState(
     val pendingPermissionPreflight: TaskExecutionPreflight? = null
 )
 
-enum class SharedTagsAction { Save, RunNow, RunNowSkipBlocked }
+sealed interface SharedTagsAction {
+    data object Save : SharedTagsAction
+    data class RunNow(val confirmedFilteredConfig: RunTasksConfig? = null) : SharedTagsAction
+}
 
 sealed interface PresetsUiEvent {
     data class NavigateBack(val savedPresetId: String? = null) : PresetsUiEvent
@@ -325,8 +328,10 @@ class PresetsViewModel(
         _addEditState.update { it.copy(pendingSharedTagsAction = null) }
         when (action) {
             SharedTagsAction.Save -> savePreset(allowSharedTags = true)
-            SharedTagsAction.RunNow -> runCurrentPresetNow(allowSharedTags = true)
-            SharedTagsAction.RunNowSkipBlocked -> runCurrentPresetNow(allowSharedTags = true, skipBlockedPermissions = true)
+            is SharedTagsAction.RunNow -> runCurrentPresetNow(
+                allowSharedTags = true,
+                confirmedFilteredConfig = action.confirmedFilteredConfig
+            )
         }
     }
 
@@ -531,7 +536,10 @@ class PresetsViewModel(
         }
     }
 
-    fun runCurrentPresetNow(allowSharedTags: Boolean = false, skipBlockedPermissions: Boolean = false) {
+    fun runCurrentPresetNow(
+        allowSharedTags: Boolean = false,
+        confirmedFilteredConfig: RunTasksConfig? = null
+    ) {
         val repoKey = _uiState.value.selectedRepoKey ?: return
         val repository = repositoriesRepository.getRepositoryByKey(repoKey) ?: return
         val repoId = repository.id ?: return
@@ -549,15 +557,25 @@ class PresetsViewModel(
         if (state.isSaving || state.editor.isLoadingApps) return
         val preset = buildPresetFromState(state)
         val hasShizuku = shizukuAccessState.value == ShizukuAccessState.Granted
-        val preflight = editorController.inspectExecutionPermissions(
-            config = preset.config,
+        val candidateConfig = confirmedFilteredConfig ?: preset.config
+        val candidatePreflight = editorController.inspectExecutionPermissions(
+            config = candidateConfig,
             hasRoot = hasRoot.value,
             hasShizuku = hasShizuku
         )
-        if (!skipBlockedPermissions && preflight.blockedItems.isNotEmpty()) {
-            if (preflight.hasRunnableTasks) {
+        if (candidatePreflight.blockedItems.isNotEmpty()) {
+            val dialogPreflight = if (confirmedFilteredConfig != null) {
+                editorController.inspectExecutionPermissions(
+                    config = preset.config,
+                    hasRoot = hasRoot.value,
+                    hasShizuku = hasShizuku
+                )
+            } else {
+                candidatePreflight
+            }
+            if (dialogPreflight.hasRunnableTasks) {
                 val filteredError = editorController.validateForExecution(
-                    config = preflight.filteredConfig,
+                    config = dialogPreflight.filteredConfig,
                     hasRoot = hasRoot.value,
                     hasShizuku = hasShizuku,
                     repoKeyOverride = repoKey
@@ -567,12 +585,11 @@ class PresetsViewModel(
                     return
                 }
             }
-            _addEditState.update { it.copy(pendingPermissionPreflight = preflight) }
+            _addEditState.update { it.copy(pendingPermissionPreflight = dialogPreflight) }
             return
         }
-        if (skipBlockedPermissions && !preflight.hasRunnableTasks) return
 
-        val executionConfig = if (skipBlockedPermissions) preflight.filteredConfig else preset.config
+        val executionConfig = candidateConfig
         val error = editorController.validateForExecution(
             config = executionConfig,
             hasRoot = hasRoot.value,
@@ -587,8 +604,7 @@ class PresetsViewModel(
 
         val sessionId = addEditSessionId
         viewModelScope.launch {
-            val sharedTagsAction = if (skipBlockedPermissions) SharedTagsAction.RunNowSkipBlocked else SharedTagsAction.RunNow
-            if (needsSave && !allowSharedTags && warnIfTagsShared(repoId, preset, sharedTagsAction)) return@launch
+            if (needsSave && !allowSharedTags && warnIfTagsShared(repoId, preset, SharedTagsAction.RunNow(confirmedFilteredConfig))) return@launch
             val presetToRun = if (needsSave) {
                 _addEditState.update { current ->
                     if (addEditSessionId == sessionId) current.copy(isSaving = true) else current
@@ -643,8 +659,10 @@ class PresetsViewModel(
     }
 
     fun confirmRunCurrentPresetWithoutSkipped() {
+        val pending = _addEditState.value.pendingPermissionPreflight ?: return
         _addEditState.update { it.copy(pendingPermissionPreflight = null) }
-        runCurrentPresetNow(allowSharedTags = false, skipBlockedPermissions = true)
+        if (!pending.hasRunnableTasks) return
+        runCurrentPresetNow(allowSharedTags = false, confirmedFilteredConfig = pending.filteredConfig)
     }
 
     // Delegated TaskConfigEditorController mutators

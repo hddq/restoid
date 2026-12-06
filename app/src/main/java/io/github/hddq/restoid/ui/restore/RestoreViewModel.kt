@@ -622,13 +622,15 @@ class RestoreViewModel(
     }
 
     fun confirmRestoreWithoutSkipped() {
+        val pending = _uiState.value.pendingPermissionPreflight ?: return
         _uiState.update { it.copy(pendingPermissionPreflight = null) }
-        startRestore(afterPermissionPrompt = true, skipBlockedPermissions = true)
+        if (!pending.hasRunnableItems) return
+        startRestore(afterPermissionPrompt = true, confirmedBlockedItems = pending.blockedItems)
     }
 
     fun startRestore(
         afterPermissionPrompt: Boolean = false,
-        skipBlockedPermissions: Boolean = false
+        confirmedBlockedItems: List<io.github.hddq.restoid.ui.shared.SkippedTaskItem>? = null
     ) {
         val s = _uiState.value
         if (s.isRestoring) return
@@ -682,7 +684,7 @@ class RestoreViewModel(
         val hasCallLogsPerm = callLogsRepo.hasReadCallLogPermission() && callLogsRepo.hasWriteCallLogPermission()
         val hasCalendarPerm = calendarBackupRepository.hasReadCalendarPermission() && calendarBackupRepository.hasWriteCalendarPermission()
 
-        if (!afterPermissionPrompt && !skipBlockedPermissions) {
+        if (!afterPermissionPrompt && confirmedBlockedItems == null) {
             val missingRuntimePermissions = buildList {
                 if (rawRestoreContacts) {
                     if (!contactsBackupRepository.hasReadContactsPermission()) add(android.Manifest.permission.READ_CONTACTS)
@@ -808,7 +810,9 @@ class RestoreViewModel(
             restoreAndroidSettings ||
             restoreWifiNetworks
 
-        if (blockedItems.isNotEmpty() && !skipBlockedPermissions) {
+        val hasUnconfirmedBlocked = confirmedBlockedItems == null ||
+            blockedItems.any { it !in confirmedBlockedItems }
+        if (blockedItems.isNotEmpty() && hasUnconfirmedBlocked) {
             _uiState.update {
                 it.copy(
                     pendingPermissionPreflight = RestorePermissionPreflight(
