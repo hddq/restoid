@@ -94,6 +94,8 @@
     <string name="device_data_contacts_not_in_snapshot">Not included in this snapshot</string>
     <string name="device_data_call_logs">Call Logs</string>
     <string name="device_data_call_logs_permission_required">Call logs permission required</string>
+    <string name="device_data_sms">SMS</string>
+    <string name="device_data_sms_permission_required">SMS permission required</string>
     <string name="device_data_permissions_required">Permissions required</string>
     <string name="device_data_not_in_snapshot">Not included in this snapshot</string>
     <string name="device_data_none_selected">No items selected</string>
@@ -108,6 +110,11 @@
         <item quantity="other">%1$d call logs</item>
     </plurals>
     <string name="device_data_call_logs_count_size">%1$s - Size: %2$s</string>
+    <plurals name="device_data_sms_count">
+        <item quantity="one">%1$d message</item>
+        <item quantity="other">%1$d messages</item>
+    </plurals>
+    <string name="device_data_sms_count_size">%1$s - Size: %2$s</string>
     <string name="device_data_health_connect">Health Connect</string>
     <string name="device_data_health_connect_root_required">Root access required</string>
     <string name="device_data_health_connect_android_14_required">Requires Android 14 or newer</string>
@@ -162,6 +169,13 @@
     <string name="settings_category_lineage_extras_desc">Status bar clock/battery, traffic monitor, buttons, LiveDisplay, and charging control</string>
     <string name="error_privileged_access_required">Root or Shizuku access is required.</string>
     <string name="summary_privileged_access_required">Root or Shizuku access required</string>
+    <string name="dialog_missing_permissions_title">Missing permissions</string>
+    <string name="dialog_missing_permissions_skip_message">Some selected items cannot run because required permissions or access are missing:</string>
+    <string name="dialog_missing_permissions_blocked_message">Cannot run because required permissions or access are missing:</string>
+    <string name="dialog_missing_permissions_item_format">• %1$s — %2$s</string>
+    <string name="action_skip_and_run">Skip &amp; run</string>
+    <string name="action_skip_and_restore">Skip &amp; restore</string>
+    <string name="permission_reason_all_files_access">Acesso a todos os arquivos necessário</string>
     <string name="error_android_settings_none_selected">Select at least one Android settings category to back up.</string>
     <string name="summary_android_settings_none_selected">No settings categories selected</string>
     <string name="restore_error_android_settings_none_selected">Select at least one Android settings category to restore.</string>
@@ -241,6 +255,9 @@
     <string name="summary_health_connect_root_required">Grant root access, then try again.</string>
     <string name="error_call_logs_read_permission_restore_required">READ_CALL_LOG permission is required to restore call logs.</string>
     <string name="error_call_logs_write_permission_required">Call logs permission is required to restore call logs.</string>
+    <string name="error_sms_read_permission_required">SMS permission is required to back up SMS messages.</string>
+    <string name="summary_sms_read_permission_required">Grant SMS permission, then try again.</string>
+    <string name="error_sms_default_app_required">Restoid must be set as the default SMS app to restore SMS messages.</string>
     <string name="error_calendar_read_permission_required">Calendar permission is required to back up calendars.</string>
     <string name="summary_calendar_read_permission_required">Grant Calendar permission, then try again.</string>
     <string name="error_calendar_none_selected">No calendars selected to back up.</string>
@@ -543,6 +560,8 @@
     <string name="permissions_contacts_description">Optional. Needed to back up and restore contacts.</string>
     <string name="permissions_call_logs_title">Call logs</string>
     <string name="permissions_call_logs_description">Optional. Needed to back up and restore call logs.</string>
+    <string name="permissions_sms_title">SMS</string>
+    <string name="permissions_sms_description">Optional. Needed to back up SMS messages.</string>
     <string name="permissions_calendar_title">Calendar</string>
     <string name="permissions_calendar_description">Optional. Needed to back up and restore calendars.</string>
     <string name="action_check_again">Check again</string>
@@ -699,6 +718,13 @@
     <string name="restore_failure_contacts_selection_not_found">None of the selected contact accounts were found in this snapshot.</string>
     <string name="restore_failure_call_logs">Failed to restore %1$d call logs.</string>
     <string name="restore_failure_call_logs_missing">Call logs backup data not found in snapshot.</string>
+    <string name="restore_failure_messages">Failed to restore %1$d messages.</string>
+    <string name="restore_failure_messages_missing">Messages backup data not found in snapshot.</string>
+    <string name="action_continue">Continue</string>
+    <string name="dialog_default_sms_restore_title">Set Restoid as default SMS app?</string>
+    <string name="dialog_default_sms_restore_message">Android requires Restoid to temporarily be your default SMS app to restore messages. Switch back to your messaging app after restore completes.</string>
+    <string name="notification_default_sms_warning_title">Restoid is still your default SMS app</string>
+    <string name="notification_default_sms_warning_body">Tap to open Default apps settings and switch back to your messaging app.</string>
     <string name="restore_failure_calendar">Failed to restore %1$d calendar events.</string>
     <string name="restore_failure_calendar_missing">Calendar backup data not found in snapshot.</string>
     <string name="restore_failure_health_connect">Failed to restore %1$d Health Connect records.</string>
@@ -758,6 +784,8 @@
     <string name="channel_successful_description">Alerta quando um backup ou restauração for concluído com sucesso.</string>
     <string name="channel_failed_operations">Operações Falhas</string>
     <string name="channel_failed_description">Alerta quando uma operação de backup ou restauração falhar ou encontrar erros.</string>
+    <string name="channel_warnings">Warnings</string>
+    <string name="channel_warnings_description">Alerts when Restoid needs you to take action, such as switching the default SMS app back.</string>
     <plurals name="notification_files_progress">
         <item quantity="one">%1$d/%2$d arquivo</item>
         <item quantity="other">%1$d/%2$d arquivos</item>

@@ -95,6 +95,8 @@
     <string name="device_data_contacts_not_in_snapshot">Nie uwzględniono w tej migawce</string>
     <string name="device_data_call_logs">Rejestr połączeń</string>
     <string name="device_data_call_logs_permission_required">Wymagane uprawnienie do rejestru połączeń</string>
+    <string name="device_data_sms">SMS</string>
+    <string name="device_data_sms_permission_required">Wymagane uprawnienie do SMS</string>
     <string name="device_data_permissions_required">Wymagane uprawnienia</string>
     <string name="device_data_not_in_snapshot">Nie uwzględniono w tej migawce</string>
     <string name="device_data_none_selected">Nie wybrano żadnych elementów</string>
@@ -113,6 +115,13 @@
         <item quantity="other">%1$d połączeń</item>
     </plurals>
     <string name="device_data_call_logs_count_size">%1$s – Rozmiar: %2$s</string>
+    <plurals name="device_data_sms_count">
+        <item quantity="one">%1$d wiadomość</item>
+        <item quantity="few">%1$d wiadomości</item>
+        <item quantity="many">%1$d wiadomości</item>
+        <item quantity="other">%1$d wiadomości</item>
+    </plurals>
+    <string name="device_data_sms_count_size">%1$s – Rozmiar: %2$s</string>
     <string name="device_data_health_connect">Health Connect</string>
     <string name="device_data_health_connect_root_required">Wymagany dostęp do roota</string>
     <string name="device_data_health_connect_android_14_required">Wymaga systemu Android 14 lub nowszego</string>
@@ -177,6 +186,13 @@
     <string name="settings_category_lineage_extras_desc">Zegar/bateria na pasku stanu, monitor ruchu sieciowego, przyciski, LiveDisplay i sterowanie ładowaniem</string>
     <string name="error_privileged_access_required">Wymagany dostęp root lub Shizuku.</string>
     <string name="summary_privileged_access_required">Wymagany dostęp root lub Shizuku</string>
+    <string name="dialog_missing_permissions_title">Brakujące uprawnienia</string>
+    <string name="dialog_missing_permissions_skip_message">Niektóre wybrane elementy nie mogą zostać wykonane, ponieważ brakuje wymaganych uprawnień lub dostępu:</string>
+    <string name="dialog_missing_permissions_blocked_message">Nie można wykonać, ponieważ brakuje wymaganych uprawnień lub dostępu:</string>
+    <string name="dialog_missing_permissions_item_format">• %1$s — %2$s</string>
+    <string name="action_skip_and_run">Pomiń &amp; uruchom</string>
+    <string name="action_skip_and_restore">Pomiń &amp; przywróć</string>
+    <string name="permission_reason_all_files_access">Wymagany dostęp do wszystkich plików</string>
     <string name="error_android_settings_none_selected">Wybierz co najmniej jedną kategorię ustawień systemu Android do kopii zapasowej.</string>
     <string name="summary_android_settings_none_selected">Nie wybrano kategorii ustawień</string>
     <string name="restore_error_android_settings_none_selected">Wybierz co najmniej jedną kategorię ustawień systemu Android do przywrócenia.</string>
@@ -262,6 +278,9 @@
     <string name="summary_health_connect_root_required">Przyznaj dostęp do roota, a następnie spróbuj ponownie.</string>
     <string name="error_call_logs_read_permission_restore_required">Do przywrócenia rejestru połączeń wymagane jest uprawnienie READ_CALL_LOG.</string>
     <string name="error_call_logs_write_permission_required">Do przywrócenia rejestru połączeń wymagane jest uprawnienie do jego odczytu.</string>
+    <string name="error_sms_read_permission_required">Do tworzenia kopii zapasowej wiadomości SMS wymagane jest uprawnienie do SMS.</string>
+    <string name="summary_sms_read_permission_required">Przyznaj uprawnienie do SMS, a następnie spróbuj ponownie.</string>
+    <string name="error_sms_default_app_required">Restoid musi być ustawiony jako domyślna aplikacja SMS, aby przywrócić wiadomości SMS.</string>
     <string name="error_calendar_read_permission_required">Do tworzenia kopii zapasowych kalendarzy wymagane jest uprawnienie do kalendarza.</string>
     <string name="summary_calendar_read_permission_required">Przyznaj uprawnienie do kalendarza, a następnie spróbuj ponownie.</string>
     <string name="error_calendar_none_selected">Nie wybrano kalendarzy do utworzenia kopii zapasowej.</string>
@@ -600,6 +619,8 @@
     <string name="permissions_contacts_description">Opcjonalne. Wymagane do tworzenia kopii zapasowych i przywracania kontaktów.</string>
     <string name="permissions_call_logs_title">Rejestr połączeń</string>
     <string name="permissions_call_logs_description">Opcjonalne. Wymagane do tworzenia kopii zapasowych i przywracania rejestru połączeń.</string>
+    <string name="permissions_sms_title">SMS</string>
+    <string name="permissions_sms_description">Opcjonalne. Wymagane do tworzenia kopii zapasowej wiadomości SMS.</string>
     <string name="permissions_calendar_title">Kalendarz</string>
     <string name="permissions_calendar_description">Opcjonalne. Wymagane do tworzenia kopii zapasowych i przywracania kalendarzy.</string>
     <string name="action_check_again">Sprawdź ponownie</string>
@@ -758,6 +779,13 @@
     <string name="restore_failure_contacts_selection_not_found">Żadne z wybranych kont kontaktów nie zostało znalezione w tej migawce.</string>
     <string name="restore_failure_call_logs">Nie udało się przywrócić %1$d rejestrów połączeń.</string>
     <string name="restore_failure_call_logs_missing">Nie znaleziono danych kopii zapasowej rejestru połączeń w snapshot.</string>
+    <string name="restore_failure_messages">Nie udało się przywrócić %1$d wiadomości.</string>
+    <string name="restore_failure_messages_missing">W snapshotcie nie znaleziono danych kopii zapasowej wiadomości.</string>
+    <string name="action_continue">Dalej</string>
+    <string name="dialog_default_sms_restore_title">Ustawić Restoid jako domyślną aplikację SMS?</string>
+    <string name="dialog_default_sms_restore_message">System Android wymaga, aby Restoid był tymczasowo domyślną aplikacją SMS w celu przywrócenia wiadomości. Przełącz z powrotem na swoją aplikację do obsługi wiadomości po zakończeniu przywracania.</string>
+    <string name="notification_default_sms_warning_title">Restoid nadal jest domyślną aplikacją SMS</string>
+    <string name="notification_default_sms_warning_body">Stuknij, aby otworzyć ustawienia aplikacji domyślnych i przełączyć z powrotem na swoją aplikację do obsługi wiadomości.</string>
     <string name="restore_failure_calendar">Nie udało się przywrócić %1$d wydarzeń kalendarza.</string>
     <string name="restore_failure_calendar_missing">Nie znaleziono danych kopii zapasowej kalendarza w snapshocie.</string>
     <string name="restore_failure_health_connect">Nie udało się przywrócić %1$d rekordów Health Connect.</string>
@@ -821,6 +849,8 @@
     <string name="channel_successful_description">Powiadamia o pomyślnym zakończeniu kopii zapasowej lub przywracania.</string>
     <string name="channel_failed_operations">Nieudana operacja</string>
     <string name="channel_failed_description">Powiadamia, gdy operacja kopii zapasowej lub przywracania nie powiodła się lub napotkała błędy.</string>
+    <string name="channel_warnings">Ostrzeżenia</string>
+    <string name="channel_warnings_description">Alerty, gdy Restoid wymaga podjęcia działania, np. przywrócenia domyślnej aplikacji SMS.</string>
     <plurals name="notification_files_progress">
         <item quantity="one">%1$d/%2$d plik</item>
         <item quantity="few">%1$d/%2$d pliki</item>
