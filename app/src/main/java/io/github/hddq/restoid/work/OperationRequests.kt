@@ -38,7 +38,8 @@ data class DeviceDataBackupSelection(
     val selectedContactAccountKeys: Set<String> = emptySet(),
     val callLogs: Boolean = false,
     val messages: Boolean = false,
-    val includeMms: Boolean = true,
+    // Backwards compatibility: existing SMS-only schedules/presets omit includeMms and keep SMS-only scope.
+    val includeMms: Boolean = false,
     val calendar: Boolean = false,
     val selectAllCalendars: Boolean = true,
     val selectedCalendarKeys: Set<String> = emptySet(),

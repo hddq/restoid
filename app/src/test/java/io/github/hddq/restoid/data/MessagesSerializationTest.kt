@@ -216,23 +216,115 @@ class MessagesSerializationTest {
         )
 
         assertEquals(entry1.toDedupKey("US", e164), entry2.toDedupKey("US", e164))
-        assertNotEquals(
-            entry1.toDedupKey("US", e164),
-            buildMmsDedupKey(
-                addresses = listOf("+15551234567"),
-                dateSeconds = 1_710_000_000L,
-                msgBox = 1,
-                subject = "Group",
-                partFingerprints = listOf("bin:image/jpeg:different")
+
+        // Changing only the attachment digest must produce a different dedup key.
+        val differentDigest = entry1.copy(
+            parts = entry1.parts.map { part ->
+                if (part.contentType == "image/jpeg") part.copy(sha256 = "different") else part
+            }
+        )
+        assertNotEquals(entry1.toDedupKey("US", e164), differentDigest.toDedupKey("US", e164))
+
+        // Swapping FROM/TO address roles must produce a different dedup key.
+        val swappedSender = entry1.copy(
+            addresses = listOf(
+                BackedUpMmsAddress("(555) 123-4567", 151),
+                BackedUpMmsAddress("+1 555-987-6543", 137)
             )
         )
+        assertNotEquals(entry1.toDedupKey("US", e164), swappedSender.toDedupKey("US", e164))
+
+        // Different part sequence numbers must produce a different dedup key.
+        val sequenced1 = entry1.copy(
+            parts = listOf(
+                BackedUpMmsPart(seq = 0, contentType = "image/jpeg", sha256 = "hashA"),
+                BackedUpMmsPart(seq = 1, contentType = "image/jpeg", sha256 = "hashB")
+            )
+        )
+        val sequenced2 = entry1.copy(
+            parts = listOf(
+                BackedUpMmsPart(seq = 0, contentType = "image/jpeg", sha256 = "hashB"),
+                BackedUpMmsPart(seq = 1, contentType = "image/jpeg", sha256 = "hashA")
+            )
+        )
+        assertNotEquals(sequenced1.toDedupKey("US", e164), sequenced2.toDedupKey("US", e164))
     }
 
     @Test
     fun `mms attachment extension resolver prefers valid filename extension and falls back to mime`() {
-        assertEquals("jpg", MessagesBackupRepository.resolveAttachmentExtension("image/jpeg", "IMG_001.JPG"))
+        assertEquals("png", MessagesBackupRepository.resolveAttachmentExtension("image/jpeg", "IMG_001.PNG"))
         assertEquals("png", MessagesBackupRepository.resolveAttachmentExtension("image/png", null))
         assertEquals("mp4", MessagesBackupRepository.resolveAttachmentExtension("video/mp4", "clip"))
         assertEquals("bin", MessagesBackupRepository.resolveAttachmentExtension("application/octet-stream", null))
+    }
+
+    @Test
+    fun `resolveSafeAttachmentFile blocks path traversal, absolute paths, and symlinks`() {
+        val tempRoot = java.nio.file.Files.createTempDirectory("mms-attach-test").toFile()
+        try {
+            val inputDir = java.io.File(tempRoot, "staged").apply { mkdirs() }
+            val attachmentsDir = java.io.File(inputDir, MessagesBackupRepository.ATTACHMENTS_DIR_NAME).apply { mkdirs() }
+            val validFile = java.io.File(attachmentsDir, "abc123.jpg").apply { writeText("img") }
+            val outsideFile = java.io.File(tempRoot, "secret.conf").apply { writeText("secret") }
+            val symlinkFile = java.io.File(attachmentsDir, "link.jpg")
+            java.nio.file.Files.createSymbolicLink(symlinkFile.toPath(), outsideFile.toPath())
+
+            assertEquals(
+                validFile.canonicalFile,
+                MessagesBackupRepository.resolveSafeAttachmentFile(inputDir, "attachments/abc123.jpg")?.canonicalFile
+            )
+            assertNull(MessagesBackupRepository.resolveSafeAttachmentFile(inputDir, "attachments/link.jpg"))
+            assertNull(MessagesBackupRepository.resolveSafeAttachmentFile(inputDir, "../secret.conf"))
+            assertNull(MessagesBackupRepository.resolveSafeAttachmentFile(inputDir, "attachments/../secret.conf"))
+            assertNull(MessagesBackupRepository.resolveSafeAttachmentFile(inputDir, outsideFile.absolutePath))
+            assertNull(MessagesBackupRepository.resolveSafeAttachmentFile(inputDir, "attachments/sub/abc123.jpg"))
+            assertNull(MessagesBackupRepository.resolveSafeAttachmentFile(inputDir, "abc123.jpg"))
+        } finally {
+            tempRoot.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `resolveMmsThreadRecipients prefers saved threadRecipients and avoids self on 1-to-1 incoming fallback`() {
+        val savedGroup = BackedUpMmsEntry(
+            msgBox = 1,
+            dateSeconds = 1_710_000_000L,
+            threadRecipients = listOf("+15551111111", "+15552222222"),
+            addresses = listOf(
+                BackedUpMmsAddress("+15551111111", 137),
+                BackedUpMmsAddress("+15559999999", 151),
+                BackedUpMmsAddress("+15552222222", 151)
+            )
+        )
+        assertEquals(
+            setOf("+15551111111", "+15552222222"),
+            MessagesBackupRepository.resolveMmsThreadRecipients(savedGroup)
+        )
+
+        val incomingOneToOne = BackedUpMmsEntry(
+            msgBox = 1,
+            dateSeconds = 1_710_000_000L,
+            addresses = listOf(
+                BackedUpMmsAddress("+15551111111", 137),
+                BackedUpMmsAddress("+15559999999", 151)
+            )
+        )
+        assertEquals(
+            setOf("+15551111111"),
+            MessagesBackupRepository.resolveMmsThreadRecipients(incomingOneToOne)
+        )
+
+        val outgoing = BackedUpMmsEntry(
+            msgBox = 2,
+            dateSeconds = 1_710_000_000L,
+            addresses = listOf(
+                BackedUpMmsAddress("+15559999999", 137),
+                BackedUpMmsAddress("+15551111111", 151)
+            )
+        )
+        assertEquals(
+            setOf("+15551111111"),
+            MessagesBackupRepository.resolveMmsThreadRecipients(outgoing)
+        )
     }
 }

@@ -70,6 +70,7 @@ data class BackedUpMmsEntry(
     val messageId: String? = null,
     val expiry: Long? = null,
     val priority: Int? = null,
+    val threadRecipients: List<String>? = null,
     val addresses: List<BackedUpMmsAddress> = emptyList(),
     val parts: List<BackedUpMmsPart> = emptyList()
 )
@@ -134,7 +135,7 @@ internal fun BackedUpSmsEntry.toDedupKey(
 )
 
 internal fun buildMmsDedupKey(
-    addresses: Collection<String>,
+    addresses: Collection<BackedUpMmsAddress>,
     dateSeconds: Long,
     msgBox: Int,
     subject: String?,
@@ -144,10 +145,14 @@ internal fun buildMmsDedupKey(
 ): String {
     val normalizedAddresses = addresses
         .asSequence()
-        .map { it.trim() }
-        .filter { it.isNotEmpty() && !it.equals(MMS_INSERT_ADDRESS_TOKEN, ignoreCase = true) }
-        .map { normalizeMessageAddressForDedup(it, defaultCountryIso, e164Formatter) }
-        .filter { it.isNotEmpty() }
+        .mapNotNull { addr ->
+            val trimmed = addr.address.trim()
+            if (trimmed.isEmpty() || trimmed.equals(MMS_INSERT_ADDRESS_TOKEN, ignoreCase = true)) {
+                return@mapNotNull null
+            }
+            val normalized = normalizeMessageAddressForDedup(trimmed, defaultCountryIso, e164Formatter)
+            if (normalized.isEmpty()) null else "${addr.type}:$normalized"
+        }
         .distinct()
         .sorted()
         .joinToString(",")
@@ -160,21 +165,37 @@ internal fun buildMmsDedupKey(
     return "mms|$normalizedAddresses|${normalizeMmsTimestampSeconds(dateSeconds)}|$msgBox|$contentHash"
 }
 
-internal fun BackedUpMmsPart.toDedupFingerprint(): String? {
+internal fun buildMmsPartDedupFingerprint(
+    seq: Int?,
+    contentType: String,
+    sha256: String?,
+    text: String?,
+    name: String?
+): String? {
     val ct = contentType.trim().lowercase()
     if (ct == "application/smil") return null
+    val seqPrefix = seq?.let { "$it:" }.orEmpty()
     return when {
-        !sha256.isNullOrBlank() -> "bin:$ct:$sha256"
-        !text.isNullOrEmpty() -> "txt:$ct:${sha256Hex(text)}"
-        else -> "part:$ct:${name.orEmpty()}"
+        !sha256.isNullOrBlank() -> "${seqPrefix}bin:$ct:$sha256"
+        !text.isNullOrEmpty() -> "${seqPrefix}txt:$ct:${sha256Hex(text)}"
+        else -> "${seqPrefix}part:$ct:${name.orEmpty()}"
     }
 }
+
+internal fun BackedUpMmsPart.toDedupFingerprint(): String? =
+    buildMmsPartDedupFingerprint(
+        seq = seq,
+        contentType = contentType,
+        sha256 = sha256,
+        text = text,
+        name = name
+    )
 
 internal fun BackedUpMmsEntry.toDedupKey(
     defaultCountryIso: String? = null,
     e164Formatter: ((String, String) -> String?)? = null
 ): String = buildMmsDedupKey(
-    addresses = addresses.map { it.address },
+    addresses = addresses,
     dateSeconds = dateSeconds,
     msgBox = msgBox,
     subject = subject,

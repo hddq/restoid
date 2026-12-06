@@ -187,7 +187,15 @@ class RestoreOperationRunner(
                     fileName = type.fileName
                 )
             }
-            pathsToRestore.addAll(deviceDataBackupPaths.values.filterNotNull())
+            deviceDataBackupPaths.forEach { (type, path) ->
+                if (path != null) {
+                    if (type == DeviceDataType.MESSAGES && !request.deviceData.includeMms) {
+                        pathsToRestore.add("${path.trimEnd('/')}/${MessagesBackupRepository.MESSAGES_FILE_NAME}")
+                    } else {
+                        pathsToRestore.add(path)
+                    }
+                }
+            }
 
             if (pathsToRestore.isEmpty() && !metadataRestoreSelected) {
                 throw IllegalStateException(context.getString(R.string.restore_error_no_files_found))

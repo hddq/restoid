@@ -387,6 +387,7 @@ internal fun RunTasksContent(
                             contactsEnabled = editor.contactsBackupEnabled,
                             callLogsEnabled = editor.callLogsBackupEnabled,
                             messagesEnabled = editor.messagesBackupEnabled,
+                            includeMms = editor.includeMmsBackup,
                             calendarEnabled = editor.calendarBackupEnabled,
                             healthConnectEnabled = editor.healthConnectBackupEnabled,
                             androidSettingsEnabled = editor.androidSettingsBackupEnabled,

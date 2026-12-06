@@ -2698,7 +2698,14 @@ fun buildDeviceDataSubtitle(
     return buildList {
         if (contactsEnabled) add(context.getString(R.string.device_data_contacts))
         if (callLogsEnabled) add(context.getString(R.string.device_data_call_logs))
-        if (messagesEnabled) add(context.getString(R.string.device_data_messages))
+        if (messagesEnabled) {
+            add(
+                context.getString(
+                    if (includeMms) R.string.device_data_messages_include_mms_subtitle
+                    else R.string.device_data_messages_sms_only_subtitle
+                )
+            )
+        }
         if (calendarEnabled) add(context.getString(R.string.device_data_calendar))
         if (healthConnectEnabled) add(context.getString(R.string.device_data_health_connect))
         if (androidSettingsEnabled) add(context.getString(R.string.device_data_android_settings))
