@@ -185,7 +185,15 @@ class RestoreOperationRunner(
                     fileName = type.fileName
                 )
             }
-            pathsToRestore.addAll(deviceDataBackupPaths.values.filterNotNull())
+            deviceDataBackupPaths.forEach { (type, path) ->
+                if (path != null) {
+                    if (type == DeviceDataType.MESSAGES && !request.deviceData.includeMms) {
+                        pathsToRestore.add("${path.trimEnd('/')}/${MessagesBackupRepository.MESSAGES_FILE_NAME}")
+                    } else {
+                        pathsToRestore.add(path)
+                    }
+                }
+            }
 
             if (pathsToRestore.isEmpty() && !metadataRestoreSelected) {
                 throw IllegalStateException(context.getString(R.string.restore_error_no_files_found))
@@ -606,6 +614,7 @@ class RestoreOperationRunner(
                         ).let { listOf(failure(it.failedCount, R.string.restore_failure_call_logs)) }
                         DeviceDataType.MESSAGES -> messagesBackupRepository.importMessages(
                             inputDir = sourceDir,
+                            includeMms = request.deviceData.includeMms,
                             shouldStop = shouldStop,
                             onMessageProcessed = onItemProcessed
                         ).let { listOf(failure(it.failedCount, R.string.restore_failure_messages)) }

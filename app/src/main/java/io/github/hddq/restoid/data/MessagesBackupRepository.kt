@@ -25,6 +25,7 @@ import java.util.Locale
 
 data class ExportedMessagesResult(
     val smsCount: Int,
+    val mmsCount: Int = 0,
     val totalSizeBytes: Long,
     val outputDir: File
 )
@@ -39,6 +40,7 @@ class MessagesBackupRepository(
     private val context: Context,
     private val smsRoleManager: SmsRoleManager = SmsRoleManager(context)
 ) {
+    private val mmsBackupHelper = MmsBackupHelper(context)
 
     fun hasReadSmsPermission(): Boolean =
         ContextCompat.checkSelfPermission(context, Manifest.permission.READ_SMS) == PackageManager.PERMISSION_GRANTED
@@ -47,6 +49,7 @@ class MessagesBackupRepository(
 
     suspend fun exportMessages(
         outputDir: File,
+        includeMms: Boolean = true,
         shouldStop: () -> Boolean = { false }
     ): ExportedMessagesResult = withContext(Dispatchers.IO) {
         outputDir.deleteRecursively()
@@ -105,10 +108,17 @@ class MessagesBackupRepository(
             }
         }
 
+        val mmsEntries = if (includeMms && !shouldStop()) {
+            mmsBackupHelper.exportMmsEntries(outputDir, shouldStop)
+        } else {
+            emptyList()
+        }
+
         val archive = MessagesBackupArchive(
             version = 1,
             countryIso = resolveDeviceCountryIso(),
-            sms = entries
+            sms = entries,
+            mms = mmsEntries
         )
         val archiveFile = File(outputDir, MESSAGES_FILE_NAME)
         archiveFile.writeText(PrettyLenientJson.encodeToString(archive))
@@ -116,6 +126,7 @@ class MessagesBackupRepository(
         val totalSizeBytes = outputDir.walkTopDown().filter { it.isFile }.sumOf { it.length() }
         ExportedMessagesResult(
             smsCount = entries.size,
+            mmsCount = mmsEntries.size,
             totalSizeBytes = totalSizeBytes,
             outputDir = outputDir
         )
@@ -123,6 +134,7 @@ class MessagesBackupRepository(
 
     suspend fun importMessages(
         inputDir: File,
+        includeMms: Boolean = true,
         shouldStop: () -> Boolean = { false },
         onMessageProcessed: (processed: Int, total: Int, label: String?) -> Unit = { _, _, _ -> }
     ): ImportedMessagesResult = withContext(Dispatchers.IO) {
@@ -131,30 +143,68 @@ class MessagesBackupRepository(
 
         val archive = PrettyLenientJson.decodeFromString<MessagesBackupArchive>(archiveFile.readText())
         val smsEntries = archive.sms.filter { it.type != Telephony.Sms.MESSAGE_TYPE_DRAFT }
-        if (smsEntries.isEmpty()) {
+        val mmsEntries = if (includeMms) {
+            archive.mms.filter { it.msgBox != Telephony.Mms.MESSAGE_BOX_DRAFTS }
+        } else {
+            emptyList()
+        }
+        val totalOverall = smsEntries.size + mmsEntries.size
+        if (totalOverall == 0) {
             return@withContext ImportedMessagesResult(0, 0, 0)
         }
 
+        // Use one country for archived and on-device addresses so national-format numbers
+        // produce matching dedup keys when the backup came from another country.
+        val countryIso = archive.countryIso?.takeIf { it.length == 2 } ?: resolveDeviceCountryIso()
+        val e164Formatter: (String, String) -> String? = { number, country ->
+            PhoneNumberUtils.formatNumberToE164(number, country)
+        }
+
         smsRoleManager.withSmsWriteAccess {
-            importSmsEntries(smsEntries, archive.countryIso, shouldStop, onMessageProcessed)
+            val smsResult = if (smsEntries.isNotEmpty()) {
+                importSmsEntries(
+                    smsEntries = smsEntries,
+                    countryIso = countryIso,
+                    e164Formatter = e164Formatter,
+                    totalOverall = totalOverall,
+                    shouldStop = shouldStop,
+                    onMessageProcessed = onMessageProcessed
+                )
+            } else {
+                ImportedMessagesResult(0, 0, 0)
+            }
+            val mmsResult = if (mmsEntries.isNotEmpty() && !shouldStop()) {
+                mmsBackupHelper.importMmsEntries(
+                    inputDir = inputDir,
+                    mmsEntries = mmsEntries,
+                    countryIso = countryIso,
+                    e164Formatter = e164Formatter,
+                    processedOffset = smsEntries.size,
+                    totalOverall = totalOverall,
+                    shouldStop = shouldStop,
+                    onMessageProcessed = onMessageProcessed
+                )
+            } else {
+                ImportedMessagesResult(0, 0, 0)
+            }
+            ImportedMessagesResult(
+                restoredCount = smsResult.restoredCount + mmsResult.restoredCount,
+                skippedCount = smsResult.skippedCount + mmsResult.skippedCount,
+                failedCount = smsResult.failedCount + mmsResult.failedCount
+            )
         }
     }
 
     private fun importSmsEntries(
         smsEntries: List<BackedUpSmsEntry>,
-        archiveCountryIso: String?,
+        countryIso: String?,
+        e164Formatter: (String, String) -> String?,
+        totalOverall: Int,
         shouldStop: () -> Boolean,
         onMessageProcessed: (processed: Int, total: Int, label: String?) -> Unit
     ): ImportedMessagesResult {
         val resolver = context.contentResolver
         val authority = Telephony.Sms.CONTENT_URI.authority ?: "sms"
-        // Use one country for archived and on-device addresses so national-format numbers
-        // produce matching dedup keys when the backup came from another country.
-        val countryIso = archiveCountryIso?.takeIf { it.length == 2 } ?: resolveDeviceCountryIso()
-        val e164Formatter: (String, String) -> String? = { number, country ->
-            PhoneNumberUtils.formatNumberToE164(number, country)
-        }
-
         val existingKeys = loadExistingSmsKeys(countryIso, e164Formatter).toMutableSet()
 
         var restoredCount = 0
@@ -233,7 +283,7 @@ class MessagesBackupRepository(
                 )
             }
             if (index == 0 || (index + 1) % PROGRESS_CALLBACK_STRIDE == 0 || index + 1 == total) {
-                onMessageProcessed(index + 1, total, entry.address?.takeIf { it.isNotBlank() })
+                onMessageProcessed(index + 1, totalOverall, entry.address?.takeIf { it.isNotBlank() })
             }
 
             val dedupKey = entry.toDedupKey(countryIso, e164Formatter)

@@ -1,12 +1,17 @@
 package io.github.hddq.restoid.data
 
+import io.github.hddq.restoid.model.BackedUpMmsAddress
+import io.github.hddq.restoid.model.BackedUpMmsEntry
+import io.github.hddq.restoid.model.BackedUpMmsPart
 import io.github.hddq.restoid.model.BackedUpSmsEntry
 import io.github.hddq.restoid.model.DeviceDataMetadata
+import io.github.hddq.restoid.model.MMS_INSERT_ADDRESS_TOKEN
 import io.github.hddq.restoid.model.MessagesBackupArchive
 import io.github.hddq.restoid.model.MessagesBackupMetadata
 import io.github.hddq.restoid.model.RestoidMetadata
 import io.github.hddq.restoid.model.buildSmsDedupKey
 import io.github.hddq.restoid.model.normalizeMessageAddressForDedup
+import io.github.hddq.restoid.model.normalizeMmsTimestampSeconds
 import io.github.hddq.restoid.model.toDedupKey
 import io.github.hddq.restoid.util.PrettyLenientJson
 import io.github.hddq.restoid.work.DeviceDataBackupSelection
@@ -18,9 +23,12 @@ import kotlinx.serialization.encodeToString
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
+import java.nio.file.Files
 
 class MessagesSerializationTest {
 
@@ -119,5 +127,126 @@ class MessagesSerializationTest {
         assertTrue(SmsRoleManager.parseBridgeOk("""{"ok":true}"""))
         assertFalse(SmsRoleManager.parseBridgeOk("""{"ok":false,"error":"denied"}"""))
         assertFalse(SmsRoleManager.parseBridgeOk("not json"))
+    }
+
+    @Test
+    fun `mms archive round-trips and remains backwards compatible with sms-only archives`() {
+        val archive = MessagesBackupArchive(
+            version = 1,
+            countryIso = "US",
+            mms = listOf(
+                BackedUpMmsEntry(
+                    msgBox = 1,
+                    dateSeconds = 1_710_000_000L,
+                    dateSentSeconds = 1_709_999_995L,
+                    messageType = 132,
+                    contentType = "application/vnd.wap.multipart.related",
+                    subject = "Weekend photos",
+                    read = 1,
+                    seen = 1,
+                    restricted = 0,
+                    threadRecipients = listOf("+15551234567", "+15559876543"),
+                    addresses = listOf(
+                        BackedUpMmsAddress("+15551234567", type = 137, charset = 106),
+                        BackedUpMmsAddress("+15559876543", type = 151, charset = 106)
+                    ),
+                    parts = listOf(
+                        BackedUpMmsPart(seq = 0, contentType = "text/plain", text = "Look at this!"),
+                        BackedUpMmsPart(
+                            seq = 1,
+                            contentType = "image/jpeg",
+                            name = "photo.jpg",
+                            attachmentFile = "attachments/abcdef0123456789.jpg",
+                            sha256 = "abcdef0123456789",
+                            sizeBytes = 2048L
+                        )
+                    )
+                )
+            )
+        )
+
+        val decoded = PrettyLenientJson.decodeFromString<MessagesBackupArchive>(PrettyLenientJson.encodeToString(archive))
+        assertEquals(archive, decoded)
+
+        val smsOnlyJson = """{"version":1,"sms":[]}"""
+        val decodedSmsOnly = PrettyLenientJson.decodeFromString<MessagesBackupArchive>(smsOnlyJson)
+        assertTrue(decodedSmsOnly.mms.isEmpty())
+
+        val legacyMeta = PrettyLenientJson.decodeFromString<MessagesBackupMetadata>(
+            """{"smsCount":10,"size":1234,"path":"/cache/device-data/messages"}"""
+        )
+        assertEquals(0, legacyMeta.mmsCount)
+
+        val legacySelection = PrettyLenientJson.decodeFromString<DeviceDataBackupSelection>("""{"messages":true}""")
+        assertTrue(legacySelection.includeMms)
+        val legacyRestoreSelection = PrettyLenientJson.decodeFromString<DeviceDataRestoreSelection>("""{"messages":true}""")
+        assertTrue(legacyRestoreSelection.includeMms)
+    }
+
+    @Test
+    fun `mms dedup ignores smil and insert-address-token and normalizes timestamps and addresses`() {
+        val e164: (String, String) -> String? = { raw, country ->
+            val digits = raw.filter { it.isDigit() }
+            if (country == "US" && digits.length == 10) "+1$digits"
+            else if (digits.length == 11 && digits.startsWith("1")) "+$digits"
+            else null
+        }
+
+        assertEquals(1_710_000_000L, normalizeMmsTimestampSeconds(1_710_000_000L))
+        assertEquals(1_710_000_000L, normalizeMmsTimestampSeconds(1_710_000_000_000L))
+
+        val entry1 = BackedUpMmsEntry(
+            msgBox = 1,
+            dateSeconds = 1_710_000_000L,
+            subject = "Pic",
+            addresses = listOf(
+                BackedUpMmsAddress("(555) 123-4567", type = 137),
+                BackedUpMmsAddress(MMS_INSERT_ADDRESS_TOKEN, type = 151),
+                BackedUpMmsAddress("+1 555-987-6543", type = 151)
+            ),
+            parts = listOf(
+                BackedUpMmsPart(seq = 0, contentType = "application/smil", text = "<smil/>"),
+                BackedUpMmsPart(seq = 1, contentType = "image/jpeg", sha256 = "deadbeef"),
+                BackedUpMmsPart(seq = 2, contentType = "text/plain", text = "Hello")
+            )
+        )
+        val entry2 = entry1.copy(
+            dateSeconds = 1_710_000_000_000L,
+            addresses = listOf(
+                BackedUpMmsAddress("+15559876543", type = 151),
+                BackedUpMmsAddress("+15551234567", type = 137)
+            ),
+            parts = listOf(
+                BackedUpMmsPart(seq = 2, contentType = "text/plain", text = "Hello"),
+                BackedUpMmsPart(seq = 1, contentType = "image/jpeg", sha256 = "deadbeef")
+            )
+        )
+
+        assertEquals(entry1.toDedupKey("US", e164), entry2.toDedupKey("US", e164))
+        assertNotEquals(
+            entry1.toDedupKey("US", e164),
+            entry2.copy(subject = "Different").toDedupKey("US", e164)
+        )
+    }
+
+    @Test
+    fun `resolveAttachmentFile allows files inside attachments and rejects traversal`() {
+        val tempRoot = Files.createTempDirectory("mms-attach-test").toFile()
+        try {
+            val attachmentsDir = File(tempRoot, MmsBackupHelper.ATTACHMENTS_DIR_NAME).apply { mkdirs() }
+            val validFile = File(attachmentsDir, "abc123.jpg").apply { writeText("img") }
+            val outsideFile = File(tempRoot, "messages.json").apply { writeText("{}") }
+
+            assertNotNull(MmsBackupHelper.resolveAttachmentFile(tempRoot, "attachments/abc123.jpg"))
+            assertEquals(validFile.canonicalFile, MmsBackupHelper.resolveAttachmentFile(tempRoot, "attachments/abc123.jpg"))
+            assertNull(MmsBackupHelper.resolveAttachmentFile(tempRoot, "messages.json"))
+            assertNull(MmsBackupHelper.resolveAttachmentFile(tempRoot, "attachments/../messages.json"))
+            assertNull(MmsBackupHelper.resolveAttachmentFile(tempRoot, "../${outsideFile.name}"))
+            assertNull(MmsBackupHelper.resolveAttachmentFile(tempRoot, "attachments/missing.jpg"))
+            assertNull(MmsBackupHelper.resolveAttachmentFile(tempRoot, "attachments"))
+            assertNull(MmsBackupHelper.resolveAttachmentFile(tempRoot, ""))
+        } finally {
+            tempRoot.deleteRecursively()
+        }
     }
 }

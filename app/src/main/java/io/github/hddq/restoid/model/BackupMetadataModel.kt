@@ -53,6 +53,7 @@ data class CallLogsBackupMetadata(
 @Serializable
 data class MessagesBackupMetadata(
     val smsCount: Int = 0,
+    val mmsCount: Int = 0,
     val size: Long,
     val path: String
 )
