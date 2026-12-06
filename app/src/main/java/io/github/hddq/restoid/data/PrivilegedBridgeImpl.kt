@@ -284,34 +284,6 @@ class PrivilegedBridgeImpl : IPrivilegedBridge.Stub() {
         }
     }
 
-    override fun setDefaultSmsApp(userId: Int, packageName: String): String {
-        val sanitized = packageName.trim()
-        if (sanitized.isEmpty() || sanitized.any { it.isWhitespace() }) {
-            return errorJson("Invalid package name")
-        }
-        return try {
-            val proc = runProcess(
-                listOf(
-                    "cmd", "role", "add-role-holder",
-                    "--user", userId.toString(),
-                    ROLE_SMS, sanitized,
-                    ROLE_FLAG_DONT_KILL_APP
-                )
-            )
-            if (proc.exitCode != 0) {
-                val detail = (proc.stderr.ifBlank { proc.stdout }).trim()
-                Log.w(TAG, "Failed to set default SMS app to '$sanitized': $detail")
-                return errorJson(detail.ifEmpty { "exit code ${proc.exitCode}" })
-            }
-            JSONObject().apply {
-                put("ok", true)
-            }.toString()
-        } catch (t: Throwable) {
-            Log.e(TAG, "setDefaultSmsApp failed", t)
-            errorJson(t.message ?: t.javaClass.simpleName)
-        }
-    }
-
     override fun setSmsWriteAccess(userId: Int, packageName: String, allowed: Boolean): String {
         val sanitized = packageName.trim()
         if (sanitized.isEmpty() || sanitized.any { it.isWhitespace() }) {
@@ -559,8 +531,6 @@ class PrivilegedBridgeImpl : IPrivilegedBridge.Stub() {
 
     companion object {
         private const val TAG = "PrivilegedBridge"
-        private const val ROLE_SMS = "android.app.role.SMS"
-        private const val ROLE_FLAG_DONT_KILL_APP = "1"
         const val ERR_CANCELLED = "Operation cancelled"
 
         internal fun buildSettingsListCommand(ns: SettingsNamespace, userId: Int): List<String> =

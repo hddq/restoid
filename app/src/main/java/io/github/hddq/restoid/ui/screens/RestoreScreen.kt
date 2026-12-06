@@ -163,7 +163,7 @@ fun RestoreScreen(
         contract = ActivityResultContracts.StartActivityForResult()
     ) {
         if (smsRoleManager.isDefaultSmsApp()) {
-            viewModel.startRestore()
+            viewModel.continueRestoreAfterSmsRole()
         } else {
             Toast.makeText(context, defaultSmsRequiredError, Toast.LENGTH_LONG).show()
         }

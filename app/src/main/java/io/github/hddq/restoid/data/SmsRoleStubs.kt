@@ -10,6 +10,7 @@ import android.os.Bundle
 import android.os.IBinder
 import android.provider.Settings
 import android.provider.Telephony
+import android.telephony.SubscriptionManager
 import android.util.Log
 import io.github.hddq.restoid.RestoidApplication
 
@@ -44,6 +45,9 @@ class SmsDeliverReceiver : BroadcastReceiver() {
             put(Telephony.Sms.REPLY_PATH_PRESENT, if (first.isReplyPathPresent) 1 else 0)
             first.serviceCenterAddress?.let { put(Telephony.Sms.SERVICE_CENTER, it) }
             first.pseudoSubject?.takeIf { it.isNotEmpty() }?.let { put(Telephony.Sms.SUBJECT, it) }
+            intent.getIntExtra(SubscriptionManager.EXTRA_SUBSCRIPTION_INDEX, SubscriptionManager.INVALID_SUBSCRIPTION_ID)
+                .takeIf { it != SubscriptionManager.INVALID_SUBSCRIPTION_ID }
+                ?.let { put(Telephony.Sms.SUBSCRIPTION_ID, it) }
         }
         runCatching {
             context.contentResolver.insert(Telephony.Sms.Inbox.CONTENT_URI, values)

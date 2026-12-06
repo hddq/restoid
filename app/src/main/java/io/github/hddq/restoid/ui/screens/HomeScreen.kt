@@ -90,7 +90,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -109,10 +108,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
@@ -216,7 +212,6 @@ fun HomeScreen(
     val context = LocalContext.current
     val application = context.applicationContext as io.github.hddq.restoid.RestoidApplication
     val lifecycleOwner = LocalLifecycleOwner.current
-    val coroutineScope = rememberCoroutineScope()
     val currentOnCheckStoragePermission by rememberUpdatedState(onCheckStoragePermission)
     val currentOnRefreshRepoTags by rememberUpdatedState(onRefreshRepoTags)
     var nowEpochMinute by remember { mutableLongStateOf(System.currentTimeMillis() / 60_000L) }
@@ -226,8 +221,6 @@ fun HomeScreen(
     val smsRoleManager = remember(context) { io.github.hddq.restoid.data.SmsRoleManager(context) }
     var isDefaultSmsApp by remember { mutableStateOf(smsRoleManager.isDefaultSmsApp()) }
     var previousDefaultSmsAppLabel by remember { mutableStateOf(smsRoleManager.getSavedPreviousDefaultSmsAppLabel()) }
-    var canAutoRestoreDefaultSms by remember { mutableStateOf(false) }
-    var isRestoringDefaultSms by remember { mutableStateOf(false) }
 
     fun refreshDefaultSmsStatus() {
         val held = smsRoleManager.isDefaultSmsApp()
@@ -236,19 +229,10 @@ fun HomeScreen(
             previousDefaultSmsAppLabel = smsRoleManager.getSavedPreviousDefaultSmsAppLabel()
         } else {
             previousDefaultSmsAppLabel = null
-            canAutoRestoreDefaultSms = false
             if (!currentIsOperationActive) {
                 smsRoleManager.clearSavedPreviousDefaultSmsPackage()
                 application.notificationRepository.cancelDefaultSmsWarningNotification()
             }
-        }
-    }
-
-    LaunchedEffect(isDefaultSmsApp, previousDefaultSmsAppLabel) {
-        canAutoRestoreDefaultSms = if (isDefaultSmsApp && smsRoleManager.getSavedPreviousDefaultSmsPackage() != null) {
-            withContext(Dispatchers.IO) { smsRoleManager.canAutoSwapRole() }
-        } else {
-            false
         }
     }
 
@@ -312,24 +296,7 @@ fun HomeScreen(
             } else if (isDefaultSmsApp) {
                 DefaultSmsAppWarningBanner(
                     previousAppLabel = previousDefaultSmsAppLabel,
-                    canAutoRestore = canAutoRestoreDefaultSms,
-                    isRestoring = isRestoringDefaultSms,
-                    onActionClick = {
-                        if (isRestoringDefaultSms) return@DefaultSmsAppWarningBanner
-                        if (canAutoRestoreDefaultSms) {
-                            isRestoringDefaultSms = true
-                            coroutineScope.launch {
-                                val restored = smsRoleManager.restorePreviousDefaultSmsAppPrivileged()
-                                isRestoringDefaultSms = false
-                                refreshDefaultSmsStatus()
-                                if (!restored) {
-                                    smsRoleManager.openDefaultAppsSettings(context)
-                                }
-                            }
-                        } else {
-                            smsRoleManager.openDefaultAppsSettings(context)
-                        }
-                    },
+                    onActionClick = { smsRoleManager.openDefaultAppsSettings(context) },
                     modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 8.dp)
                 )
             }
@@ -866,8 +833,6 @@ fun HomeScreen(
 @Composable
 private fun DefaultSmsAppWarningBanner(
     previousAppLabel: String?,
-    canAutoRestore: Boolean,
-    isRestoring: Boolean,
     onActionClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -876,15 +841,9 @@ private fun DefaultSmsAppWarningBanner(
     } else {
         stringResource(R.string.home_default_sms_warning_message)
     }
-    val actionLabel = if (canAutoRestore && !previousAppLabel.isNullOrBlank()) {
-        stringResource(R.string.action_restore_default_sms_app)
-    } else {
-        stringResource(R.string.action_change_default_sms_app)
-    }
 
     Card(
         onClick = onActionClick,
-        enabled = !isRestoring,
         modifier = modifier.fillMaxWidth(),
         shape = MaterialTheme.shapes.large,
         colors = CardDefaults.cardColors(
@@ -926,13 +885,12 @@ private fun DefaultSmsAppWarningBanner(
             Spacer(modifier = Modifier.width(8.dp))
             TextButton(
                 onClick = onActionClick,
-                enabled = !isRestoring,
                 shapes = ButtonDefaults.shapes(),
                 colors = ButtonDefaults.textButtonColors(
                     contentColor = MaterialTheme.colorScheme.onErrorContainer
                 )
             ) {
-                Text(text = actionLabel)
+                Text(text = stringResource(R.string.action_change_default_sms_app))
             }
         }
     }

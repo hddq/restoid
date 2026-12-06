@@ -761,7 +761,6 @@
     <string name="restore_failure_messages_missing">Messages backup data not found in snapshot.</string>
     <string name="action_continue">Continue</string>
     <string name="action_change_default_sms_app">Change</string>
-    <string name="action_restore_default_sms_app">Restore</string>
     <string name="dialog_default_sms_restore_title">Set Restoid as default SMS app?</string>
     <string name="dialog_default_sms_restore_message">Android requires Restoid to temporarily be your default SMS app to restore messages. Switch back to your messaging app after restore completes.</string>
     <string name="home_default_sms_warning_title">Restoid is set as default SMS app</string>

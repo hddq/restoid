@@ -83,32 +83,6 @@ class SmsRoleManager(
     }
 
     /**
-     * Attempts to restore the saved previous default SMS app via Root/Shizuku.
-     * Returns true if Restoid is no longer the default SMS app afterwards.
-     */
-    suspend fun restorePreviousDefaultSmsAppPrivileged(): Boolean {
-        if (!isDefaultSmsApp()) {
-            clearSavedPreviousDefaultSmsPackage()
-            return true
-        }
-        val previousPkg = getSavedPreviousDefaultSmsPackage() ?: return false
-        if (!canAutoSwapRole()) return false
-        val userId = userIdProvider()
-        val restored = runCatching {
-            bridgeClient.withBridge { bridge ->
-                parseBridgeOk(bridge.setDefaultSmsApp(userId, previousPkg))
-            }
-        }.onFailure { e ->
-            Log.w(TAG, "Failed to restore previous default SMS app '$previousPkg' via privileged bridge", e)
-        }.getOrDefault(false)
-        if (restored && !isDefaultSmsApp()) {
-            clearSavedPreviousDefaultSmsPackage()
-            return true
-        }
-        return !isDefaultSmsApp()
-    }
-
-    /**
      * Runs [block] with write access to the SMS/MMS Telephony provider.
      * - If Restoid is already the default SMS app (non-privileged user switched beforehand),
      *   runs [block] directly and leaves role switching back to the user.

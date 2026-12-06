@@ -145,13 +145,14 @@ class MessagesBackupRepository(
     ): ImportedMessagesResult {
         val resolver = context.contentResolver
         val authority = Telephony.Sms.CONTENT_URI.authority ?: "sms"
-        val deviceCountryIso = resolveDeviceCountryIso()
-        val entryCountryIso = archiveCountryIso?.takeIf { it.length == 2 } ?: deviceCountryIso
+        // Use one country for archived and on-device addresses so national-format numbers
+        // produce matching dedup keys when the backup came from another country.
+        val countryIso = archiveCountryIso?.takeIf { it.length == 2 } ?: resolveDeviceCountryIso()
         val e164Formatter: (String, String) -> String? = { number, country ->
             PhoneNumberUtils.formatNumberToE164(number, country)
         }
 
-        val (existingKeysRaw, existingDraftAddressesRaw) = loadExistingSmsState(deviceCountryIso, e164Formatter)
+        val (existingKeysRaw, existingDraftAddressesRaw) = loadExistingSmsState(countryIso, e164Formatter)
         val existingKeys = existingKeysRaw.toMutableSet()
         val existingDraftAddresses = existingDraftAddressesRaw.toMutableSet()
 
@@ -185,7 +186,7 @@ class MessagesBackupRepository(
                 }
             } catch (batchEx: Exception) {
                 android.util.Log.w(TAG, "SMS batch insert failed, falling back to single inserts", batchEx)
-                val (reloadedKeys, reloadedDrafts) = loadExistingSmsState(deviceCountryIso, e164Formatter)
+                val (reloadedKeys, reloadedDrafts) = loadExistingSmsState(countryIso, e164Formatter)
                 existingKeys.addAll(reloadedKeys)
                 existingDraftAddresses.addAll(reloadedDrafts)
                 pendingEntries.forEach { (entry, key) ->
@@ -235,9 +236,9 @@ class MessagesBackupRepository(
                 onMessageProcessed(index + 1, total, entry.address?.takeIf { it.isNotBlank() })
             }
 
-            val dedupKey = entry.toDedupKey(entryCountryIso, e164Formatter)
+            val dedupKey = entry.toDedupKey(countryIso, e164Formatter)
             if (entry.type == Telephony.Sms.MESSAGE_TYPE_DRAFT) {
-                val draftAddr = normalizeMessageAddressForDedup(entry.address, entryCountryIso, e164Formatter)
+                val draftAddr = normalizeMessageAddressForDedup(entry.address, countryIso, e164Formatter)
                 if (!existingDraftAddresses.add(draftAddr)) {
                     skippedCount++
                     continue
