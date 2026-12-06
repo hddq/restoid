@@ -143,6 +143,8 @@ internal fun buildMmsDedupKey(
     msgBox: Int,
     subject: String?,
     partFingerprints: Collection<String>,
+    contentLocation: String? = null,
+    transactionId: String? = null,
     defaultCountryIso: String? = null,
     e164Formatter: ((String, String) -> String?)? = null
 ): String {
@@ -164,7 +166,12 @@ internal fun buildMmsDedupKey(
         .filter { it.isNotEmpty() }
         .sorted()
         .joinToString(";")
-    val contentHash = sha256Hex("${subject.orEmpty()}|$normalizedParts")
+    val pendingIdentity = if (normalizedParts.isEmpty() && (!contentLocation.isNullOrEmpty() || !transactionId.isNullOrEmpty())) {
+        "|${contentLocation.orEmpty()}|${transactionId.orEmpty()}"
+    } else {
+        ""
+    }
+    val contentHash = sha256Hex("${subject.orEmpty()}|$normalizedParts$pendingIdentity")
     return "mms|$normalizedAddresses|${normalizeMmsTimestampSeconds(dateSeconds)}|$msgBox|$contentHash"
 }
 
@@ -203,6 +210,8 @@ internal fun BackedUpMmsEntry.toDedupKey(
     msgBox = msgBox,
     subject = subject,
     partFingerprints = parts.mapNotNull { it.toDedupFingerprint() },
+    contentLocation = contentLocation,
+    transactionId = transactionId,
     defaultCountryIso = defaultCountryIso,
     e164Formatter = e164Formatter
 )

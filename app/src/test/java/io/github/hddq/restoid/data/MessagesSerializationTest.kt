@@ -228,6 +228,32 @@ class MessagesSerializationTest {
             entry1.toDedupKey("US", e164),
             entry2.copy(subject = "Different").toDedupKey("US", e164)
         )
+
+        val pending1 = BackedUpMmsEntry(
+            msgBox = 1,
+            dateSeconds = 1_710_000_000L,
+            messageType = 130,
+            contentLocation = "http://mmsc.example.invalid/msg/1",
+            transactionId = "tx-1",
+            addresses = listOf(BackedUpMmsAddress("+15551234567", type = 137))
+        )
+        val pending2 = pending1.copy(
+            contentLocation = "http://mmsc.example.invalid/msg/2",
+            transactionId = "tx-2"
+        )
+        assertNotEquals(pending1.toDedupKey("US", e164), pending2.toDedupKey("US", e164))
+    }
+
+    @Test
+    fun `resolveRecipientIds rejects incomplete recipient sets`() {
+        val canonical = mapOf(1L to "+15551234567", 2L to "+15559876543")
+        assertEquals(
+            listOf("+15551234567", "+15559876543"),
+            MmsBackupHelper.resolveRecipientIds("1 2", canonical)
+        )
+        assertNull(MmsBackupHelper.resolveRecipientIds("1 3", canonical))
+        assertNull(MmsBackupHelper.resolveRecipientIds("1 invalid", canonical))
+        assertNull(MmsBackupHelper.resolveRecipientIds("   ", canonical))
     }
 
     @Test

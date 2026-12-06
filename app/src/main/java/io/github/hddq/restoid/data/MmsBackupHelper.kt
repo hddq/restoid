@@ -170,6 +170,26 @@ internal class MmsBackupHelper(private val context: Context) {
     }
 
     private fun loadThreadRecipientsById(): Map<Long, List<String>> {
+        val recipientIdsByThread = HashMap<Long, String>()
+        runCatching {
+            context.contentResolver.query(
+                Uri.parse("content://mms-sms/conversations?simple=true"),
+                arrayOf("_id", "recipient_ids"),
+                null,
+                null,
+                null
+            )?.use { c ->
+                while (c.moveToNext()) {
+                    val threadId = c.getLongOrNull(0) ?: continue
+                    val recipientIds = c.getStringOrNull(1)?.trim().orEmpty()
+                    if (recipientIds.isNotEmpty()) {
+                        recipientIdsByThread[threadId] = recipientIds
+                    }
+                }
+            }
+        }.onFailure { Log.w(TAG, "Failed to query MMS conversation recipients", it) }
+        if (recipientIdsByThread.isEmpty()) return emptyMap()
+
         val canonicalById = HashMap<Long, String>()
         runCatching {
             context.contentResolver.query(
@@ -189,29 +209,12 @@ internal class MmsBackupHelper(private val context: Context) {
         if (canonicalById.isEmpty()) return emptyMap()
 
         val result = HashMap<Long, List<String>>()
-        runCatching {
-            context.contentResolver.query(
-                Uri.parse("content://mms-sms/conversations?simple=true"),
-                arrayOf("_id", "recipient_ids"),
-                null,
-                null,
-                null
-            )?.use { c ->
-                while (c.moveToNext()) {
-                    val threadId = c.getLongOrNull(0) ?: continue
-                    val recipientIds = c.getStringOrNull(1)?.trim().orEmpty()
-                    if (recipientIds.isEmpty()) continue
-                    val addresses = recipientIds
-                        .split(WHITESPACE_REGEX)
-                        .mapNotNull { it.toLongOrNull()?.let(canonicalById::get) }
-                        .filter { !it.equals(MMS_INSERT_ADDRESS_TOKEN, ignoreCase = true) }
-                        .distinct()
-                    if (addresses.isNotEmpty()) {
-                        result[threadId] = addresses
-                    }
-                }
+        for ((threadId, recipientIds) in recipientIdsByThread) {
+            val addresses = resolveRecipientIds(recipientIds, canonicalById)
+            if (!addresses.isNullOrEmpty()) {
+                result[threadId] = addresses
             }
-        }.onFailure { Log.w(TAG, "Failed to query MMS conversation recipients", it) }
+        }
         return result
     }
 
@@ -532,7 +535,9 @@ internal class MmsBackupHelper(private val context: Context) {
                 Telephony.Mms._ID,
                 Telephony.Mms.DATE,
                 Telephony.Mms.MESSAGE_BOX,
-                Telephony.Mms.SUBJECT
+                Telephony.Mms.SUBJECT,
+                Telephony.Mms.CONTENT_LOCATION,
+                Telephony.Mms.TRANSACTION_ID
             ),
             null,
             null,
@@ -547,6 +552,8 @@ internal class MmsBackupHelper(private val context: Context) {
                 if (msgBox == Telephony.Mms.MESSAGE_BOX_DRAFTS) continue
                 if ((normalizeMmsTimestampSeconds(date) to msgBox) !in candidateHeaders) continue
                 val subject = c.getStringOrNull(3)
+                val contentLocation = c.getStringOrNull(4)
+                val transactionId = c.getStringOrNull(5)
                 val addresses = queryMmsAddresses(mmsId)
                 val fingerprints = queryExistingMmsPartFingerprints(mmsId, shouldStop)
                 if (shouldStop()) break
@@ -557,6 +564,8 @@ internal class MmsBackupHelper(private val context: Context) {
                         msgBox = msgBox,
                         subject = subject,
                         partFingerprints = fingerprints,
+                        contentLocation = contentLocation,
+                        transactionId = transactionId,
                         defaultCountryIso = countryIso,
                         e164Formatter = e164Formatter
                     )
@@ -676,6 +685,22 @@ internal class MmsBackupHelper(private val context: Context) {
         private const val PDU_HEADER_FROM = 137
         private const val IO_BUFFER_SIZE = 16 * 1024
         private val WHITESPACE_REGEX = Regex("\\s+")
+
+        internal fun resolveRecipientIds(
+            recipientIds: String,
+            canonicalById: Map<Long, String>
+        ): List<String>? {
+            val tokens = recipientIds.trim().split(WHITESPACE_REGEX).filter { it.isNotEmpty() }
+            if (tokens.isEmpty()) return null
+            val resolved = ArrayList<String>(tokens.size)
+            for (token in tokens) {
+                val address = token.toLongOrNull()?.let(canonicalById::get) ?: return null
+                if (!address.equals(MMS_INSERT_ADDRESS_TOKEN, ignoreCase = true)) {
+                    resolved.add(address)
+                }
+            }
+            return resolved.distinct().takeIf { it.isNotEmpty() }
+        }
 
         internal fun resolveAttachmentFile(inputDir: File, relativePath: String): File? {
             if (relativePath.isBlank()) return null
