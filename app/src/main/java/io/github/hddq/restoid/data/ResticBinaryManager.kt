@@ -53,8 +53,8 @@ class ResticBinaryManager(
     private val rcloneFile: File
         get() = resolveBundledBinary("librclone.so")
 
-    private val sshAskpassFile: File
-        get() = resolveBundledBinary("libssh_askpass.so")
+    private val sshBridgeFile: File
+        get() = resolveBundledBinary("librestoid_ssh.so")
 
     val isInstalled: Boolean
         get() = getBinaryPath() != null
@@ -86,8 +86,8 @@ class ResticBinaryManager(
     fun getRcloneBinaryPath(): String? =
         rcloneFile.takeIf { it.exists() && it.canExecute() }?.absolutePath
 
-    fun getSshAskpassPath(): String? =
-        sshAskpassFile.takeIf { it.exists() && it.canExecute() }?.absolutePath
+    fun getSshBridgePath(): String? =
+        sshBridgeFile.takeIf { it.exists() && it.canExecute() }?.absolutePath
 
     // Check the status of the restic binary by executing it
     suspend fun checkResticStatus() {

@@ -13,6 +13,7 @@ local.properties
 .kotlin/
 librestic.so
 librclone.so
+librestoid_ssh.so
 *.apk
 /out/
 __pycache__/

@@ -641,6 +641,15 @@ class HomeViewModel(
         }
 
         if (repository.backendType == RepositoryBackendType.SFTP) {
+            val isHostKeyError =
+                normalized.contains("knownhosts:") ||
+                    normalized.contains("host key") ||
+                    normalized.contains("key mismatch") ||
+                    normalized.contains("key is unknown")
+            if (isHostKeyError) {
+                return null
+            }
+
             val isSftpAuthError =
                 normalized.contains("permission denied (") ||
                     normalized.contains("authentication failed") ||

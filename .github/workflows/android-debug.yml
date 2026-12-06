@@ -30,15 +30,16 @@ jobs:
           KEY_HASH=$(
             {
               git ls-tree HEAD restic rclone
+              git ls-tree -r HEAD ssh-bridge
               echo "ndk=$NDK_VER"
               echo "minSdk=$MIN_SDK"
-              cat .go-version scripts/build_restic.sh scripts/build_rclone.sh
+              cat .go-version scripts/build_restic.sh scripts/build_rclone.sh scripts/build_ssh.sh
             } | sha256sum | cut -d' ' -f1
           )
           echo "ndk_version=$NDK_VER" >> "$GITHUB_OUTPUT"
-          echo "key=native-bins-v1-${KEY_HASH}" >> "$GITHUB_OUTPUT"
+          echo "key=native-bins-v2-${KEY_HASH}" >> "$GITHUB_OUTPUT"
 
-      - name: Cache restic and rclone binaries
+      - name: Cache native binaries
         id: native-cache
         uses: actions/cache@v6
         with:
@@ -47,6 +48,8 @@ jobs:
             app/src/main/jniLibs/x86_64/librestic.so
             app/src/main/jniLibs/arm64-v8a/librclone.so
             app/src/main/jniLibs/x86_64/librclone.so
+            app/src/main/jniLibs/arm64-v8a/librestoid_ssh.so
+            app/src/main/jniLibs/x86_64/librestoid_ssh.so
           key: ${{ steps.native-key.outputs.key }}
 
       - name: Checkout restic and rclone submodules
@@ -62,13 +65,19 @@ jobs:
           java-version: ${{ env.JAVA_VERSION }}
 
       - name: Set up Go
-        if: steps.native-cache.outputs.cache-hit != 'true'
         uses: actions/setup-go@v7
         with:
           go-version-file: '.go-version'
           cache-dependency-path: |
             restic/go.sum
             rclone/go.sum
+            ssh-bridge/go.sum
+
+      - name: Run ssh-bridge Go tests
+        run: |
+          set -euo pipefail
+          cd ssh-bridge
+          go test -race ./...
 
       - name: Set up Android SDK
         uses: android-actions/setup-android@v4
@@ -99,6 +108,12 @@ jobs:
           set -euo pipefail
           ./scripts/build_rclone.sh
 
+      - name: Build ssh-bridge binaries
+        if: steps.native-cache.outputs.cache-hit != 'true'
+        run: |
+          set -euo pipefail
+          ./scripts/build_ssh.sh
+
       - name: Verify bundled native binaries
         run: |
           set -euo pipefail
@@ -106,7 +121,9 @@ jobs:
             app/src/main/jniLibs/arm64-v8a/librestic.so \
             app/src/main/jniLibs/x86_64/librestic.so \
             app/src/main/jniLibs/arm64-v8a/librclone.so \
-            app/src/main/jniLibs/x86_64/librclone.so; do
+            app/src/main/jniLibs/x86_64/librclone.so \
+            app/src/main/jniLibs/arm64-v8a/librestoid_ssh.so \
+            app/src/main/jniLibs/x86_64/librestoid_ssh.so; do
             test -s "$bin"
           done
 

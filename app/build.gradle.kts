@@ -332,6 +332,35 @@ tasks.register<Exec>("buildBundledRclone") {
     commandLine = listOf("bash", "scripts/build_rclone.sh")
 }
 
+// This task builds restoid's SSH-to-SFTP bridge for each required Android architecture.
+tasks.register<Exec>("buildBundledSsh") {
+    group = "ssh"
+    description = "Builds ssh-bridge binary from source using bash script"
+
+    inputs.files(
+        rootProject.file("scripts/build_ssh.sh"),
+        rootProject.file(".go-version"),
+    ).withPropertyName("sshBuildInputs")
+        .withPathSensitivity(PathSensitivity.RELATIVE)
+    inputs.files(
+        rootProject.fileTree("ssh-bridge") {
+            exclude("**/*_test.go")
+            exclude { !it.file.exists() }
+        }
+    ).withPropertyName("sshSourceFiles")
+        .withPathSensitivity(PathSensitivity.RELATIVE)
+    inputs.property("ndkVersion", android.ndkVersion)
+    inputs.property("minSdk", android.defaultConfig.minSdk ?: 0)
+
+    outputs.files(
+        file("src/main/jniLibs/arm64-v8a/librestoid_ssh.so"),
+        file("src/main/jniLibs/x86_64/librestoid_ssh.so"),
+    ).withPropertyName("sshBinaries")
+
+    workingDir = rootProject.projectDir
+    commandLine = listOf("bash", "scripts/build_ssh.sh")
+}
+
 val skipNativeBuilds = providers.gradleProperty("skipNativeBuilds")
     .map { it.toBoolean() }
     .orElse(false)
@@ -340,5 +369,6 @@ if (!skipNativeBuilds.get()) {
     tasks.named("preBuild").configure {
         dependsOn(tasks.named("buildBundledRestic"))
         dependsOn(tasks.named("buildBundledRclone"))
+        dependsOn(tasks.named("buildBundledSsh"))
     }
 }

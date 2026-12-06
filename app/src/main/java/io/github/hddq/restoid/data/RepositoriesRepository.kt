@@ -7,6 +7,7 @@ import android.util.Log
 import androidx.annotation.StringRes
 import com.topjohnwu.superuser.Shell
 import io.github.hddq.restoid.R
+import io.github.hddq.restoid.util.SftpRepositorySpec
 import io.github.hddq.restoid.util.StorageUtils
 import io.github.hddq.restoid.util.buildResticCommand
 import io.github.hddq.restoid.util.isValidResticOptionName
@@ -259,40 +260,33 @@ class RepositoriesRepository(
 
     fun getExecutionEnvironmentVariables(key: String): Map<String, String> {
         val repository = getRepositoryByKey(key) ?: return emptyMap()
-        val environmentWithDefaults = if (repository.backendType == RepositoryBackendType.SFTP) {
-            applySftpClientEnvironmentDefaults(repository.environmentVariables)
-        } else {
-            repository.environmentVariables
-        }
-
-        var executionEnvironment = environmentWithDefaults
+        var executionEnvironment = repository.environmentVariables
 
         if (repository.backendType == RepositoryBackendType.SFTP) {
-            executionEnvironment = when {
-                !repository.sftpKeyAuthRequired -> {
-                    val sftpPassword = getSftpPassword(key)
-                    if (sftpPassword.isNullOrBlank()) {
-                        executionEnvironment
-                    } else {
-                        prepareSshAuthenticationEnvironment(
-                            baseEnvironmentVariables = executionEnvironment,
-                            sshPassword = sftpPassword
-                        ).getOrDefault(executionEnvironment + mapOf("SSHPASS" to sftpPassword))
-                    }
+            val knownHostsFile = ensureSftpKnownHostsFile().getOrNull()
+            val sftpKeyFilePath = if (repository.sftpKeyAuthRequired) {
+                val sftpKey = getSftpKey(key)
+                if (sftpKey.isNullOrBlank()) {
+                    null
+                } else {
+                    ensureSftpKeyFile(key, sftpKey)
+                    sftpKeyFileForRepository(key).absolutePath
                 }
-                repository.sftpKeyPassphraseRequired -> {
-                    val sftpKeyPassphrase = getSftpKeyPassphrase(key)
-                    if (sftpKeyPassphrase.isNullOrBlank()) {
-                        executionEnvironment
-                    } else {
-                        prepareSshAuthenticationEnvironment(
-                            baseEnvironmentVariables = executionEnvironment,
-                            sftpKeyPassphrase = sftpKeyPassphrase
-                        ).getOrDefault(executionEnvironment + mapOf(SSH_KEY_PASSPHRASE_ENV to sftpKeyPassphrase))
-                    }
-                }
-                else -> executionEnvironment
+            } else {
+                null
             }
+            executionEnvironment = buildSshBridgeEnvironment(
+                baseEnvironmentVariables = executionEnvironment,
+                repoPath = repository.path,
+                knownHostsFile = knownHostsFile,
+                sftpKeyFilePath = sftpKeyFilePath,
+                sftpPassword = if (!repository.sftpKeyAuthRequired) getSftpPassword(key) else null,
+                sftpKeyPassphrase = if (repository.sftpKeyAuthRequired && repository.sftpKeyPassphraseRequired) {
+                    getSftpKeyPassphrase(key)
+                } else {
+                    null
+                }
+            )
         }
 
         if (repository.backendType == RepositoryBackendType.REST) {
@@ -336,39 +330,22 @@ class RepositoriesRepository(
         return if (saved == null || isStaleBundled) options + ("rclone.program" to bundledPath) else options
     }
 
+    private fun withBundledSshCommand(options: Map<String, String>): Map<String, String> {
+        val bundledPath = binaryManager.getSshBridgePath() ?: return options
+        val saved = options["sftp.command"]
+        val isStaleBundled = saved != null && File(saved).name == "librestoid_ssh.so"
+        if (saved != null && !isStaleBundled) return options
+        // restic forbids setting both sftp.command and sftp.args; drop any legacy persisted sftp.args.
+        return (options - "sftp.args") + ("sftp.command" to bundledPath)
+    }
+
     fun getExecutionResticOptions(key: String): Map<String, String> {
         val repository = getRepositoryByKey(key) ?: return emptyMap()
-        val knownHostsFile = if (repository.backendType == RepositoryBackendType.SFTP) {
-            ensureSftpKnownHostsFile().getOrNull()
-        } else {
-            null
+        return when (repository.backendType) {
+            RepositoryBackendType.RCLONE -> withBundledRcloneProgram(repository.resticOptions)
+            RepositoryBackendType.SFTP -> withBundledSshCommand(repository.resticOptions)
+            else -> repository.resticOptions
         }
-        
-        val sftpKeyFilePath = if (repository.backendType == RepositoryBackendType.SFTP && repository.sftpKeyAuthRequired) {
-            val sftpKey = getSftpKey(key)
-            if (sftpKey.isNullOrBlank()) {
-                null
-            } else {
-                ensureSftpKeyFile(key, sftpKey)
-                sftpKeyFileForRepository(key).absolutePath
-            }
-        } else {
-            null
-        }
-
-        val baseOptions = if (repository.backendType == RepositoryBackendType.RCLONE) {
-            withBundledRcloneProgram(repository.resticOptions)
-        } else {
-            repository.resticOptions
-        }
-
-        return applySftpResticOptionDefaults(
-            backendType = repository.backendType,
-            options = baseOptions,
-            knownHostsFile = knownHostsFile,
-            strictHostKeyCheckingValue = "yes",
-            sftpKeyFilePath = sftpKeyFilePath
-        )
     }
 
     fun getRepositoryByKey(key: String): LocalRepository? {
@@ -415,88 +392,25 @@ class RepositoriesRepository(
     ): Result<SftpServerTrustInfo> {
         return withContext(Dispatchers.IO) {
             val normalizedPath = normalizeRepositoryPath(path, RepositoryBackendType.SFTP)
-            val resticPath = binaryManager.getBinaryPath()
-            if (resticPath == null) {
-                return@withContext Result.failure(IllegalStateException(context.getString(R.string.repo_error_binary_not_ready)))
-            }
+            val parsedSpec = SftpRepositorySpec.parse(normalizedPath)
+                ?: return@withContext Result.failure(IllegalStateException(context.getString(R.string.repo_error_sftp_fingerprint_probe_failed)))
+            val sshBridgePath = binaryManager.getSshBridgePath()
+                ?: return@withContext Result.failure(IllegalStateException(context.getString(R.string.repo_error_sftp_ssh_binary_not_found)))
 
             val tempKnownHostsFile = File.createTempFile("sftp-known-hosts", ".tmp", context.cacheDir)
-            val tempSftpKeyFile = if (sftpKeyAuthRequired && sftpKey.isNotBlank()) {
-                val keyFile = File.createTempFile("sftp-key", ".tmp", context.cacheDir)
-                keyFile.writeText(sftpKey.trimEnd() + "\n")
-                keyFile.setReadable(false, false)
-                keyFile.setWritable(false, false)
-                keyFile.setExecutable(false, false)
-                keyFile.setReadable(true, true)
-                keyFile.setWritable(true, true)
-                keyFile
-            } else {
-                null
-            }
-
             try {
-                val persistedEnvironmentVariables = when {
-                    !sftpKeyAuthRequired && sftpPassword.isNotBlank() -> {
-                        val envResult = prepareSshAuthenticationEnvironment(
-                            baseEnvironmentVariables = environmentVariables,
-                            sshPassword = sftpPassword
-                        )
-                        if (envResult.isFailure) {
-                            return@withContext Result.failure(
-                                IllegalStateException(
-                                    envResult.exceptionOrNull()?.message
-                                        ?: context.getString(R.string.repo_error_sftp_password_setup_failed)
-                                )
-                            )
-                        }
-                        envResult.getOrThrow()
-                    }
-                    sftpKeyAuthRequired && sftpKeyPassphrase.isNotBlank() -> {
-                        val envResult = prepareSshAuthenticationEnvironment(
-                            baseEnvironmentVariables = environmentVariables,
-                            sftpKeyPassphrase = sftpKeyPassphrase
-                        )
-                        if (envResult.isFailure) {
-                            return@withContext Result.failure(
-                                IllegalStateException(
-                                    envResult.exceptionOrNull()?.message
-                                        ?: context.getString(R.string.repo_error_sftp_password_setup_failed)
-                                )
-                            )
-                        }
-                        envResult.getOrThrow()
-                    }
-                    else -> applySftpClientEnvironmentDefaults(environmentVariables)
-                }
-
-                val probeResticOptions = applySftpResticOptionDefaults(
-                    backendType = RepositoryBackendType.SFTP,
-                    options = resticOptions,
-                    knownHostsFile = tempKnownHostsFile,
-                    strictHostKeyCheckingValue = "accept-new",
-                    sftpKeyFilePath = tempSftpKeyFile?.absolutePath
-                )
-
-                if (probeResticOptions.keys.any { !isValidResticOptionName(it) }) {
-                    return@withContext Result.failure(IllegalStateException(context.getString(R.string.settings_error_invalid_restic_options)))
-                }
-
-                val probeResult = Shell.cmd(
-                    buildResticCommand(
-                        resticPath = resticPath,
-                        repoPath = normalizedPath,
-                        password = password,
-                        cacheDir = resticCacheDir(context.cacheDir),
-                        subcommand = "snapshots --last 1 --json",
-                        environmentVariables = persistedEnvironmentVariables,
-                        resticOptions = probeResticOptions,
-                        retryLock = false
-                    )
-                ).exec()
+                val process = ProcessBuilder(
+                    sshBridgePath,
+                    "-probe",
+                    "-host", parsedSpec.host,
+                    "-port", parsedSpec.port,
+                    "-known-hosts", tempKnownHostsFile.absolutePath
+                ).start()
+                val stderr = process.errorStream.bufferedReader().use { it.readText().trim() }
+                val exitCode = process.waitFor()
 
                 val knownHostEntries = readKnownHostEntries(tempKnownHostsFile)
-                if (knownHostEntries.isEmpty()) {
-                    val stderr = probeResult.err.joinToString("\n").trim()
+                if (exitCode != 0 || knownHostEntries.isEmpty()) {
                     val message = if (stderr.isBlank()) {
                         context.getString(R.string.repo_error_sftp_fingerprint_probe_failed)
                     } else {
@@ -520,9 +434,10 @@ class RepositoriesRepository(
                         knownHostEntries = knownHostEntries
                     )
                 )
+            } catch (e: Exception) {
+                Result.failure(e)
             } finally {
                 tempKnownHostsFile.delete()
-                tempSftpKeyFile?.delete()
             }
         }
     }
@@ -612,13 +527,6 @@ class RepositoriesRepository(
                 null
             }
 
-            val newRepositoryKey = resolvedPath
-            val persistedSftpKeyFilePath = if (backendType == RepositoryBackendType.SFTP && sftpKeyAuthRequired) {
-                sftpKeyFileForRepository(newRepositoryKey).absolutePath
-            } else {
-                null
-            }
-
             val tempSftpKeyFile = if (backendType == RepositoryBackendType.SFTP && sftpKeyAuthRequired && sftpKey.isNotBlank()) {
                 val keyFile = File.createTempFile("sftp-key", ".tmp", context.cacheDir)
                 keyFile.writeText(sftpKey.trimEnd() + "\n")
@@ -639,6 +547,11 @@ class RepositoriesRepository(
                     s3AccessKeyId.isNotBlank() &&
                     s3SecretAccessKey.isNotBlank()
 
+            if (backendType == RepositoryBackendType.SFTP && binaryManager.getSshBridgePath() == null) {
+                tempSftpKeyFile?.delete()
+                return@withContext AddRepositoryState.Error(context.getString(R.string.repo_error_sftp_ssh_binary_not_found))
+            }
+
             if (backendType == RepositoryBackendType.RCLONE) {
                 if (binaryManager.getRcloneBinaryPath() == null) {
                     tempSftpKeyFile?.delete()
@@ -650,68 +563,16 @@ class RepositoriesRepository(
                 }
             }
 
-            // The bundled rclone path is resolved on every run, never persisted,
-            // because it changes when the app is updated.
-            val rcloneResticOptions = if (backendType == RepositoryBackendType.RCLONE) {
-                withBundledRcloneProgram(resticOptions)
-            } else {
-                resticOptions
+            // Bundled rclone/ssh-bridge paths are resolved on every run, never persisted,
+            // because nativeLibraryDir changes when the app is updated.
+            val persistedResticOptions = resticOptions
+            val executionResticOptions = when (backendType) {
+                RepositoryBackendType.RCLONE -> withBundledRcloneProgram(resticOptions)
+                RepositoryBackendType.SFTP -> withBundledSshCommand(resticOptions)
+                else -> resticOptions
             }
 
-            val persistedResticOptions = applySftpResticOptionDefaults(
-                backendType = backendType,
-                options = resticOptions,
-                knownHostsFile = knownHostsFile,
-                strictHostKeyCheckingValue = "yes",
-                sftpKeyFilePath = persistedSftpKeyFilePath
-            )
-
-            val executionResticOptions = applySftpResticOptionDefaults(
-                backendType = backendType,
-                options = rcloneResticOptions,
-                knownHostsFile = knownHostsFile,
-                strictHostKeyCheckingValue = "yes",
-                sftpKeyFilePath = tempSftpKeyFile?.absolutePath
-            )
-
-            val persistedEnvironmentVariables = if (backendType == RepositoryBackendType.SFTP) {
-                applySftpClientEnvironmentDefaults(environmentVariables)
-            } else {
-                environmentVariables
-            }
-
-            val sftpExecutionEnvironmentVariables = when {
-                backendType == RepositoryBackendType.SFTP && !sftpKeyAuthRequired && sftpPassword.isNotBlank() -> {
-                    val envResult = prepareSshAuthenticationEnvironment(
-                        baseEnvironmentVariables = persistedEnvironmentVariables,
-                        sshPassword = sftpPassword
-                    )
-                    if (envResult.isFailure) {
-                        tempSftpKeyFile?.delete()
-                        return@withContext AddRepositoryState.Error(
-                            envResult.exceptionOrNull()?.message
-                                ?: context.getString(R.string.repo_error_sftp_password_setup_failed)
-                        )
-                    }
-                    envResult.getOrThrow()
-                }
-                backendType == RepositoryBackendType.SFTP && sftpKeyAuthRequired && sftpKeyPassphrase.isNotBlank() -> {
-                    val envResult = prepareSshAuthenticationEnvironment(
-                        baseEnvironmentVariables = persistedEnvironmentVariables,
-                        sftpKeyPassphrase = sftpKeyPassphrase
-                    )
-                    if (envResult.isFailure) {
-                        tempSftpKeyFile?.delete()
-                        return@withContext AddRepositoryState.Error(
-                            envResult.exceptionOrNull()?.message
-                                ?: context.getString(R.string.repo_error_sftp_password_setup_failed)
-                        )
-                    }
-                    envResult.getOrThrow()
-                }
-                else -> persistedEnvironmentVariables
-            }
-
+            val persistedEnvironmentVariables = environmentVariables
             val executionEnvironmentVariables = if (hasRestAuthCredentials) {
                 persistedEnvironmentVariables + mapOf(
                     "RESTIC_REST_USERNAME" to restUsername,
@@ -729,8 +590,17 @@ class RepositoriesRepository(
                 } else {
                     persistedEnvironmentVariables
                 }
+            } else if (backendType == RepositoryBackendType.SFTP) {
+                buildSshBridgeEnvironment(
+                    baseEnvironmentVariables = persistedEnvironmentVariables,
+                    repoPath = resolvedPath,
+                    knownHostsFile = knownHostsFile,
+                    sftpKeyFilePath = tempSftpKeyFile?.absolutePath,
+                    sftpPassword = if (!sftpKeyAuthRequired) sftpPassword else null,
+                    sftpKeyPassphrase = if (sftpKeyAuthRequired) sftpKeyPassphrase else null
+                )
             } else {
-                sftpExecutionEnvironmentVariables
+                persistedEnvironmentVariables
             }
 
             val draftRepository = LocalRepository(
@@ -1236,50 +1106,36 @@ class RepositoriesRepository(
         }
     }
 
-    private fun prepareSshAuthenticationEnvironment(
+    private fun buildSshBridgeEnvironment(
         baseEnvironmentVariables: Map<String, String>,
-        sshPassword: String? = null,
-        sftpKeyPassphrase: String? = null
-    ): Result<Map<String, String>> {
-        val sshPathResult = Shell.cmd("command -v ssh").exec()
-        val sshPath = sshPathResult.out.firstOrNull()?.trim().orEmpty()
-        if (!sshPathResult.isSuccess || sshPath.isBlank()) {
-            return Result.failure(IllegalStateException(context.getString(R.string.repo_error_sftp_ssh_binary_not_found)))
-        }
-
-        val askpassPath = binaryManager.getSshAskpassPath()
-            ?: return Result.failure(IllegalStateException(context.getString(R.string.repo_error_sftp_askpass_create_failed)))
-
-        val environmentWithDefaults = applySftpClientEnvironmentDefaults(baseEnvironmentVariables)
-        val displayValue = environmentWithDefaults["DISPLAY"] ?: "restoid:0"
-        val authEnvironment = mutableMapOf<String, String>()
-        if (!sshPassword.isNullOrBlank()) {
-            authEnvironment["SSHPASS"] = sshPassword
-        }
-        if (!sftpKeyPassphrase.isNullOrBlank()) {
-            authEnvironment[SSH_KEY_PASSPHRASE_ENV] = sftpKeyPassphrase
-        }
-
-        return Result.success(
-            environmentWithDefaults + authEnvironment + mapOf(
-                "SSH_ASKPASS" to askpassPath,
-                "SSH_ASKPASS_REQUIRE" to "force",
-                "DISPLAY" to displayValue
-            )
-        )
-    }
-
-    private fun applySftpClientEnvironmentDefaults(baseEnvironmentVariables: Map<String, String>): Map<String, String> {
+        repoPath: String,
+        knownHostsFile: File?,
+        sftpKeyFilePath: String?,
+        sftpPassword: String?,
+        sftpKeyPassphrase: String?
+    ): Map<String, String> {
         val result = linkedMapOf<String, String>()
         result.putAll(baseEnvironmentVariables)
 
-        if (result["HOME"].isNullOrBlank()) {
-            result["HOME"] = context.filesDir.absolutePath
+        SftpRepositorySpec.parse(repoPath)?.let { parsed ->
+            result["RESTOID_SSH_HOST"] = parsed.host
+            result["RESTOID_SSH_PORT"] = parsed.port
+            if (parsed.user.isNotBlank()) {
+                result["RESTOID_SSH_USER"] = parsed.user
+            }
         }
-        if (result["TMPDIR"].isNullOrBlank()) {
-            result["TMPDIR"] = context.cacheDir.absolutePath
+        if (knownHostsFile != null) {
+            result["RESTOID_SSH_KNOWN_HOSTS"] = knownHostsFile.absolutePath
         }
-
+        if (!sftpKeyFilePath.isNullOrBlank()) {
+            result["RESTOID_SSH_IDENTITY_FILE"] = sftpKeyFilePath
+        }
+        if (!sftpPassword.isNullOrBlank()) {
+            result["RESTOID_SSH_PASSWORD"] = sftpPassword
+        }
+        if (!sftpKeyPassphrase.isNullOrBlank()) {
+            result[SSH_KEY_PASSPHRASE_ENV] = sftpKeyPassphrase
+        }
         return result
     }
 
@@ -1350,31 +1206,6 @@ class RepositoriesRepository(
         return File(File(context.filesDir, "sftp-keys"), "${hash.take(32)}_id")
     }
 
-    private fun buildDefaultSftpSshArgs(
-        knownHostsFile: File,
-        strictHostKeyCheckingValue: String,
-        sftpKeyFilePath: String?
-    ): String {
-        val baseArgs = "-o BatchMode=no " +
-                "-o StrictHostKeyChecking=$strictHostKeyCheckingValue " +
-                "-o UserKnownHostsFile=${knownHostsFile.absolutePath} " +
-                "-o GlobalKnownHostsFile=/dev/null " +
-                "-o ConnectTimeout=15 "
-
-        return if (sftpKeyFilePath != null) {
-            baseArgs + "-o PubkeyAuthentication=yes " +
-                    "-o PasswordAuthentication=no " +
-                    "-o IdentitiesOnly=yes " +
-                    "-i $sftpKeyFilePath"
-        } else {
-            baseArgs + "-o PubkeyAuthentication=no " +
-                    "-o KbdInteractiveAuthentication=no " +
-                    "-o PasswordAuthentication=yes " +
-                    "-o PreferredAuthentications=password " +
-                    "-o NumberOfPasswordPrompts=1"
-        }
-    }
-
     private fun readKnownHostEntries(file: File): List<String> {
         if (!file.exists()) return emptyList()
 
@@ -1421,34 +1252,6 @@ class RepositoriesRepository(
         }
 
         return hostPort.substringBefore(':')
-    }
-
-    private fun applySftpResticOptionDefaults(
-        backendType: RepositoryBackendType,
-        options: Map<String, String>,
-        knownHostsFile: File?,
-        strictHostKeyCheckingValue: String,
-        sftpKeyFilePath: String? = null
-    ): Map<String, String> {
-        if (backendType != RepositoryBackendType.SFTP) {
-            return options
-        }
-
-        if (!options["sftp.command"].isNullOrBlank()) {
-            return options
-        }
-
-        if (knownHostsFile == null) {
-            return options
-        }
-
-        return options + mapOf(
-            "sftp.args" to buildDefaultSftpSshArgs(
-                knownHostsFile = knownHostsFile,
-                strictHostKeyCheckingValue = strictHostKeyCheckingValue,
-                sftpKeyFilePath = sftpKeyFilePath
-            )
-        )
     }
 
     fun getRcloneConfigFile(): File {

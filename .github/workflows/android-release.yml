@@ -104,6 +104,7 @@ jobs:
           cache-dependency-path: |
             restic/go.sum
             rclone/go.sum
+            ssh-bridge/go.sum
 
       - name: Set up Android SDK
         uses: android-actions/setup-android@v4
@@ -129,6 +130,17 @@ jobs:
         run: |
           set -euo pipefail
           ./scripts/build_rclone.sh
+
+      - name: Build ssh-bridge binaries
+        run: |
+          set -euo pipefail
+          ./scripts/build_ssh.sh
+
+      - name: Run ssh-bridge Go tests
+        run: |
+          set -euo pipefail
+          cd ssh-bridge
+          go test -race ./...
 
       - name: Set up Gradle cache
         uses: gradle/actions/setup-gradle@v6
