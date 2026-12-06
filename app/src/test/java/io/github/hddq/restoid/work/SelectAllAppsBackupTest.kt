@@ -111,7 +111,7 @@ class SelectAllAppsBackupTest {
     }
 
     @Test
-    fun toWorkRequest_propagatesSelectAllAndExclusionsOnlyWithRoot() {
+    fun toWorkRequest_propagatesSelectAllAndExclusionsWhenBackupEnabled() {
         val config = RunTasksConfig(
             backupEnabled = true,
             selectAllApps = true,
@@ -119,17 +119,17 @@ class SelectAllAppsBackupTest {
             excludedPackageNames = listOf("com.big.game", "com.big.game")
         )
 
-        val withRoot = config.toWorkRequest(repositoryKey = "local:/repo", hasRoot = true)
-        assertTrue(withRoot.backupEnabled)
-        assertTrue(withRoot.selectAllApps)
-        assertTrue(withRoot.selectedPackageNames.isEmpty())
-        assertEquals(listOf("com.big.game"), withRoot.excludedPackageNames)
+        val enabled = config.toWorkRequest(repositoryKey = "local:/repo")
+        assertTrue(enabled.backupEnabled)
+        assertTrue(enabled.selectAllApps)
+        assertTrue(enabled.selectedPackageNames.isEmpty())
+        assertEquals(listOf("com.big.game"), enabled.excludedPackageNames)
 
-        val withoutRoot = config.toWorkRequest(repositoryKey = "local:/repo", hasRoot = false)
-        assertFalse(withoutRoot.backupEnabled)
-        assertFalse(withoutRoot.selectAllApps)
-        assertTrue(withoutRoot.selectedPackageNames.isEmpty())
-        assertTrue(withoutRoot.excludedPackageNames.isEmpty())
+        val disabled = config.copy(backupEnabled = false).toWorkRequest(repositoryKey = "local:/repo")
+        assertFalse(disabled.backupEnabled)
+        assertFalse(disabled.selectAllApps)
+        assertTrue(disabled.selectedPackageNames.isEmpty())
+        assertTrue(disabled.excludedPackageNames.isEmpty())
     }
 
     @Test
@@ -200,7 +200,7 @@ class SelectAllAppsBackupTest {
             )
         )
 
-        val config = state.toRunTasksConfig(hasRoot = true)
+        val config = state.toRunTasksConfig()
 
         assertTrue(config.selectAllApps)
         assertTrue(config.selectedPackageNames.isEmpty())
@@ -330,7 +330,7 @@ class SelectAllAppsBackupTest {
         val reSaved = applied.copy(
             appBackupTypes = afterReloadTypes,
             maintenance = applied.maintenance.copy(checkRepo = true)
-        ).toRunTasksConfig(hasRoot = true)
+        ).toRunTasksConfig()
         assertEquals(mapOf("com.temp.uninstalled" to apkOnlySelection), reSaved.appBackupTypes)
 
         // 4. Reinstall com.temp.uninstalled and apply/reload: override is restored

@@ -126,13 +126,13 @@ class TaskPresetRepositoryTest {
         presetRepo.savePreset(repoId, preset)
 
         // When enqueue fails (blocked), lastRunTimestamp stays null
-        val blockedResult = presetRepo.runPresetNow("local:/repo", repoId, preset, hasRoot = false)
+        val blockedResult = presetRepo.runPresetNow("local:/repo", repoId, preset)
         assertFalse(blockedResult)
         assertNull(presetRepo.getPresetById(repoId, preset.id)?.lastRunTimestamp)
 
         // When enqueue succeeds, presetName is attached and lastRunTimestamp is updated
         shouldSucceed = true
-        val okResult = presetRepo.runPresetNow("local:/repo", repoId, preset, hasRoot = false)
+        val okResult = presetRepo.runPresetNow("local:/repo", repoId, preset)
         assertTrue(okResult)
         assertEquals("Quick Check", capturedRequests.last().presetName)
         assertNull(capturedRequests.last().scheduleName)

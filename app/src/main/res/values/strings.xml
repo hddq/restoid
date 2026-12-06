@@ -169,6 +169,13 @@
     <string name="settings_category_lineage_extras_desc">Status bar clock/battery, traffic monitor, buttons, LiveDisplay, and charging control</string>
     <string name="error_privileged_access_required">Root or Shizuku access is required.</string>
     <string name="summary_privileged_access_required">Root or Shizuku access required</string>
+    <string name="dialog_missing_permissions_title">Missing permissions</string>
+    <string name="dialog_missing_permissions_skip_message">Some selected items cannot run because required permissions or access are missing:</string>
+    <string name="dialog_missing_permissions_blocked_message">Cannot run because required permissions or access are missing:</string>
+    <string name="dialog_missing_permissions_item_format">• %1$s — %2$s</string>
+    <string name="action_skip_and_run">Skip &amp; run</string>
+    <string name="action_skip_and_restore">Skip &amp; restore</string>
+    <string name="permission_reason_all_files_access">All files access required</string>
     <string name="error_android_settings_none_selected">Select at least one Android settings category to back up.</string>
     <string name="summary_android_settings_none_selected">No settings categories selected</string>
     <string name="restore_error_android_settings_none_selected">Select at least one Android settings category to restore.</string>

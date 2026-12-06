@@ -27,6 +27,7 @@ import io.github.hddq.restoid.ui.shared.BackupTypes
 import io.github.hddq.restoid.ui.shared.TaskConfigEditorController
 import io.github.hddq.restoid.ui.shared.TaskConfigEditorState
 import io.github.hddq.restoid.ui.shared.TaskConfigEditorOwner
+import io.github.hddq.restoid.ui.shared.TaskExecutionPreflight
 import io.github.hddq.restoid.ui.shared.hasTaskConfigChanges
 import io.github.hddq.restoid.ui.shared.normalizeForgetHosts
 import io.github.hddq.restoid.ui.shared.toRunTasksConfig
@@ -46,13 +47,19 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.UUID
 
+data class PendingPresetRunPreflight(
+    val preset: TaskPreset,
+    val preflight: TaskExecutionPreflight
+)
+
 data class PresetsUiState(
     val presets: List<TaskPreset> = emptyList(),
     val schedulesByPresetId: Map<String, List<Schedule>> = emptyMap(),
     val selectedRepoKey: String? = null,
     val selectedRepoName: String? = null,
     val isLoading: Boolean = false,
-    val isOperationRunning: Boolean = false
+    val isOperationRunning: Boolean = false,
+    val pendingPermissionPreflight: PendingPresetRunPreflight? = null
 )
 
 data class AddEditPresetUiState(
@@ -64,10 +71,14 @@ data class AddEditPresetUiState(
     val isSaving: Boolean = false,
     val showConfirmDeleteDialog: Boolean = false,
     val showDiscardChangesDialog: Boolean = false,
-    val pendingSharedTagsAction: SharedTagsAction? = null
+    val pendingSharedTagsAction: SharedTagsAction? = null,
+    val pendingPermissionPreflight: TaskExecutionPreflight? = null
 )
 
-enum class SharedTagsAction { Save, RunNow }
+sealed interface SharedTagsAction {
+    data object Save : SharedTagsAction
+    data class RunNow(val confirmedFilteredConfig: RunTasksConfig? = null) : SharedTagsAction
+}
 
 sealed interface PresetsUiEvent {
     data class NavigateBack(val savedPresetId: String? = null) : PresetsUiEvent
@@ -202,6 +213,7 @@ class PresetsViewModel(
         val sessionId = ++addEditSessionId
         _addEditState.value = AddEditPresetUiState()
         editorController.resetForNewConfig(
+            defaultBackupEnabled = hasRoot.value,
             onAppsLoaded = { loadedApps, loadedBackupTypes ->
                 if (addEditSessionId != sessionId) return@resetForNewConfig
                 val currentInitial = initialState
@@ -304,7 +316,7 @@ class PresetsViewModel(
         return TaskPreset(
             id = state.id ?: UUID.randomUUID().toString(),
             name = name,
-            config = state.editor.toRunTasksConfig(hasRoot = true),
+            config = state.editor.toRunTasksConfig(),
             lastRunTimestamp = state.lastRunTimestamp
         )
     }
@@ -316,7 +328,10 @@ class PresetsViewModel(
         _addEditState.update { it.copy(pendingSharedTagsAction = null) }
         when (action) {
             SharedTagsAction.Save -> savePreset(allowSharedTags = true)
-            SharedTagsAction.RunNow -> runCurrentPresetNow(allowSharedTags = true)
+            is SharedTagsAction.RunNow -> runCurrentPresetNow(
+                allowSharedTags = true,
+                confirmedFilteredConfig = action.confirmedFilteredConfig
+            )
         }
     }
 
@@ -434,11 +449,35 @@ class PresetsViewModel(
             return
         }
 
-        val executionPreset = filterPresetForCurrentEnvironment(preset)
-        val error = editorController.validateForExecution(
-            config = executionPreset.config,
+        val hasShizuku = shizukuAccessState.value == ShizukuAccessState.Granted
+        val preflight = editorController.inspectExecutionPermissions(
+            config = preset.config,
             hasRoot = hasRoot.value,
-            hasShizuku = shizukuAccessState.value == ShizukuAccessState.Granted,
+            hasShizuku = hasShizuku
+        )
+        if (preflight.blockedItems.isNotEmpty()) {
+            if (preflight.hasRunnableTasks) {
+                val filteredError = editorController.validateForExecution(
+                    config = preflight.filteredConfig,
+                    hasRoot = hasRoot.value,
+                    hasShizuku = hasShizuku,
+                    repoKeyOverride = repoKey
+                )
+                if (filteredError != null) {
+                    filteredError.error?.let { Toast.makeText(application, it, Toast.LENGTH_LONG).show() }
+                    return
+                }
+            }
+            _uiState.update {
+                it.copy(pendingPermissionPreflight = PendingPresetRunPreflight(preset = preset, preflight = preflight))
+            }
+            return
+        }
+
+        val error = editorController.validateForExecution(
+            config = preset.config,
+            hasRoot = hasRoot.value,
+            hasShizuku = hasShizuku,
             repoKeyOverride = repoKey
         )
         if (error != null) {
@@ -446,13 +485,42 @@ class PresetsViewModel(
             return
         }
 
+        enqueuePresetRun(repoKey, repoId, preset)
+    }
+
+    fun dismissPresetPermissionPreflight() {
+        _uiState.update { it.copy(pendingPermissionPreflight = null) }
+    }
+
+    fun confirmRunPresetWithoutSkipped() {
+        val pending = _uiState.value.pendingPermissionPreflight ?: return
+        _uiState.update { it.copy(pendingPermissionPreflight = null) }
+        if (!pending.preflight.hasRunnableTasks) return
+        val repoKey = _uiState.value.selectedRepoKey ?: return
+        val repoId = repositoriesRepository.getRepositoryByKey(repoKey)?.id ?: return
+
+        val filteredPreset = pending.preset.copy(config = pending.preflight.filteredConfig)
+        val hasShizuku = shizukuAccessState.value == ShizukuAccessState.Granted
+        val error = editorController.validateForExecution(
+            config = filteredPreset.config,
+            hasRoot = hasRoot.value,
+            hasShizuku = hasShizuku,
+            repoKeyOverride = repoKey
+        )
+        if (error != null) {
+            error.error?.let { Toast.makeText(application, it, Toast.LENGTH_LONG).show() }
+            return
+        }
+        enqueuePresetRun(repoKey, repoId, filteredPreset)
+    }
+
+    private fun enqueuePresetRun(repoKey: String, repoId: String, executionPreset: TaskPreset) {
         viewModelScope.launch {
             val enqueued = withContext(Dispatchers.IO) {
                 taskPresetRepository.runPresetNow(
                     repoKey = repoKey,
                     repoId = repoId,
-                    preset = executionPreset,
-                    hasRoot = hasRoot.value
+                    preset = executionPreset
                 )
             }
             if (enqueued) {
@@ -468,7 +536,10 @@ class PresetsViewModel(
         }
     }
 
-    fun runCurrentPresetNow(allowSharedTags: Boolean = false) {
+    fun runCurrentPresetNow(
+        allowSharedTags: Boolean = false,
+        confirmedFilteredConfig: RunTasksConfig? = null
+    ) {
         val repoKey = _uiState.value.selectedRepoKey ?: return
         val repository = repositoriesRepository.getRepositoryByKey(repoKey) ?: return
         val repoId = repository.id ?: return
@@ -485,11 +556,44 @@ class PresetsViewModel(
         val state = _addEditState.value
         if (state.isSaving || state.editor.isLoadingApps) return
         val preset = buildPresetFromState(state)
-        val executionConfig = filterPresetForCurrentEnvironment(preset).config
+        val hasShizuku = shizukuAccessState.value == ShizukuAccessState.Granted
+        val candidateConfig = confirmedFilteredConfig ?: preset.config
+        val candidatePreflight = editorController.inspectExecutionPermissions(
+            config = candidateConfig,
+            hasRoot = hasRoot.value,
+            hasShizuku = hasShizuku
+        )
+        if (candidatePreflight.blockedItems.isNotEmpty()) {
+            val dialogPreflight = if (confirmedFilteredConfig != null) {
+                editorController.inspectExecutionPermissions(
+                    config = preset.config,
+                    hasRoot = hasRoot.value,
+                    hasShizuku = hasShizuku
+                )
+            } else {
+                candidatePreflight
+            }
+            if (dialogPreflight.hasRunnableTasks) {
+                val filteredError = editorController.validateForExecution(
+                    config = dialogPreflight.filteredConfig,
+                    hasRoot = hasRoot.value,
+                    hasShizuku = hasShizuku,
+                    repoKeyOverride = repoKey
+                )
+                if (filteredError != null) {
+                    filteredError.error?.let { Toast.makeText(application, it, Toast.LENGTH_LONG).show() }
+                    return
+                }
+            }
+            _addEditState.update { it.copy(pendingPermissionPreflight = dialogPreflight) }
+            return
+        }
+
+        val executionConfig = candidateConfig
         val error = editorController.validateForExecution(
             config = executionConfig,
             hasRoot = hasRoot.value,
-            hasShizuku = shizukuAccessState.value == ShizukuAccessState.Granted,
+            hasShizuku = hasShizuku,
             repoKeyOverride = repoKey
         )
         if (error != null) {
@@ -500,7 +604,7 @@ class PresetsViewModel(
 
         val sessionId = addEditSessionId
         viewModelScope.launch {
-            if (needsSave && !allowSharedTags && warnIfTagsShared(repoId, preset, SharedTagsAction.RunNow)) return@launch
+            if (needsSave && !allowSharedTags && warnIfTagsShared(repoId, preset, SharedTagsAction.RunNow(confirmedFilteredConfig))) return@launch
             val presetToRun = if (needsSave) {
                 _addEditState.update { current ->
                     if (addEditSessionId == sessionId) current.copy(isSaving = true) else current
@@ -534,8 +638,7 @@ class PresetsViewModel(
                 taskPresetRepository.runPresetNow(
                     repoKey = repoKey,
                     repoId = repoId,
-                    preset = filterPresetForCurrentEnvironment(presetToRun),
-                    hasRoot = hasRoot.value
+                    preset = presetToRun.copy(config = executionConfig)
                 )
             }
             if (enqueued) {
@@ -551,21 +654,23 @@ class PresetsViewModel(
         }
     }
 
+    fun dismissAddEditPermissionPreflight() {
+        _addEditState.update { it.copy(pendingPermissionPreflight = null) }
+    }
+
+    fun confirmRunCurrentPresetWithoutSkipped() {
+        val pending = _addEditState.value.pendingPermissionPreflight ?: return
+        _addEditState.update { it.copy(pendingPermissionPreflight = null) }
+        if (!pending.hasRunnableTasks) return
+        runCurrentPresetNow(allowSharedTags = false, confirmedFilteredConfig = pending.filteredConfig)
+    }
+
     // Delegated TaskConfigEditorController mutators
     fun setBackupEnabled(enabled: Boolean) = editorController.setBackupEnabled(enabled)
     fun setCustomDirectoriesBackupEnabled(enabled: Boolean) = editorController.setCustomDirectoriesBackupEnabled(enabled)
     fun setDeviceDataBackupEnabled(enabled: Boolean) = editorController.setDeviceDataBackupEnabled(enabled)
     fun toggleAllContactAccounts() = editorController.toggleAllContactAccounts()
     fun toggleContactAccount(selectionKey: String) = editorController.toggleContactAccount(selectionKey)
-    private fun filterPresetForCurrentEnvironment(preset: TaskPreset): TaskPreset {
-        if (io.github.hddq.restoid.data.HealthConnectBackupRepository.isSupportedEnvironment()) return preset
-        if (!preset.config.deviceData.healthConnect) return preset
-        return preset.copy(
-            config = preset.config.copy(
-                deviceData = preset.config.deviceData.copy(healthConnect = false)
-            )
-        )
-    }
 
     fun toggleAllSettingsCategories(availableKeys: Set<String> = AndroidSettingsCategory.allKeys) =
         editorController.toggleAllSettingsCategories(availableKeys)

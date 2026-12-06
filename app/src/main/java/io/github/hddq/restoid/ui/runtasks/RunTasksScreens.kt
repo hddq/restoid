@@ -56,6 +56,7 @@ import io.github.hddq.restoid.ui.components.ExpressiveSectionHeader
 import io.github.hddq.restoid.ui.components.ExpressiveTagChip
 import io.github.hddq.restoid.ui.components.TasksGuideBottomSheet
 import io.github.hddq.restoid.ui.shared.ExclusionConflictWarningCard
+import io.github.hddq.restoid.ui.shared.MissingPermissionsDialog
 import io.github.hddq.restoid.ui.shared.TaskRow
 import io.github.hddq.restoid.ui.shared.buildBackupSubtitle
 import io.github.hddq.restoid.ui.shared.buildCheckSubtitle
@@ -246,6 +247,15 @@ fun RunTasksScreen(
         )
     }
 
+    uiState.pendingPermissionPreflight?.let { preflight ->
+        MissingPermissionsDialog(
+            blockedItems = preflight.blockedItems,
+            canRunWithoutSkipped = preflight.hasRunnableTasks,
+            onDismiss = viewModel::dismissPermissionPreflight,
+            onConfirmSkipAndRun = viewModel::confirmRunWithoutSkipped
+        )
+    }
+
     if (showGuideSheet) {
         TasksGuideBottomSheet(onDismissRequest = { showGuideSheet = false })
     }
@@ -326,7 +336,7 @@ internal fun RunTasksContent(
             Column(modifier = Modifier.fillMaxWidth()) {
                 ExclusionConflictWarningCard(conflicts = editor.exclusionConflicts)
                 ExpressiveSectionHeader(title = context.getString(R.string.operation_backup))
-                val hasBackupTaskEnabled = (hasRoot && editor.backupEnabled) ||
+                val hasBackupTaskEnabled = editor.backupEnabled ||
                     editor.customDirectoriesBackupEnabled ||
                     editor.deviceDataBackupEnabled
                 ExpressiveCardGroup {
@@ -345,10 +355,14 @@ internal fun RunTasksContent(
                             context.getString(R.string.root_access_denied)
                         },
                         icon = Icons.Outlined.Apps,
-                        checked = if (hasRoot) editor.backupEnabled else false,
-                        onCheckedChange = onSetBackupEnabled,
+                        checked = editor.backupEnabled,
+                        onCheckedChange = { enabled ->
+                            if (!enabled || hasRoot) {
+                                onSetBackupEnabled(enabled)
+                            }
+                        },
                         onNavigate = if (hasRoot) onNavigateToBackupConfig else null,
-                        enabled = hasRoot,
+                        enabled = hasRoot || editor.backupEnabled,
                         shapes = ListItemDefaults.segmentedShapes(index = 0, count = 4)
                     )
                     TaskRow(

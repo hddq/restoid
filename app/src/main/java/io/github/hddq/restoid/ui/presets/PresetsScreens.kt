@@ -101,6 +101,7 @@ import io.github.hddq.restoid.ui.components.TasksGuideBottomSheet
 import io.github.hddq.restoid.ui.components.expressiveListItemColors
 import io.github.hddq.restoid.ui.components.swipeActionHint
 import io.github.hddq.restoid.ui.shared.ExclusionConflictWarningCard
+import io.github.hddq.restoid.ui.shared.MissingPermissionsDialog
 import io.github.hddq.restoid.ui.shared.TaskRow
 import io.github.hddq.restoid.ui.shared.buildBackupSubtitle
 import io.github.hddq.restoid.ui.shared.buildCheckSubtitle
@@ -164,6 +165,15 @@ fun PresetsScreen(
         modifier = modifier,
         contentPadding = contentPadding
     )
+
+    uiState.pendingPermissionPreflight?.let { pending ->
+        MissingPermissionsDialog(
+            blockedItems = pending.preflight.blockedItems,
+            canRunWithoutSkipped = pending.preflight.hasRunnableTasks,
+            onDismiss = viewModel::dismissPresetPermissionPreflight,
+            onConfirmSkipAndRun = viewModel::confirmRunPresetWithoutSkipped
+        )
+    }
 
     presetForIntentDetails?.let { preset ->
         PresetIntentSheet(
@@ -294,8 +304,8 @@ private fun PresetItem(
     var menuExpanded by remember { mutableStateOf(false) }
     val dateFormat = remember { SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault()) }
 
-    val taskSummary = remember(preset.config, hasRoot) {
-        summarizeTaskConfig(context, preset.config, hasRoot)
+    val taskSummary = remember(preset.config) {
+        summarizeTaskConfig(context, preset.config)
     }
     val scheduleMeta = if (linkedScheduleCount > 0) {
         pluralStringResource(R.plurals.preset_schedule_count, linkedScheduleCount, linkedScheduleCount)
@@ -594,7 +604,7 @@ fun AddEditPresetScreen(
             Column(modifier = Modifier.fillMaxWidth()) {
                 ExclusionConflictWarningCard(conflicts = editor.exclusionConflicts)
                 ExpressiveSectionHeader(title = stringResource(R.string.operation_backup))
-                val hasBackupTaskEnabled = (hasRoot && editor.backupEnabled) ||
+                val hasBackupTaskEnabled = editor.backupEnabled ||
                     editor.customDirectoriesBackupEnabled ||
                     editor.deviceDataBackupEnabled
                 ExpressiveCardGroup {
@@ -613,10 +623,14 @@ fun AddEditPresetScreen(
                             stringResource(R.string.root_access_denied)
                         },
                         icon = Icons.Outlined.Apps,
-                        checked = if (hasRoot) editor.backupEnabled else false,
-                        onCheckedChange = viewModel::setBackupEnabled,
+                        checked = editor.backupEnabled,
+                        onCheckedChange = { enabled ->
+                            if (!enabled || hasRoot) {
+                                viewModel.setBackupEnabled(enabled)
+                            }
+                        },
                         onNavigate = if (hasRoot) onNavigateToBackupConfig else null,
-                        enabled = hasRoot,
+                        enabled = hasRoot || editor.backupEnabled,
                         shapes = ListItemDefaults.segmentedShapes(index = 0, count = 4)
                     )
                     TaskRow(
@@ -869,6 +883,15 @@ fun AddEditPresetScreen(
                     Text(stringResource(R.string.action_cancel))
                 }
             }
+        )
+    }
+
+    state.pendingPermissionPreflight?.let { preflight ->
+        MissingPermissionsDialog(
+            blockedItems = preflight.blockedItems,
+            canRunWithoutSkipped = preflight.hasRunnableTasks,
+            onDismiss = viewModel::dismissAddEditPermissionPreflight,
+            onConfirmSkipAndRun = viewModel::confirmRunCurrentPresetWithoutSkipped
         )
     }
 

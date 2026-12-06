@@ -116,7 +116,7 @@ class TagRepositoryTest {
             backupTags = listOf("  work ", "restoid", "a,b", "photos", "work", "BACKUP")
         )
 
-        val request = config.toWorkRequest(repositoryKey = "local:/repo", hasRoot = true)
+        val request = config.toWorkRequest(repositoryKey = "local:/repo")
 
         assertEquals(listOf("work", "photos"), request.backupTags)
     }

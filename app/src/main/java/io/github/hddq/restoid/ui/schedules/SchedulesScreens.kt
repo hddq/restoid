@@ -461,7 +461,7 @@ internal fun AddEditScheduleContent(
                             supportingContent = selectedPreset?.let { preset ->
                                 {
                                     Text(
-                                        text = summarizeTaskConfig(context, preset.config, hasRoot),
+                                        text = summarizeTaskConfig(context, preset.config),
                                         style = MaterialTheme.typography.bodySmall,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
@@ -698,7 +698,7 @@ internal fun TaskPresetPickerBottomSheet(
                         },
                         supportingContent = {
                             Text(
-                                text = summarizeTaskConfig(context, preset.config, hasRoot),
+                                text = summarizeTaskConfig(context, preset.config),
                                 style = MaterialTheme.typography.bodySmall,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis

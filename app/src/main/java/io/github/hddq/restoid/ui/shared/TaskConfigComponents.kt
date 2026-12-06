@@ -2557,6 +2557,80 @@ fun rememberPermissionsMap(
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+fun MissingPermissionsDialog(
+    blockedItems: List<SkippedTaskItem>,
+    canRunWithoutSkipped: Boolean,
+    onDismiss: () -> Unit,
+    onConfirmSkipAndRun: () -> Unit,
+    confirmLabel: String = stringResource(R.string.action_skip_and_run)
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.dialog_missing_permissions_title)) },
+        text = {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text(
+                    text = stringResource(
+                        if (canRunWithoutSkipped) {
+                            R.string.dialog_missing_permissions_skip_message
+                        } else {
+                            R.string.dialog_missing_permissions_blocked_message
+                        }
+                    ),
+                    style = MaterialTheme.typography.bodyMedium
+                )
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    blockedItems.forEach { item ->
+                        Text(
+                            text = stringResource(
+                                R.string.dialog_missing_permissions_item_format,
+                                item.itemLabel,
+                                item.reason
+                            ),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            if (canRunWithoutSkipped) {
+                TextButton(
+                    onClick = onConfirmSkipAndRun,
+                    shapes = ButtonDefaults.shapes()
+                ) {
+                    Text(confirmLabel)
+                }
+            } else {
+                TextButton(
+                    onClick = onDismiss,
+                    shapes = ButtonDefaults.shapes()
+                ) {
+                    Text(stringResource(R.string.action_ok))
+                }
+            }
+        },
+        dismissButton = if (canRunWithoutSkipped) {
+            {
+                TextButton(
+                    onClick = onDismiss,
+                    shapes = ButtonDefaults.shapes()
+                ) {
+                    Text(stringResource(R.string.action_cancel))
+                }
+            }
+        } else {
+            null
+        }
+    )
+}
+
 fun buildDeviceDataSubtitle(
     contactsEnabled: Boolean,
     callLogsEnabled: Boolean,
@@ -2572,41 +2646,54 @@ fun buildDeviceDataSubtitle(
     hasShizuku: Boolean = false,
     context: android.content.Context
 ): String {
-    val hasPrivilegedAccess = hasRoot || hasShizuku
-    val effectiveHealthConnect = healthConnectEnabled && hasPrivilegedAccess &&
-        io.github.hddq.restoid.data.HealthConnectBackupRepository.isSupportedEnvironment()
-    val effectiveAndroidSettings = androidSettingsEnabled && hasPrivilegedAccess
-    val effectiveWifiNetworks = wifiNetworksEnabled && hasPrivilegedAccess
     if (!contactsEnabled &&
         !callLogsEnabled &&
         !calendarEnabled &&
-        !effectiveHealthConnect &&
-        !effectiveAndroidSettings &&
-        !effectiveWifiNetworks
+        !healthConnectEnabled &&
+        !androidSettingsEnabled &&
+        !wifiNetworksEnabled
     ) {
         return context.getString(R.string.device_data_none_selected)
     }
     if (deviceDataBackupEnabled) {
+        val hasPrivilegedAccess = hasRoot || hasShizuku
+        val isHealthConnectSupportedSdk = io.github.hddq.restoid.data.HealthConnectBackupRepository.isSupportedSdk()
+        val isHealthConnectSupportedEnv = io.github.hddq.restoid.data.HealthConnectBackupRepository.isSupportedEnvironment()
         val missingContacts = contactsEnabled && !hasReadContactsPermission
         val missingCallLogs = callLogsEnabled && !hasReadCallLogPermission
         val missingCalendar = calendarEnabled && !hasReadCalendarPermission
-        val missingCount = (if (missingContacts) 1 else 0) +
-            (if (missingCallLogs) 1 else 0) +
-            (if (missingCalendar) 1 else 0)
+        val missingHealthConnectSdk = healthConnectEnabled && !isHealthConnectSupportedSdk
+        val missingHealthConnectPrimaryUser = healthConnectEnabled && isHealthConnectSupportedSdk && !isHealthConnectSupportedEnv
+        val missingPrivileged = (
+            androidSettingsEnabled ||
+                wifiNetworksEnabled ||
+                (healthConnectEnabled && isHealthConnectSupportedEnv)
+            ) && !hasPrivilegedAccess
+        val missingCount = listOf(
+            missingContacts,
+            missingCallLogs,
+            missingCalendar,
+            missingHealthConnectSdk,
+            missingHealthConnectPrimaryUser,
+            missingPrivileged
+        ).count { it }
         when {
             missingCount > 1 -> return context.getString(R.string.device_data_permissions_required)
             missingContacts -> return context.getString(R.string.device_data_contacts_permission_required)
             missingCallLogs -> return context.getString(R.string.device_data_call_logs_permission_required)
             missingCalendar -> return context.getString(R.string.device_data_calendar_permission_required)
+            missingHealthConnectSdk -> return context.getString(R.string.device_data_health_connect_android_16_required)
+            missingHealthConnectPrimaryUser -> return context.getString(R.string.device_data_health_connect_primary_user_required)
+            missingPrivileged -> return context.getString(R.string.device_data_privileged_access_required)
         }
     }
     return buildList {
         if (contactsEnabled) add(context.getString(R.string.device_data_contacts))
         if (callLogsEnabled) add(context.getString(R.string.device_data_call_logs))
         if (calendarEnabled) add(context.getString(R.string.device_data_calendar))
-        if (effectiveHealthConnect) add(context.getString(R.string.device_data_health_connect))
-        if (effectiveAndroidSettings) add(context.getString(R.string.device_data_android_settings))
-        if (effectiveWifiNetworks) add(context.getString(R.string.device_data_wifi_networks))
+        if (healthConnectEnabled) add(context.getString(R.string.device_data_health_connect))
+        if (androidSettingsEnabled) add(context.getString(R.string.device_data_android_settings))
+        if (wifiNetworksEnabled) add(context.getString(R.string.device_data_wifi_networks))
     }.joinToString(", ")
 }
 
@@ -2860,9 +2947,13 @@ fun DeviceDataConfigScreen(
                         else -> null
                     },
                     icon = Icons.Outlined.MonitorHeart,
-                    checked = healthConnectAvailable && healthConnectEnabled,
-                    onCheckedChange = onHealthConnectEnabledChange,
-                    enabled = healthConnectAvailable,
+                    checked = healthConnectEnabled,
+                    onCheckedChange = { enabled ->
+                        if (!enabled || healthConnectAvailable) {
+                            onHealthConnectEnabledChange(enabled)
+                        }
+                    },
+                    enabled = healthConnectAvailable || healthConnectEnabled,
                     shapes = ListItemDefaults.segmentedShapes(index = 3, count = 6)
                 )
                 TaskRow(

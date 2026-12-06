@@ -101,6 +101,7 @@ import io.github.hddq.restoid.ui.restore.RestoreViewModel
 import io.github.hddq.restoid.ui.shared.AndroidSettingsOptionsBottomSheet
 import io.github.hddq.restoid.ui.shared.CalendarOptionsBottomSheet
 import io.github.hddq.restoid.ui.shared.ContactsOptionsBottomSheet
+import io.github.hddq.restoid.ui.shared.MissingPermissionsDialog
 import io.github.hddq.restoid.ui.shared.TaskRow
 import io.github.hddq.restoid.ui.shared.rememberPermissionsMap
 import io.github.hddq.restoid.ui.shared.rememberPermissionsState
@@ -123,9 +124,6 @@ fun RestoreScreen(
     val hasShizuku = shizukuAccessState == io.github.hddq.restoid.data.ShizukuAccessState.Granted
 
     val context = LocalContext.current
-    val contactsWritePermissionError = stringResource(R.string.error_contacts_write_permission_required)
-    val callLogsWritePermissionError = stringResource(R.string.error_call_logs_write_permission_required)
-    val calendarWritePermissionError = stringResource(R.string.error_calendar_write_permission_required)
     var pendingStartRestore by remember { mutableStateOf(false) }
     val (deviceDataPermissions, requestDeviceDataPermissions) = rememberPermissionsMap(
         Manifest.permission.READ_CONTACTS,
@@ -134,30 +132,10 @@ fun RestoreScreen(
         Manifest.permission.WRITE_CALL_LOG,
         Manifest.permission.READ_CALENDAR,
         Manifest.permission.WRITE_CALENDAR,
-        onResult = { statuses ->
+        onResult = {
             if (pendingStartRestore) {
                 pendingStartRestore = false
-                val needsContacts = uiState.restoreDeviceDataEnabled && uiState.contactsMetadata != null && uiState.restoreContactsEnabled
-                val needsCallLogs = uiState.restoreDeviceDataEnabled && uiState.callLogsMetadata != null && uiState.restoreCallLogsEnabled
-                val needsCalendar = uiState.restoreDeviceDataEnabled && uiState.calendarMetadata != null && uiState.restoreCalendarEnabled
-                val contactsOk = !needsContacts || (
-                    statuses[Manifest.permission.READ_CONTACTS] == true &&
-                        statuses[Manifest.permission.WRITE_CONTACTS] == true
-                    )
-                val callLogsOk = !needsCallLogs || (
-                    statuses[Manifest.permission.READ_CALL_LOG] == true &&
-                        statuses[Manifest.permission.WRITE_CALL_LOG] == true
-                    )
-                val calendarOk = !needsCalendar || (
-                    statuses[Manifest.permission.READ_CALENDAR] == true &&
-                        statuses[Manifest.permission.WRITE_CALENDAR] == true
-                    )
-                when {
-                    contactsOk && callLogsOk && calendarOk -> viewModel.startRestore()
-                    !contactsOk -> Toast.makeText(context, contactsWritePermissionError, Toast.LENGTH_LONG).show()
-                    !callLogsOk -> Toast.makeText(context, callLogsWritePermissionError, Toast.LENGTH_LONG).show()
-                    else -> Toast.makeText(context, calendarWritePermissionError, Toast.LENGTH_LONG).show()
-                }
+                viewModel.startRestore(afterPermissionPrompt = true)
             }
         }
     )
@@ -220,19 +198,32 @@ fun RestoreScreen(
                 hasAndroidSettingsInSnapshot ||
                 hasWifiNetworksInSnapshot
             val hasPrivilegedAccess = hasRoot || hasShizuku
+            val isHealthConnectSupportedSdk = io.github.hddq.restoid.data.HealthConnectBackupRepository.isSupportedSdk()
+            val isHealthConnectSupportedEnv = io.github.hddq.restoid.data.HealthConnectBackupRepository.isSupportedEnvironment()
             val contactsActive = hasContactsInSnapshot && uiState.restoreContactsEnabled
             val callLogsActive = hasCallLogsInSnapshot && uiState.restoreCallLogsEnabled
             val calendarActive = hasCalendarInSnapshot && uiState.restoreCalendarEnabled
-            val healthConnectActive = hasHealthConnectInSnapshot && uiState.restoreHealthConnectEnabled && hasPrivilegedAccess && io.github.hddq.restoid.data.HealthConnectBackupRepository.isSupportedEnvironment()
-            val androidSettingsActive = hasAndroidSettingsInSnapshot && uiState.restoreAndroidSettingsEnabled && hasPrivilegedAccess
-            val wifiNetworksActive = hasWifiNetworksInSnapshot && uiState.restoreWifiNetworksEnabled && hasPrivilegedAccess
+            val healthConnectActive = hasHealthConnectInSnapshot && uiState.restoreHealthConnectEnabled
+            val androidSettingsActive = hasAndroidSettingsInSnapshot && uiState.restoreAndroidSettingsEnabled
+            val wifiNetworksActive = hasWifiNetworksInSnapshot && uiState.restoreWifiNetworksEnabled
             val missingContacts = contactsActive && !hasContactsPermissions
             val missingCallLogs = callLogsActive && !hasCallLogsPermissions
             val missingCalendar = calendarActive && !hasCalendarPermissions
-            val missingPermissionsCount =
-                (if (missingContacts) 1 else 0) +
-                    (if (missingCallLogs) 1 else 0) +
-                    (if (missingCalendar) 1 else 0)
+            val missingHealthConnectSdk = healthConnectActive && !isHealthConnectSupportedSdk
+            val missingHealthConnectPrimaryUser = healthConnectActive && isHealthConnectSupportedSdk && !isHealthConnectSupportedEnv
+            val missingPrivileged = (
+                androidSettingsActive ||
+                    wifiNetworksActive ||
+                    (healthConnectActive && isHealthConnectSupportedEnv)
+                ) && !hasPrivilegedAccess
+            val missingPermissionsCount = listOf(
+                missingContacts,
+                missingCallLogs,
+                missingCalendar,
+                missingHealthConnectSdk,
+                missingHealthConnectPrimaryUser,
+                missingPrivileged
+            ).count { it }
             val deviceDataSubtitle = when {
                 !hasDeviceDataInSnapshot -> stringResource(R.string.device_data_not_in_snapshot)
                 !contactsActive && !callLogsActive && !calendarActive && !healthConnectActive && !androidSettingsActive && !wifiNetworksActive -> stringResource(R.string.device_data_none_selected)
@@ -240,6 +231,9 @@ fun RestoreScreen(
                 uiState.restoreDeviceDataEnabled && missingContacts -> stringResource(R.string.device_data_contacts_permission_required)
                 uiState.restoreDeviceDataEnabled && missingCallLogs -> stringResource(R.string.device_data_call_logs_permission_required)
                 uiState.restoreDeviceDataEnabled && missingCalendar -> stringResource(R.string.device_data_calendar_permission_required)
+                uiState.restoreDeviceDataEnabled && missingHealthConnectSdk -> stringResource(R.string.device_data_health_connect_android_16_required)
+                uiState.restoreDeviceDataEnabled && missingHealthConnectPrimaryUser -> stringResource(R.string.device_data_health_connect_primary_user_required)
+                uiState.restoreDeviceDataEnabled && missingPrivileged -> stringResource(R.string.device_data_privileged_access_required)
                 else -> buildList {
                     if (contactsActive) {
                         val contactsSummary = formatRestoreContactsSubtitle(
@@ -282,10 +276,14 @@ fun RestoreScreen(
                         title = stringResource(R.string.run_tasks_applications),
                         subtitle = if (hasRoot) buildSelectedRestoreTypesSummary(selectableBackupDetails, uiState.appRestoreTypes, uiState.restoreTypes, context) else stringResource(R.string.root_access_denied),
                         icon = Icons.Outlined.Apps,
-                        checked = if (hasRoot) uiState.restoreAppsEnabled else false,
-                        onCheckedChange = viewModel::setRestoreAppsEnabled,
+                        checked = uiState.restoreAppsEnabled,
+                        onCheckedChange = { enabled ->
+                            if (!enabled || hasRoot) {
+                                viewModel.setRestoreAppsEnabled(enabled)
+                            }
+                        },
                         onNavigate = if (hasRoot) onNavigateToAppsConfig else null,
-                        enabled = hasRoot,
+                        enabled = hasRoot || uiState.restoreAppsEnabled,
                         shapes = ListItemDefaults.segmentedShapes(index = 0, count = 3)
                     )
                     TaskRow(
@@ -344,6 +342,16 @@ fun RestoreScreen(
                 }
             }
         }
+    }
+
+    uiState.pendingPermissionPreflight?.let { preflight ->
+        MissingPermissionsDialog(
+            blockedItems = preflight.blockedItems,
+            canRunWithoutSkipped = preflight.hasRunnableItems,
+            onDismiss = viewModel::dismissPermissionPreflight,
+            onConfirmSkipAndRun = viewModel::confirmRestoreWithoutSkipped,
+            confirmLabel = stringResource(R.string.action_skip_and_restore)
+        )
     }
 }
 
@@ -700,7 +708,7 @@ internal fun RestoreDeviceDataConfigContent(
     val isHealthConnectSupportedSdk = io.github.hddq.restoid.data.HealthConnectBackupRepository.isSupportedSdk()
     val isHealthConnectSupportedEnv = io.github.hddq.restoid.data.HealthConnectBackupRepository.isSupportedEnvironment()
     val healthConnectAvailable = healthConnectMetadata != null && hasPrivilegedAccess && isHealthConnectSupportedEnv
-    val healthConnectChecked = healthConnectAvailable && restoreHealthConnectEnabled
+    val healthConnectChecked = healthConnectMetadata != null && restoreHealthConnectEnabled
     val healthConnectSubtitle = when {
         healthConnectMetadata == null -> stringResource(R.string.device_data_not_in_snapshot)
         !isHealthConnectSupportedSdk -> stringResource(R.string.device_data_health_connect_android_16_required)
@@ -833,8 +841,12 @@ internal fun RestoreDeviceDataConfigContent(
                     subtitle = healthConnectSubtitle,
                     icon = Icons.Outlined.MonitorHeart,
                     checked = healthConnectChecked,
-                    onCheckedChange = onHealthConnectEnabledChange,
-                    enabled = healthConnectAvailable,
+                    onCheckedChange = { enabled ->
+                        if (!enabled || healthConnectAvailable) {
+                            onHealthConnectEnabledChange(enabled)
+                        }
+                    },
+                    enabled = healthConnectAvailable || healthConnectChecked,
                     shapes = ListItemDefaults.segmentedShapes(index = 3, count = 6)
                 )
                 TaskRow(

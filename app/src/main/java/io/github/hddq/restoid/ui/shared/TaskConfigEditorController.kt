@@ -82,13 +82,145 @@ data class TaskConfigEditorState(
     val availableTags: List<BackupTag> = emptyList()
 )
 
-fun TaskConfigEditorState.toRunTasksConfig(
-    hasRoot: Boolean,
-    supportsHealthConnect: Boolean = true,
-    hasShizuku: Boolean = false
-): RunTasksConfig {
-    val hasPrivilegedAccess = hasRoot || hasShizuku
-    val actualBackupEnabled = backupEnabled && hasRoot
+data class SkippedTaskItem(
+    val itemLabel: String,
+    val reason: String
+)
+
+data class TaskPermissionSnapshot(
+    val hasRoot: Boolean,
+    val hasShizuku: Boolean,
+    val hasAllFilesAccess: Boolean,
+    val hasReadContacts: Boolean,
+    val hasReadCallLog: Boolean,
+    val hasReadCalendar: Boolean,
+    val supportsHealthConnectSdk: Boolean = true,
+    val supportsHealthConnectEnv: Boolean = true
+)
+
+data class TaskExecutionPreflight(
+    val blockedItems: List<SkippedTaskItem>,
+    val filteredConfig: RunTasksConfig,
+    val hasRunnableTasks: Boolean
+)
+
+fun inspectTaskExecutionPermissions(
+    config: RunTasksConfig,
+    permissions: TaskPermissionSnapshot,
+    stringFor: (Int) -> String
+): TaskExecutionPreflight {
+    val hasPrivilegedAccess = permissions.hasRoot || permissions.hasShizuku
+    val blocked = mutableListOf<SkippedTaskItem>()
+
+    val appsBlocked = config.backupEnabled && !permissions.hasRoot
+    if (appsBlocked) {
+        blocked += SkippedTaskItem(
+            itemLabel = stringFor(R.string.run_tasks_applications),
+            reason = stringFor(R.string.device_data_health_connect_root_required)
+        )
+    }
+
+    val customDirsBlocked = config.customDirectories.isNotEmpty() && !permissions.hasRoot && !permissions.hasAllFilesAccess
+    if (customDirsBlocked) {
+        blocked += SkippedTaskItem(
+            itemLabel = stringFor(R.string.run_tasks_custom_directories),
+            reason = stringFor(R.string.permission_reason_all_files_access)
+        )
+    }
+
+    val contactsBlocked = config.deviceData.contacts && !permissions.hasReadContacts
+    if (contactsBlocked) {
+        blocked += SkippedTaskItem(
+            itemLabel = stringFor(R.string.device_data_contacts),
+            reason = stringFor(R.string.device_data_contacts_permission_required)
+        )
+    }
+
+    val callLogsBlocked = config.deviceData.callLogs && !permissions.hasReadCallLog
+    if (callLogsBlocked) {
+        blocked += SkippedTaskItem(
+            itemLabel = stringFor(R.string.device_data_call_logs),
+            reason = stringFor(R.string.device_data_call_logs_permission_required)
+        )
+    }
+
+    val calendarBlocked = config.deviceData.calendar && !permissions.hasReadCalendar
+    if (calendarBlocked) {
+        blocked += SkippedTaskItem(
+            itemLabel = stringFor(R.string.device_data_calendar),
+            reason = stringFor(R.string.device_data_calendar_permission_required)
+        )
+    }
+
+    val healthConnectReasonRes = when {
+        !config.deviceData.healthConnect -> null
+        !permissions.supportsHealthConnectSdk -> R.string.device_data_health_connect_android_16_required
+        !permissions.supportsHealthConnectEnv -> R.string.device_data_health_connect_primary_user_required
+        !hasPrivilegedAccess -> R.string.device_data_privileged_access_required
+        else -> null
+    }
+    if (healthConnectReasonRes != null) {
+        blocked += SkippedTaskItem(
+            itemLabel = stringFor(R.string.device_data_health_connect),
+            reason = stringFor(healthConnectReasonRes)
+        )
+    }
+
+    val androidSettingsBlocked = config.deviceData.androidSettings && !hasPrivilegedAccess
+    if (androidSettingsBlocked) {
+        blocked += SkippedTaskItem(
+            itemLabel = stringFor(R.string.device_data_android_settings),
+            reason = stringFor(R.string.device_data_privileged_access_required)
+        )
+    }
+
+    val wifiNetworksBlocked = config.deviceData.wifiNetworks && !hasPrivilegedAccess
+    if (wifiNetworksBlocked) {
+        blocked += SkippedTaskItem(
+            itemLabel = stringFor(R.string.device_data_wifi_networks),
+            reason = stringFor(R.string.device_data_privileged_access_required)
+        )
+    }
+
+    val filteredConfig = if (blocked.isEmpty()) {
+        config
+    } else {
+        config.copy(
+            backupEnabled = config.backupEnabled && !appsBlocked,
+            selectedPackageNames = if (appsBlocked) emptyList() else config.selectedPackageNames,
+            selectAllApps = config.selectAllApps && !appsBlocked,
+            excludedPackageNames = if (appsBlocked) emptyList() else config.excludedPackageNames,
+            appBackupTypes = if (appsBlocked) emptyMap() else config.appBackupTypes,
+            customDirectories = if (customDirsBlocked) emptyList() else config.customDirectories,
+            excludedCustomDirectories = if (customDirsBlocked) emptyList() else config.excludedCustomDirectories,
+            deviceData = config.deviceData.copy(
+                contacts = config.deviceData.contacts && !contactsBlocked,
+                callLogs = config.deviceData.callLogs && !callLogsBlocked,
+                calendar = config.deviceData.calendar && !calendarBlocked,
+                healthConnect = config.deviceData.healthConnect && healthConnectReasonRes == null,
+                androidSettings = config.deviceData.androidSettings && !androidSettingsBlocked,
+                wifiNetworks = config.deviceData.wifiNetworks && !wifiNetworksBlocked
+            )
+        )
+    }
+
+    val hasRunnableTasks = filteredConfig.backupEnabled ||
+        filteredConfig.customDirectories.isNotEmpty() ||
+        filteredConfig.deviceData.anyEnabled() ||
+        filteredConfig.unlockRepo ||
+        filteredConfig.forgetSnapshots ||
+        filteredConfig.pruneRepo ||
+        filteredConfig.checkRepo
+
+    return TaskExecutionPreflight(
+        blockedItems = blocked,
+        filteredConfig = filteredConfig,
+        hasRunnableTasks = hasRunnableTasks
+    )
+}
+
+fun TaskConfigEditorState.toRunTasksConfig(): RunTasksConfig {
+    val actualBackupEnabled = backupEnabled
     val effectiveSelectAllApps = actualBackupEnabled && selectAllApps
     val selectedApps = apps.filter { it.isSelected }
     val defaultSelection = backupTypes.toSelection()
@@ -147,7 +279,7 @@ fun TaskConfigEditorState.toRunTasksConfig(
             calendar = deviceDataBackupEnabled && calendarBackupEnabled,
             selectAllCalendars = selectAllCalendars,
             selectedCalendarKeys = selectedCalendarKeys,
-            healthConnect = deviceDataBackupEnabled && healthConnectBackupEnabled && hasPrivilegedAccess && supportsHealthConnect,
+            healthConnect = deviceDataBackupEnabled && healthConnectBackupEnabled,
             androidSettings = deviceDataBackupEnabled && androidSettingsBackupEnabled,
             selectAllSettingsCategories = selectAllSettingsCategories,
             selectedSettingsCategoryKeys = selectedSettingsCategoryKeys,
@@ -298,11 +430,10 @@ fun hasTaskConfigChanges(
 
 fun summarizeTaskConfig(
     context: Context,
-    config: RunTasksConfig,
-    hasRoot: Boolean
+    config: RunTasksConfig
 ): String {
     val parts = mutableListOf<String>()
-    if (config.backupEnabled && hasRoot) {
+    if (config.backupEnabled) {
         if (config.selectAllApps) {
             val excludedCount = config.excludedPackageNames.distinct().size
             if (excludedCount == 0) {
@@ -432,6 +563,7 @@ class TaskConfigEditorController(
     }
 
     fun resetForNewConfig(
+        defaultBackupEnabled: Boolean = true,
         onAppsLoaded: ((List<AppInfo>, Map<String, BackupTypes>) -> Unit)? = null
     ) {
         val sessionId = ++appsLoadSessionId
@@ -441,6 +573,7 @@ class TaskConfigEditorController(
         forgetDryRunJob = null
         val defaultHostname = preferencesRepository.getDeviceHostname()
         val newState = TaskConfigEditorState(
+            backupEnabled = defaultBackupEnabled,
             maintenance = MaintenanceConfig(
                 forgetAllHosts = false,
                 forgetHosts = listOf(defaultHostname)
@@ -1220,6 +1353,32 @@ class TaskConfigEditorController(
         return result
     }
 
+    fun inspectExecutionPermissions(
+        config: RunTasksConfig,
+        hasRoot: Boolean = rootRepository.hasRoot.value,
+        hasShizuku: Boolean = false
+    ): TaskExecutionPreflight {
+        val hasAllFilesAccess = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {
+            android.os.Environment.isExternalStorageManager()
+        } else {
+            true
+        }
+        return inspectTaskExecutionPermissions(
+            config = config,
+            permissions = TaskPermissionSnapshot(
+                hasRoot = hasRoot,
+                hasShizuku = hasShizuku,
+                hasAllFilesAccess = hasAllFilesAccess,
+                hasReadContacts = contactsBackupRepository.hasReadContactsPermission(),
+                hasReadCallLog = CallLogsBackupRepository(application).hasReadCallLogPermission(),
+                hasReadCalendar = calendarBackupRepository.hasReadCalendarPermission(),
+                supportsHealthConnectSdk = io.github.hddq.restoid.data.HealthConnectBackupRepository.isSupportedSdk(),
+                supportsHealthConnectEnv = io.github.hddq.restoid.data.HealthConnectBackupRepository.isSupportedEnvironment()
+            ),
+            stringFor = application::getString
+        )
+    }
+
     fun validateForExecution(
         config: RunTasksConfig,
         hasRoot: Boolean = rootRepository.hasRoot.value,
@@ -1235,7 +1394,7 @@ class TaskConfigEditorController(
         val hasAndroidSettingsBackup = config.deviceData.androidSettings
         val hasWifiNetworksBackup = config.deviceData.wifiNetworks
         val hasDeviceData = config.deviceData.anyEnabled()
-        val backupAppsEnabled = config.backupEnabled && hasRoot
+        val backupAppsEnabled = config.backupEnabled
 
         if (!backupAppsEnabled && !hasCustomDirs && !hasDeviceData && !hasMaintenanceTask) {
             return OperationProgress(

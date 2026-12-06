@@ -103,12 +103,10 @@ class TaskPresetRepository internal constructor(
     suspend fun runPresetNow(
         repoKey: String,
         repoId: String,
-        preset: TaskPreset,
-        hasRoot: Boolean
+        preset: TaskPreset
     ): Boolean {
         val workRequest = preset.config.toWorkRequest(
             repositoryKey = repoKey,
-            hasRoot = hasRoot,
             presetName = preset.name
         )
         val enqueued = enqueueRunTasks(workRequest)
