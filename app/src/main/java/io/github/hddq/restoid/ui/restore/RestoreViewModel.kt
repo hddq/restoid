@@ -125,6 +125,210 @@ data class RestorePermissionPreflight(
     val hasRunnableItems: Boolean
 )
 
+internal data class RestorePermissionEvaluation(
+    val blockedItems: List<io.github.hddq.restoid.ui.shared.SkippedTaskItem>,
+    val hasRunnableItems: Boolean,
+    val selectedApps: List<BackupDetail>,
+    val selectedCustomDirectories: List<String>,
+    val restoreContacts: Boolean,
+    val restoreCallLogs: Boolean,
+    val restoreMessages: Boolean,
+    val restoreCalendar: Boolean,
+    val restoreHealthConnect: Boolean,
+    val restoreAndroidSettings: Boolean,
+    val restoreWifiNetworks: Boolean
+)
+
+internal fun applyLoadedSnapshotToState(
+    state: RestoreUiState,
+    metadata: RestoidMetadata?,
+    details: List<BackupDetail>
+): RestoreUiState {
+    val deviceData = metadata?.deviceData
+    val hasContacts = deviceData?.contacts != null
+    val hasCallLogs = deviceData?.callLogs != null
+    val hasMessages = deviceData?.messages != null
+    val hasCalendar = deviceData?.calendar != null
+    val hasHealthConnect = deviceData?.healthConnect != null
+    val hasAndroidSettings = deviceData?.androidSettings != null
+    val hasWifiNetworks = deviceData?.wifiNetworks != null
+    val customDirectories = metadata?.customDirectories.orEmpty().mapValues { true }
+    return state.copy(
+        metadata = metadata,
+        backupDetails = sortBackupDetails(details, state.sortOrder),
+        appRestoreTypes = details.associate { detail ->
+            detail.appInfo.packageName to (state.appRestoreTypes[detail.appInfo.packageName] ?: state.restoreTypes)
+        },
+        customDirectories = customDirectories,
+        restoreAppsEnabled = details.isNotEmpty(),
+        restoreCustomDirectoriesEnabled = customDirectories.isNotEmpty(),
+        restoreContactsEnabled = hasContacts,
+        restoreCallLogsEnabled = hasCallLogs,
+        restoreMessagesEnabled = hasMessages,
+        restoreCalendarEnabled = hasCalendar,
+        restoreHealthConnectEnabled = hasHealthConnect,
+        restoreAndroidSettingsEnabled = hasAndroidSettings,
+        restoreWifiNetworksEnabled = hasWifiNetworks,
+        selectAllSettingsCategories = true,
+        selectedSettingsCategoryKeys = emptySet(),
+        restoreDeviceDataEnabled = hasContacts ||
+            hasCallLogs ||
+            hasMessages ||
+            hasCalendar ||
+            hasHealthConnect ||
+            hasAndroidSettings ||
+            hasWifiNetworks
+    )
+}
+
+internal fun evaluateRestorePermissionPreflight(
+    state: RestoreUiState,
+    hasRoot: Boolean,
+    hasShizuku: Boolean,
+    hasAllFilesAccess: Boolean,
+    hasContactsPerm: Boolean,
+    hasCallLogsPerm: Boolean,
+    hasCalendarPerm: Boolean,
+    isHealthConnectSupportedSdk: Boolean,
+    isHealthConnectSupportedEnv: Boolean,
+    stringFor: (Int) -> String
+): RestorePermissionEvaluation {
+    val rawSelectedApps = if (state.restoreAppsEnabled) {
+        state.backupDetails.filter { it.appInfo.isSelected && (state.allowDowngrade || !it.isDowngrade) }
+    } else {
+        emptyList()
+    }
+    val rawSelectedCustomDirectories = if (state.restoreCustomDirectoriesEnabled) {
+        state.customDirectories.filter { it.value }.keys.toList()
+    } else {
+        emptyList()
+    }
+    val rawRestoreContacts = state.restoreDeviceDataEnabled && state.contactsMetadata != null && state.restoreContactsEnabled
+    val rawRestoreCallLogs = state.restoreDeviceDataEnabled && state.callLogsMetadata != null && state.restoreCallLogsEnabled
+    val rawRestoreMessages = state.restoreDeviceDataEnabled && state.messagesMetadata != null && state.restoreMessagesEnabled
+    val rawRestoreCalendar = state.restoreDeviceDataEnabled && state.calendarMetadata != null && state.restoreCalendarEnabled
+    val rawRestoreHealthConnect = state.restoreDeviceDataEnabled && state.healthConnectMetadata != null && state.restoreHealthConnectEnabled
+    val rawRestoreAndroidSettings = state.restoreDeviceDataEnabled && state.androidSettingsMetadata != null && state.restoreAndroidSettingsEnabled
+    val rawRestoreWifiNetworks = state.restoreDeviceDataEnabled && state.wifiNetworksMetadata != null && state.restoreWifiNetworksEnabled
+
+    val hasPrivilegedAccess = hasRoot || hasShizuku
+    val appsBlocked = rawSelectedApps.isNotEmpty() && !hasRoot
+    val customDirsBlocked = rawSelectedCustomDirectories.isNotEmpty() && !hasRoot && !hasAllFilesAccess
+    val contactsBlocked = rawRestoreContacts && !hasContactsPerm
+    val callLogsBlocked = rawRestoreCallLogs && !hasCallLogsPerm
+    val calendarBlocked = rawRestoreCalendar && !hasCalendarPerm
+    val healthConnectReasonRes = when {
+        !rawRestoreHealthConnect -> null
+        !isHealthConnectSupportedSdk -> R.string.device_data_health_connect_android_16_required
+        !isHealthConnectSupportedEnv -> R.string.device_data_health_connect_primary_user_required
+        !hasPrivilegedAccess -> R.string.device_data_privileged_access_required
+        else -> null
+    }
+    val androidSettingsBlocked = rawRestoreAndroidSettings && !hasPrivilegedAccess
+    val wifiNetworksBlocked = rawRestoreWifiNetworks && !hasPrivilegedAccess
+
+    val blockedItems = buildList {
+        if (appsBlocked) {
+            add(
+                io.github.hddq.restoid.ui.shared.SkippedTaskItem(
+                    stringFor(R.string.run_tasks_applications),
+                    stringFor(R.string.device_data_health_connect_root_required)
+                )
+            )
+        }
+        if (customDirsBlocked) {
+            add(
+                io.github.hddq.restoid.ui.shared.SkippedTaskItem(
+                    stringFor(R.string.run_tasks_custom_directories),
+                    stringFor(R.string.permission_reason_all_files_access)
+                )
+            )
+        }
+        if (contactsBlocked) {
+            add(
+                io.github.hddq.restoid.ui.shared.SkippedTaskItem(
+                    stringFor(R.string.device_data_contacts),
+                    stringFor(R.string.device_data_contacts_permission_required)
+                )
+            )
+        }
+        if (callLogsBlocked) {
+            add(
+                io.github.hddq.restoid.ui.shared.SkippedTaskItem(
+                    stringFor(R.string.device_data_call_logs),
+                    stringFor(R.string.device_data_call_logs_permission_required)
+                )
+            )
+        }
+        if (calendarBlocked) {
+            add(
+                io.github.hddq.restoid.ui.shared.SkippedTaskItem(
+                    stringFor(R.string.device_data_calendar),
+                    stringFor(R.string.device_data_calendar_permission_required)
+                )
+            )
+        }
+        if (healthConnectReasonRes != null) {
+            add(
+                io.github.hddq.restoid.ui.shared.SkippedTaskItem(
+                    stringFor(R.string.device_data_health_connect),
+                    stringFor(healthConnectReasonRes)
+                )
+            )
+        }
+        if (androidSettingsBlocked) {
+            add(
+                io.github.hddq.restoid.ui.shared.SkippedTaskItem(
+                    stringFor(R.string.device_data_android_settings),
+                    stringFor(R.string.device_data_privileged_access_required)
+                )
+            )
+        }
+        if (wifiNetworksBlocked) {
+            add(
+                io.github.hddq.restoid.ui.shared.SkippedTaskItem(
+                    stringFor(R.string.device_data_wifi_networks),
+                    stringFor(R.string.device_data_privileged_access_required)
+                )
+            )
+        }
+    }
+
+    val selectedApps = if (appsBlocked) emptyList() else rawSelectedApps
+    val selectedCustomDirectories = if (customDirsBlocked) emptyList() else rawSelectedCustomDirectories
+    val restoreContacts = rawRestoreContacts && !contactsBlocked
+    val restoreCallLogs = rawRestoreCallLogs && !callLogsBlocked
+    val restoreMessages = rawRestoreMessages
+    val restoreCalendar = rawRestoreCalendar && !calendarBlocked
+    val restoreHealthConnect = rawRestoreHealthConnect && healthConnectReasonRes == null
+    val restoreAndroidSettings = rawRestoreAndroidSettings && !androidSettingsBlocked
+    val restoreWifiNetworks = rawRestoreWifiNetworks && !wifiNetworksBlocked
+
+    val hasRunnableItems = selectedApps.isNotEmpty() ||
+        selectedCustomDirectories.isNotEmpty() ||
+        restoreContacts ||
+        restoreCallLogs ||
+        restoreMessages ||
+        restoreCalendar ||
+        restoreHealthConnect ||
+        restoreAndroidSettings ||
+        restoreWifiNetworks
+
+    return RestorePermissionEvaluation(
+        blockedItems = blockedItems,
+        hasRunnableItems = hasRunnableItems,
+        selectedApps = selectedApps,
+        selectedCustomDirectories = selectedCustomDirectories,
+        restoreContacts = restoreContacts,
+        restoreCallLogs = restoreCallLogs,
+        restoreMessages = restoreMessages,
+        restoreCalendar = restoreCalendar,
+        restoreHealthConnect = restoreHealthConnect,
+        restoreAndroidSettings = restoreAndroidSettings,
+        restoreWifiNetworks = restoreWifiNetworks
+    )
+}
+
 data class RestoreUiState(
     val snapshot: SnapshotInfo? = null,
     val metadata: RestoidMetadata? = null,
@@ -358,43 +562,7 @@ class RestoreViewModel(
             }
         }
 
-        val deviceData = metadata?.deviceData
-        val hasContacts = deviceData?.contacts != null
-        val hasCallLogs = deviceData?.callLogs != null
-        val hasMessages = deviceData?.messages != null
-        val hasCalendar = deviceData?.calendar != null
-        val hasHealthConnect = deviceData?.healthConnect != null
-        val hasAndroidSettings = deviceData?.androidSettings != null
-        val hasWifiNetworks = deviceData?.wifiNetworks != null
-        val customDirectories = metadata?.customDirectories.orEmpty().mapValues { true }
-        _uiState.update { state ->
-            state.copy(
-                metadata = metadata,
-                backupDetails = sortBackupDetails(details, state.sortOrder),
-                appRestoreTypes = details.associate { detail ->
-                    detail.appInfo.packageName to (state.appRestoreTypes[detail.appInfo.packageName] ?: state.restoreTypes)
-                },
-                customDirectories = customDirectories,
-                restoreAppsEnabled = details.isNotEmpty(),
-                restoreCustomDirectoriesEnabled = customDirectories.isNotEmpty(),
-                restoreContactsEnabled = hasContacts,
-                restoreCallLogsEnabled = hasCallLogs,
-                restoreMessagesEnabled = hasMessages,
-                restoreCalendarEnabled = hasCalendar,
-                restoreHealthConnectEnabled = hasHealthConnect,
-                restoreAndroidSettingsEnabled = hasAndroidSettings,
-                restoreWifiNetworksEnabled = hasWifiNetworks,
-                selectAllSettingsCategories = true,
-                selectedSettingsCategoryKeys = emptySet(),
-                restoreDeviceDataEnabled = hasContacts ||
-                    hasCallLogs ||
-                    hasMessages ||
-                    hasCalendar ||
-                    hasHealthConnect ||
-                    hasAndroidSettings ||
-                    hasWifiNetworks
-            )
-        }
+        _uiState.update { state -> applyLoadedSnapshotToState(state, metadata, details) }
         contactAccountsLoader.reset(metadata)
         calendarsLoader.reset(metadata)
     }
@@ -742,107 +910,29 @@ class RestoreViewModel(
         } else {
             true
         }
-        val appsBlocked = rawSelectedApps.isNotEmpty() && !hasRoot.value
-        val customDirsBlocked = rawSelectedCustomDirectories.isNotEmpty() && !hasRoot.value && !hasAllFilesAccess
-        val contactsBlocked = rawRestoreContacts && !hasContactsPerm
-        val callLogsBlocked = rawRestoreCallLogs && !hasCallLogsPerm
-        val calendarBlocked = rawRestoreCalendar && !hasCalendarPerm
-        val healthConnectReasonRes = when {
-            !rawRestoreHealthConnect -> null
-            !isHealthConnectSupportedSdk -> R.string.device_data_health_connect_android_16_required
-            !isHealthConnectSupportedEnv -> R.string.device_data_health_connect_primary_user_required
-            !hasPrivilegedAccess -> R.string.device_data_privileged_access_required
-            else -> null
-        }
-        val androidSettingsBlocked = rawRestoreAndroidSettings && !hasPrivilegedAccess
-        val wifiNetworksBlocked = rawRestoreWifiNetworks && !hasPrivilegedAccess
-
-        val blockedItems = buildList {
-            if (appsBlocked) {
-                add(
-                    io.github.hddq.restoid.ui.shared.SkippedTaskItem(
-                        application.getString(R.string.run_tasks_applications),
-                        application.getString(R.string.device_data_health_connect_root_required)
-                    )
-                )
-            }
-            if (customDirsBlocked) {
-                add(
-                    io.github.hddq.restoid.ui.shared.SkippedTaskItem(
-                        application.getString(R.string.run_tasks_custom_directories),
-                        application.getString(R.string.permission_reason_all_files_access)
-                    )
-                )
-            }
-            if (contactsBlocked) {
-                add(
-                    io.github.hddq.restoid.ui.shared.SkippedTaskItem(
-                        application.getString(R.string.device_data_contacts),
-                        application.getString(R.string.device_data_contacts_permission_required)
-                    )
-                )
-            }
-            if (callLogsBlocked) {
-                add(
-                    io.github.hddq.restoid.ui.shared.SkippedTaskItem(
-                        application.getString(R.string.device_data_call_logs),
-                        application.getString(R.string.device_data_call_logs_permission_required)
-                    )
-                )
-            }
-            if (calendarBlocked) {
-                add(
-                    io.github.hddq.restoid.ui.shared.SkippedTaskItem(
-                        application.getString(R.string.device_data_calendar),
-                        application.getString(R.string.device_data_calendar_permission_required)
-                    )
-                )
-            }
-            if (healthConnectReasonRes != null) {
-                add(
-                    io.github.hddq.restoid.ui.shared.SkippedTaskItem(
-                        application.getString(R.string.device_data_health_connect),
-                        application.getString(healthConnectReasonRes)
-                    )
-                )
-            }
-            if (androidSettingsBlocked) {
-                add(
-                    io.github.hddq.restoid.ui.shared.SkippedTaskItem(
-                        application.getString(R.string.device_data_android_settings),
-                        application.getString(R.string.device_data_privileged_access_required)
-                    )
-                )
-            }
-            if (wifiNetworksBlocked) {
-                add(
-                    io.github.hddq.restoid.ui.shared.SkippedTaskItem(
-                        application.getString(R.string.device_data_wifi_networks),
-                        application.getString(R.string.device_data_privileged_access_required)
-                    )
-                )
-            }
-        }
-
-        val selectedApps = if (appsBlocked) emptyList() else rawSelectedApps
-        val selectedCustomDirectories = if (customDirsBlocked) emptyList() else rawSelectedCustomDirectories
-        val restoreContacts = rawRestoreContacts && !contactsBlocked
-        val restoreCallLogs = rawRestoreCallLogs && !callLogsBlocked
-        val restoreMessages = rawRestoreMessages
-        val restoreCalendar = rawRestoreCalendar && !calendarBlocked
-        val restoreHealthConnect = rawRestoreHealthConnect && healthConnectReasonRes == null
-        val restoreAndroidSettings = rawRestoreAndroidSettings && !androidSettingsBlocked
-        val restoreWifiNetworks = rawRestoreWifiNetworks && !wifiNetworksBlocked
-
-        val hasRunnableItems = selectedApps.isNotEmpty() ||
-            selectedCustomDirectories.isNotEmpty() ||
-            restoreContacts ||
-            restoreCallLogs ||
-            restoreMessages ||
-            restoreCalendar ||
-            restoreHealthConnect ||
-            restoreAndroidSettings ||
-            restoreWifiNetworks
+        val evaluation = evaluateRestorePermissionPreflight(
+            state = s,
+            hasRoot = hasRoot.value,
+            hasShizuku = shizukuAccessState.value == ShizukuAccessState.Granted,
+            hasAllFilesAccess = hasAllFilesAccess,
+            hasContactsPerm = hasContactsPerm,
+            hasCallLogsPerm = hasCallLogsPerm,
+            hasCalendarPerm = hasCalendarPerm,
+            isHealthConnectSupportedSdk = isHealthConnectSupportedSdk,
+            isHealthConnectSupportedEnv = isHealthConnectSupportedEnv,
+            stringFor = application::getString
+        )
+        val blockedItems = evaluation.blockedItems
+        val selectedApps = evaluation.selectedApps
+        val selectedCustomDirectories = evaluation.selectedCustomDirectories
+        val restoreContacts = evaluation.restoreContacts
+        val restoreCallLogs = evaluation.restoreCallLogs
+        val restoreMessages = evaluation.restoreMessages
+        val restoreCalendar = evaluation.restoreCalendar
+        val restoreHealthConnect = evaluation.restoreHealthConnect
+        val restoreAndroidSettings = evaluation.restoreAndroidSettings
+        val restoreWifiNetworks = evaluation.restoreWifiNetworks
+        val hasRunnableItems = evaluation.hasRunnableItems
 
         val hasUnconfirmedBlocked = confirmedBlockedItems == null ||
             blockedItems.any { it !in confirmedBlockedItems }
