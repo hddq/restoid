@@ -311,7 +311,12 @@ class PrivilegedBridgeImpl : IPrivilegedBridge.Stub() {
         }
         return try {
             val proc = runProcess(
-                listOf("cmd", "role", "add-role-holder", "--user", userId.toString(), ROLE_SMS, sanitized)
+                listOf(
+                    "cmd", "role", "add-role-holder",
+                    "--user", userId.toString(),
+                    ROLE_SMS, sanitized,
+                    ROLE_FLAG_DONT_KILL_APP
+                )
             )
             if (proc.exitCode != 0) {
                 val detail = (proc.stderr.ifBlank { proc.stdout }).trim()
@@ -334,7 +339,12 @@ class PrivilegedBridgeImpl : IPrivilegedBridge.Stub() {
         }
         return try {
             val proc = runProcess(
-                listOf("cmd", "role", "remove-role-holder", "--user", userId.toString(), ROLE_SMS, sanitized)
+                listOf(
+                    "cmd", "role", "remove-role-holder",
+                    "--user", userId.toString(),
+                    ROLE_SMS, sanitized,
+                    ROLE_FLAG_DONT_KILL_APP
+                )
             )
             if (proc.exitCode != 0) {
                 val detail = (proc.stderr.ifBlank { proc.stdout }).trim()
@@ -567,6 +577,9 @@ class PrivilegedBridgeImpl : IPrivilegedBridge.Stub() {
     companion object {
         private const val TAG = "PrivilegedBridge"
         private const val ROLE_SMS = "android.app.role.SMS"
+        // RoleManager.MANAGE_HOLDERS_FLAG_DONT_KILL_APP (0x1): prevents Android from killing
+        // Restoid's process when ROLE_SMS (and its auto-granted permissions) are revoked on swap-back.
+        private const val ROLE_FLAG_DONT_KILL_APP = "1"
         const val ERR_CANCELLED = "Operation cancelled"
 
         internal fun parseRoleHoldersOutput(output: String): List<String> =
