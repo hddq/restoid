@@ -6,6 +6,7 @@ import java.security.MessageDigest
 @Serializable
 data class MessagesBackupArchive(
     val version: Int = 1,
+    val countryIso: String? = null,
     val sms: List<BackedUpSmsEntry> = emptyList()
 )
 

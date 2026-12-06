@@ -28,6 +28,7 @@ class MessagesSerializationTest {
     fun `sms archive round-trips with full fields`() {
         val archive = MessagesBackupArchive(
             version = 1,
+            countryIso = "US",
             sms = listOf(
                 BackedUpSmsEntry(
                     address = "+1 555-123-4567",
@@ -139,6 +140,11 @@ class MessagesSerializationTest {
             "com.android.messaging",
             SmsRoleManager.parseBridgePackage("""{"ok":true,"packageName":"com.android.messaging"}""")
         )
+        assertEquals(
+            SmsRoleManager.BridgeRoleLookup(null),
+            SmsRoleManager.parseBridgeRoleLookup("""{"ok":true,"packageName":""}""")
+        )
+        assertNull(SmsRoleManager.parseBridgeRoleLookup("""{"ok":false,"error":"failed"}"""))
         assertNull(SmsRoleManager.parseBridgePackage("""{"ok":true,"packageName":""}"""))
         assertNull(SmsRoleManager.parseBridgePackage("""{"ok":false,"error":"failed"}"""))
     }

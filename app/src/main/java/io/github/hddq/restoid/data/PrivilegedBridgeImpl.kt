@@ -327,6 +327,29 @@ class PrivilegedBridgeImpl : IPrivilegedBridge.Stub() {
         }
     }
 
+    override fun removeDefaultSmsApp(userId: Int, packageName: String): String {
+        val sanitized = packageName.trim()
+        if (sanitized.isEmpty() || sanitized.any { it.isWhitespace() }) {
+            return errorJson("Invalid package name")
+        }
+        return try {
+            val proc = runProcess(
+                listOf("cmd", "role", "remove-role-holder", "--user", userId.toString(), ROLE_SMS, sanitized)
+            )
+            if (proc.exitCode != 0) {
+                val detail = (proc.stderr.ifBlank { proc.stdout }).trim()
+                Log.w(TAG, "Failed to remove default SMS app '$sanitized': $detail")
+                return errorJson(detail.ifEmpty { "exit code ${proc.exitCode}" })
+            }
+            JSONObject().apply {
+                put("ok", true)
+            }.toString()
+        } catch (t: Throwable) {
+            Log.e(TAG, "removeDefaultSmsApp failed", t)
+            errorJson(t.message ?: t.javaClass.simpleName)
+        }
+    }
+
     @Suppress("DEPRECATION")
     private fun exportWifiViaService(): Pair<List<WifiNetworkEntry>, Int>? {
         return runCatching {

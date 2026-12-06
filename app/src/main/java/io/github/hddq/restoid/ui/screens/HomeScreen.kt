@@ -109,8 +109,10 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
@@ -218,12 +220,13 @@ fun HomeScreen(
     val currentOnCheckStoragePermission by rememberUpdatedState(onCheckStoragePermission)
     val currentOnRefreshRepoTags by rememberUpdatedState(onRefreshRepoTags)
     var nowEpochMinute by remember { mutableLongStateOf(System.currentTimeMillis() / 60_000L) }
+    val activeOp = uiState.activeOperation
+    val isOperationActive = activeOp.isRunning || activeOp.stopRequested
+    val currentIsOperationActive by rememberUpdatedState(isOperationActive)
     val smsRoleManager = remember(context) { io.github.hddq.restoid.data.SmsRoleManager(context) }
     var isDefaultSmsApp by remember { mutableStateOf(smsRoleManager.isDefaultSmsApp()) }
     var previousDefaultSmsAppLabel by remember { mutableStateOf(smsRoleManager.getSavedPreviousDefaultSmsAppLabel()) }
-    var canAutoRestoreDefaultSms by remember {
-        mutableStateOf(smsRoleManager.canAutoSwapRole() && smsRoleManager.getSavedPreviousDefaultSmsPackage() != null)
-    }
+    var canAutoRestoreDefaultSms by remember { mutableStateOf(false) }
     var isRestoringDefaultSms by remember { mutableStateOf(false) }
 
     fun refreshDefaultSmsStatus() {
@@ -231,12 +234,21 @@ fun HomeScreen(
         isDefaultSmsApp = held
         if (held) {
             previousDefaultSmsAppLabel = smsRoleManager.getSavedPreviousDefaultSmsAppLabel()
-            canAutoRestoreDefaultSms = smsRoleManager.canAutoSwapRole() && smsRoleManager.getSavedPreviousDefaultSmsPackage() != null
         } else {
             previousDefaultSmsAppLabel = null
             canAutoRestoreDefaultSms = false
-            smsRoleManager.clearSavedPreviousDefaultSmsPackage()
-            application.notificationRepository.cancelDefaultSmsWarningNotification()
+            if (!currentIsOperationActive) {
+                smsRoleManager.clearSavedPreviousDefaultSmsPackage()
+                application.notificationRepository.cancelDefaultSmsWarningNotification()
+            }
+        }
+    }
+
+    LaunchedEffect(isDefaultSmsApp, previousDefaultSmsAppLabel) {
+        canAutoRestoreDefaultSms = if (isDefaultSmsApp && smsRoleManager.getSavedPreviousDefaultSmsPackage() != null) {
+            withContext(Dispatchers.IO) { smsRoleManager.canAutoSwapRole() }
+        } else {
+            false
         }
     }
 
@@ -264,8 +276,6 @@ fun HomeScreen(
             }
         }
     }
-    val activeOp = uiState.activeOperation
-    val isOperationActive = activeOp.isRunning || activeOp.stopRequested
     val isSelectionMode = uiState.selectedSnapshotIds.isNotEmpty()
     val hapticFeedback = LocalHapticFeedback.current
 
@@ -305,7 +315,8 @@ fun HomeScreen(
                     canAutoRestore = canAutoRestoreDefaultSms,
                     isRestoring = isRestoringDefaultSms,
                     onActionClick = {
-                        if (canAutoRestoreDefaultSms && !isRestoringDefaultSms) {
+                        if (isRestoringDefaultSms) return@DefaultSmsAppWarningBanner
+                        if (canAutoRestoreDefaultSms) {
                             isRestoringDefaultSms = true
                             coroutineScope.launch {
                                 val restored = smsRoleManager.restorePreviousDefaultSmsAppPrivileged()
@@ -873,6 +884,7 @@ private fun DefaultSmsAppWarningBanner(
 
     Card(
         onClick = onActionClick,
+        enabled = !isRestoring,
         modifier = modifier.fillMaxWidth(),
         shape = MaterialTheme.shapes.large,
         colors = CardDefaults.cardColors(

@@ -124,37 +124,53 @@ class SmsRoleManager(
             throw IllegalStateException("Restoid must be set as the default SMS app to restore messages.")
         }
         val userId = userIdProvider()
-        val previousPkg = runCatching {
+        val bridgeLookup = runCatching {
             bridgeClient.withBridge { bridge ->
-                parseBridgePackage(bridge.getDefaultSmsApp(userId))
+                parseBridgeRoleLookup(bridge.getDefaultSmsApp(userId))
             }
-        }.getOrNull()?.takeIf { it.isNotBlank() && it != context.packageName }
+        }.getOrNull()
+        val previousPkg = bridgeLookup?.packageName?.takeIf { it != context.packageName }
             ?: getCurrentDefaultSmsPackage()?.takeIf { it != context.packageName }
+        val hadNoPreviousHolder = bridgeLookup != null && bridgeLookup.packageName == null && previousPkg == null
 
         if (!previousPkg.isNullOrBlank()) {
             preferencesRepository.savePreviousDefaultSmsPackage(previousPkg)
         }
 
-        val acquired = bridgeClient.withBridge { bridge ->
-            parseBridgeOk(bridge.setDefaultSmsApp(userId, context.packageName))
-        }
-        if (!acquired && !isDefaultSmsApp()) {
-            throw IllegalStateException("Failed to temporarily set Restoid as default SMS app.")
-        }
-
         return try {
+            val acquired = withContext(NonCancellable) {
+                bridgeClient.withBridge { bridge ->
+                    parseBridgeOk(bridge.setDefaultSmsApp(userId, context.packageName))
+                }
+            }
+            if (!acquired && !isDefaultSmsApp()) {
+                throw IllegalStateException("Failed to temporarily set Restoid as default SMS app.")
+            }
             block()
         } finally {
             withContext(NonCancellable) {
-                val targetPkg = previousPkg ?: getSavedPreviousDefaultSmsPackage()
-                if (!targetPkg.isNullOrBlank()) {
-                    val swappedBack = runCatching {
-                        bridgeClient.withBridge { bridge ->
-                            parseBridgeOk(bridge.setDefaultSmsApp(userId, targetPkg))
-                        }
-                    }.onFailure { e ->
-                        Log.w(TAG, "Failed to swap default SMS app back to '$targetPkg'", e)
-                    }.getOrDefault(false)
+                if (!isDefaultSmsApp()) {
+                    // User or system already switched to another default SMS app; preserve their selection.
+                    clearSavedPreviousDefaultSmsPackage()
+                } else {
+                    val targetPkg = previousPkg ?: getSavedPreviousDefaultSmsPackage()
+                    val swappedBack = when {
+                        !targetPkg.isNullOrBlank() -> runCatching {
+                            bridgeClient.withBridge { bridge ->
+                                parseBridgeOk(bridge.setDefaultSmsApp(userId, targetPkg))
+                            }
+                        }.onFailure { e ->
+                            Log.w(TAG, "Failed to swap default SMS app back to '$targetPkg'", e)
+                        }.getOrDefault(false)
+                        hadNoPreviousHolder -> runCatching {
+                            bridgeClient.withBridge { bridge ->
+                                parseBridgeOk(bridge.removeDefaultSmsApp(userId, context.packageName))
+                            }
+                        }.onFailure { e ->
+                            Log.w(TAG, "Failed to remove temporary default SMS role", e)
+                        }.getOrDefault(false)
+                        else -> false
+                    }
                     if (swappedBack && !isDefaultSmsApp()) {
                         clearSavedPreviousDefaultSmsPackage()
                     }
@@ -163,6 +179,8 @@ class SmsRoleManager(
         }
     }
 
+    internal data class BridgeRoleLookup(val packageName: String?)
+
     companion object {
         private const val TAG = "SmsRoleManager"
 
@@ -170,10 +188,14 @@ class SmsRoleManager(
             Json.parseToJsonElement(rawJson).jsonObject["ok"]?.jsonPrimitive?.booleanOrNull == true
         }.getOrDefault(false)
 
-        internal fun parseBridgePackage(rawJson: String): String? = runCatching {
+        internal fun parseBridgeRoleLookup(rawJson: String): BridgeRoleLookup? = runCatching {
             val obj = Json.parseToJsonElement(rawJson).jsonObject
             if (obj["ok"]?.jsonPrimitive?.booleanOrNull != true) return@runCatching null
-            obj["packageName"]?.jsonPrimitive?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() }
+            val pkg = obj["packageName"]?.jsonPrimitive?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() }
+            BridgeRoleLookup(pkg)
         }.getOrNull()
+
+        internal fun parseBridgePackage(rawJson: String): String? =
+            parseBridgeRoleLookup(rawJson)?.packageName
     }
 }

@@ -32,6 +32,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -72,6 +73,8 @@ fun OperationProgressScreen(
     var isDefaultSmsApp by remember { mutableStateOf(smsRoleManager.isDefaultSmsApp()) }
     var previousDefaultSmsAppLabel by remember { mutableStateOf(smsRoleManager.getSavedPreviousDefaultSmsAppLabel()) }
 
+    val currentIsRunning by rememberUpdatedState(state.isRunning)
+
     fun refreshDefaultSmsStatus() {
         val held = smsRoleManager.isDefaultSmsApp()
         isDefaultSmsApp = held
@@ -79,8 +82,10 @@ fun OperationProgressScreen(
             previousDefaultSmsAppLabel = smsRoleManager.getSavedPreviousDefaultSmsAppLabel()
         } else {
             previousDefaultSmsAppLabel = null
-            smsRoleManager.clearSavedPreviousDefaultSmsPackage()
-            application.notificationRepository.cancelDefaultSmsWarningNotification()
+            if (!currentIsRunning) {
+                smsRoleManager.clearSavedPreviousDefaultSmsPackage()
+                application.notificationRepository.cancelDefaultSmsWarningNotification()
+            }
         }
     }
 
