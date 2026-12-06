@@ -1171,7 +1171,7 @@ class MainActivity : FragmentActivity() {
                                             ExtendedFloatingActionButton(
                                                 onClick = { viewModel.startRestore() },
                                                 modifier = Modifier.animateFloatingActionButton(
-                                                    visible = !uiState.isRestoring,
+                                                    visible = !uiState.isRestoring && !uiState.isLoading,
                                                     alignment = Alignment.BottomEnd
                                                 ),
                                                 icon = { Icon(Icons.Outlined.Restore, contentDescription = stringResource(R.string.fab_start_restore)) },

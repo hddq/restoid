@@ -141,7 +141,7 @@ data class RestoreUiState(
     val appRestoreTypes: Map<String, RestoreTypes> = emptyMap(),
     val allowDowngrade: Boolean = false,
     val restoreInstallSource: Boolean = true,
-    val restoreAppsEnabled: Boolean = true,
+    val restoreAppsEnabled: Boolean = false,
     val restoreCustomDirectoriesEnabled: Boolean = false,
     val restoreDeviceDataEnabled: Boolean = false,
     val restoreContactsEnabled: Boolean = false,
@@ -163,6 +163,15 @@ data class RestoreUiState(
     val healthConnectMetadata: HealthConnectBackupMetadata? get() = metadata?.deviceData?.healthConnect
     val androidSettingsMetadata: AndroidSettingsBackupMetadata? get() = metadata?.deviceData?.androidSettings
     val wifiNetworksMetadata: WifiNetworksBackupMetadata? get() = metadata?.deviceData?.wifiNetworks
+    val hasAppsInSnapshot: Boolean get() = backupDetails.isNotEmpty()
+    val hasCustomDirectoriesInSnapshot: Boolean get() = customDirectories.isNotEmpty()
+    val hasDeviceDataInSnapshot: Boolean get() = contactsMetadata != null ||
+        callLogsMetadata != null ||
+        messagesMetadata != null ||
+        calendarMetadata != null ||
+        healthConnectMetadata != null ||
+        androidSettingsMetadata != null ||
+        wifiNetworksMetadata != null
 }
 
 class RestoreViewModel(
@@ -350,11 +359,13 @@ class RestoreViewModel(
         }
 
         val deviceData = metadata?.deviceData
-        val isHealthConnectSupported = io.github.hddq.restoid.data.HealthConnectBackupRepository.isSupportedEnvironment()
-        val hasPrivilegedAccess = hasRoot.value || shizukuAccessState.value == ShizukuAccessState.Granted
-        val healthConnectEnabled = deviceData?.healthConnect != null && hasPrivilegedAccess && isHealthConnectSupported
-        val androidSettingsEnabled = deviceData?.androidSettings != null && hasPrivilegedAccess
-        val wifiNetworksEnabled = deviceData?.wifiNetworks != null && hasPrivilegedAccess
+        val hasContacts = deviceData?.contacts != null
+        val hasCallLogs = deviceData?.callLogs != null
+        val hasMessages = deviceData?.messages != null
+        val hasCalendar = deviceData?.calendar != null
+        val hasHealthConnect = deviceData?.healthConnect != null
+        val hasAndroidSettings = deviceData?.androidSettings != null
+        val hasWifiNetworks = deviceData?.wifiNetworks != null
         val customDirectories = metadata?.customDirectories.orEmpty().mapValues { true }
         _uiState.update { state ->
             state.copy(
@@ -364,24 +375,24 @@ class RestoreViewModel(
                     detail.appInfo.packageName to (state.appRestoreTypes[detail.appInfo.packageName] ?: state.restoreTypes)
                 },
                 customDirectories = customDirectories,
-                restoreAppsEnabled = details.isNotEmpty() && hasRoot.value,
-                restoreCustomDirectoriesEnabled = state.restoreCustomDirectoriesEnabled || customDirectories.isNotEmpty(),
-                restoreContactsEnabled = deviceData?.contacts != null,
-                restoreCallLogsEnabled = deviceData?.callLogs != null,
-                restoreMessagesEnabled = deviceData?.messages != null,
-                restoreCalendarEnabled = deviceData?.calendar != null,
-                restoreHealthConnectEnabled = healthConnectEnabled,
-                restoreAndroidSettingsEnabled = androidSettingsEnabled,
-                restoreWifiNetworksEnabled = wifiNetworksEnabled,
+                restoreAppsEnabled = details.isNotEmpty(),
+                restoreCustomDirectoriesEnabled = customDirectories.isNotEmpty(),
+                restoreContactsEnabled = hasContacts,
+                restoreCallLogsEnabled = hasCallLogs,
+                restoreMessagesEnabled = hasMessages,
+                restoreCalendarEnabled = hasCalendar,
+                restoreHealthConnectEnabled = hasHealthConnect,
+                restoreAndroidSettingsEnabled = hasAndroidSettings,
+                restoreWifiNetworksEnabled = hasWifiNetworks,
                 selectAllSettingsCategories = true,
                 selectedSettingsCategoryKeys = emptySet(),
-                restoreDeviceDataEnabled = deviceData?.contacts != null ||
-                    deviceData?.callLogs != null ||
-                    deviceData?.messages != null ||
-                    deviceData?.calendar != null ||
-                    healthConnectEnabled ||
-                    androidSettingsEnabled ||
-                    wifiNetworksEnabled
+                restoreDeviceDataEnabled = hasContacts ||
+                    hasCallLogs ||
+                    hasMessages ||
+                    hasCalendar ||
+                    hasHealthConnect ||
+                    hasAndroidSettings ||
+                    hasWifiNetworks
             )
         }
         contactAccountsLoader.reset(metadata)
@@ -392,9 +403,15 @@ class RestoreViewModel(
         if (it.sortOrder == order) it else it.copy(sortOrder = order, backupDetails = sortBackupDetails(it.backupDetails, order))
     }
 
-    fun setRestoreAppsEnabled(enabled: Boolean) = _uiState.update { it.copy(restoreAppsEnabled = enabled) }
-    fun setRestoreCustomDirectoriesEnabled(enabled: Boolean) = _uiState.update { it.copy(restoreCustomDirectoriesEnabled = enabled) }
-    fun setRestoreDeviceDataEnabled(enabled: Boolean) = _uiState.update { it.copy(restoreDeviceDataEnabled = enabled) }
+    fun setRestoreAppsEnabled(enabled: Boolean) = _uiState.update {
+        it.copy(restoreAppsEnabled = enabled && it.hasAppsInSnapshot)
+    }
+    fun setRestoreCustomDirectoriesEnabled(enabled: Boolean) = _uiState.update {
+        it.copy(restoreCustomDirectoriesEnabled = enabled && it.hasCustomDirectoriesInSnapshot)
+    }
+    fun setRestoreDeviceDataEnabled(enabled: Boolean) = _uiState.update {
+        it.copy(restoreDeviceDataEnabled = enabled && it.hasDeviceDataInSnapshot)
+    }
     fun setRestoreContactsEnabled(enabled: Boolean) = _uiState.update { it.copy(restoreContactsEnabled = enabled) }
     fun setRestoreCallLogsEnabled(enabled: Boolean) = _uiState.update { it.copy(restoreCallLogsEnabled = enabled) }
     fun setRestoreMessagesEnabled(enabled: Boolean) = _uiState.update { it.copy(restoreMessagesEnabled = enabled) }
