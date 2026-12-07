@@ -248,6 +248,7 @@
     <string name="backup_app_excluded_count">%1$d excluded</string>
     <string name="backup_app_exclusions_title">Excluded files &amp; folders</string>
     <string name="backup_app_exclusions_desc">Skip specific files or folders inside this app\'s data, such as downloaded media.</string>
+    <string name="app_exclusion_outside_app_roots">Path must be inside this app\'s data folders.</string>
     <string name="action_exclude_subfolder">Exclude subfolder…</string>
     <string name="warning_exclusion_conflict_header">Some exclusions may exclude files from app backups:</string>
     <string name="warning_exclusion_conflict_show_more">Show %1$d more…</string>

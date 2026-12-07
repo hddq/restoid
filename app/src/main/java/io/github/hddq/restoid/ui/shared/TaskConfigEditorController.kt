@@ -326,6 +326,23 @@ fun TaskConfigEditorState.toRunTasksConfig(): RunTasksConfig {
     )
 }
 
+internal fun isPathWithinAppRoots(
+    path: String,
+    packageName: String,
+    userId: Int = runCatching { DeviceUtils.currentUserId() }.getOrDefault(0)
+): Boolean {
+    val normalized = (StorageUtils.resolveCustomDirectoryPath(path) ?: path).trimEnd('/')
+    if (normalized.isEmpty()) return false
+    val allowedRoots = listOf(
+        "/data/user/$userId/$packageName",
+        "/data/user_de/$userId/$packageName",
+        "/storage/emulated/$userId/Android/data/$packageName",
+        "/storage/emulated/$userId/Android/obb/$packageName",
+        "/storage/emulated/$userId/Android/media/$packageName"
+    )
+    return allowedRoots.any { root -> normalized == root || normalized.startsWith("$root/") }
+}
+
 internal fun resolveEditorAppBackupTypes(
     apps: List<AppInfo>,
     defaultBackupTypes: BackupTypes,
@@ -971,6 +988,14 @@ class TaskConfigEditorController(
 
     fun addAppExcludedPath(packageName: String, uriString: String) {
         val canonicalPath = StorageUtils.resolveCustomDirectoryPath(uriString) ?: uriString
+        if (!isPathWithinAppRoots(canonicalPath, packageName)) {
+            Toast.makeText(
+                application,
+                application.getString(R.string.app_exclusion_outside_app_roots),
+                Toast.LENGTH_LONG
+            ).show()
+            return
+        }
         val newKey = StorageUtils.resolveCustomDirectoryKey(canonicalPath)
         val existing = readState().appExcludedPaths[packageName].orEmpty()
         if (existing.any { StorageUtils.resolveCustomDirectoryKey(it.uri) == newKey }) {

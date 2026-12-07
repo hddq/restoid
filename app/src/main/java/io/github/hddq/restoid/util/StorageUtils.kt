@@ -76,15 +76,26 @@ object StorageUtils {
         return if (collapsed == "/") "/" else collapsed.trimEnd('/')
     }
 
+    private fun primaryExternalStoragePath(userId: Int): String =
+        runCatching { Environment.getExternalStorageDirectory()?.absolutePath?.trimEnd('/') }
+            .getOrNull()
+            .takeUnless { it.isNullOrEmpty() }
+            ?: "/storage/emulated/$userId"
+
     /**
-     * Canonicalizes common Android storage symlinks so paths match the canonical
-     * paths used by restic app backups (e.g. `/data/data/...` -> `/data/user/0/...`).
+     * Canonicalizes common Android storage symlinks against the current user's storage so paths
+     * match the canonical paths used by restic backups (e.g. `/data/data/...` -> `/data/user/<id>/...`,
+     * `/sdcard/...` -> `/storage/emulated/<id>/...`).
      */
-    fun canonicalizeAndroidPath(path: String): String = when {
-        path == "/data/data" -> "/data/user/0"
-        path.startsWith("/data/data/") -> "/data/user/0/${path.removePrefix("/data/data/")}"
-        path == "/sdcard" -> "/storage/emulated/0"
-        path.startsWith("/sdcard/") -> "/storage/emulated/0/${path.removePrefix("/sdcard/")}"
+    fun canonicalizeAndroidPath(
+        path: String,
+        userId: Int = runCatching { DeviceUtils.currentUserId() }.getOrDefault(0),
+        primaryStoragePath: String = primaryExternalStoragePath(userId)
+    ): String = when {
+        path == "/data/data" -> "/data/user/$userId"
+        path.startsWith("/data/data/") -> "/data/user/$userId/${path.removePrefix("/data/data/")}"
+        path == "/sdcard" -> primaryStoragePath
+        path.startsWith("/sdcard/") -> "$primaryStoragePath/${path.removePrefix("/sdcard/")}"
         else -> path
     }
 

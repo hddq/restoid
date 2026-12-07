@@ -153,6 +153,7 @@ fun FolderPickerSheet(
     var newFolderError by remember { mutableStateOf<String?>(null) }
 
     val invalidPathMsg = stringResource(R.string.custom_directories_typed_path_invalid)
+    val outsideAppRootsMsg = stringResource(R.string.app_exclusion_outside_app_roots)
     val notFoundTemplate = stringResource(R.string.custom_directories_typed_path_not_found)
     val createFailedMsg = stringResource(R.string.folder_browser_create_failed)
 
@@ -246,8 +247,15 @@ fun FolderPickerSheet(
 
     val navigateToManualPath: () -> Unit = {
         val normalized = StorageUtils.normalizeDirectoryPath(manualPathInput)
+            ?.let(StorageUtils::canonicalizeAndroidPath)
+        val outsideCustomRoots = normalized != null && customRoots != null && customRoots.none { root ->
+            val r = root.path.trimEnd('/')
+            normalized == r || normalized.startsWith("$r/")
+        }
         if (normalized == null) {
             manualPathError = invalidPathMsg
+        } else if (outsideCustomRoots) {
+            manualPathError = outsideAppRootsMsg
         } else {
             scope.launch {
                 val pathType = withContext(Dispatchers.IO) {

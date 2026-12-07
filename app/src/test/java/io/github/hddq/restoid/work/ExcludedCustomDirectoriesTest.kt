@@ -7,6 +7,7 @@ import android.graphics.drawable.Drawable
 import io.github.hddq.restoid.model.AppInfo
 import io.github.hddq.restoid.model.CustomDirectory
 import io.github.hddq.restoid.ui.shared.TaskConfigEditorState
+import io.github.hddq.restoid.ui.shared.isPathWithinAppRoots
 import io.github.hddq.restoid.ui.shared.toRunTasksConfig
 import io.github.hddq.restoid.ui.shared.withAppliedRunTasksConfig
 import io.github.hddq.restoid.util.StorageUtils
@@ -15,6 +16,7 @@ import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -338,6 +340,37 @@ class ExcludedCustomDirectoriesTest {
         assertEquals(
             "/sdcard2/foo",
             StorageUtils.canonicalizeAndroidPath("/sdcard2/foo")
+        )
+        assertEquals(
+            "/storage/emulated/10/Download",
+            StorageUtils.canonicalizeAndroidPath("/sdcard/Download", userId = 10, primaryStoragePath = "/storage/emulated/10")
+        )
+        assertEquals(
+            "/data/user/10/paige.navic/files",
+            StorageUtils.canonicalizeAndroidPath("/data/data/paige.navic/files", userId = 10, primaryStoragePath = "/storage/emulated/10")
+        )
+    }
+
+    @Test
+    fun isPathWithinAppRoots_rejectsPathsOutsideApp() {
+        assertTrue(isPathWithinAppRoots("/data/user/0/paige.navic/files/downloads", "paige.navic", userId = 0))
+        assertTrue(isPathWithinAppRoots("/storage/emulated/0/Android/media/paige.navic/cache", "paige.navic", userId = 0))
+        assertFalse(isPathWithinAppRoots("/data/user/0", "paige.navic", userId = 0))
+        assertFalse(isPathWithinAppRoots("/data/user/0/paige.navic.other/files", "paige.navic", userId = 0))
+        assertFalse(isPathWithinAppRoots("/storage/emulated/0/Download", "paige.navic", userId = 0))
+    }
+
+    @Test
+    fun filterActiveAppExclusions_limitsToEnabledAppDataPaths() {
+        val enabledPaths = listOf("/data/user/0/paige.navic")
+        val savedExclusions = listOf(
+            "/data/user/0/paige.navic/files/downloads",
+            "/storage/emulated/0/Android/media/paige.navic/cache", // media disabled
+            "/data/user/0" // outside app
+        )
+        assertEquals(
+            listOf("/data/user/0/paige.navic/files/downloads"),
+            filterActiveAppExclusions(savedExclusions, enabledPaths)
         )
     }
 }
