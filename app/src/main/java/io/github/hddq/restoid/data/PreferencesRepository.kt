@@ -149,6 +149,22 @@ class PreferencesRepository(private val context: Context) {
         }
     }
 
+    fun saveRunTasksAppExcludedPaths(paths: Map<String, List<io.github.hddq.restoid.model.CustomDirectory>>) {
+        val cleaned = paths.filterValues { it.isNotEmpty() }
+        prefs.edit()
+            .putString("runtasks_app_excluded_paths", LenientJson.encodeToString(cleaned))
+            .apply()
+    }
+
+    fun loadRunTasksAppExcludedPaths(): Map<String, List<io.github.hddq.restoid.model.CustomDirectory>> {
+        val serialized = prefs.getString("runtasks_app_excluded_paths", null) ?: return emptyMap()
+        return try {
+            LenientJson.decodeFromString<Map<String, List<io.github.hddq.restoid.model.CustomDirectory>>>(serialized)
+        } catch (e: Exception) {
+            emptyMap()
+        }
+    }
+
     fun saveRunTasksLastPresetId(repoId: String, presetId: String?) {
         val key = "runtasks_last_preset_id_$repoId"
         prefs.edit().apply {

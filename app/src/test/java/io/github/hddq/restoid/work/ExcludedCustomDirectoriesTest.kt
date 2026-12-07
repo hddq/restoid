@@ -5,6 +5,11 @@ import android.graphics.ColorFilter
 import android.graphics.PixelFormat
 import android.graphics.drawable.Drawable
 import io.github.hddq.restoid.model.AppInfo
+import io.github.hddq.restoid.model.CustomDirectory
+import io.github.hddq.restoid.ui.shared.TaskConfigEditorState
+import io.github.hddq.restoid.ui.shared.toRunTasksConfig
+import io.github.hddq.restoid.ui.shared.withAppliedRunTasksConfig
+import io.github.hddq.restoid.util.StorageUtils
 import io.github.hddq.restoid.util.buildResticExcludeFlags
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.encodeToString
@@ -250,5 +255,89 @@ class ExcludedCustomDirectoriesTest {
         )
         assertEquals(1, conflicts.size)
         assertEquals("/data/user/0/com.example.app/cache", conflicts.first().conflictingPath)
+    }
+
+    @Test
+    fun appExcludedPaths_serializesAndDefaultsToEmptyForLegacyJson() {
+        val config = RunTasksConfig(
+            backupEnabled = true,
+            appExcludedPaths = mapOf("paige.navic" to listOf("/data/user/0/paige.navic/files/downloads"))
+        )
+        val roundTripped = json.decodeFromString<RunTasksConfig>(json.encodeToString(config))
+        assertEquals(
+            mapOf("paige.navic" to listOf("/data/user/0/paige.navic/files/downloads")),
+            roundTripped.appExcludedPaths
+        )
+
+        val legacyJson = """{"backupEnabled": true}"""
+        val fromLegacy = json.decodeFromString<RunTasksConfig>(legacyJson)
+        assertTrue(fromLegacy.appExcludedPaths.isEmpty())
+    }
+
+    @Test
+    fun appExcludedPaths_areIndependentFromCustomDirectoriesAndDoNotTriggerConflicts() {
+        val navic = createTestApp(packageName = "paige.navic", name = "Navic")
+        val state = TaskConfigEditorState(
+            backupEnabled = true,
+            customDirectoriesBackupEnabled = false,
+            appExcludedPaths = mapOf(
+                "paige.navic" to listOf(
+                    CustomDirectory("/data/user/0/paige.navic/files/downloads", true),
+                    CustomDirectory("/data/user/0/paige.navic/files/tmp", false)
+                )
+            ),
+            excludedCustomDirectories = listOf(
+                CustomDirectory("/storage/emulated/0/DCIM/Camera2", true)
+            )
+        )
+
+        val config = state.toRunTasksConfig()
+        assertEquals(
+            mapOf("paige.navic" to listOf("/data/user/0/paige.navic/files/downloads")),
+            config.appExcludedPaths
+        )
+        assertTrue(config.excludedCustomDirectories.isEmpty())
+
+        val restored = TaskConfigEditorState().withAppliedRunTasksConfig(config)
+        assertEquals(false, restored.customDirectoriesBackupEnabled)
+        assertTrue(restored.excludedCustomDirectories.isEmpty())
+        assertEquals(
+            mapOf("paige.navic" to listOf(CustomDirectory("/data/user/0/paige.navic/files/downloads", true))),
+            restored.appExcludedPaths
+        )
+
+        val workRequest = config.toWorkRequest(repositoryKey = "local:/repo")
+        val backupRequest = BackupWorkRequest(
+            repositoryKey = workRequest.repositoryKey,
+            backupTypes = BackupTypeSelection(data = true),
+            selectedPackageNames = listOf(navic.packageName),
+            appExcludedPaths = workRequest.appExcludedPaths,
+            excludedCustomDirectories = workRequest.excludedCustomDirectories
+        )
+        assertTrue(findConflictingExclusions(listOf(navic), backupRequest, currentUserId = 0).isEmpty())
+    }
+
+    @Test
+    fun canonicalizeAndroidPath_normalizesDataAndSdcardSymlinksOnly() {
+        assertEquals(
+            "/data/user/0/paige.navic/files/downloads",
+            StorageUtils.canonicalizeAndroidPath("/data/data/paige.navic/files/downloads")
+        )
+        assertEquals(
+            "/data/user/0",
+            StorageUtils.canonicalizeAndroidPath("/data/data")
+        )
+        assertEquals(
+            "/storage/emulated/0/Android/data/paige.navic/files",
+            StorageUtils.canonicalizeAndroidPath("/sdcard/Android/data/paige.navic/files")
+        )
+        assertEquals(
+            "/data/database/foo",
+            StorageUtils.canonicalizeAndroidPath("/data/database/foo")
+        )
+        assertEquals(
+            "/sdcard2/foo",
+            StorageUtils.canonicalizeAndroidPath("/sdcard2/foo")
+        )
     }
 }

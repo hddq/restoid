@@ -50,6 +50,7 @@ data class TaskConfigEditorState(
     val excludedPackageNames: Set<String> = emptySet(),
     val backupTypes: BackupTypes = BackupTypes(),
     val appBackupTypes: Map<String, BackupTypes> = emptyMap(),
+    val appExcludedPaths: Map<String, List<CustomDirectory>> = emptyMap(),
     val maintenance: MaintenanceConfig = MaintenanceConfig(),
     val customDirectoriesBackupEnabled: Boolean = false,
     val deviceDataBackupEnabled: Boolean = false,
@@ -202,6 +203,7 @@ fun inspectTaskExecutionPermissions(
             selectAllApps = config.selectAllApps && !appsBlocked,
             excludedPackageNames = if (appsBlocked) emptyList() else config.excludedPackageNames,
             appBackupTypes = if (appsBlocked) emptyMap() else config.appBackupTypes,
+            appExcludedPaths = if (appsBlocked) emptyMap() else config.appExcludedPaths,
             customDirectories = if (customDirsBlocked) emptyList() else config.customDirectories,
             excludedCustomDirectories = if (customDirsBlocked) emptyList() else config.excludedCustomDirectories,
             deviceData = config.deviceData.copy(
@@ -274,6 +276,13 @@ fun TaskConfigEditorState.toRunTasksConfig(): RunTasksConfig {
             }
         }
     }
+    val selectedAppExcludedPaths = if (actualBackupEnabled) {
+        appExcludedPaths
+            .mapValues { (_, entries) -> entries.filter { it.isSelected }.map { it.uri } }
+            .filterValues { it.isNotEmpty() }
+    } else {
+        emptyMap()
+    }
     return RunTasksConfig(
         backupEnabled = actualBackupEnabled,
         backupTypes = defaultSelection,
@@ -281,6 +290,7 @@ fun TaskConfigEditorState.toRunTasksConfig(): RunTasksConfig {
         selectAllApps = effectiveSelectAllApps,
         excludedPackageNames = effectiveExcluded,
         appBackupTypes = selectedAppTypes,
+        appExcludedPaths = selectedAppExcludedPaths,
         customDirectories = if (customDirectoriesBackupEnabled) customDirectories.filter { it.isSelected }.map { it.uri } else emptyList(),
         excludedCustomDirectories = if (customDirectoriesBackupEnabled) excludedCustomDirectories.filter { it.isSelected }.map { it.uri } else emptyList(),
         deviceData = DeviceDataBackupSelection(
@@ -375,6 +385,9 @@ fun TaskConfigEditorState.withAppliedRunTasksConfig(
         excludedPackageNames = excludedPkgSet,
         backupTypes = defaultTypes,
         appBackupTypes = updatedAppBackupTypes,
+        appExcludedPaths = config.appExcludedPaths
+            .mapValues { (_, paths) -> paths.map { CustomDirectory(it, true) } }
+            .filterValues { it.isNotEmpty() },
         maintenance = MaintenanceConfig(
             unlockRepo = config.unlockRepo,
             forgetSnapshots = config.forgetSnapshots,
@@ -421,6 +434,7 @@ fun hasTaskConfigChanges(
         current.excludedPackageNames != initial.excludedPackageNames ||
         current.backupTypes != initial.backupTypes ||
         current.appBackupTypes != initial.appBackupTypes ||
+        current.appExcludedPaths != initial.appExcludedPaths ||
         current.apps.associate { it.packageName to it.isSelected } != initial.apps.associate { it.packageName to it.isSelected } ||
         current.maintenance != initial.maintenance ||
         current.customDirectoriesBackupEnabled != initial.customDirectoriesBackupEnabled ||
@@ -952,6 +966,51 @@ class TaskConfigEditorController(
             recomputeConflicts(
                 state.copy(excludedCustomDirectories = state.excludedCustomDirectories.filter { it.uri != uriString })
             )
+        }
+    }
+
+    fun addAppExcludedPath(packageName: String, uriString: String) {
+        val canonicalPath = StorageUtils.resolveCustomDirectoryPath(uriString) ?: uriString
+        val newKey = StorageUtils.resolveCustomDirectoryKey(canonicalPath)
+        val existing = readState().appExcludedPaths[packageName].orEmpty()
+        if (existing.any { StorageUtils.resolveCustomDirectoryKey(it.uri) == newKey }) {
+            Toast.makeText(
+                application,
+                application.getString(R.string.custom_directories_already_added),
+                Toast.LENGTH_LONG
+            ).show()
+            return
+        }
+        mutateConfig { state ->
+            val current = state.appExcludedPaths[packageName].orEmpty()
+            state.copy(
+                appExcludedPaths = state.appExcludedPaths + (packageName to (current + CustomDirectory(canonicalPath, true)))
+            )
+        }
+    }
+
+    fun toggleAppExcludedPath(packageName: String, uriString: String) {
+        mutateConfig { state ->
+            val current = state.appExcludedPaths[packageName].orEmpty()
+            if (current.isEmpty()) return@mutateConfig state
+            val updated = current.map {
+                if (it.uri == uriString) it.copy(isSelected = !it.isSelected) else it
+            }
+            state.copy(appExcludedPaths = state.appExcludedPaths + (packageName to updated))
+        }
+    }
+
+    fun removeAppExcludedPath(packageName: String, uriString: String) {
+        mutateConfig { state ->
+            val current = state.appExcludedPaths[packageName].orEmpty()
+            if (current.isEmpty()) return@mutateConfig state
+            val updated = current.filter { it.uri != uriString }
+            val updatedMap = if (updated.isEmpty()) {
+                state.appExcludedPaths - packageName
+            } else {
+                state.appExcludedPaths + (packageName to updated)
+            }
+            state.copy(appExcludedPaths = updatedMap)
         }
     }
 

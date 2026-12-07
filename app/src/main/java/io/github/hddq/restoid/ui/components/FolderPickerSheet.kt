@@ -113,12 +113,14 @@ fun FolderPickerSheet(
     initialPath: String? = null,
     allowSystemPaths: Boolean = false,
     allowFiles: Boolean = false,
+    customRoots: List<StorageVolumeItem>? = null,
     onSelectPath: (String) -> Unit,
     onDismissRequest: () -> Unit
 ) {
     val scope = rememberCoroutineScope()
 
     var storageVolumes by remember { mutableStateOf<List<StorageVolumeItem>>(emptyList()) }
+    var hasLoadedVolumes by remember { mutableStateOf(false) }
     val normalizedInitial = remember(initialPath) {
         initialPath
             ?.let { StorageUtils.resolveCustomDirectoryPath(it) }
@@ -154,17 +156,22 @@ fun FolderPickerSheet(
     val notFoundTemplate = stringResource(R.string.custom_directories_typed_path_not_found)
     val createFailedMsg = stringResource(R.string.folder_browser_create_failed)
 
-    LaunchedEffect(Unit) {
+    LaunchedEffect(customRoots) {
         val loadedVolumes = withContext(Dispatchers.IO) {
-            StorageUtils.listStorageVolumes().let { volumes ->
-                if (allowSystemPaths && runCatching { Shell.getShell().isRoot }.getOrDefault(false)) {
-                    listOf(StorageVolumeItem(path = "/", name = "", isPrimary = false)) + volumes
-                } else {
-                    volumes
+            if (customRoots != null) {
+                customRoots.filter { StorageUtils.isDirectoryPath(it.path) }
+            } else {
+                StorageUtils.listStorageVolumes().let { volumes ->
+                    if (allowSystemPaths && runCatching { Shell.getShell().isRoot }.getOrDefault(false)) {
+                        listOf(StorageVolumeItem(path = "/", name = "", isPrimary = false)) + volumes
+                    } else {
+                        volumes
+                    }
                 }
             }
         }
         storageVolumes = loadedVolumes
+        hasLoadedVolumes = true
 
         val resolvedRootInitial = if (normalizedInitial == null && initialPath != null && allowSystemPaths) {
             withContext(Dispatchers.IO) {
@@ -191,17 +198,19 @@ fun FolderPickerSheet(
             } else if (loadedVolumes.isNotEmpty()) {
                 targetPath = loadedVolumes.first().path
                 targetAtRoots = true
+            } else if (customRoots != null) {
+                targetAtRoots = true
             }
         }
     }
 
-    LaunchedEffect(targetPath, showHidden, targetAtRoots, refreshTrigger, storageVolumes) {
+    LaunchedEffect(targetPath, showHidden, targetAtRoots, refreshTrigger, storageVolumes, hasLoadedVolumes) {
         if (targetAtRoots) {
             viewState = FolderBrowserViewState(
                 atRoots = true,
                 path = targetPath,
                 entries = emptyList(),
-                isLoading = storageVolumes.isEmpty(),
+                isLoading = !hasLoadedVolumes,
                 depth = 0
             )
             return@LaunchedEffect
@@ -270,7 +279,11 @@ fun FolderPickerSheet(
     val isAtStorageRoot = storageVolumes.any { it.path == currentPath }
     val parentPath = remember(currentPath) { File(currentPath).parent }
     val upGoesToRoots = isAtStorageRoot || parentPath == null
-    val canNavigateUp = !atRoots && (!upGoesToRoots || storageVolumes.isNotEmpty())
+    val canNavigateUp = !atRoots && (
+        !upGoesToRoots ||
+            (customRoots == null && storageVolumes.isNotEmpty()) ||
+            storageVolumes.size > 1
+        )
 
     val navigateUp: () -> Unit = {
         if (upGoesToRoots) {
@@ -428,42 +441,54 @@ fun FolderPickerSheet(
                     }
 
                     state.atRoots -> {
-                        LazyColumn(
-                            modifier = Modifier.fillMaxSize(),
-                            contentPadding = listContentPadding,
-                            verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)
-                        ) {
-                            itemsIndexed(storageVolumes, key = { _, item -> item.path }) { index, volume ->
-                                SegmentedListItem(
-                                    onClick = {
-                                        targetPath = volume.path
-                                        targetAtRoots = false
-                                    },
-                                    shapes = ListItemDefaults.segmentedShapes(index = index, count = storageVolumes.size),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    colors = expressiveListItemColors(),
-                                    leadingContent = {
-                                        Icon(
-                                            imageVector = when {
-                                                volume.isPrimary -> Icons.Outlined.Smartphone
-                                                volume.path == "/" -> Icons.Outlined.Folder
-                                                else -> Icons.Outlined.SdStorage
-                                            },
-                                            contentDescription = null,
-                                            tint = MaterialTheme.colorScheme.primary
-                                        )
-                                    },
-                                    supportingContent = { Text(volume.path) },
-                                    content = {
-                                        Text(
-                                            when {
-                                                volume.isPrimary -> stringResource(R.string.folder_browser_internal_storage)
-                                                volume.path == "/" -> stringResource(R.string.folder_browser_system_root)
-                                                else -> stringResource(R.string.folder_browser_external_storage, volume.name)
-                                            }
-                                        )
-                                    }
-                                )
+                        if (storageVolumes.isEmpty()) {
+                            ExpressiveEmptyState(
+                                icon = Icons.Outlined.Folder,
+                                title = stringResource(R.string.folder_browser_empty),
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .padding(vertical = 48.dp)
+                            )
+                        } else {
+                            LazyColumn(
+                                modifier = Modifier.fillMaxSize(),
+                                contentPadding = listContentPadding,
+                                verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)
+                            ) {
+                                itemsIndexed(storageVolumes, key = { _, item -> item.path }) { index, volume ->
+                                    SegmentedListItem(
+                                        onClick = {
+                                            targetPath = volume.path
+                                            targetAtRoots = false
+                                        },
+                                        shapes = ListItemDefaults.segmentedShapes(index = index, count = storageVolumes.size),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        colors = expressiveListItemColors(),
+                                        leadingContent = {
+                                            Icon(
+                                                imageVector = when {
+                                                    customRoots != null -> Icons.Outlined.Folder
+                                                    volume.isPrimary -> Icons.Outlined.Smartphone
+                                                    volume.path == "/" -> Icons.Outlined.Folder
+                                                    else -> Icons.Outlined.SdStorage
+                                                },
+                                                contentDescription = null,
+                                                tint = MaterialTheme.colorScheme.primary
+                                            )
+                                        },
+                                        supportingContent = { Text(volume.path) },
+                                        content = {
+                                            Text(
+                                                when {
+                                                    customRoots != null -> volume.name
+                                                    volume.isPrimary -> stringResource(R.string.folder_browser_internal_storage)
+                                                    volume.path == "/" -> stringResource(R.string.folder_browser_system_root)
+                                                    else -> stringResource(R.string.folder_browser_external_storage, volume.name)
+                                                }
+                                            )
+                                        }
+                                    )
+                                }
                             }
                         }
                     }

@@ -162,6 +162,7 @@ class BackupOperationRunner(
                 selectedApps,
                 request.backupTypes,
                 request.appBackupTypes,
+                request.appExcludedPaths,
                 request.customDirectories,
                 request.excludedCustomDirectories,
                 request.deviceData,
@@ -429,6 +430,7 @@ class BackupOperationRunner(
         selectedApps: List<AppInfo>,
         backupTypes: BackupTypeSelection,
         appBackupTypes: Map<String, BackupTypeSelection>,
+        appExcludedPaths: Map<String, List<String>>,
         customDirectories: List<String>,
         excludedCustomDirectories: List<String>,
         deviceData: DeviceDataBackupSelection,
@@ -494,6 +496,12 @@ class BackupOperationRunner(
             }
             if (effectiveBackupTypes.externalData) {
                 excludePatterns.add("/storage/emulated/$currentUserId/Android/data/${app.packageName}/cache")
+            }
+            appExcludedPaths[app.packageName].orEmpty().forEach { excludedPath ->
+                throwIfCancelled()
+                val realPath = io.github.hddq.restoid.util.StorageUtils.resolveCustomDirectoryPath(excludedPath) ?: excludedPath
+                val shellPath = io.github.hddq.restoid.util.StorageUtils.resolvePathForShell(realPath)
+                excludePatterns.add(escapeResticPattern(shellPath))
             }
 
             throwIfCancelled()

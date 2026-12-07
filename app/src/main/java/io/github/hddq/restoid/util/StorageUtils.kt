@@ -77,15 +77,29 @@ object StorageUtils {
     }
 
     /**
+     * Canonicalizes common Android storage symlinks so paths match the canonical
+     * paths used by restic app backups (e.g. `/data/data/...` -> `/data/user/0/...`).
+     */
+    fun canonicalizeAndroidPath(path: String): String = when {
+        path == "/data/data" -> "/data/user/0"
+        path.startsWith("/data/data/") -> "/data/user/0/${path.removePrefix("/data/data/")}"
+        path == "/sdcard" -> "/storage/emulated/0"
+        path.startsWith("/sdcard/") -> "/storage/emulated/0/${path.removePrefix("/sdcard/")}"
+        else -> path
+    }
+
+    /**
      * Resolves any stored custom directory entry (direct path, `file://` URI, or legacy `content://` SAF Tree URI)
      * into a normalized filesystem path without stripping significant trailing spaces from directory names.
      */
     fun resolveCustomDirectoryPath(entry: String): String? {
         if (entry.isBlank()) return null
-        if (entry.startsWith("content://")) {
-            return runCatching { getPathFromTreeUri(Uri.parse(entry)) }.getOrNull()
+        val resolved = if (entry.startsWith("content://")) {
+            runCatching { getPathFromTreeUri(Uri.parse(entry)) }.getOrNull()
+        } else {
+            normalizeDirectoryPath(entry, trimWhitespace = false)
         }
-        return normalizeDirectoryPath(entry, trimWhitespace = false)
+        return resolved?.let(::canonicalizeAndroidPath)
     }
 
     /**
