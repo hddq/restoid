@@ -29,6 +29,8 @@ import java.util.Locale
 
 internal class MmsBackupHelper(private val context: Context) {
 
+    private var lastBinaryPartInsertMs = 0L
+
     fun exportMmsEntries(
         outputDir: File,
         shouldStop: () -> Boolean
@@ -483,10 +485,19 @@ internal class MmsBackupHelper(private val context: Context) {
                         part.text?.let { put(Telephony.Mms.Part.TEXT, it) }
                     }
                 }
+                if (attachmentFile != null) {
+                    // MmsProvider names binary part files using System.currentTimeMillis();
+                    // wait for the next millisecond tick so consecutive inserts cannot share a backing file.
+                    while (System.currentTimeMillis() == lastBinaryPartInsertMs) {
+                        if (shouldStop()) throw MmsImportCancelledException()
+                        Thread.sleep(1)
+                    }
+                }
                 val insertedPartUri = resolver.insert(partUriBase, partValues)
                     ?: throw IllegalStateException("MMS part insert returned null")
 
                 if (attachmentFile != null) {
+                    lastBinaryPartInsertMs = System.currentTimeMillis()
                     FileInputStream(attachmentFile).use { input ->
                         val outStream = resolver.openOutputStream(insertedPartUri)
                             ?: throw IllegalStateException("Failed to open output stream for $insertedPartUri")
