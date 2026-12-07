@@ -2697,7 +2697,7 @@ fun buildDeviceDataSubtitle(
     return buildList {
         if (contactsEnabled) add(context.getString(R.string.device_data_contacts))
         if (callLogsEnabled) add(context.getString(R.string.device_data_call_logs))
-        if (messagesEnabled) add(context.getString(R.string.device_data_sms))
+        if (messagesEnabled) add(context.getString(R.string.device_data_messages))
         if (calendarEnabled) add(context.getString(R.string.device_data_calendar))
         if (healthConnectEnabled) add(context.getString(R.string.device_data_health_connect))
         if (androidSettingsEnabled) add(context.getString(R.string.device_data_android_settings))
@@ -2757,6 +2757,7 @@ fun DeviceDataConfigScreen(
     isLoadingContactAccounts: Boolean = false,
     callLogsEnabled: Boolean,
     messagesEnabled: Boolean = false,
+    includeMms: Boolean = true,
     calendarEnabled: Boolean = false,
     selectAllCalendars: Boolean = true,
     selectedCalendarKeys: Set<String> = emptySet(),
@@ -2775,6 +2776,7 @@ fun DeviceDataConfigScreen(
     onRefreshContactAccounts: () -> Unit = {},
     onCallLogsEnabledChange: (Boolean) -> Unit,
     onMessagesEnabledChange: (Boolean) -> Unit = {},
+    onIncludeMmsChange: (Boolean) -> Unit = {},
     onCalendarEnabledChange: (Boolean) -> Unit = {},
     onToggleAllCalendars: () -> Unit = {},
     onToggleCalendar: (String) -> Unit = {},
@@ -2810,6 +2812,7 @@ fun DeviceDataConfigScreen(
         }
     )
     var showContactsOptionsSheet by rememberSaveable { mutableStateOf(false) }
+    var showMessagesOptionsSheet by rememberSaveable { mutableStateOf(false) }
     var showCalendarOptionsSheet by rememberSaveable { mutableStateOf(false) }
     var showAndroidSettingsOptionsSheet by rememberSaveable { mutableStateOf(false) }
     val context = LocalContext.current
@@ -2930,17 +2933,18 @@ fun DeviceDataConfigScreen(
                     shapes = ListItemDefaults.segmentedShapes(index = 1, count = 7)
                 )
                 TaskRow(
-                    title = stringResource(R.string.device_data_sms),
-                    subtitle = if (messagesEnabled && !hasReadSmsPermission) {
-                        stringResource(R.string.device_data_sms_permission_required)
-                    } else {
-                        null
+                    title = stringResource(R.string.device_data_messages),
+                    subtitle = when {
+                        messagesEnabled && !hasReadSmsPermission -> stringResource(R.string.device_data_sms_permission_required)
+                        includeMms -> stringResource(R.string.device_data_messages_include_mms_subtitle)
+                        else -> stringResource(R.string.device_data_messages_sms_only_subtitle)
                     },
                     icon = Icons.Outlined.Sms,
                     checked = messagesEnabled,
                     onCheckedChange = { enabled ->
                         if (enabled && !hasReadSmsPermission) requestReadSmsPermission() else onMessagesEnabledChange(enabled)
                     },
+                    onNavigate = { showMessagesOptionsSheet = true },
                     shapes = ListItemDefaults.segmentedShapes(index = 2, count = 7)
                 )
                 TaskRow(
@@ -3037,6 +3041,14 @@ fun DeviceDataConfigScreen(
         )
     }
 
+    if (showMessagesOptionsSheet) {
+        MessagesOptionsBottomSheet(
+            includeMms = includeMms,
+            onIncludeMmsChange = onIncludeMmsChange,
+            onDismissRequest = { showMessagesOptionsSheet = false }
+        )
+    }
+
     if (showCalendarOptionsSheet) {
         CalendarOptionsBottomSheet(
             selectAllCalendars = selectAllCalendars,
@@ -3069,6 +3081,47 @@ internal const val CONTACTS_OPTIONS_LOADING_TAG = "contacts_options_loading"
 internal const val CALENDAR_OPTIONS_SELECT_ALL_TAG = "calendar_options_select_all"
 internal const val CALENDAR_OPTION_ROW_TAG_PREFIX = "calendar_option_row_"
 internal const val CALENDAR_OPTIONS_LOADING_TAG = "calendar_options_loading"
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+internal fun MessagesOptionsBottomSheet(
+    includeMms: Boolean,
+    onIncludeMmsChange: (Boolean) -> Unit,
+    onDismissRequest: () -> Unit,
+    modifier: Modifier = Modifier,
+    subtitle: String = stringResource(R.string.device_data_messages_include_mms_description)
+) {
+    ModalBottomSheet(
+        onDismissRequest = onDismissRequest,
+        modifier = modifier,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp)
+                .padding(bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Text(
+                text = stringResource(R.string.device_data_messages),
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.padding(horizontal = 4.dp)
+            )
+            ExpressiveCardGroup {
+                TaskRow(
+                    title = stringResource(R.string.device_data_messages_include_mms),
+                    subtitle = subtitle,
+                    icon = Icons.Outlined.Sms,
+                    checked = includeMms,
+                    onCheckedChange = onIncludeMmsChange,
+                    shapes = ListItemDefaults.segmentedShapes(index = 0, count = 1)
+                )
+            }
+        }
+    }
+}
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable

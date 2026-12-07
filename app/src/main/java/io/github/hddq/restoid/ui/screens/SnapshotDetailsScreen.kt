@@ -1071,7 +1071,13 @@ fun BackedUpMessagesItem(
     shapes: ListItemShapes = ListItemDefaults.segmentedShapes(index = 0, count = 1)
 ) {
     val context = LocalContext.current
-    val countText = pluralStringResource(R.plurals.device_data_sms_count, metadata.smsCount, metadata.smsCount)
+    val smsText = pluralStringResource(R.plurals.device_data_sms_count, metadata.smsCount, metadata.smsCount)
+    val countText = if (metadata.mmsCount > 0) {
+        val mmsText = pluralStringResource(R.plurals.device_data_mms_count, metadata.mmsCount, metadata.mmsCount)
+        stringResource(R.string.device_data_messages_sms_mms_count, smsText, mmsText)
+    } else {
+        smsText
+    }
     val sizeText = Formatter.formatShortFileSize(context, metadata.size)
     SegmentedListItem(
         shapes = shapes,
@@ -1093,7 +1099,7 @@ fun BackedUpMessagesItem(
         },
         content = {
             Text(
-                stringResource(R.string.device_data_sms),
+                stringResource(R.string.device_data_messages),
                 fontWeight = FontWeight.Bold,
                 style = MaterialTheme.typography.titleMedium
             )

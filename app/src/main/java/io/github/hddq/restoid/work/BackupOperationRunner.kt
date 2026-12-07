@@ -593,12 +593,14 @@ class BackupOperationRunner(
                 }
                 DeviceDataType.MESSAGES -> messagesBackupRepository.exportMessages(
                     outputDir = outputDir,
+                    includeMms = deviceData.includeMms,
                     shouldStop = shouldStop
                 ).let { exported ->
                     pathsToBackup.add(exported.outputDir.absolutePath)
                     current.copy(
                         messages = MessagesBackupMetadata(
                             smsCount = exported.smsCount,
+                            mmsCount = exported.mmsCount,
                             size = exported.totalSizeBytes,
                             path = exported.outputDir.absolutePath
                         )

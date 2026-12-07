@@ -84,7 +84,7 @@ class RestoreScreenTest {
         val expectedSubtitle = listOf(
             context.getString(R.string.device_data_contacts),
             context.getString(R.string.device_data_call_logs),
-            context.getString(R.string.device_data_sms)
+            context.getString(R.string.device_data_messages)
         ).joinToString(", ")
 
         val metadata = RestoidMetadata(
