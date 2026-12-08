@@ -13,7 +13,6 @@ import android.graphics.drawable.Drawable
 import androidx.core.content.ContextCompat
 import kotlin.math.roundToInt
 import io.github.hddq.restoid.data.BatteryConditionStatus
-import io.github.hddq.restoid.data.ChargingPowerSource
 import io.github.hddq.restoid.data.ChargingState
 import io.github.hddq.restoid.data.LocalRepository
 import io.github.hddq.restoid.data.NetworkConditionStatus
@@ -53,7 +52,6 @@ import io.github.hddq.restoid.ui.shared.TaskConfigEditorState
 import io.github.hddq.restoid.ui.shared.sortBackupDetails
 import io.github.hddq.restoid.work.BackupTypeSelection
 import io.github.hddq.restoid.work.DeviceDataBackupSelection
-import io.github.hddq.restoid.work.ExclusionConflict
 import io.github.hddq.restoid.work.RunTasksConfig
 import kotlinx.coroutines.runBlocking
 import java.time.Instant
@@ -407,7 +405,6 @@ internal object ScreenshotFixtures {
 
     fun runTasksUiState(testContext: Context): RunTasksUiState {
         val apps = sampleApps(testContext)
-        val navic = apps.first { it.packageName == "paige.navic" }
         val presets = taskPresets()
 
         val editor = TaskConfigEditorState(
@@ -420,19 +417,13 @@ internal object ScreenshotFixtures {
             contactsBackupEnabled = true,
             callLogsBackupEnabled = true,
             calendarBackupEnabled = true,
+            messagesBackupEnabled = true,
             customDirectories = listOf(
                 CustomDirectory("/storage/emulated/0/Documents", isSelected = true),
                 CustomDirectory("/storage/emulated/0/backups/gadgetbridge", isSelected = true)
             ),
             excludedCustomDirectories = listOf(
-                CustomDirectory("/data/user/0/paige.navic/files/downloads", isSelected = true)
-            ),
-            exclusionConflicts = listOf(
-                ExclusionConflict(
-                    app = navic,
-                    conflictingPath = "/data/user/0/paige.navic/files/downloads",
-                    appPath = "/data/user/0/paige.navic"
-                )
+                CustomDirectory("/storage/emulated/0/Documents/.trash", isSelected = true)
             ),
             maintenance = MaintenanceConfig(
                 unlockRepo = false,
@@ -513,8 +504,7 @@ internal object ScreenshotFixtures {
             battery = BatteryConditionStatus(
                 levelPercent = 94,
                 isBatteryNotLow = true,
-                chargingState = ChargingState.CHARGING,
-                powerSource = ChargingPowerSource.AC
+                chargingState = ChargingState.NOT_CHARGING
             ),
             network = NetworkConditionStatus(
                 isConnected = true,
