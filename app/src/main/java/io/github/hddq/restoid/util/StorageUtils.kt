@@ -72,8 +72,38 @@ object StorageUtils {
         }
 
         if (!extractedPath.startsWith("/")) return null
-        val collapsed = extractedPath.replace(Regex("/+"), "/")
-        return if (collapsed == "/") "/" else collapsed.trimEnd('/')
+        val segments = ArrayDeque<String>()
+        for (part in extractedPath.split('/')) {
+            when (part) {
+                "", "." -> Unit
+                ".." -> if (segments.isNotEmpty()) segments.removeLast()
+                else -> segments.addLast(part)
+            }
+        }
+        return if (segments.isEmpty()) "/" else "/${segments.joinToString("/")}"
+    }
+
+    private fun primaryExternalStoragePath(userId: Int): String =
+        runCatching { Environment.getExternalStorageDirectory()?.absolutePath?.trimEnd('/') }
+            .getOrNull()
+            .takeUnless { it.isNullOrEmpty() }
+            ?: "/storage/emulated/$userId"
+
+    /**
+     * Canonicalizes common Android storage symlinks so paths match the canonical paths used by
+     * restic backups (`/data/data` always targets user 0; `/sdcard` targets the current user's
+     * shared storage).
+     */
+    fun canonicalizeAndroidPath(
+        path: String,
+        userId: Int = runCatching { DeviceUtils.currentUserId() }.getOrDefault(0),
+        primaryStoragePath: String = primaryExternalStoragePath(userId)
+    ): String = when {
+        path == "/data/data" -> "/data/user/0"
+        path.startsWith("/data/data/") -> "/data/user/0/${path.removePrefix("/data/data/")}"
+        path == "/sdcard" -> primaryStoragePath
+        path.startsWith("/sdcard/") -> "$primaryStoragePath/${path.removePrefix("/sdcard/")}"
+        else -> path
     }
 
     /**
@@ -82,10 +112,12 @@ object StorageUtils {
      */
     fun resolveCustomDirectoryPath(entry: String): String? {
         if (entry.isBlank()) return null
-        if (entry.startsWith("content://")) {
-            return runCatching { getPathFromTreeUri(Uri.parse(entry)) }.getOrNull()
+        val resolved = if (entry.startsWith("content://")) {
+            runCatching { getPathFromTreeUri(Uri.parse(entry)) }.getOrNull()
+        } else {
+            normalizeDirectoryPath(entry, trimWhitespace = false)
         }
-        return normalizeDirectoryPath(entry, trimWhitespace = false)
+        return resolved?.let(::canonicalizeAndroidPath)
     }
 
     /**

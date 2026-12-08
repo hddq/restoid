@@ -162,6 +162,7 @@ class BackupOperationRunner(
                 selectedApps,
                 request.backupTypes,
                 request.appBackupTypes,
+                request.appExcludedPaths,
                 request.customDirectories,
                 request.excludedCustomDirectories,
                 request.deviceData,
@@ -429,6 +430,7 @@ class BackupOperationRunner(
         selectedApps: List<AppInfo>,
         backupTypes: BackupTypeSelection,
         appBackupTypes: Map<String, BackupTypeSelection>,
+        appExcludedPaths: Map<String, List<String>>,
         customDirectories: List<String>,
         excludedCustomDirectories: List<String>,
         deviceData: DeviceDataBackupSelection,
@@ -494,6 +496,14 @@ class BackupOperationRunner(
             }
             if (effectiveBackupTypes.externalData) {
                 excludePatterns.add("/storage/emulated/$currentUserId/Android/data/${app.packageName}/cache")
+            }
+            val resolvedAppExclusions = appExcludedPaths[app.packageName].orEmpty().map { excludedPath ->
+                throwIfCancelled()
+                val realPath = io.github.hddq.restoid.util.StorageUtils.resolveCustomDirectoryPath(excludedPath) ?: excludedPath
+                io.github.hddq.restoid.util.StorageUtils.resolvePathForShell(realPath)
+            }
+            filterActiveAppExclusions(resolvedAppExclusions, existingAppPaths).forEach { shellPath ->
+                excludePatterns.add(escapeResticPattern(shellPath))
             }
 
             throwIfCancelled()
@@ -818,6 +828,25 @@ data class ExclusionConflict(
     val conflictingPath: String,
     val appPath: String
 )
+
+internal fun filterActiveAppExclusions(
+    excludedPaths: List<String>,
+    enabledAppPaths: List<String>
+): List<String> {
+    if (excludedPaths.isEmpty() || enabledAppPaths.isEmpty()) return emptyList()
+    val normalizedRoots = enabledAppPaths
+        .map { (io.github.hddq.restoid.util.StorageUtils.resolveCustomDirectoryPath(it) ?: it).trimEnd('/') }
+        .filter { it.isNotEmpty() }
+    return excludedPaths.mapNotNull { candidate ->
+        val normalized = (io.github.hddq.restoid.util.StorageUtils.resolveCustomDirectoryPath(candidate) ?: candidate)
+            .trimEnd('/')
+        if (normalizedRoots.any { root -> normalized == root || normalized.startsWith("$root/") }) {
+            normalized
+        } else {
+            null
+        }
+    }
+}
 
 fun generateFilePathsForApp(app: AppInfo, backupTypes: BackupTypeSelection, currentUserId: Int): List<String> {
     return mutableListOf<String>().apply {

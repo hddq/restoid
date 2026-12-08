@@ -97,7 +97,11 @@ internal fun NavGraphBuilder.taskConfigRoutes(
                 onSetAppBackupTypes = controller::setAppBackupTypes,
                 contentPadding = contentPadding,
                 selectAllApps = editor.selectAllApps,
-                onSetSelectAllApps = controller::setSelectAllApps
+                onSetSelectAllApps = controller::setSelectAllApps,
+                appExcludedPaths = editor.appExcludedPaths,
+                onAddAppExcludedPath = controller::addAppExcludedPath,
+                onToggleAppExcludedPath = controller::toggleAppExcludedPath,
+                onRemoveAppExcludedPath = controller::removeAppExcludedPath
             )
         }
     }

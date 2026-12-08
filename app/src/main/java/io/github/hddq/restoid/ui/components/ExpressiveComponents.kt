@@ -4,6 +4,7 @@ import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -16,13 +17,15 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
-import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemColors
 import androidx.compose.material3.ListItemDefaults
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -203,7 +206,6 @@ fun ExpressiveInfoFooter(
 /**
  * Tonal callout card with a leading icon, a headline, and optional supporting content.
  */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun ExpressiveCallout(
     icon: ImageVector,
@@ -218,18 +220,43 @@ fun ExpressiveCallout(
         shape = MaterialTheme.shapes.large,
         colors = CardDefaults.cardColors(containerColor = containerColor, contentColor = contentColor)
     ) {
-        ListItem(
-            leadingContent = { Icon(imageVector = icon, contentDescription = null) },
-            supportingContent = supportingContent,
-            verticalAlignment = Alignment.Top,
-            colors = ListItemDefaults.colors(
-                containerColor = Color.Transparent,
-                contentColor = contentColor,
-                leadingContentColor = contentColor,
-                supportingContentColor = contentColor
-            ),
-            content = { Text(text = headline) }
-        )
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            verticalAlignment = if (supportingContent != null) Alignment.Top else Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = contentColor,
+                modifier = Modifier.size(if (supportingContent != null) 24.dp else 20.dp)
+            )
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Text(
+                    text = headline,
+                    style = if (supportingContent != null) {
+                        MaterialTheme.typography.titleSmall
+                    } else {
+                        MaterialTheme.typography.bodySmall
+                    },
+                    fontWeight = if (supportingContent != null) FontWeight.SemiBold else FontWeight.Normal,
+                    color = contentColor
+                )
+                if (supportingContent != null) {
+                    CompositionLocalProvider(
+                        LocalContentColor provides contentColor.copy(alpha = 0.9f),
+                        LocalTextStyle provides MaterialTheme.typography.bodySmall
+                    ) {
+                        supportingContent()
+                    }
+                }
+            }
+        }
     }
 }
 

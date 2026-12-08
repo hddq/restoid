@@ -550,13 +550,49 @@ fun AppListItem(
     )
 }
 
+private fun appDataRoots(
+    packageName: String,
+    userId: Int,
+    context: android.content.Context
+): List<io.github.hddq.restoid.util.StorageVolumeItem> = listOf(
+    io.github.hddq.restoid.util.StorageVolumeItem(
+        path = "/data/user/$userId/$packageName",
+        name = context.getString(R.string.backup_type_data),
+        isPrimary = false
+    ),
+    io.github.hddq.restoid.util.StorageVolumeItem(
+        path = "/data/user_de/$userId/$packageName",
+        name = context.getString(R.string.backup_type_device_protected_data),
+        isPrimary = false
+    ),
+    io.github.hddq.restoid.util.StorageVolumeItem(
+        path = "/storage/emulated/$userId/Android/data/$packageName",
+        name = context.getString(R.string.backup_type_external_data),
+        isPrimary = false
+    ),
+    io.github.hddq.restoid.util.StorageVolumeItem(
+        path = "/storage/emulated/$userId/Android/obb/$packageName",
+        name = context.getString(R.string.backup_type_obb_data),
+        isPrimary = false
+    ),
+    io.github.hddq.restoid.util.StorageVolumeItem(
+        path = "/storage/emulated/$userId/Android/media/$packageName",
+        name = context.getString(R.string.backup_type_media_data),
+        isPrimary = false
+    )
+)
+
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun BackupTypesBottomSheet(
     title: String,
     backupTypes: BackupTypes,
     onBackupTypesChange: (BackupTypes) -> Unit,
-    onDismissRequest: () -> Unit
+    onDismissRequest: () -> Unit,
+    appExclusions: List<io.github.hddq.restoid.model.CustomDirectory> = emptyList(),
+    onAddExclusion: (() -> Unit)? = null,
+    onToggleExclusion: ((String) -> Unit)? = null,
+    onRemoveExclusion: ((String) -> Unit)? = null
 ) {
     ModalBottomSheet(onDismissRequest = onDismissRequest) {
         Column(
@@ -663,6 +699,136 @@ fun BackupTypesBottomSheet(
                     onBackupTypesChange(backupTypes.copy(ssaid = it))
                 }
             }
+
+            if (onAddExclusion != null) {
+                var menuExpandedForUri by remember { mutableStateOf<String?>(null) }
+                Spacer(modifier = Modifier.height(16.dp))
+                ExpressiveSectionHeader(title = stringResource(R.string.backup_app_exclusions_title))
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                    modifier = Modifier.padding(bottom = 12.dp)
+                ) {
+                    Text(
+                        text = stringResource(R.string.backup_app_exclusions_desc),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    if (appExclusions.isNotEmpty() && onRemoveExclusion != null) {
+                        Text(
+                            text = stringResource(R.string.custom_directories_long_press_hint),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+                if (appExclusions.isNotEmpty()) {
+                    ExpressiveCardGroup {
+                        appExclusions.forEachIndexed { index, excludedDir ->
+                            key(excludedDir.uri) {
+                                val displayPath = io.github.hddq.restoid.util.StorageUtils.resolveCustomDirectoryPath(excludedDir.uri)
+                                    ?: excludedDir.uri
+                                val itemTitle = displayPath.substringAfterLast('/').ifEmpty { displayPath }
+                                Box(modifier = Modifier.fillMaxWidth()) {
+                                    SegmentedListItem(
+                                        onClick = { onToggleExclusion?.invoke(excludedDir.uri) },
+                                        onLongClick = if (onRemoveExclusion != null) {
+                                            { menuExpandedForUri = excludedDir.uri }
+                                        } else {
+                                            null
+                                        },
+                                        shapes = ListItemDefaults.segmentedShapes(index = index, count = appExclusions.size),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        colors = expressiveListItemColors(),
+                                        leadingContent = {
+                                            Icon(
+                                                imageVector = Icons.Outlined.FolderOff,
+                                                contentDescription = null,
+                                                tint = if (excludedDir.isSelected) {
+                                                    MaterialTheme.colorScheme.error
+                                                } else {
+                                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                                }
+                                            )
+                                        },
+                                        supportingContent = {
+                                            Text(
+                                                text = displayPath,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.StartEllipsis,
+                                                style = MaterialTheme.typography.bodySmall
+                                            )
+                                        },
+                                        trailingContent = {
+                                            Switch(
+                                                checked = excludedDir.isSelected,
+                                                onCheckedChange = { onToggleExclusion?.invoke(excludedDir.uri) },
+                                                thumbContent = if (excludedDir.isSelected) {
+                                                    {
+                                                        Icon(
+                                                            imageVector = Icons.Filled.Check,
+                                                            contentDescription = null,
+                                                            modifier = Modifier.size(SwitchDefaults.IconSize)
+                                                        )
+                                                    }
+                                                } else {
+                                                    null
+                                                }
+                                            )
+                                        },
+                                        content = {
+                                            Text(
+                                                text = itemTitle,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                    )
+
+                                    if (onRemoveExclusion != null) {
+                                        DropdownMenu(
+                                            expanded = menuExpandedForUri == excludedDir.uri,
+                                            onDismissRequest = { menuExpandedForUri = null }
+                                        ) {
+                                            DropdownMenuItem(
+                                                text = {
+                                                    Text(
+                                                        text = stringResource(R.string.action_delete),
+                                                        color = MaterialTheme.colorScheme.error
+                                                    )
+                                                },
+                                                leadingIcon = {
+                                                    Icon(
+                                                        imageVector = Icons.Outlined.Delete,
+                                                        contentDescription = null,
+                                                        tint = MaterialTheme.colorScheme.error
+                                                    )
+                                                },
+                                                onClick = {
+                                                    menuExpandedForUri = null
+                                                    onRemoveExclusion(excludedDir.uri)
+                                                }
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(12.dp))
+                }
+                FilledTonalButton(
+                    onClick = onAddExclusion,
+                    shapes = ButtonDefaults.shapes(),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.Add,
+                        contentDescription = null
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(stringResource(R.string.action_add_excluded_directory))
+                }
+            }
         }
     }
 }
@@ -682,12 +848,18 @@ fun BackupConfigScreen(
     modifier: Modifier = Modifier,
     contentPadding: PaddingValues = PaddingValues(0.dp),
     selectAllApps: Boolean = false,
-    onSetSelectAllApps: (Boolean) -> Unit = {}
+    onSetSelectAllApps: (Boolean) -> Unit = {},
+    appExcludedPaths: Map<String, List<io.github.hddq.restoid.model.CustomDirectory>> = emptyMap(),
+    onAddAppExcludedPath: (String, String) -> Unit = { _, _ -> },
+    onToggleAppExcludedPath: (String, String) -> Unit = { _, _ -> },
+    onRemoveAppExcludedPath: (String, String) -> Unit = { _, _ -> }
 ) {
     val lifecycleOwner = LocalLifecycleOwner.current
     var selectedAppPackageName by remember { mutableStateOf<String?>(null) }
+    var excludePickerApp by remember { mutableStateOf<AppInfo?>(null) }
     var showBulkBackupTypesSheet by remember { mutableStateOf(false) }
     val context = LocalContext.current
+    val currentUserId = remember { io.github.hddq.restoid.util.DeviceUtils.currentUserId() }
 
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
@@ -763,12 +935,18 @@ fun BackupConfigScreen(
                 contentType = { _, _ -> "app_item" }
             ) { index, app ->
                 val currentAppBackupTypes = appBackupTypes[app.packageName] ?: backupTypes
-                val itemSubtitle = if (currentAppBackupTypes == backupTypes) {
+                val baseSubtitle = if (currentAppBackupTypes == backupTypes) {
                     defaultBackupTypesSummary
                 } else {
                     remember(currentAppBackupTypes, context) {
                         buildBackupTypesSummary(currentAppBackupTypes, context)
                     }
+                }
+                val activeAppExclusionsCount = appExcludedPaths[app.packageName].orEmpty().count { it.isSelected }
+                val itemSubtitle = if (activeAppExclusionsCount > 0) {
+                    "$baseSubtitle · ${context.getString(R.string.backup_app_excluded_count, activeAppExclusionsCount)}"
+                } else {
+                    baseSubtitle
                 }
                 AppListItem(
                     app = app,
@@ -798,9 +976,29 @@ fun BackupConfigScreen(
                 title = app.name,
                 backupTypes = appBackupTypes[packageName] ?: backupTypes,
                 onBackupTypesChange = { onSetAppBackupTypes(packageName, it) },
-                onDismissRequest = { selectedAppPackageName = null }
+                onDismissRequest = { selectedAppPackageName = null },
+                appExclusions = appExcludedPaths[packageName].orEmpty(),
+                onAddExclusion = { excludePickerApp = app },
+                onToggleExclusion = { uri -> onToggleAppExcludedPath(packageName, uri) },
+                onRemoveExclusion = { uri -> onRemoveAppExcludedPath(packageName, uri) }
             )
         }
+    }
+
+    excludePickerApp?.let { app ->
+        val roots = remember(app.packageName, currentUserId, context) {
+            appDataRoots(app.packageName, currentUserId, context)
+        }
+        io.github.hddq.restoid.ui.components.FolderPickerSheet(
+            allowSystemPaths = true,
+            allowFiles = true,
+            customRoots = roots,
+            onSelectPath = { selectedPath ->
+                excludePickerApp = null
+                onAddAppExcludedPath(app.packageName, selectedPath)
+            },
+            onDismissRequest = { excludePickerApp = null }
+        )
     }
 }
 

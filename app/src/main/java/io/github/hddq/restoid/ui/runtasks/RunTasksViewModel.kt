@@ -145,6 +145,7 @@ class RunTasksViewModel(
             excludedPackageNames = excludedPackages,
             backupTypes = preferencesRepository.loadBackupTypes(),
             appBackupTypes = preferencesRepository.loadRunTasksAppBackupTypes(),
+            appExcludedPaths = preferencesRepository.loadRunTasksAppExcludedPaths(),
             maintenance = preferencesRepository.loadMaintenanceState(),
             customDirectoriesBackupEnabled = preferencesRepository.loadCustomDirectoriesBackupEnabled(),
             deviceDataBackupEnabled = preferencesRepository.loadDeviceDataBackupEnabled(),
@@ -338,6 +339,7 @@ class RunTasksViewModel(
         preferencesRepository.saveBackupTypes(editor.backupTypes)
         preferencesRepository.saveMaintenanceState(editor.maintenance)
         preferencesRepository.saveRunTasksBackupEnabled(editor.backupEnabled)
+        preferencesRepository.saveRunTasksAppExcludedPaths(editor.appExcludedPaths)
 
         if (editor.apps.isNotEmpty()) {
             preferencesRepository.saveRunTasksAppBackupTypes(editor.appBackupTypes)

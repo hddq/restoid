@@ -111,6 +111,7 @@ class RunTasksOperationRunner(
                     selectAllApps = request.selectAllApps,
                     excludedPackageNames = request.excludedPackageNames,
                     appBackupTypes = request.appBackupTypes,
+                    appExcludedPaths = request.appExcludedPaths,
                     customDirectories = request.customDirectories,
                     excludedCustomDirectories = request.excludedCustomDirectories,
                     deviceData = request.deviceData,
