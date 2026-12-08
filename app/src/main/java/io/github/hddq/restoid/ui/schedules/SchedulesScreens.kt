@@ -676,8 +676,7 @@ internal fun TaskPresetPickerBottomSheet(
         ) {
             Text(
                 text = stringResource(R.string.schedule_select_preset),
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
+                style = MaterialTheme.typography.titleMediumEmphasized,
                 color = MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.padding(bottom = 12.dp)
             )
@@ -717,7 +716,11 @@ internal fun TaskPresetPickerBottomSheet(
                         content = {
                             Text(
                                 text = preset.name,
-                                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                                style = if (isSelected) {
+                                    MaterialTheme.typography.bodyLargeEmphasized
+                                } else {
+                                    MaterialTheme.typography.bodyLarge
+                                },
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )

@@ -63,7 +63,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.core.app.ActivityCompat
@@ -417,8 +416,7 @@ private fun WelcomeIntroStep(
 
         Text(
             text = stringResource(R.string.welcome_title),
-            style = MaterialTheme.typography.headlineMedium,
-            fontWeight = FontWeight.Bold,
+            style = MaterialTheme.typography.headlineMediumEmphasized,
             color = MaterialTheme.colorScheme.onSurface,
             textAlign = TextAlign.Center
         )
@@ -489,8 +487,7 @@ private fun WelcomePermissionsStep(
 
         Text(
             text = stringResource(R.string.welcome_permissions_title),
-            style = MaterialTheme.typography.headlineSmall,
-            fontWeight = FontWeight.Bold,
+            style = MaterialTheme.typography.headlineSmallEmphasized,
             color = MaterialTheme.colorScheme.onSurface
         )
 
@@ -552,8 +549,7 @@ private fun WelcomeRepositoryStep(
 
         Text(
             text = stringResource(R.string.welcome_repo_title),
-            style = MaterialTheme.typography.headlineSmall,
-            fontWeight = FontWeight.Bold,
+            style = MaterialTheme.typography.headlineSmallEmphasized,
             color = MaterialTheme.colorScheme.onSurface,
             textAlign = TextAlign.Center
         )
@@ -579,7 +575,7 @@ private fun WelcomeRepositoryStep(
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(
                         text = repositories.joinToString(", ") { it.name },
-                        fontWeight = FontWeight.Medium
+                        style = MaterialTheme.typography.bodyMediumEmphasized
                     )
                     Text(
                         text = stringResource(R.string.welcome_repo_ready_subtitle),

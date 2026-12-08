@@ -324,8 +324,7 @@ fun PolicySlider(
                 }
                 Text(
                     text = value.toString(),
-                    style = MaterialTheme.typography.bodyLarge,
-                    fontWeight = FontWeight.Bold,
+                    style = MaterialTheme.typography.titleMediumEmphasized,
                     color = MaterialTheme.colorScheme.primary
                 )
             }
@@ -468,8 +467,7 @@ fun SelectAllListItem(
         content = {
             Text(
                 text = stringResource(R.string.toggle_all),
-                fontWeight = FontWeight.Bold,
-                style = MaterialTheme.typography.titleMedium,
+                style = MaterialTheme.typography.titleMediumEmphasized,
                 color = MaterialTheme.colorScheme.primary
             )
         }
@@ -1530,8 +1528,7 @@ fun ForgetDryRunScreen(
                             }
                             Text(
                                 text = summaryText,
-                                style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = FontWeight.Medium,
+                                style = MaterialTheme.typography.bodyMediumEmphasized,
                                 color = if (result.totalRemove > 0) {
                                     MaterialTheme.colorScheme.error
                                 } else {
@@ -1682,7 +1679,6 @@ private fun ForgetDryRunStatusRow(
         Text(
             text = statusText,
             style = MaterialTheme.typography.labelMedium,
-            fontWeight = FontWeight.Medium,
             color = statusColor,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis
@@ -1740,8 +1736,7 @@ private fun ForgetHostsBottomSheet(
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = stringResource(R.string.forget_hosts_sheet_title),
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold,
+                        style = MaterialTheme.typography.titleMediumEmphasized,
                         color = MaterialTheme.colorScheme.onSurface
                     )
                     Text(
@@ -1982,8 +1977,7 @@ private fun ForgetToggleAllHostsRow(
         content = {
             Text(
                 text = stringResource(R.string.forget_hosts_toggle_all_title),
-                fontWeight = FontWeight.Bold,
-                style = MaterialTheme.typography.titleMedium,
+                style = MaterialTheme.typography.titleMediumEmphasized,
                 color = MaterialTheme.colorScheme.primary
             )
         }
@@ -2672,8 +2666,7 @@ fun ExclusionConflictWarningCard(
                         } else {
                             stringResource(R.string.warning_exclusion_conflict_show_less)
                         },
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.SemiBold,
+                        style = MaterialTheme.typography.labelMediumEmphasized,
                         modifier = Modifier.padding(top = 2.dp, bottom = 2.dp)
                     )
                 }
@@ -3303,8 +3296,7 @@ internal fun MessagesOptionsBottomSheet(
         ) {
             Text(
                 text = stringResource(R.string.device_data_messages),
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.SemiBold,
+                style = MaterialTheme.typography.titleLargeEmphasized,
                 modifier = Modifier.padding(horizontal = 4.dp)
             )
             ExpressiveCardGroup {

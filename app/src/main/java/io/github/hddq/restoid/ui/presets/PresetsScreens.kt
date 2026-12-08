@@ -78,7 +78,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
@@ -380,7 +379,6 @@ private fun PresetItem(
                     Text(
                         text = preset.name,
                         style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Medium,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -807,7 +805,7 @@ fun AddEditPresetScreen(
                                 content = {
                                     Text(
                                         text = stringResource(R.string.action_add_schedule),
-                                        fontWeight = FontWeight.Medium
+                                        style = MaterialTheme.typography.bodyLargeEmphasized
                                     )
                                 }
                             )

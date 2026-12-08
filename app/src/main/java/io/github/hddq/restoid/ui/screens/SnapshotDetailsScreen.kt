@@ -89,7 +89,6 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -492,8 +491,7 @@ fun SnapshotDetailsHeader(
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = parsedTime.localDateTime,
-                        style = MaterialTheme.typography.headlineSmall,
-                        fontWeight = FontWeight.Bold
+                        style = MaterialTheme.typography.headlineSmallEmphasized
                     )
                     relativeTime?.let { relative ->
                         Text(
@@ -545,9 +543,8 @@ fun SnapshotDetailsHeader(
                     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text(
                             text = shortId,
-                            style = MaterialTheme.typography.titleLarge,
+                            style = MaterialTheme.typography.titleLargeEmphasized,
                             fontFamily = FontFamily.Monospace,
-                            fontWeight = FontWeight.Bold,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -581,8 +578,7 @@ fun SnapshotDetailsHeader(
                         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             Text(
                                 text = hostname,
-                                style = MaterialTheme.typography.titleLarge,
-                                fontWeight = FontWeight.Bold,
+                                style = MaterialTheme.typography.titleLargeEmphasized,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
@@ -749,8 +745,7 @@ fun BackedUpAppItem(
         content = {
             Text(
                 text = detail.appInfo.name,
-                fontWeight = FontWeight.Bold,
-                style = MaterialTheme.typography.titleMedium,
+                style = MaterialTheme.typography.titleMediumEmphasized,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
@@ -939,8 +934,7 @@ private fun BackedUpCustomDirItemContent(
     val contentSlot: @Composable () -> Unit = {
         Text(
             path.substringAfterLast("/").ifEmpty { path },
-            fontWeight = FontWeight.Bold,
-            style = MaterialTheme.typography.titleMedium,
+            style = MaterialTheme.typography.titleMediumEmphasized,
             maxLines = if (isExpanded) Int.MAX_VALUE else 1,
             overflow = TextOverflow.Ellipsis,
             onTextLayout = { result ->
@@ -1018,8 +1012,7 @@ fun BackedUpContactsItem(
         content = {
             Text(
                 stringResource(R.string.device_data_contacts),
-                fontWeight = FontWeight.Bold,
-                style = MaterialTheme.typography.titleMedium
+                style = MaterialTheme.typography.titleMediumEmphasized
             )
         }
     )
@@ -1056,8 +1049,7 @@ fun BackedUpCallLogsItem(
         content = {
             Text(
                 stringResource(R.string.device_data_call_logs),
-                fontWeight = FontWeight.Bold,
-                style = MaterialTheme.typography.titleMedium
+                style = MaterialTheme.typography.titleMediumEmphasized
             )
         }
     )
@@ -1100,8 +1092,7 @@ fun BackedUpMessagesItem(
         content = {
             Text(
                 stringResource(R.string.device_data_messages),
-                fontWeight = FontWeight.Bold,
-                style = MaterialTheme.typography.titleMedium
+                style = MaterialTheme.typography.titleMediumEmphasized
             )
         }
     )
@@ -1138,8 +1129,7 @@ fun BackedUpHealthConnectItem(
         content = {
             Text(
                 stringResource(R.string.device_data_health_connect),
-                fontWeight = FontWeight.Bold,
-                style = MaterialTheme.typography.titleMedium
+                style = MaterialTheme.typography.titleMediumEmphasized
             )
         }
     )
@@ -1176,8 +1166,7 @@ fun BackedUpAndroidSettingsItem(
         content = {
             Text(
                 stringResource(R.string.device_data_android_settings),
-                fontWeight = FontWeight.Bold,
-                style = MaterialTheme.typography.titleMedium
+                style = MaterialTheme.typography.titleMediumEmphasized
             )
         }
     )
@@ -1225,8 +1214,7 @@ fun BackedUpWifiNetworksItem(
         content = {
             Text(
                 stringResource(R.string.device_data_wifi_networks),
-                fontWeight = FontWeight.Bold,
-                style = MaterialTheme.typography.titleMedium
+                style = MaterialTheme.typography.titleMediumEmphasized
             )
         }
     )
@@ -1267,8 +1255,7 @@ fun BackedUpCalendarItem(
         content = {
             Text(
                 stringResource(R.string.device_data_calendar),
-                fontWeight = FontWeight.Bold,
-                style = MaterialTheme.typography.titleMedium
+                style = MaterialTheme.typography.titleMediumEmphasized
             )
         }
     )
