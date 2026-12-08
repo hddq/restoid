@@ -59,7 +59,6 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.hddq.restoid.R
@@ -253,8 +252,7 @@ private fun PermissionsBottomSheet(
         ) {
             Text(
                 text = stringResource(R.string.permissions_and_access_title),
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold,
+                style = MaterialTheme.typography.titleLargeEmphasized,
                 color = MaterialTheme.colorScheme.onSurface
             )
 
@@ -548,8 +546,7 @@ internal fun AccessModeCard(
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = stringResource(titleRes),
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.SemiBold,
+                        style = MaterialTheme.typography.titleSmallEmphasized,
                         color = contentColor
                     )
                     Spacer(modifier = Modifier.height(4.dp))

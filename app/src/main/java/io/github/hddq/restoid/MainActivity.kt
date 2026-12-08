@@ -85,7 +85,6 @@ import androidx.compose.material3.WideNavigationRailState
 import androidx.compose.material3.WideNavigationRailValue
 import androidx.compose.material3.adaptive.currentWindowAdaptiveInfoV2
 import androidx.compose.material3.rememberWideNavigationRailState
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -1646,9 +1645,9 @@ internal fun DestinationScaffold(
                         Text(
                             text = titleOverride ?: stringResource(titleRes),
                             style = if (isTopLevel) {
-                                MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold)
+                                MaterialTheme.typography.headlineMediumEmphasized
                             } else {
-                                MaterialTheme.typography.titleLarge
+                                MaterialTheme.typography.titleLargeEmphasized
                             },
                             color = if (isHome) {
                                 MaterialTheme.colorScheme.primary

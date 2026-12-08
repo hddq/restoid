@@ -112,7 +112,6 @@ import kotlinx.coroutines.delay
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -607,8 +606,7 @@ fun HomeScreen(
                         selectedCount,
                         selectedCount
                     ),
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.SemiBold,
+                    style = MaterialTheme.typography.labelLargeEmphasized,
                     modifier = Modifier.padding(horizontal = 8.dp)
                 )
                 IconButton(
@@ -851,8 +849,7 @@ private fun ActiveOperationBanner(
                 Column {
                     Text(
                         text = cardTitle,
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.SemiBold,
+                        style = MaterialTheme.typography.titleSmallEmphasized,
                         color = MaterialTheme.colorScheme.onSecondaryContainer
                     )
                     if (stageSubtitle != null) {
@@ -1029,9 +1026,8 @@ internal fun SnapshotItem(
                                 )
                                 Text(
                                     text = customDirCount.toString(),
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = MaterialTheme.colorScheme.onSecondaryContainer,
-                                    fontWeight = FontWeight.Bold
+                                    style = MaterialTheme.typography.labelMediumEmphasized,
+                                    color = MaterialTheme.colorScheme.onSecondaryContainer
                                 )
                             }
                         }
@@ -1097,9 +1093,8 @@ internal fun SnapshotItem(
                         ) {
                             Text(
                                 text = "+${indicatorSlots.overflowCount}",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSecondaryContainer,
-                                fontWeight = FontWeight.Bold
+                                style = MaterialTheme.typography.labelSmallEmphasized,
+                                color = MaterialTheme.colorScheme.onSecondaryContainer
                             )
                         }
                     }
@@ -1258,8 +1253,7 @@ internal fun SnapshotHeader(
             ) {
                 Text(
                     text = snapshotId.take(8),
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
+                    style = MaterialTheme.typography.titleMediumEmphasized,
                     fontFamily = FontFamily.Monospace,
                     maxLines = 1,
                     softWrap = false

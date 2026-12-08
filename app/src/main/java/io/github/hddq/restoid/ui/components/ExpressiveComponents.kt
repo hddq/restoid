@@ -32,7 +32,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
@@ -96,8 +95,7 @@ fun ExpressiveSectionHeader(
 ) {
     Text(
         text = title,
-        style = MaterialTheme.typography.titleSmall,
-        fontWeight = FontWeight.SemiBold,
+        style = MaterialTheme.typography.titleSmallEmphasized,
         color = MaterialTheme.colorScheme.primary,
         modifier = modifier.padding(bottom = 8.dp)
     )
@@ -155,7 +153,7 @@ fun ExpressiveEmptyState(
         )
         Text(
             text = title,
-            style = MaterialTheme.typography.titleMedium,
+            style = MaterialTheme.typography.titleMediumEmphasized,
             color = titleColor,
             textAlign = TextAlign.Center
         )
@@ -240,11 +238,10 @@ fun ExpressiveCallout(
                 Text(
                     text = headline,
                     style = if (supportingContent != null) {
-                        MaterialTheme.typography.titleSmall
+                        MaterialTheme.typography.titleSmallEmphasized
                     } else {
                         MaterialTheme.typography.bodySmall
                     },
-                    fontWeight = if (supportingContent != null) FontWeight.SemiBold else FontWeight.Normal,
                     color = contentColor
                 )
                 if (supportingContent != null) {

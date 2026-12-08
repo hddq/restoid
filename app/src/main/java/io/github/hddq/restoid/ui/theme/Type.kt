@@ -1,115 +1,48 @@
 package io.github.hddq.restoid.ui.theme
 
 import androidx.compose.material3.Typography
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.sp
 
-val Typography = Typography(
-    displayLarge = TextStyle(
-        fontFamily = FontFamily.Default,
-        fontWeight = FontWeight.Bold,
-        fontSize = 57.sp,
-        lineHeight = 64.sp,
-        letterSpacing = (-0.25).sp
+private val BaselineTypography = Typography(fontFamily = FontFamily.Default)
+
+/**
+ * Material 3 Expressive typography scale with distinct Baseline and Emphasized tiers.
+ *
+ * Uses [FontFamily.Default] so the device's system UI typeface is preserved. Baseline styles
+ * follow the calmer M3 defaults (`Normal` for Display/Headline/Title Large/Body, `Medium` for
+ * Title Medium/Small and Labels), while Emphasized styles step up in weight so hero headers,
+ * sheet titles, active states, and key metrics stand out clearly.
+ */
+val Typography = BaselineTypography.copy(
+    displayLargeEmphasized = BaselineTypography.displayLargeEmphasized.copy(
+        fontWeight = FontWeight.Bold
     ),
-    displayMedium = TextStyle(
-        fontFamily = FontFamily.Default,
-        fontWeight = FontWeight.Bold,
-        fontSize = 45.sp,
-        lineHeight = 52.sp,
-        letterSpacing = 0.sp
+    displayMediumEmphasized = BaselineTypography.displayMediumEmphasized.copy(
+        fontWeight = FontWeight.Bold
     ),
-    displaySmall = TextStyle(
-        fontFamily = FontFamily.Default,
-        fontWeight = FontWeight.SemiBold,
-        fontSize = 36.sp,
-        lineHeight = 44.sp,
-        letterSpacing = 0.sp
+    displaySmallEmphasized = BaselineTypography.displaySmallEmphasized.copy(
+        fontWeight = FontWeight.Bold
     ),
-    headlineLarge = TextStyle(
-        fontFamily = FontFamily.Default,
-        fontWeight = FontWeight.Bold,
-        fontSize = 32.sp,
-        lineHeight = 40.sp,
-        letterSpacing = (-0.2).sp
+    headlineLargeEmphasized = BaselineTypography.headlineLargeEmphasized.copy(
+        fontWeight = FontWeight.Bold
     ),
-    headlineMedium = TextStyle(
-        fontFamily = FontFamily.Default,
-        fontWeight = FontWeight.SemiBold,
-        fontSize = 28.sp,
-        lineHeight = 36.sp,
-        letterSpacing = (-0.15).sp
+    headlineMediumEmphasized = BaselineTypography.headlineMediumEmphasized.copy(
+        fontWeight = FontWeight.Bold
     ),
-    headlineSmall = TextStyle(
-        fontFamily = FontFamily.Default,
-        fontWeight = FontWeight.SemiBold,
-        fontSize = 24.sp,
-        lineHeight = 32.sp,
-        letterSpacing = 0.sp
+    headlineSmallEmphasized = BaselineTypography.headlineSmallEmphasized.copy(
+        fontWeight = FontWeight.Bold
     ),
-    titleLarge = TextStyle(
-        fontFamily = FontFamily.Default,
-        fontWeight = FontWeight.SemiBold,
-        fontSize = 22.sp,
-        lineHeight = 28.sp,
-        letterSpacing = 0.sp
+    titleLargeEmphasized = BaselineTypography.titleLargeEmphasized.copy(
+        fontWeight = FontWeight.Bold
     ),
-    titleMedium = TextStyle(
-        fontFamily = FontFamily.Default,
-        fontWeight = FontWeight.SemiBold,
-        fontSize = 16.sp,
-        lineHeight = 24.sp,
-        letterSpacing = 0.1.sp
+    bodyLargeEmphasized = BaselineTypography.bodyLargeEmphasized.copy(
+        fontWeight = FontWeight.SemiBold
     ),
-    titleSmall = TextStyle(
-        fontFamily = FontFamily.Default,
-        fontWeight = FontWeight.SemiBold,
-        fontSize = 14.sp,
-        lineHeight = 20.sp,
-        letterSpacing = 0.1.sp
+    bodyMediumEmphasized = BaselineTypography.bodyMediumEmphasized.copy(
+        fontWeight = FontWeight.SemiBold
     ),
-    bodyLarge = TextStyle(
-        fontFamily = FontFamily.Default,
-        fontWeight = FontWeight.Normal,
-        fontSize = 16.sp,
-        lineHeight = 24.sp,
-        letterSpacing = 0.25.sp
-    ),
-    bodyMedium = TextStyle(
-        fontFamily = FontFamily.Default,
-        fontWeight = FontWeight.Normal,
-        fontSize = 14.sp,
-        lineHeight = 20.sp,
-        letterSpacing = 0.2.sp
-    ),
-    bodySmall = TextStyle(
-        fontFamily = FontFamily.Default,
-        fontWeight = FontWeight.Normal,
-        fontSize = 12.sp,
-        lineHeight = 16.sp,
-        letterSpacing = 0.3.sp
-    ),
-    labelLarge = TextStyle(
-        fontFamily = FontFamily.Default,
-        fontWeight = FontWeight.SemiBold,
-        fontSize = 14.sp,
-        lineHeight = 20.sp,
-        letterSpacing = 0.1.sp
-    ),
-    labelMedium = TextStyle(
-        fontFamily = FontFamily.Default,
-        fontWeight = FontWeight.Medium,
-        fontSize = 12.sp,
-        lineHeight = 16.sp,
-        letterSpacing = 0.4.sp
-    ),
-    labelSmall = TextStyle(
-        fontFamily = FontFamily.Default,
-        fontWeight = FontWeight.Medium,
-        fontSize = 11.sp,
-        lineHeight = 16.sp,
-        letterSpacing = 0.4.sp
+    bodySmallEmphasized = BaselineTypography.bodySmallEmphasized.copy(
+        fontWeight = FontWeight.SemiBold
     )
 )

@@ -52,7 +52,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
@@ -167,7 +166,7 @@ fun ProgressScreenContent(
                     Spacer(Modifier.height(24.dp))
                     Text(
                         text = if (progress.error == null) operationComplete else operationFailed,
-                        style = MaterialTheme.typography.headlineMedium,
+                        style = MaterialTheme.typography.headlineMediumEmphasized,
                         textAlign = TextAlign.Center
                     )
                     Spacer(Modifier.height(12.dp))
@@ -215,8 +214,7 @@ fun ProgressScreenContent(
                 ) {
                     Text(
                         text = stageTitle,
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Bold,
+                        style = MaterialTheme.typography.titleLargeEmphasized,
                         textAlign = TextAlign.Center,
                         modifier = Modifier
                             .fillMaxWidth()
@@ -251,8 +249,7 @@ fun ProgressScreenContent(
                                     } else {
                                         "$overallPercent%"
                                     },
-                                    style = MaterialTheme.typography.labelMedium,
-                                    fontWeight = FontWeight.SemiBold,
+                                    style = MaterialTheme.typography.labelMediumEmphasized,
                                     color = MaterialTheme.colorScheme.primary,
                                     maxLines = 1,
                                     softWrap = false
@@ -290,8 +287,7 @@ fun ProgressScreenContent(
                                     } else {
                                         "$stagePercent%"
                                     },
-                                    style = MaterialTheme.typography.labelMedium,
-                                    fontWeight = FontWeight.SemiBold,
+                                    style = MaterialTheme.typography.labelMediumEmphasized,
                                     color = MaterialTheme.colorScheme.primary,
                                     maxLines = 1,
                                     softWrap = false
@@ -474,8 +470,7 @@ fun ProgressStatCard(
             Spacer(Modifier.height(4.dp))
             Text(
                 text = value,
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
+                style = MaterialTheme.typography.titleMediumEmphasized,
                 color = MaterialTheme.colorScheme.onSurface,
                 textAlign = TextAlign.Center
             )

@@ -332,7 +332,7 @@ fun FolderPickerSheet(
                         } else {
                             currentPath.substringAfterLast('/').ifEmpty { currentPath }
                         },
-                        style = MaterialTheme.typography.titleLarge,
+                        style = MaterialTheme.typography.titleLargeEmphasized,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
