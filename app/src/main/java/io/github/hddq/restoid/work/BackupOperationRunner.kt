@@ -832,10 +832,17 @@ internal fun filterActiveAppExclusions(
     enabledAppPaths: List<String>
 ): List<String> {
     if (excludedPaths.isEmpty() || enabledAppPaths.isEmpty()) return emptyList()
-    val normalizedRoots = enabledAppPaths.map { it.trimEnd('/') }.filter { it.isNotEmpty() }
-    return excludedPaths.filter { candidate ->
-        val normalized = candidate.trimEnd('/')
-        normalizedRoots.any { root -> normalized == root || normalized.startsWith("$root/") }
+    val normalizedRoots = enabledAppPaths
+        .map { (io.github.hddq.restoid.util.StorageUtils.resolveCustomDirectoryPath(it) ?: it).trimEnd('/') }
+        .filter { it.isNotEmpty() }
+    return excludedPaths.mapNotNull { candidate ->
+        val normalized = (io.github.hddq.restoid.util.StorageUtils.resolveCustomDirectoryPath(candidate) ?: candidate)
+            .trimEnd('/')
+        if (normalizedRoots.any { root -> normalized == root || normalized.startsWith("$root/") }) {
+            normalized
+        } else {
+            null
+        }
     }
 }
 

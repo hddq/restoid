@@ -346,7 +346,7 @@ class ExcludedCustomDirectoriesTest {
             StorageUtils.canonicalizeAndroidPath("/sdcard/Download", userId = 10, primaryStoragePath = "/storage/emulated/10")
         )
         assertEquals(
-            "/data/user/10/paige.navic/files",
+            "/data/user/0/paige.navic/files",
             StorageUtils.canonicalizeAndroidPath("/data/data/paige.navic/files", userId = 10, primaryStoragePath = "/storage/emulated/10")
         )
     }
@@ -354,8 +354,11 @@ class ExcludedCustomDirectoriesTest {
     @Test
     fun isPathWithinAppRoots_rejectsPathsOutsideApp() {
         assertTrue(isPathWithinAppRoots("/data/user/0/paige.navic/files/downloads", "paige.navic", userId = 0))
+        assertTrue(isPathWithinAppRoots("/data/user/0/paige.navic/files/./downloads", "paige.navic", userId = 0))
         assertTrue(isPathWithinAppRoots("/storage/emulated/0/Android/media/paige.navic/cache", "paige.navic", userId = 0))
         assertFalse(isPathWithinAppRoots("/data/user/0", "paige.navic", userId = 0))
+        assertFalse(isPathWithinAppRoots("/data/user/0/paige.navic/..", "paige.navic", userId = 0))
+        assertFalse(isPathWithinAppRoots("/data/user/0/paige.navic/files/../../other.app", "paige.navic", userId = 0))
         assertFalse(isPathWithinAppRoots("/data/user/0/paige.navic.other/files", "paige.navic", userId = 0))
         assertFalse(isPathWithinAppRoots("/storage/emulated/0/Download", "paige.navic", userId = 0))
     }
@@ -365,6 +368,7 @@ class ExcludedCustomDirectoriesTest {
         val enabledPaths = listOf("/data/user/0/paige.navic")
         val savedExclusions = listOf(
             "/data/user/0/paige.navic/files/downloads",
+            "/data/user/0/paige.navic/..", // parent traversal escaping app root
             "/storage/emulated/0/Android/media/paige.navic/cache", // media disabled
             "/data/user/0" // outside app
         )
