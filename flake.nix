@@ -21,8 +21,8 @@
       ndkVersion = if ndkVersionMatch != null then builtins.head ndkVersionMatch else "30.0.16248370";
       goArchive = pkgs.fetchurl {
         url = "https://go.dev/dl/go${goVersion}.linux-amd64.tar.gz";
-        # renovate: datasource=custom.go-official depName=go versioning=semver currentValue=1.27.4
-        hash = "sha256:7226736c2339719cda28fbf3a54d71aa63bcefe376e98cef00034268dab24840";
+        # renovate: datasource=custom.go-official depName=go versioning=semver currentValue=1.27.5
+        hash = "sha256:174b28eaedab04ef98bf14ee72d24122d14f66fcde618c76028b61d9f88fff91";
       };
       goOfficial = pkgs.stdenvNoCC.mkDerivation {
         pname = "go-official";
