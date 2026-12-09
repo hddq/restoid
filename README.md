@@ -64,11 +64,6 @@ Restoid is a free, open-source backup app for Android built on restic. Backups a
 * No lock-in: browse, `restic mount` or restore your snapshots on Linux, macOS or Windows without your phone.
 * No ads, analytics or tracking.
 
-## ⚠ Requirements
-
-* Android 10 or newer.
-* Root is only needed for app data. Root or Shizuku is needed for Health Connect, Android settings and Wi-Fi networks. Everything else works without either.
-
 ## 🤝 How to Contribute
 
 If you find a bug, have a feature request, or want to help clean up the code, please:
