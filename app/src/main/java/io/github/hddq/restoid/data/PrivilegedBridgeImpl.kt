@@ -71,9 +71,9 @@ class PrivilegedBridgeImpl : IPrivilegedBridge.Stub() {
         ).firstOrNull { File(it).isFile }
     }
 
-    private fun loadUnsafeAospValidators(loader: ClassLoader): Set<Any> {
+    private fun loadUnsafeAospValidators(loader: ClassLoader): Set<Any>? {
         val unsafe = Collections.newSetFromMap(IdentityHashMap<Any, Boolean>())
-        try {
+        return try {
             val clazz = loader.loadClass("android.provider.settings.validators.SettingsValidators")
             for (fieldName in AndroidSettingsExclusions.unsafeAospValidatorFieldNames) {
                 try {
@@ -83,13 +83,18 @@ class PrivilegedBridgeImpl : IPrivilegedBridge.Stub() {
                     // Field may not exist on older/newer Android versions.
                 }
             }
+            if (unsafe.isEmpty()) {
+                Log.w(TAG, "No unsafe AOSP validators resolved from SettingsValidators")
+                null
+            } else {
+                unsafe
+            }
         } catch (t: Throwable) {
             Log.w(TAG, "Unable to inspect SettingsValidators fields: ${t.message}")
+            null
         }
-        return unsafe
     }
 
-    @Suppress("UNCHECKED_CAST")
     private fun loadAospNamespacePolicy(
         loader: ClassLoader,
         ns: SettingsNamespace,
@@ -105,30 +110,25 @@ class PrivilegedBridgeImpl : IPrivilegedBridge.Stub() {
             val backupClass = loader.loadClass("android.provider.settings.backup.${prefix}Settings")
             val rawKeys = backupClass.getField("SETTINGS_TO_BACKUP").get(null) as? Array<*> ?: return null
 
-            val validators = try {
-                val validatorClass = loader.loadClass("android.provider.settings.validators.${prefix}SettingsValidators")
-                val rawMap = validatorClass.getField("VALIDATORS").get(null) as? Map<*, *>
-                buildMap<String, Any> {
-                    rawMap?.forEach { (k, v) ->
-                        if (k is String && v != null) put(k, v)
-                    }
+            val validatorClass = loader.loadClass("android.provider.settings.validators.${prefix}SettingsValidators")
+            val rawMap = validatorClass.getField("VALIDATORS").get(null) as? Map<*, *> ?: return null
+            val validators = buildMap<String, Any> {
+                rawMap.forEach { (k, v) ->
+                    if (k is String && v != null) put(k, v)
                 }
-            } catch (t: Throwable) {
-                Log.w(TAG, "Unable to load ${prefix}SettingsValidators: ${t.message}")
-                emptyMap()
             }
 
             val allowed = linkedSetOf<String>()
             for (item in rawKeys) {
                 val key = item as? String ?: continue
                 if (AndroidSettingsExclusions.isExcludedKey(ns, key)) continue
-                val validator = validators[key]
-                if (validator != null && validator in unsafeValidators) continue
+                val validator = validators[key] ?: continue
+                if (validator in unsafeValidators) continue
                 allowed.add(key)
             }
             NamespacePolicy(allowedKeys = allowed, validators = validators)
         } catch (t: Throwable) {
-            Log.w(TAG, "Unable to load ${prefix}Settings.SETTINGS_TO_BACKUP: ${t.message}")
+            Log.w(TAG, "Unable to load ${prefix}Settings backup policy: ${t.message}")
             null
         }
     }
@@ -190,7 +190,7 @@ class PrivilegedBridgeImpl : IPrivilegedBridge.Stub() {
         val aospPolicies = linkedMapOf<SettingsNamespace, NamespacePolicy>()
         try {
             val loader = PathClassLoader(apkPath, ClassLoader.getSystemClassLoader())
-            val unsafeValidators = loadUnsafeAospValidators(loader)
+            val unsafeValidators = loadUnsafeAospValidators(loader) ?: return null
             for (ns in SettingsNamespace.aospEntries) {
                 val policy = loadAospNamespacePolicy(loader, ns, unsafeValidators)
                 if (policy != null) {
@@ -214,14 +214,24 @@ class PrivilegedBridgeImpl : IPrivilegedBridge.Stub() {
         return combined
     }
 
-    private fun validateSettingValue(validator: Any?, value: String): Boolean {
-        if (validator == null) return true
+    private enum class ValidationResult {
+        VALID,
+        REJECTED,
+        ERROR
+    }
+
+    private fun validateSettingValue(validator: Any?, value: String): ValidationResult {
+        if (validator == null) return ValidationResult.REJECTED
         return try {
             val method = validator.javaClass.getMethod("validate", String::class.java)
-            (method.invoke(validator, value) as? Boolean) == true
+            if ((method.invoke(validator, value) as? Boolean) == true) {
+                ValidationResult.VALID
+            } else {
+                ValidationResult.REJECTED
+            }
         } catch (t: Throwable) {
             Log.w(TAG, "Validator invocation failed (${validator.javaClass.simpleName}): ${t.message}")
-            false
+            ValidationResult.ERROR
         }
     }
 
@@ -329,9 +339,16 @@ class PrivilegedBridgeImpl : IPrivilegedBridge.Stub() {
                     skipped++
                     continue
                 }
-                if (!validateSettingValue(policy.validators[entry.key], entry.value)) {
-                    skipped++
-                    continue
+                when (validateSettingValue(policy.validators[entry.key], entry.value)) {
+                    ValidationResult.VALID -> Unit
+                    ValidationResult.REJECTED -> {
+                        skipped++
+                        continue
+                    }
+                    ValidationResult.ERROR -> {
+                        failed++
+                        continue
+                    }
                 }
                 val currentValue = currentByNamespace[ns]?.get(entry.key)
                 if (currentValue != null && currentValue == entry.value) {
@@ -743,7 +760,8 @@ class PrivilegedBridgeImpl : IPrivilegedBridge.Stub() {
                 currentValue = null
             }
 
-            for (rawLine in output.lineSequence()) {
+            val normalized = output.removeSuffix("\n").removeSuffix("\r")
+            for (rawLine in normalized.lineSequence()) {
                 val line = rawLine.trimEnd('\r')
                 val eq = line.indexOf('=')
                 val candidateKey = if (eq > 0) line.substring(0, eq) else null

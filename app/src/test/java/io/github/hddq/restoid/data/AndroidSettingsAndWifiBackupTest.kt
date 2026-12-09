@@ -79,6 +79,21 @@ class AndroidSettingsAndWifiBackupTest {
     }
 
     @Test
+    fun parseSettingsListOutput_doesNotAppendTrailingNewlineFromProcessOutput() {
+        val raw = "font_scale=1.15\nscreen_off_timeout=60000\n"
+        val parsed = PrivilegedBridgeImpl.parseSettingsListOutput(raw)
+        assertEquals("1.15", parsed["font_scale"])
+        assertEquals("60000", parsed["screen_off_timeout"])
+        assertEquals(2, parsed.size)
+
+        val trailingNull = "font_scale=1.15\nempty_value=null\n"
+        val parsedWithNull = PrivilegedBridgeImpl.parseSettingsListOutput(trailingNull)
+        assertEquals("1.15", parsedWithNull["font_scale"])
+        assertNull(parsedWithNull["empty_value"])
+        assertEquals(1, parsedWithNull.size)
+    }
+
+    @Test
     fun buildWifiAddNetworkCommand_buildsExpectedArguments() {
         val wpa3 = WifiNetworkEntry(
             ssid = "My Home WiFi",
