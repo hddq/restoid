@@ -66,4 +66,30 @@ class BackupDetailSortingTest {
             sortBackupDetails(details, AppSortOrder.FIRST_INSTALL_TIME_ASCENDING).map { it.appInfo.name }
         )
     }
+
+    @Test
+    fun filterAppsByQuery_matchesNameAndPackageCaseInsensitively() {
+        val apps = listOf(
+            app(name = "Signal", packageName = "org.thoughtcrime.securesms", firstInstallTime = 100L),
+            app(name = "KeePassDX", packageName = "com.kunzisoft.keepass.free", firstInstallTime = 200L),
+            app(name = "AntennaPod", packageName = "de.danoeh.antennapod", firstInstallTime = 300L)
+        )
+
+        assertEquals(listOf("Signal", "KeePassDX", "AntennaPod"), filterAppsByQuery(apps, "   ").map { it.name })
+        assertEquals(listOf("KeePassDX"), filterAppsByQuery(apps, "keepass").map { it.name })
+        assertEquals(listOf("Signal"), filterAppsByQuery(apps, "THOUGHTCRIME").map { it.name })
+        assertEquals(emptyList<String>(), filterAppsByQuery(apps, "nonexistent").map { it.name })
+    }
+
+    @Test
+    fun filterBackupDetailsByQuery_matchesNameAndPackageCaseInsensitively() {
+        val details = listOf(
+            BackupDetail(app("Signal", "org.thoughtcrime.securesms", 100L), emptyList(), isDowngrade = false, isInstalled = true),
+            BackupDetail(app("Organic Maps", "app.organicmaps", 200L), emptyList(), isDowngrade = false, isInstalled = true)
+        )
+
+        assertEquals(listOf("Signal", "Organic Maps"), filterBackupDetailsByQuery(details, "").map { it.appInfo.name })
+        assertEquals(listOf("Organic Maps"), filterBackupDetailsByQuery(details, "  organic ").map { it.appInfo.name })
+        assertEquals(listOf("Signal"), filterBackupDetailsByQuery(details, "securesms").map { it.appInfo.name })
+    }
 }

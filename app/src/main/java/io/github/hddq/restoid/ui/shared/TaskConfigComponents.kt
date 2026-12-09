@@ -36,6 +36,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -44,6 +45,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.HelpOutline
@@ -84,6 +86,7 @@ import androidx.compose.material.icons.outlined.PermMedia
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.SdCard
+import androidx.compose.material.icons.outlined.SearchOff
 import androidx.compose.material.icons.outlined.SelectAll
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Shield
@@ -159,6 +162,7 @@ import io.github.hddq.restoid.LocalAppBarActions
 import io.github.hddq.restoid.R
 import io.github.hddq.restoid.data.ForgetDryRunResult
 import io.github.hddq.restoid.data.SnapshotInfo
+import io.github.hddq.restoid.ui.components.AppSearchBar
 import io.github.hddq.restoid.ui.components.ExpressiveEmptyState
 import io.github.hddq.restoid.ui.components.ForgetGuideBottomSheet
 import io.github.hddq.restoid.ui.home.SnapshotWithMetadata
@@ -856,6 +860,9 @@ fun BackupConfigScreen(
     var selectedAppPackageName by remember { mutableStateOf<String?>(null) }
     var excludePickerApp by remember { mutableStateOf<AppInfo?>(null) }
     var showBulkBackupTypesSheet by remember { mutableStateOf(false) }
+    val searchState = rememberTextFieldState()
+    val searchQuery = searchState.text.toString()
+    val isSearching = searchQuery.isNotBlank()
     val context = LocalContext.current
     val currentUserId = remember { io.github.hddq.restoid.util.DeviceUtils.currentUserId() }
 
@@ -871,6 +878,9 @@ fun BackupConfigScreen(
         }
     }
 
+    val filteredApps = remember(apps, searchQuery) {
+        filterAppsByQuery(apps, searchQuery)
+    }
     val isAllSelected = remember(apps) {
         apps.isNotEmpty() && apps.all { it.isSelected }
     }
@@ -880,80 +890,110 @@ fun BackupConfigScreen(
     val defaultBackupTypesSummary = remember(backupTypes, context) {
         buildBackupTypesSummary(backupTypes, context)
     }
+    val showSearchBar = !isLoadingApps && apps.isNotEmpty()
 
-    LazyColumn(
-        modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(
-            start = 16.dp,
-            end = 16.dp,
-            bottom = 24.dp + contentPadding.calculateBottomPadding(),
-            top = 8.dp
-        ),
-        verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .imePadding()
     ) {
-        if (isLoadingApps) {
-            item(key = "loading", contentType = "loading") {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(200.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    LoadingIndicator()
-                }
-            }
-        } else {
-            val totalRows = apps.size + 1
-            item(key = "include_new_apps", contentType = "include_new_apps") {
-                TaskRow(
-                    title = stringResource(R.string.backup_include_new_apps_title),
-                    subtitle = stringResource(R.string.backup_include_new_apps_subtitle),
-                    icon = Icons.Outlined.InstallMobile,
-                    checked = selectAllApps,
-                    onCheckedChange = onSetSelectAllApps,
-                    shapes = ListItemDefaults.segmentedShapes(index = 0, count = 1),
-                    modifier = Modifier.padding(bottom = 14.dp)
-                )
-            }
-            item(key = "header", contentType = "header") {
-                ExpressiveSectionHeader(title = stringResource(R.string.apps_title))
-            }
-            item(key = "select_all", contentType = "select_all") {
-                SelectAllListItem(
-                    isChecked = isAllSelected,
-                    subtitle = selectAllSubtitle,
-                    onClick = { showBulkBackupTypesSheet = true },
-                    onToggle = onToggleAllApps,
-                    shapes = ListItemDefaults.segmentedShapes(index = 0, count = totalRows)
-                )
-            }
-            itemsIndexed(
-                items = apps,
-                key = { _, app -> app.packageName },
-                contentType = { _, _ -> "app_item" }
-            ) { index, app ->
-                val currentAppBackupTypes = appBackupTypes[app.packageName] ?: backupTypes
-                val baseSubtitle = if (currentAppBackupTypes == backupTypes) {
-                    defaultBackupTypesSummary
-                } else {
-                    remember(currentAppBackupTypes, context) {
-                        buildBackupTypesSummary(currentAppBackupTypes, context)
+        if (showSearchBar) {
+            AppSearchBar(
+                state = searchState,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+            )
+        }
+
+        LazyColumn(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth(),
+            contentPadding = PaddingValues(
+                start = 16.dp,
+                end = 16.dp,
+                bottom = 24.dp + contentPadding.calculateBottomPadding(),
+                top = if (showSearchBar) 4.dp else 8.dp
+            ),
+            verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)
+        ) {
+            if (isLoadingApps) {
+                item(key = "loading", contentType = "loading") {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(200.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        LoadingIndicator()
                     }
                 }
-                val activeAppExclusionsCount = appExcludedPaths[app.packageName].orEmpty().count { it.isSelected }
-                val itemSubtitle = if (activeAppExclusionsCount > 0) {
-                    "$baseSubtitle · ${context.getString(R.string.backup_app_excluded_count, activeAppExclusionsCount)}"
-                } else {
-                    baseSubtitle
+            } else if (isSearching && filteredApps.isEmpty()) {
+                item(key = "search_empty", contentType = "search_empty") {
+                    ExpressiveEmptyState(
+                        icon = Icons.Outlined.SearchOff,
+                        title = stringResource(R.string.search_apps_empty),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 48.dp)
+                    )
                 }
-                AppListItem(
-                    app = app,
-                    subtitle = itemSubtitle,
-                    onClick = { selectedAppPackageName = app.packageName },
-                    onToggle = { onToggleAppSelection(app.packageName) },
-                    shapes = ListItemDefaults.segmentedShapes(index = index + 1, count = totalRows),
-                    modifier = Modifier.animateItem()
-                )
+            } else {
+                val displayedApps = if (isSearching) filteredApps else apps
+                val indexOffset = if (isSearching) 0 else 1
+                val totalRows = displayedApps.size + indexOffset
+                if (!isSearching) {
+                    item(key = "include_new_apps", contentType = "include_new_apps") {
+                        TaskRow(
+                            title = stringResource(R.string.backup_include_new_apps_title),
+                            subtitle = stringResource(R.string.backup_include_new_apps_subtitle),
+                            icon = Icons.Outlined.InstallMobile,
+                            checked = selectAllApps,
+                            onCheckedChange = onSetSelectAllApps,
+                            shapes = ListItemDefaults.segmentedShapes(index = 0, count = 1),
+                            modifier = Modifier.padding(bottom = 14.dp)
+                        )
+                    }
+                    item(key = "header", contentType = "header") {
+                        ExpressiveSectionHeader(title = stringResource(R.string.apps_title))
+                    }
+                    item(key = "select_all", contentType = "select_all") {
+                        SelectAllListItem(
+                            isChecked = isAllSelected,
+                            subtitle = selectAllSubtitle,
+                            onClick = { showBulkBackupTypesSheet = true },
+                            onToggle = onToggleAllApps,
+                            shapes = ListItemDefaults.segmentedShapes(index = 0, count = totalRows)
+                        )
+                    }
+                }
+                itemsIndexed(
+                    items = displayedApps,
+                    key = { _, app -> app.packageName },
+                    contentType = { _, _ -> "app_item" }
+                ) { index, app ->
+                    val currentAppBackupTypes = appBackupTypes[app.packageName] ?: backupTypes
+                    val baseSubtitle = if (currentAppBackupTypes == backupTypes) {
+                        defaultBackupTypesSummary
+                    } else {
+                        remember(currentAppBackupTypes, context) {
+                            buildBackupTypesSummary(currentAppBackupTypes, context)
+                        }
+                    }
+                    val activeAppExclusionsCount = appExcludedPaths[app.packageName].orEmpty().count { it.isSelected }
+                    val itemSubtitle = if (activeAppExclusionsCount > 0) {
+                        "$baseSubtitle · ${context.getString(R.string.backup_app_excluded_count, activeAppExclusionsCount)}"
+                    } else {
+                        baseSubtitle
+                    }
+                    AppListItem(
+                        app = app,
+                        subtitle = itemSubtitle,
+                        onClick = { selectedAppPackageName = app.packageName },
+                        onToggle = { onToggleAppSelection(app.packageName) },
+                        shapes = ListItemDefaults.segmentedShapes(index = index + indexOffset, count = totalRows),
+                        modifier = Modifier.animateItem()
+                    )
+                }
             }
         }
     }

@@ -69,3 +69,24 @@ fun sortApps(
             .thenBy { it.packageName }
     )
 }
+
+fun filterAppsByQuery(
+    apps: List<AppInfo>,
+    query: String
+): List<AppInfo> {
+    val trimmed = query.trim()
+    if (trimmed.isEmpty()) return apps
+    return apps.filter { it.matchesQuery(trimmed) }
+}
+
+fun filterBackupDetailsByQuery(
+    details: List<BackupDetail>,
+    query: String
+): List<BackupDetail> {
+    val trimmed = query.trim()
+    if (trimmed.isEmpty()) return details
+    return details.filter { it.appInfo.matchesQuery(trimmed) }
+}
+
+private fun AppInfo.matchesQuery(query: String): Boolean =
+    name.contains(query, ignoreCase = true) || packageName.contains(query, ignoreCase = true)
