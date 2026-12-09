@@ -759,43 +759,12 @@ class PrivilegedBridgeImpl : IPrivilegedBridge.Stub() {
             return true
         }
 
-        internal fun resolveValidateMethod(validatorClass: Class<*>): Method? {
-            val visited = HashSet<Class<*>>()
-            val queue = ArrayDeque<Class<*>>()
-            var cls: Class<*>? = validatorClass
-            while (cls != null) {
-                for (iface in cls.interfaces) {
-                    if (visited.add(iface)) queue.addLast(iface)
-                }
-                if (cls != validatorClass && isPublicType(cls)) {
-                    try {
-                        return cls.getMethod("validate", String::class.java)
-                    } catch (_: NoSuchMethodException) {
-                    }
-                }
-                cls = cls.superclass
-            }
-            while (queue.isNotEmpty()) {
-                val iface = queue.removeFirst()
-                if (isPublicType(iface)) {
-                    try {
-                        return iface.getMethod("validate", String::class.java)
-                    } catch (_: NoSuchMethodException) {
-                    }
-                }
-                for (superIface in iface.interfaces) {
-                    if (visited.add(superIface)) queue.addLast(superIface)
-                }
-            }
-            if (isPublicType(validatorClass)) {
-                return try {
-                    validatorClass.getMethod("validate", String::class.java)
-                } catch (_: NoSuchMethodException) {
-                    null
-                }
-            }
-            return null
-        }
+        // ROM validators are often package-private or anonymous; invoke through their public Validator interface.
+        internal fun resolveValidateMethod(validatorClass: Class<*>): Method? =
+            generateSequence(validatorClass) { it.superclass }
+                .flatMap { it.interfaces.asSequence() }
+                .filter { isPublicType(it) }
+                .firstNotNullOfOrNull { runCatching { it.getMethod("validate", String::class.java) }.getOrNull() }
 
         internal fun validateSettingValue(validator: Any?, value: String): ValidationResult {
             if (validator == null) return ValidationResult.REJECTED
