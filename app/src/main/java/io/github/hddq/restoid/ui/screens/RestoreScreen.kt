@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
@@ -48,6 +49,7 @@ import androidx.compose.material.icons.outlined.Inventory2
 import androidx.compose.material.icons.outlined.Key
 import androidx.compose.material.icons.outlined.PermMedia
 import androidx.compose.material.icons.outlined.SdCard
+import androidx.compose.material.icons.outlined.SearchOff
 import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material.icons.outlined.Smartphone
 import androidx.compose.material.icons.outlined.Sms
@@ -99,7 +101,9 @@ import io.github.hddq.restoid.model.HealthConnectBackupMetadata
 import io.github.hddq.restoid.model.MessagesBackupMetadata
 import io.github.hddq.restoid.model.ContactAccountInfo
 import io.github.hddq.restoid.model.ContactsBackupMetadata
+import io.github.hddq.restoid.ui.components.AppSearchBar
 import io.github.hddq.restoid.ui.components.ExpressiveCardGroup
+import io.github.hddq.restoid.ui.components.ExpressiveEmptyState
 import io.github.hddq.restoid.ui.components.ExpressiveSectionHeader
 import io.github.hddq.restoid.ui.components.expressiveListItemColors
 import io.github.hddq.restoid.ui.restore.RestoreTypes
@@ -113,6 +117,7 @@ import io.github.hddq.restoid.ui.shared.MessagesOptionsBottomSheet
 import io.github.hddq.restoid.ui.shared.MissingPermissionsDialog
 import io.github.hddq.restoid.ui.shared.TaskRow
 import io.github.hddq.restoid.ui.shared.buildDeviceDataSubtitle
+import io.github.hddq.restoid.ui.shared.filterBackupDetailsByQuery
 import io.github.hddq.restoid.ui.shared.rememberPermissionsMap
 import io.github.hddq.restoid.ui.shared.rememberPermissionsState
 
@@ -436,71 +441,105 @@ fun RestoreAppsConfigScreen(
     val isAllSelected = selectableBackupDetails.isNotEmpty() && selectableBackupDetails.all { it.appInfo.isSelected }
     var selectedAppPackageName by remember { mutableStateOf<String?>(null) }
     var showBulkRestoreTypesSheet by remember { mutableStateOf(false) }
+    val searchState = rememberTextFieldState()
+    val searchQuery = searchState.text.toString()
+    val isSearching = searchQuery.isNotBlank()
+    val filteredBackupDetails = remember(uiState.backupDetails, searchQuery) {
+        filterBackupDetailsByQuery(uiState.backupDetails, searchQuery)
+    }
+    val showSearchBar = !uiState.isLoading && uiState.backupDetails.isNotEmpty()
     val context = LocalContext.current
 
-    LazyColumn(
-        modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(
-            start = 16.dp,
-            end = 16.dp,
-            bottom = 88.dp + contentPadding.calculateBottomPadding(),
-            top = 8.dp
-        ),
-        verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)
-    ) {
-        item(key = "options_section") {
-            Column(modifier = Modifier.padding(bottom = 14.dp)) {
-                ExpressiveSectionHeader(title = stringResource(R.string.restore_options_title))
-                Column(verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
-                    TaskRow(
-                        title = stringResource(R.string.allow_downgrade),
-                        icon = Icons.Outlined.History,
-                        checked = uiState.allowDowngrade,
-                        onCheckedChange = viewModel::setAllowDowngrade,
-                        shapes = ListItemDefaults.segmentedShapes(index = 0, count = 2)
-                    )
-                    TaskRow(
-                        title = stringResource(R.string.restore_install_source),
-                        icon = Icons.Outlined.Storefront,
-                        checked = uiState.restoreInstallSource,
-                        onCheckedChange = viewModel::setRestoreInstallSource,
-                        shapes = ListItemDefaults.segmentedShapes(index = 1, count = 2)
-                    )
-                }
-            }
+    Column(modifier = modifier.fillMaxSize()) {
+        if (showSearchBar) {
+            AppSearchBar(
+                state = searchState,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+            )
         }
 
-        if (uiState.backupDetails.isEmpty() && !uiState.isLoading) {
-            item(key = "empty") {
-                Text(
-                    stringResource(R.string.no_app_data_found_in_snapshot),
-                    modifier = Modifier.padding(16.dp)
-                )
+        LazyColumn(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth(),
+            contentPadding = PaddingValues(
+                start = 16.dp,
+                end = 16.dp,
+                bottom = 88.dp + contentPadding.calculateBottomPadding(),
+                top = if (showSearchBar) 4.dp else 8.dp
+            ),
+            verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)
+        ) {
+            if (!isSearching) {
+                item(key = "options_section") {
+                    Column(modifier = Modifier.padding(bottom = 14.dp)) {
+                        ExpressiveSectionHeader(title = stringResource(R.string.restore_options_title))
+                        Column(verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
+                            TaskRow(
+                                title = stringResource(R.string.allow_downgrade),
+                                icon = Icons.Outlined.History,
+                                checked = uiState.allowDowngrade,
+                                onCheckedChange = viewModel::setAllowDowngrade,
+                                shapes = ListItemDefaults.segmentedShapes(index = 0, count = 2)
+                            )
+                            TaskRow(
+                                title = stringResource(R.string.restore_install_source),
+                                icon = Icons.Outlined.Storefront,
+                                checked = uiState.restoreInstallSource,
+                                onCheckedChange = viewModel::setRestoreInstallSource,
+                                shapes = ListItemDefaults.segmentedShapes(index = 1, count = 2)
+                            )
+                        }
+                    }
+                }
             }
-        } else {
-            val totalAppRows = uiState.backupDetails.size + 1
-            item(key = "apps_header") {
-                ExpressiveSectionHeader(title = stringResource(R.string.apps_to_restore_title))
-            }
-            item(key = "apps_select_all") {
-                io.github.hddq.restoid.ui.shared.SelectAllListItem(
-                    isChecked = isAllSelected,
-                    subtitle = buildSelectedRestoreTypesSummary(selectableBackupDetails, uiState.appRestoreTypes, uiState.restoreTypes, context),
-                    onClick = { showBulkRestoreTypesSheet = true },
-                    onToggle = viewModel::toggleAllRestoreSelection,
-                    shapes = ListItemDefaults.segmentedShapes(index = 0, count = totalAppRows)
-                )
-            }
-            itemsIndexed(uiState.backupDetails, key = { _, detail -> detail.appInfo.packageName }) { index, detail ->
-                RestoreAppListItem(
-                    detail = detail,
-                    allowDowngrade = uiState.allowDowngrade,
-                    restoreTypes = uiState.appRestoreTypes[detail.appInfo.packageName] ?: uiState.restoreTypes,
-                    onClick = { selectedAppPackageName = detail.appInfo.packageName },
-                    onToggle = { viewModel.toggleRestoreAppSelection(detail.appInfo.packageName) },
-                    shapes = ListItemDefaults.segmentedShapes(index = index + 1, count = totalAppRows),
-                    modifier = Modifier.animateItem()
-                )
+
+            if (uiState.backupDetails.isEmpty() && !uiState.isLoading) {
+                item(key = "empty") {
+                    Text(
+                        stringResource(R.string.no_app_data_found_in_snapshot),
+                        modifier = Modifier.padding(16.dp)
+                    )
+                }
+            } else if (isSearching && filteredBackupDetails.isEmpty()) {
+                item(key = "search_empty") {
+                    ExpressiveEmptyState(
+                        icon = Icons.Outlined.SearchOff,
+                        title = stringResource(R.string.search_apps_empty),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 48.dp)
+                    )
+                }
+            } else {
+                val displayedDetails = if (isSearching) filteredBackupDetails else uiState.backupDetails
+                val indexOffset = if (isSearching) 0 else 1
+                val totalAppRows = displayedDetails.size + indexOffset
+                if (!isSearching) {
+                    item(key = "apps_header") {
+                        ExpressiveSectionHeader(title = stringResource(R.string.apps_to_restore_title))
+                    }
+                    item(key = "apps_select_all") {
+                        io.github.hddq.restoid.ui.shared.SelectAllListItem(
+                            isChecked = isAllSelected,
+                            subtitle = buildSelectedRestoreTypesSummary(selectableBackupDetails, uiState.appRestoreTypes, uiState.restoreTypes, context),
+                            onClick = { showBulkRestoreTypesSheet = true },
+                            onToggle = viewModel::toggleAllRestoreSelection,
+                            shapes = ListItemDefaults.segmentedShapes(index = 0, count = totalAppRows)
+                        )
+                    }
+                }
+                itemsIndexed(displayedDetails, key = { _, detail -> detail.appInfo.packageName }) { index, detail ->
+                    RestoreAppListItem(
+                        detail = detail,
+                        allowDowngrade = uiState.allowDowngrade,
+                        restoreTypes = uiState.appRestoreTypes[detail.appInfo.packageName] ?: uiState.restoreTypes,
+                        onClick = { selectedAppPackageName = detail.appInfo.packageName },
+                        onToggle = { viewModel.toggleRestoreAppSelection(detail.appInfo.packageName) },
+                        shapes = ListItemDefaults.segmentedShapes(index = index + indexOffset, count = totalAppRows),
+                        modifier = Modifier.animateItem()
+                    )
+                }
             }
         }
     }
