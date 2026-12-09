@@ -10,10 +10,13 @@ import android.util.Log
 import dalvik.system.PathClassLoader
 import io.github.hddq.restoid.privileged.IPrivilegedBridge
 import kotlinx.serialization.json.Json
+import org.json.JSONArray
 import org.json.JSONObject
 import java.io.BufferedReader
 import java.io.File
 import java.io.InputStreamReader
+import java.lang.reflect.Method
+import java.lang.reflect.Modifier
 import java.util.Collections
 import java.util.IdentityHashMap
 import java.util.concurrent.TimeUnit
@@ -214,30 +217,12 @@ class PrivilegedBridgeImpl : IPrivilegedBridge.Stub() {
         return combined
     }
 
-    private enum class ValidationResult {
-        VALID,
-        REJECTED,
-        ERROR
-    }
-
-    private fun validateSettingValue(validator: Any?, value: String): ValidationResult {
-        if (validator == null) return ValidationResult.REJECTED
-        return try {
-            val method = validator.javaClass.getMethod("validate", String::class.java)
-            if ((method.invoke(validator, value) as? Boolean) == true) {
-                ValidationResult.VALID
-            } else {
-                ValidationResult.REJECTED
-            }
-        } catch (t: Throwable) {
-            Log.w(TAG, "Validator invocation failed (${validator.javaClass.simpleName}): ${t.message}")
-            ValidationResult.ERROR
-        }
-    }
-
     override fun exportSettings(requestJson: String): String {
         cancelled.set(false)
         return try {
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
+                return errorJson("Android settings backup requires Android 11 or newer")
+            }
             val req = JSONObject(requestJson)
             val userId = req.optInt("userId", 0)
             val lineageAvailable = hasLineageSettings()
@@ -245,6 +230,7 @@ class PrivilegedBridgeImpl : IPrivilegedBridge.Stub() {
                 ?: return errorJson("Android settings backup is unavailable on this ROM (could not read SettingsProvider backup policy)")
 
             val exportedEntries = mutableListOf<SettingEntry>()
+            val skippedNamespaces = mutableListOf<String>()
             var listedNamespaces = 0
             var lastError: String? = null
 
@@ -257,6 +243,7 @@ class PrivilegedBridgeImpl : IPrivilegedBridge.Stub() {
                     val reason = proc.stderr.trim().ifEmpty { "exit code ${proc.exitCode}" }
                     Log.w(TAG, "Failed to list ${ns.wireName} settings: $reason")
                     lastError = "Failed to read ${ns.wireName} settings: $reason"
+                    skippedNamespaces.add(ns.wireName)
                     continue
                 }
                 listedNamespaces++
@@ -291,6 +278,9 @@ class PrivilegedBridgeImpl : IPrivilegedBridge.Stub() {
             JSONObject().apply {
                 put("ok", true)
                 put("payload", json.encodeToString(AndroidSettingsBackupPayload.serializer(), payload))
+                if (skippedNamespaces.isNotEmpty()) {
+                    put("skippedNamespaces", JSONArray(skippedNamespaces))
+                }
             }.toString()
         } catch (t: Throwable) {
             Log.e(TAG, "exportSettings failed", t)
@@ -301,6 +291,9 @@ class PrivilegedBridgeImpl : IPrivilegedBridge.Stub() {
     override fun importSettings(payloadJson: String): String {
         cancelled.set(false)
         return try {
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
+                return errorJson("Android settings restore requires Android 11 or newer")
+            }
             val wrapper = JSONObject(payloadJson)
             val userId = wrapper.optInt("userId", 0)
             val rawPayload = wrapper.getString("payload")
@@ -352,6 +345,10 @@ class PrivilegedBridgeImpl : IPrivilegedBridge.Stub() {
                 }
                 val currentValue = currentByNamespace[ns]?.get(entry.key)
                 if (currentValue != null && currentValue == entry.value) {
+                    val nsKey = ns to entry.key
+                    if (nsKey in SIDE_EFFECT_KEYS) {
+                        changedSettings[nsKey] = entry.value
+                    }
                     skipped++
                     continue
                 }
@@ -368,7 +365,8 @@ class PrivilegedBridgeImpl : IPrivilegedBridge.Stub() {
             }
 
             if (changedSettings.isNotEmpty() && !cancelled.get()) {
-                applySideEffectsForChangedSettings(userId, changedSettings)
+                failed += applySideEffectsForChangedSettings(userId, changedSettings)
+                if (cancelled.get()) return errorJson(ERR_CANCELLED)
             }
 
             JSONObject().apply {
@@ -386,7 +384,8 @@ class PrivilegedBridgeImpl : IPrivilegedBridge.Stub() {
     private fun applySideEffectsForChangedSettings(
         userId: Int,
         changed: Map<Pair<SettingsNamespace, String>, String>
-    ) {
+    ): Int {
+        var failed = 0
         val nightMode = changed[SettingsNamespace.SECURE to "ui_night_mode"]
         if (nightMode != null) {
             val modeArg = when (nightMode) {
@@ -397,7 +396,12 @@ class PrivilegedBridgeImpl : IPrivilegedBridge.Stub() {
                 else -> null
             }
             if (modeArg != null) {
-                runProcess(listOf("cmd", "uimode", "night", modeArg))
+                val proc = runProcess(listOf("cmd", "uimode", "night", modeArg))
+                if (proc.exitCode != 0 && !cancelled.get()) {
+                    val detail = (proc.stderr.ifBlank { proc.stdout }).trim().ifEmpty { "exit code ${proc.exitCode}" }
+                    Log.w(TAG, "Failed to apply night mode ($modeArg): $detail")
+                    failed++
+                }
             }
         }
         val navMode = changed[SettingsNamespace.SECURE to "navigation_mode"]
@@ -409,9 +413,15 @@ class PrivilegedBridgeImpl : IPrivilegedBridge.Stub() {
                 else -> null
             }
             if (overlay != null) {
-                runProcess(listOf("cmd", "overlay", "enable-exclusive", "--user", userId.toString(), "--category", overlay))
+                val proc = runProcess(listOf("cmd", "overlay", "enable-exclusive", "--user", userId.toString(), "--category", overlay))
+                if (proc.exitCode != 0 && !cancelled.get()) {
+                    val detail = (proc.stderr.ifBlank { proc.stdout }).trim().ifEmpty { "exit code ${proc.exitCode}" }
+                    Log.w(TAG, "Failed to apply navigation mode ($overlay): $detail")
+                    failed++
+                }
             }
         }
+        return failed
     }
 
     override fun exportWifiNetworks(): String {
@@ -725,9 +735,83 @@ class PrivilegedBridgeImpl : IPrivilegedBridge.Stub() {
         }
     }
 
+    internal enum class ValidationResult {
+        VALID,
+        REJECTED,
+        ERROR
+    }
+
     companion object {
         private const val TAG = "PrivilegedBridge"
         const val ERR_CANCELLED = "Operation cancelled"
+
+        private val SIDE_EFFECT_KEYS = setOf(
+            SettingsNamespace.SECURE to "ui_night_mode",
+            SettingsNamespace.SECURE to "navigation_mode"
+        )
+
+        private fun isPublicType(type: Class<*>): Boolean {
+            var current: Class<*>? = type
+            while (current != null) {
+                if (!Modifier.isPublic(current.modifiers)) return false
+                current = current.declaringClass
+            }
+            return true
+        }
+
+        internal fun resolveValidateMethod(validatorClass: Class<*>): Method? {
+            val visited = HashSet<Class<*>>()
+            val queue = ArrayDeque<Class<*>>()
+            var cls: Class<*>? = validatorClass
+            while (cls != null) {
+                for (iface in cls.interfaces) {
+                    if (visited.add(iface)) queue.addLast(iface)
+                }
+                if (cls != validatorClass && isPublicType(cls)) {
+                    try {
+                        return cls.getMethod("validate", String::class.java)
+                    } catch (_: NoSuchMethodException) {
+                    }
+                }
+                cls = cls.superclass
+            }
+            while (queue.isNotEmpty()) {
+                val iface = queue.removeFirst()
+                if (isPublicType(iface)) {
+                    try {
+                        return iface.getMethod("validate", String::class.java)
+                    } catch (_: NoSuchMethodException) {
+                    }
+                }
+                for (superIface in iface.interfaces) {
+                    if (visited.add(superIface)) queue.addLast(superIface)
+                }
+            }
+            if (isPublicType(validatorClass)) {
+                return try {
+                    validatorClass.getMethod("validate", String::class.java)
+                } catch (_: NoSuchMethodException) {
+                    null
+                }
+            }
+            return null
+        }
+
+        internal fun validateSettingValue(validator: Any?, value: String): ValidationResult {
+            if (validator == null) return ValidationResult.REJECTED
+            return try {
+                val method = resolveValidateMethod(validator.javaClass)
+                    ?: throw IllegalAccessException("No public validate(String) method on ${validator.javaClass.name}")
+                if ((method.invoke(validator, value) as? Boolean) == true) {
+                    ValidationResult.VALID
+                } else {
+                    ValidationResult.REJECTED
+                }
+            } catch (t: Throwable) {
+                Log.w(TAG, "Validator invocation failed (${validator.javaClass.name}): ${t.message}")
+                ValidationResult.ERROR
+            }
+        }
 
         internal fun buildSettingsListCommand(ns: SettingsNamespace, userId: Int): List<String> =
             if (ns.isLineage) {

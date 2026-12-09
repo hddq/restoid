@@ -2854,14 +2854,16 @@ fun buildDeviceDataSubtitle(
         val hasPrivilegedAccess = hasRoot || hasShizuku
         val isHealthConnectSupportedSdk = io.github.hddq.restoid.data.HealthConnectBackupRepository.isSupportedSdk()
         val isHealthConnectSupportedEnv = io.github.hddq.restoid.data.HealthConnectBackupRepository.isSupportedEnvironment()
+        val isAndroidSettingsSupportedSdk = io.github.hddq.restoid.data.AndroidSettingsBackupRepository.isSupportedSdk()
         val missingContacts = contactsEnabled && !hasReadContactsPermission
         val missingCallLogs = callLogsEnabled && !hasReadCallLogPermission
         val missingMessages = messagesEnabled && !hasReadSmsPermission
         val missingCalendar = calendarEnabled && !hasReadCalendarPermission
         val missingHealthConnectSdk = healthConnectEnabled && !isHealthConnectSupportedSdk
         val missingHealthConnectPrimaryUser = healthConnectEnabled && isHealthConnectSupportedSdk && !isHealthConnectSupportedEnv
+        val missingAndroidSettingsSdk = androidSettingsEnabled && !isAndroidSettingsSupportedSdk
         val missingPrivileged = (
-            androidSettingsEnabled ||
+            (androidSettingsEnabled && isAndroidSettingsSupportedSdk) ||
                 wifiNetworksEnabled ||
                 (healthConnectEnabled && isHealthConnectSupportedEnv)
             ) && !hasPrivilegedAccess
@@ -2872,6 +2874,7 @@ fun buildDeviceDataSubtitle(
             missingCalendar,
             missingHealthConnectSdk,
             missingHealthConnectPrimaryUser,
+            missingAndroidSettingsSdk,
             missingPrivileged
         ).count { it }
         when {
@@ -2882,6 +2885,7 @@ fun buildDeviceDataSubtitle(
             missingCalendar -> return context.getString(R.string.device_data_calendar_permission_required)
             missingHealthConnectSdk -> return context.getString(R.string.device_data_health_connect_android_16_required)
             missingHealthConnectPrimaryUser -> return context.getString(R.string.device_data_health_connect_primary_user_required)
+            missingAndroidSettingsSdk -> return context.getString(R.string.device_data_android_settings_android_11_required)
             missingPrivileged -> return context.getString(R.string.device_data_privileged_access_required)
         }
     }
@@ -3007,10 +3011,12 @@ fun DeviceDataConfigScreen(
         }
     }
 
-    val androidSettingsSubtitle = if (!hasPrivilegedAccess) {
-        stringResource(R.string.device_data_privileged_access_required)
-    } else {
-        null
+    val isAndroidSettingsSupportedSdk = io.github.hddq.restoid.data.AndroidSettingsBackupRepository.isSupportedSdk()
+    val androidSettingsAvailable = hasPrivilegedAccess && isAndroidSettingsSupportedSdk
+    val androidSettingsSubtitle = when {
+        !isAndroidSettingsSupportedSdk -> stringResource(R.string.device_data_android_settings_android_11_required)
+        !hasPrivilegedAccess -> stringResource(R.string.device_data_privileged_access_required)
+        else -> null
     }
 
     LazyColumn(
@@ -3117,11 +3123,11 @@ fun DeviceDataConfigScreen(
                     icon = Icons.Outlined.Tune,
                     checked = androidSettingsEnabled,
                     onCheckedChange = { enabled ->
-                        if (!enabled || hasPrivilegedAccess) {
+                        if (!enabled || androidSettingsAvailable) {
                             onAndroidSettingsEnabledChange(enabled)
                         }
                     },
-                    enabled = hasPrivilegedAccess || androidSettingsEnabled,
+                    enabled = androidSettingsAvailable || androidSettingsEnabled,
                     shapes = ListItemDefaults.segmentedShapes(index = 5, count = 7)
                 )
                 TaskRow(

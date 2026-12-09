@@ -190,6 +190,7 @@ internal fun evaluateRestorePermissionPreflight(
     hasCalendarPerm: Boolean,
     isHealthConnectSupportedSdk: Boolean,
     isHealthConnectSupportedEnv: Boolean,
+    isAndroidSettingsSupportedSdk: Boolean = true,
     stringFor: (Int) -> String
 ): RestorePermissionEvaluation {
     val rawSelectedApps = if (state.restoreAppsEnabled) {
@@ -223,7 +224,12 @@ internal fun evaluateRestorePermissionPreflight(
         !hasPrivilegedAccess -> R.string.device_data_privileged_access_required
         else -> null
     }
-    val androidSettingsBlocked = rawRestoreAndroidSettings && !hasPrivilegedAccess
+    val androidSettingsReasonRes = when {
+        !rawRestoreAndroidSettings -> null
+        !isAndroidSettingsSupportedSdk -> R.string.device_data_android_settings_android_11_required
+        !hasPrivilegedAccess -> R.string.device_data_privileged_access_required
+        else -> null
+    }
     val wifiNetworksBlocked = rawRestoreWifiNetworks && !hasPrivilegedAccess
 
     val blockedItems = buildList {
@@ -275,11 +281,11 @@ internal fun evaluateRestorePermissionPreflight(
                 )
             )
         }
-        if (androidSettingsBlocked) {
+        if (androidSettingsReasonRes != null) {
             add(
                 io.github.hddq.restoid.ui.shared.SkippedTaskItem(
                     stringFor(R.string.device_data_android_settings),
-                    stringFor(R.string.device_data_privileged_access_required)
+                    stringFor(androidSettingsReasonRes)
                 )
             )
         }
@@ -300,7 +306,7 @@ internal fun evaluateRestorePermissionPreflight(
     val restoreMessages = rawRestoreMessages
     val restoreCalendar = rawRestoreCalendar && !calendarBlocked
     val restoreHealthConnect = rawRestoreHealthConnect && healthConnectReasonRes == null
-    val restoreAndroidSettings = rawRestoreAndroidSettings && !androidSettingsBlocked
+    val restoreAndroidSettings = rawRestoreAndroidSettings && androidSettingsReasonRes == null
     val restoreWifiNetworks = rawRestoreWifiNetworks && !wifiNetworksBlocked
 
     val hasRunnableItems = selectedApps.isNotEmpty() ||
@@ -906,6 +912,7 @@ class RestoreViewModel(
             hasCalendarPerm = hasCalendarPerm,
             isHealthConnectSupportedSdk = isHealthConnectSupportedSdk,
             isHealthConnectSupportedEnv = isHealthConnectSupportedEnv,
+            isAndroidSettingsSupportedSdk = io.github.hddq.restoid.data.AndroidSettingsBackupRepository.isSupportedSdk(),
             stringFor = application::getString
         )
         val blockedItems = evaluation.blockedItems

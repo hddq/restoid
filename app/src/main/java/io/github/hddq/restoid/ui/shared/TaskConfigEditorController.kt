@@ -97,7 +97,8 @@ data class TaskPermissionSnapshot(
     val hasReadSms: Boolean = true,
     val hasReadCalendar: Boolean,
     val supportsHealthConnectSdk: Boolean = true,
-    val supportsHealthConnectEnv: Boolean = true
+    val supportsHealthConnectEnv: Boolean = true,
+    val supportsAndroidSettingsSdk: Boolean = true
 )
 
 data class TaskExecutionPreflight(
@@ -176,11 +177,16 @@ fun inspectTaskExecutionPermissions(
         )
     }
 
-    val androidSettingsBlocked = config.deviceData.androidSettings && !hasPrivilegedAccess
-    if (androidSettingsBlocked) {
+    val androidSettingsReasonRes = when {
+        !config.deviceData.androidSettings -> null
+        !permissions.supportsAndroidSettingsSdk -> R.string.device_data_android_settings_android_11_required
+        !hasPrivilegedAccess -> R.string.device_data_privileged_access_required
+        else -> null
+    }
+    if (androidSettingsReasonRes != null) {
         blocked += SkippedTaskItem(
             itemLabel = stringFor(R.string.device_data_android_settings),
-            reason = stringFor(R.string.device_data_privileged_access_required)
+            reason = stringFor(androidSettingsReasonRes)
         )
     }
 
@@ -210,7 +216,7 @@ fun inspectTaskExecutionPermissions(
                 messages = config.deviceData.messages && !messagesBlocked,
                 calendar = config.deviceData.calendar && !calendarBlocked,
                 healthConnect = config.deviceData.healthConnect && healthConnectReasonRes == null,
-                androidSettings = config.deviceData.androidSettings && !androidSettingsBlocked,
+                androidSettings = config.deviceData.androidSettings && androidSettingsReasonRes == null,
                 wifiNetworks = config.deviceData.wifiNetworks && !wifiNetworksBlocked
             )
         )
@@ -1457,7 +1463,8 @@ class TaskConfigEditorController(
                 hasReadSms = MessagesBackupRepository(application).hasReadSmsPermission(),
                 hasReadCalendar = calendarBackupRepository.hasReadCalendarPermission(),
                 supportsHealthConnectSdk = io.github.hddq.restoid.data.HealthConnectBackupRepository.isSupportedSdk(),
-                supportsHealthConnectEnv = io.github.hddq.restoid.data.HealthConnectBackupRepository.isSupportedEnvironment()
+                supportsHealthConnectEnv = io.github.hddq.restoid.data.HealthConnectBackupRepository.isSupportedEnvironment(),
+                supportsAndroidSettingsSdk = io.github.hddq.restoid.data.AndroidSettingsBackupRepository.isSupportedSdk()
             ),
             stringFor = application::getString
         )

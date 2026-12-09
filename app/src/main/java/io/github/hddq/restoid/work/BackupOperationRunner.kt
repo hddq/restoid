@@ -157,6 +157,7 @@ class BackupOperationRunner(
             )
             throwIfCancelled()
 
+            val backupWarnings = mutableListOf<String>()
             deviceDataStagingDirs = request.deviceData.enabledTypes().map { File(context.cacheDir, it.relativeStagingPath) }
             val (pathsToBackup, excludePatterns, metadata) = prepareBackupData(
                 selectedApps,
@@ -166,7 +167,8 @@ class BackupOperationRunner(
                 request.customDirectories,
                 request.excludedCustomDirectories,
                 request.deviceData,
-                shouldStop
+                shouldStop,
+                backupWarnings
             )
             restoidMetadataFile = File(context.cacheDir, "restoid.json")
             val json = Json { prettyPrint = true }
@@ -385,6 +387,9 @@ class BackupOperationRunner(
                     selectedApps.size,
                     selectedApps.size
                 )
+            if (backupWarnings.isNotEmpty()) {
+                summary += "\n" + backupWarnings.joinToString("\n")
+            }
         } catch (e: OperationCancelledException) {
             isSuccess = false
             summary = context.getString(R.string.operation_interrupted)
@@ -434,7 +439,8 @@ class BackupOperationRunner(
         customDirectories: List<String>,
         excludedCustomDirectories: List<String>,
         deviceData: DeviceDataBackupSelection,
-        shouldStop: () -> Boolean
+        shouldStop: () -> Boolean,
+        warnings: MutableList<String> = mutableListOf()
     ): Triple<MutableList<String>, List<String>, RestoidMetadata> {
         fun throwIfCancelled() {
             if (shouldStop()) {
@@ -651,6 +657,11 @@ class BackupOperationRunner(
                     shouldStop = shouldStop
                 ).let { exported ->
                     pathsToBackup.add(exported.outputDir.absolutePath)
+                    if (exported.skippedNamespaces.isNotEmpty()) {
+                        val skipped = exported.skippedNamespaces.joinToString(", ")
+                        Log.w("BackupOperationRunner", "Android settings backup skipped namespaces: $skipped")
+                        warnings.add(context.getString(R.string.backup_warning_android_settings_partial, skipped))
+                    }
                     current.copy(
                         androidSettings = AndroidSettingsBackupMetadata(
                             count = exported.settingCount,
@@ -725,6 +736,8 @@ class BackupOperationRunner(
                 R.string.error_calendar_none_selected to R.string.summary_calendar_none_selected
             deviceData.healthConnect && !healthConnectBackupRepository.hasBridgeAccess() ->
                 R.string.error_privileged_access_required to R.string.summary_privileged_access_required
+            deviceData.androidSettings && !AndroidSettingsBackupRepository.isSupportedSdk() ->
+                R.string.device_data_android_settings_android_11_required to R.string.device_data_android_settings_android_11_required
             (deviceData.androidSettings || deviceData.wifiNetworks) && !androidSettingsBackupRepository.hasBridgeAccess() ->
                 R.string.error_privileged_access_required to R.string.summary_privileged_access_required
             else -> null

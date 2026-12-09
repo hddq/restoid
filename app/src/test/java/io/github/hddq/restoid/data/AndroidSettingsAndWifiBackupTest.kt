@@ -230,4 +230,61 @@ class AndroidSettingsAndWifiBackupTest {
         assertTrue(PrivilegedBridgeImpl.outputIndicatesWifiFailure("", "Error: invalid passphrase"))
         assertEquals(false, PrivilegedBridgeImpl.outputIndicatesWifiFailure("Successfully added network\n", ""))
     }
+
+    interface PublicValidator {
+        fun validate(value: String?): Boolean
+    }
+
+    private class PrivateRangeValidator : PublicValidator {
+        override fun validate(value: String?): Boolean = value == "1.0"
+    }
+
+    private class PrivateNoInterfaceValidator {
+        fun validate(value: String?): Boolean = value != null
+    }
+
+    @Test
+    fun validateSettingValue_invokesViaPublicInterfaceForPrivateAndAnonymousValidators() {
+        val privateValidator = PrivateRangeValidator()
+        assertEquals(
+            PublicValidator::class.java,
+            PrivilegedBridgeImpl.resolveValidateMethod(privateValidator.javaClass)?.declaringClass
+        )
+        assertEquals(
+            PrivilegedBridgeImpl.ValidationResult.VALID,
+            PrivilegedBridgeImpl.validateSettingValue(privateValidator, "1.0")
+        )
+        assertEquals(
+            PrivilegedBridgeImpl.ValidationResult.REJECTED,
+            PrivilegedBridgeImpl.validateSettingValue(privateValidator, "9.9")
+        )
+
+        val anonymousValidator = object : PublicValidator {
+            override fun validate(value: String?): Boolean = value == "ok"
+        }
+        assertEquals(
+            PublicValidator::class.java,
+            PrivilegedBridgeImpl.resolveValidateMethod(anonymousValidator.javaClass)?.declaringClass
+        )
+        assertEquals(
+            PrivilegedBridgeImpl.ValidationResult.VALID,
+            PrivilegedBridgeImpl.validateSettingValue(anonymousValidator, "ok")
+        )
+
+        val throwingValidator = object : PublicValidator {
+            override fun validate(value: String?): Boolean = error("boom")
+        }
+        assertEquals(
+            PrivilegedBridgeImpl.ValidationResult.ERROR,
+            PrivilegedBridgeImpl.validateSettingValue(throwingValidator, "ok")
+        )
+        assertEquals(
+            PrivilegedBridgeImpl.ValidationResult.ERROR,
+            PrivilegedBridgeImpl.validateSettingValue(PrivateNoInterfaceValidator(), "ok")
+        )
+        assertEquals(
+            PrivilegedBridgeImpl.ValidationResult.REJECTED,
+            PrivilegedBridgeImpl.validateSettingValue(null, "ok")
+        )
+    }
 }

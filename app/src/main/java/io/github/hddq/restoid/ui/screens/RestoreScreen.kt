@@ -785,10 +785,12 @@ internal fun RestoreDeviceDataConfigContent(
         !hasPrivilegedAccess -> stringResource(R.string.device_data_privileged_access_required)
         else -> formatHealthConnectSummary(context, healthConnectMetadata)
     }
-    val androidSettingsAvailable = androidSettingsMetadata != null && hasPrivilegedAccess
+    val isAndroidSettingsSupportedSdk = io.github.hddq.restoid.data.AndroidSettingsBackupRepository.isSupportedSdk()
+    val androidSettingsAvailable = androidSettingsMetadata != null && hasPrivilegedAccess && isAndroidSettingsSupportedSdk
     val androidSettingsChecked = androidSettingsMetadata != null && restoreAndroidSettingsEnabled
     val androidSettingsSubtitle = when {
         androidSettingsMetadata == null -> stringResource(R.string.device_data_not_in_snapshot)
+        !isAndroidSettingsSupportedSdk -> stringResource(R.string.device_data_android_settings_android_11_required)
         !hasPrivilegedAccess -> stringResource(R.string.device_data_privileged_access_required)
         else -> formatAndroidSettingsSummary(context, androidSettingsMetadata)
     }

@@ -137,6 +137,8 @@ class RestoreOperationRunner(
                     R.string.error_calendar_write_permission_required
                 deviceData.healthConnect && !healthConnectBackupRepository.hasBridgeAccess() ->
                     R.string.error_privileged_access_required
+                deviceData.androidSettings && !AndroidSettingsBackupRepository.isSupportedSdk() ->
+                    R.string.device_data_android_settings_android_11_required
                 (deviceData.androidSettings || deviceData.wifiNetworks) && !androidSettingsBackupRepository.hasBridgeAccess() ->
                     R.string.error_privileged_access_required
                 else -> null
