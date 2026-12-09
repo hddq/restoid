@@ -757,7 +757,7 @@ class PrivilegedBridgeImpl : IPrivilegedBridge.Stub() {
             "2" -> "yes"
             "1" -> "no"
             "0" -> "auto"
-            "3" -> if (sdkInt < Build.VERSION_CODES.S) {
+            "3" -> if (sdkInt < Build.VERSION_CODES.TIRAMISU) {
                 "custom"
             } else {
                 when (customType) {
