@@ -146,13 +146,6 @@
     <string name="device_data_android_settings">Android settings</string>
     <string name="device_data_wifi_networks">Wi-Fi networks</string>
     <string name="device_data_privileged_access_required">Root or Shizuku access required</string>
-    <string name="device_data_android_settings_options_title">Settings categories</string>
-    <string name="device_data_android_settings_all_categories">All categories</string>
-    <string name="device_data_android_settings_none_selected">No categories selected</string>
-    <plurals name="device_data_android_settings_categories_selected_count">
-        <item quantity="one">%1$d category selected</item>
-        <item quantity="other">%1$d categories selected</item>
-    </plurals>
     <plurals name="device_data_android_settings_count">
         <item quantity="one">%1$d setting</item>
         <item quantity="other">%1$d settings</item>
@@ -167,24 +160,6 @@
         <item quantity="other">%1$d unsupported skipped</item>
     </plurals>
     <string name="device_data_wifi_networks_count_size">%1$s - Size: %2$s</string>
-    <string name="settings_category_display">Display &amp; appearance</string>
-    <string name="settings_category_display_desc">Dark theme, Night Light, timeout, rotation, font scale, and ambient display</string>
-    <string name="settings_category_sound">Sound &amp; vibration</string>
-    <string name="settings_category_sound_desc">Volumes, haptics, UI sounds, and vibration intensities</string>
-    <string name="settings_category_navigation">Navigation &amp; system UI</string>
-    <string name="settings_category_navigation_desc">Gesture/button nav, Quick Settings tiles, status bar icons, and gestures</string>
-    <string name="settings_category_lockscreen_notifications">Lock screen &amp; notifications</string>
-    <string name="settings_category_lockscreen_notifications_desc">Lock timeout, lock screen visibility, dots, bubbles, and notification history</string>
-    <string name="settings_category_network">Network &amp; connectivity</string>
-    <string name="settings_category_network_desc">Private DNS, captive portal, Wi-Fi/BLE scanning, and roaming defaults</string>
-    <string name="settings_category_date_time_input">Date, time &amp; input</string>
-    <string name="settings_category_date_time_input_desc">24-hour clock, auto time/zone, spell check, and pointer speed</string>
-    <string name="settings_category_accessibility">Accessibility</string>
-    <string name="settings_category_accessibility_desc">High contrast, color correction, extra dim, captions, mono audio, and timing</string>
-    <string name="settings_category_developer">Developer options</string>
-    <string name="settings_category_developer_desc">Animation scales, stay awake, show taps, and multi-window toggles</string>
-    <string name="settings_category_lineage_extras">LineageOS extras</string>
-    <string name="settings_category_lineage_extras_desc">Status bar clock/battery, traffic monitor, buttons, LiveDisplay, and charging control</string>
     <string name="error_privileged_access_required">Root or Shizuku access is required.</string>
     <string name="summary_privileged_access_required">Root or Shizuku access required</string>
     <string name="dialog_missing_permissions_title">Missing permissions</string>
@@ -194,10 +169,6 @@
     <string name="action_skip_and_run">Skip &amp; run</string>
     <string name="action_skip_and_restore">Skip &amp; restore</string>
     <string name="permission_reason_all_files_access">All files access required</string>
-    <string name="error_android_settings_none_selected">Select at least one Android settings category to back up.</string>
-    <string name="summary_android_settings_none_selected">No settings categories selected</string>
-    <string name="restore_error_android_settings_none_selected">Select at least one Android settings category to restore.</string>
-    <string name="restore_summary_android_settings_none_selected">No settings categories selected</string>
     <string name="restore_failure_android_settings">Android settings: Failed to restore %1$d setting(s).</string>
     <string name="restore_failure_android_settings_missing">Android settings: Backup data was not found in this snapshot.</string>
     <string name="restore_failure_wifi_networks">Wi-Fi networks: Failed to restore %1$d network(s).</string>

@@ -250,23 +250,6 @@ class PreferencesRepository(private val context: Context) {
         return prefs.getBoolean("runtasks_device_data_android_settings_enabled", false)
     }
 
-    fun saveDeviceDataAndroidSettingsSelection(selectAll: Boolean, selectedKeys: Set<String>) {
-        with(prefs.edit()) {
-            putBoolean("runtasks_device_data_select_all_settings_categories", selectAll)
-            putStringSet("runtasks_device_data_selected_settings_category_keys", selectedKeys.toSet())
-            apply()
-        }
-    }
-
-    fun loadDeviceDataSelectAllSettingsCategories(): Boolean {
-        return prefs.getBoolean("runtasks_device_data_select_all_settings_categories", true)
-    }
-
-    fun loadDeviceDataSelectedSettingsCategoryKeys(): Set<String> {
-        return prefs.getStringSet("runtasks_device_data_selected_settings_category_keys", emptySet())?.toSet()
-            ?: emptySet()
-    }
-
     fun saveDeviceDataWifiNetworksEnabled(enabled: Boolean) {
         prefs.edit().putBoolean("runtasks_device_data_wifi_networks_enabled", enabled).apply()
     }

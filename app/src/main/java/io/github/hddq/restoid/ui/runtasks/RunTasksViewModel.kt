@@ -5,7 +5,6 @@ import android.widget.Toast
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import io.github.hddq.restoid.R
-import io.github.hddq.restoid.data.AndroidSettingsCategory
 import io.github.hddq.restoid.data.AppInfoRepository
 import io.github.hddq.restoid.data.OperationType
 import io.github.hddq.restoid.data.PreferencesRepository
@@ -160,8 +159,6 @@ class RunTasksViewModel(
             selectedCalendarKeys = preferencesRepository.loadDeviceDataSelectedCalendarKeys(),
             healthConnectBackupEnabled = preferencesRepository.loadDeviceDataHealthConnectEnabled(),
             androidSettingsBackupEnabled = preferencesRepository.loadDeviceDataAndroidSettingsEnabled(),
-            selectAllSettingsCategories = preferencesRepository.loadDeviceDataSelectAllSettingsCategories(),
-            selectedSettingsCategoryKeys = preferencesRepository.loadDeviceDataSelectedSettingsCategoryKeys(),
             wifiNetworksBackupEnabled = preferencesRepository.loadDeviceDataWifiNetworksEnabled(),
             customDirectories = preferencesRepository.loadCustomDirectoriesAll().map { uri ->
                 CustomDirectory(uri = uri, isSelected = selectedCustomDirs.contains(uri))
@@ -385,10 +382,6 @@ class RunTasksViewModel(
         )
         preferencesRepository.saveDeviceDataHealthConnectEnabled(editor.healthConnectBackupEnabled)
         preferencesRepository.saveDeviceDataAndroidSettingsEnabled(editor.androidSettingsBackupEnabled)
-        preferencesRepository.saveDeviceDataAndroidSettingsSelection(
-            editor.selectAllSettingsCategories,
-            editor.selectedSettingsCategoryKeys
-        )
         preferencesRepository.saveDeviceDataWifiNetworksEnabled(editor.wifiNetworksBackupEnabled)
 
         val allCustomDirs = editor.customDirectories.map { it.uri }.toSet()
@@ -564,10 +557,6 @@ class RunTasksViewModel(
     fun setDeviceDataBackupEnabled(enabled: Boolean) = editorController.setDeviceDataBackupEnabled(enabled)
     fun toggleAllContactAccounts() = editorController.toggleAllContactAccounts()
     fun toggleContactAccount(selectionKey: String) = editorController.toggleContactAccount(selectionKey)
-    fun toggleAllSettingsCategories(availableKeys: Set<String> = AndroidSettingsCategory.allKeys) =
-        editorController.toggleAllSettingsCategories(availableKeys)
-    fun toggleSettingsCategory(categoryKey: String, availableKeys: Set<String> = AndroidSettingsCategory.allKeys) =
-        editorController.toggleSettingsCategory(categoryKey, availableKeys)
     fun toggleAllCalendars() = editorController.toggleAllCalendars()
     fun toggleCalendar(selectionKey: String) = editorController.toggleCalendar(selectionKey)
     fun toggleCustomDirectory(uriString: String) = editorController.toggleCustomDirectory(uriString)

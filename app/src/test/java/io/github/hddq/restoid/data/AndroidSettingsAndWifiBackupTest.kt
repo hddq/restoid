@@ -1,6 +1,7 @@
 package io.github.hddq.restoid.data
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -9,61 +10,72 @@ import org.junit.Test
 class AndroidSettingsAndWifiBackupTest {
 
     @Test
-    fun catalog_excludesDangerousAndHardwareSpecificKeys() {
-        val forbidden = listOf(
+    fun exclusions_blockDangerousMediaComponentAndLineageHardwareKeys() {
+        val excluded = listOf(
             SettingsNamespace.SECURE to "android_id",
             SettingsNamespace.SECURE to "bluetooth_address",
             SettingsNamespace.SECURE to "user_setup_complete",
             SettingsNamespace.SECURE to "enabled_accessibility_services",
+            SettingsNamespace.SECURE to "enabled_notification_listeners",
             SettingsNamespace.SECURE to "default_input_method",
-            SettingsNamespace.SECURE to "display_density_forced",
             SettingsNamespace.GLOBAL to "device_provisioned",
             SettingsNamespace.GLOBAL to "adb_enabled",
             SettingsNamespace.GLOBAL to "adb_wifi_enabled",
             SettingsNamespace.GLOBAL to "airplane_mode_on",
-            SettingsNamespace.SYSTEM to "screen_brightness"
+            SettingsNamespace.SYSTEM to "ringtone",
+            SettingsNamespace.SYSTEM to "notification_sound",
+            SettingsNamespace.SYSTEM to "alarm_alert",
+            SettingsNamespace.SYSTEM to "volume_music_speaker",
+            SettingsNamespace.LINEAGE_SYSTEM to "force_show_navbar",
+            SettingsNamespace.LINEAGE_SYSTEM to "enable_taskbar",
+            SettingsNamespace.LINEAGE_SYSTEM to "display_picture_adjustment",
+            SettingsNamespace.LINEAGE_GLOBAL to "trust_restrict_usb",
+            SettingsNamespace.LINEAGE_GLOBAL to "__magical_test_passing_enabler"
         )
-        for ((ns, key) in forbidden) {
-            assertNull("Expected $ns/$key to be excluded", AndroidSettingsCatalog.findSpec(ns, key))
+        for ((ns, key) in excluded) {
+            assertTrue("Expected $ns/$key to be excluded", AndroidSettingsExclusions.isExcludedKey(ns, key))
         }
     }
 
     @Test
-    fun catalog_mapsPortableAospAndLineageKeysToCategories() {
-        assertEquals(
-            AndroidSettingsCategory.DISPLAY,
-            AndroidSettingsCatalog.findSpec(SettingsNamespace.SECURE, "ui_night_mode")?.category
+    fun exclusions_allowNormalAospAndLineageSettings() {
+        val allowed = listOf(
+            SettingsNamespace.SECURE to "ui_night_mode",
+            SettingsNamespace.GLOBAL to "private_dns_specifier",
+            SettingsNamespace.SYSTEM to "font_scale",
+            SettingsNamespace.LINEAGE_SYSTEM to "charging_control_charging_limit",
+            SettingsNamespace.LINEAGE_SECURE to "network_traffic_position",
+            SettingsNamespace.LINEAGE_SYSTEM to "status_bar_clock"
         )
-        assertEquals(
-            AndroidSettingsCategory.NETWORK,
-            AndroidSettingsCatalog.findSpec(SettingsNamespace.GLOBAL, "private_dns_specifier")?.category
-        )
-        assertEquals(
-            AndroidSettingsCategory.LINEAGE_EXTRAS,
-            AndroidSettingsCatalog.findSpec(SettingsNamespace.LINEAGE_SYSTEM, "charging_control_charging_limit")?.category
-        )
-        assertEquals(
-            AndroidSettingsCategory.LINEAGE_EXTRAS,
-            AndroidSettingsCatalog.findSpec(SettingsNamespace.LINEAGE_SECURE, "network_traffic_position")?.category
-        )
+        for ((ns, key) in allowed) {
+            assertFalse("Expected $ns/$key to be allowed", AndroidSettingsExclusions.isExcludedKey(ns, key))
+        }
     }
 
     @Test
-    fun parseSettingsListOutput_parsesValuesWithEqualsAndSkipsNull() {
+    fun parseSettingsListOutput_parsesValuesWithEqualsMultilineAndSkipsNull() {
         val raw = """
+            malformed_line_before_any_key
             font_scale=1.15
             private_dns_specifier=dns.quad9.net
             theme_customization_overlay_packages={"k":"a=b"}
+            lock_screen_owner_info=Call me at 555-1234
+            or email = test@example.com
+            second line without equals
             empty_value=null
-            malformed_line
         """.trimIndent()
 
         val parsed = PrivilegedBridgeImpl.parseSettingsListOutput(raw)
         assertEquals("1.15", parsed["font_scale"])
         assertEquals("dns.quad9.net", parsed["private_dns_specifier"])
         assertEquals("{\"k\":\"a=b\"}", parsed["theme_customization_overlay_packages"])
+        assertEquals(
+            "Call me at 555-1234\nor email = test@example.com\nsecond line without equals",
+            parsed["lock_screen_owner_info"]
+        )
+        assertNull(parsed["or email "])
         assertNull(parsed["empty_value"])
-        assertEquals(3, parsed.size)
+        assertEquals(4, parsed.size)
     }
 
     @Test

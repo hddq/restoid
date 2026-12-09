@@ -5,14 +5,11 @@ import io.github.hddq.restoid.util.DeviceUtils
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
-import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 
 data class ExportedAndroidSettingsResult(
     val settingCount: Int,
-    val categories: List<String>,
-    val categoryCounts: Map<String, Int>,
     val totalSizeBytes: Long,
     val outputDir: File
 )
@@ -35,17 +32,8 @@ class AndroidSettingsBackupRepository(
 
     fun hasBridgeAccess(): Boolean = bridgeClient.isAvailable()
 
-    suspend fun hasLineageSettings(): Boolean = withContext(Dispatchers.IO) {
-        if (!hasBridgeAccess()) return@withContext false
-        runCatching {
-            bridgeClient.withBridge { bridge -> bridge.hasLineageSettings() }
-        }.getOrDefault(false)
-    }
-
     suspend fun exportSettings(
         outputDir: File,
-        selectAllCategories: Boolean = true,
-        selectedCategoryKeys: Set<String> = emptySet(),
         shouldStop: () -> Boolean = { false }
     ): ExportedAndroidSettingsResult = withContext(Dispatchers.IO) {
         if (!hasBridgeAccess()) {
@@ -55,15 +43,6 @@ class AndroidSettingsBackupRepository(
             throw IllegalStateException("Android settings export cancelled")
         }
 
-        val targetCategories = if (selectAllCategories) {
-            AndroidSettingsCategory.allKeys
-        } else {
-            selectedCategoryKeys.filterTo(linkedSetOf()) { AndroidSettingsCategory.fromKey(it) != null }
-        }
-        if (targetCategories.isEmpty()) {
-            throw IllegalStateException("No Android settings categories selected")
-        }
-
         outputDir.deleteRecursively()
         if (!outputDir.mkdirs() && !outputDir.isDirectory) {
             throw IllegalStateException("Failed to create Android settings staging directory: ${outputDir.absolutePath}")
@@ -71,7 +50,6 @@ class AndroidSettingsBackupRepository(
 
         val requestJson = JSONObject().apply {
             put("userId", DeviceUtils.currentUserId())
-            put("categories", JSONArray(targetCategories.toList()))
         }.toString()
 
         val rawResponse = bridgeClient.withBridge { bridge ->
@@ -93,15 +71,8 @@ class AndroidSettingsBackupRepository(
         val outFile = File(outputDir, SETTINGS_FILE_NAME)
         outFile.writeText(json.encodeToString(AndroidSettingsBackupPayload.serializer(), payload))
 
-        val categoryCounts = payload.entries
-            .groupingBy { it.category }
-            .eachCount()
-            .toSortedMap()
-
         ExportedAndroidSettingsResult(
             settingCount = payload.entries.size,
-            categories = categoryCounts.keys.toList(),
-            categoryCounts = categoryCounts,
             totalSizeBytes = outFile.length(),
             outputDir = outputDir
         )
@@ -109,8 +80,6 @@ class AndroidSettingsBackupRepository(
 
     suspend fun importSettings(
         inputDir: File,
-        selectAllCategories: Boolean = true,
-        selectedCategoryKeys: Set<String> = emptySet(),
         shouldStop: () -> Boolean = { false }
     ): ImportedAndroidSettingsResult = withContext(Dispatchers.IO) {
         if (!hasBridgeAccess()) {
@@ -125,19 +94,9 @@ class AndroidSettingsBackupRepository(
             throw IllegalStateException("Android settings backup file not found: ${inputFile.absolutePath}")
         }
 
-        val targetCategories = if (selectAllCategories) {
-            AndroidSettingsCategory.allKeys
-        } else {
-            selectedCategoryKeys.filterTo(linkedSetOf()) { AndroidSettingsCategory.fromKey(it) != null }
-        }
-        if (targetCategories.isEmpty()) {
-            return@withContext ImportedAndroidSettingsResult(restoredCount = 0, skippedCount = 0, failedCount = 0)
-        }
-
         val wrapper = JSONObject().apply {
             put("userId", DeviceUtils.currentUserId())
             put("payload", inputFile.readText())
-            put("categories", JSONArray(targetCategories.toList()))
         }.toString()
 
         val rawResponse = bridgeClient.withBridge { bridge ->

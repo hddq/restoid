@@ -2896,48 +2896,6 @@ fun buildDeviceDataSubtitle(
     }.joinToString(", ")
 }
 
-fun isLineageOsDevice(context: android.content.Context): Boolean =
-    runCatching {
-        context.packageManager.getPackageInfo("org.lineageos.lineagesettings", 0)
-        true
-    }.getOrDefault(false)
-
-fun androidSettingsCategoryTitleRes(category: io.github.hddq.restoid.data.AndroidSettingsCategory): Int = when (category) {
-    io.github.hddq.restoid.data.AndroidSettingsCategory.DISPLAY -> R.string.settings_category_display
-    io.github.hddq.restoid.data.AndroidSettingsCategory.SOUND -> R.string.settings_category_sound
-    io.github.hddq.restoid.data.AndroidSettingsCategory.NAVIGATION -> R.string.settings_category_navigation
-    io.github.hddq.restoid.data.AndroidSettingsCategory.LOCKSCREEN_NOTIFICATIONS -> R.string.settings_category_lockscreen_notifications
-    io.github.hddq.restoid.data.AndroidSettingsCategory.NETWORK -> R.string.settings_category_network
-    io.github.hddq.restoid.data.AndroidSettingsCategory.DATE_TIME_INPUT -> R.string.settings_category_date_time_input
-    io.github.hddq.restoid.data.AndroidSettingsCategory.ACCESSIBILITY -> R.string.settings_category_accessibility
-    io.github.hddq.restoid.data.AndroidSettingsCategory.DEVELOPER -> R.string.settings_category_developer
-    io.github.hddq.restoid.data.AndroidSettingsCategory.LINEAGE_EXTRAS -> R.string.settings_category_lineage_extras
-}
-
-fun androidSettingsCategoryDescRes(category: io.github.hddq.restoid.data.AndroidSettingsCategory): Int = when (category) {
-    io.github.hddq.restoid.data.AndroidSettingsCategory.DISPLAY -> R.string.settings_category_display_desc
-    io.github.hddq.restoid.data.AndroidSettingsCategory.SOUND -> R.string.settings_category_sound_desc
-    io.github.hddq.restoid.data.AndroidSettingsCategory.NAVIGATION -> R.string.settings_category_navigation_desc
-    io.github.hddq.restoid.data.AndroidSettingsCategory.LOCKSCREEN_NOTIFICATIONS -> R.string.settings_category_lockscreen_notifications_desc
-    io.github.hddq.restoid.data.AndroidSettingsCategory.NETWORK -> R.string.settings_category_network_desc
-    io.github.hddq.restoid.data.AndroidSettingsCategory.DATE_TIME_INPUT -> R.string.settings_category_date_time_input_desc
-    io.github.hddq.restoid.data.AndroidSettingsCategory.ACCESSIBILITY -> R.string.settings_category_accessibility_desc
-    io.github.hddq.restoid.data.AndroidSettingsCategory.DEVELOPER -> R.string.settings_category_developer_desc
-    io.github.hddq.restoid.data.AndroidSettingsCategory.LINEAGE_EXTRAS -> R.string.settings_category_lineage_extras_desc
-}
-
-fun androidSettingsCategoryIcon(category: io.github.hddq.restoid.data.AndroidSettingsCategory): ImageVector = when (category) {
-    io.github.hddq.restoid.data.AndroidSettingsCategory.DISPLAY -> Icons.Outlined.Brightness6
-    io.github.hddq.restoid.data.AndroidSettingsCategory.SOUND -> Icons.AutoMirrored.Outlined.VolumeUp
-    io.github.hddq.restoid.data.AndroidSettingsCategory.NAVIGATION -> Icons.Outlined.TouchApp
-    io.github.hddq.restoid.data.AndroidSettingsCategory.LOCKSCREEN_NOTIFICATIONS -> Icons.Outlined.Notifications
-    io.github.hddq.restoid.data.AndroidSettingsCategory.NETWORK -> Icons.Outlined.Dns
-    io.github.hddq.restoid.data.AndroidSettingsCategory.DATE_TIME_INPUT -> Icons.Outlined.Schedule
-    io.github.hddq.restoid.data.AndroidSettingsCategory.ACCESSIBILITY -> Icons.Outlined.AccessibilityNew
-    io.github.hddq.restoid.data.AndroidSettingsCategory.DEVELOPER -> Icons.Outlined.Code
-    io.github.hddq.restoid.data.AndroidSettingsCategory.LINEAGE_EXTRAS -> Icons.Outlined.AutoAwesome
-}
-
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun DeviceDataConfigScreen(
@@ -2956,8 +2914,6 @@ fun DeviceDataConfigScreen(
     isLoadingCalendars: Boolean = false,
     healthConnectEnabled: Boolean = false,
     androidSettingsEnabled: Boolean = false,
-    selectAllSettingsCategories: Boolean = true,
-    selectedSettingsCategoryKeys: Set<String> = emptySet(),
     wifiNetworksEnabled: Boolean = false,
     hasRoot: Boolean = false,
     hasShizuku: Boolean = false,
@@ -2974,8 +2930,6 @@ fun DeviceDataConfigScreen(
     onRefreshCalendars: () -> Unit = {},
     onHealthConnectEnabledChange: (Boolean) -> Unit = {},
     onAndroidSettingsEnabledChange: (Boolean) -> Unit = {},
-    onToggleAllSettingsCategories: (Set<String>) -> Unit = {},
-    onToggleSettingsCategory: (String, Set<String>) -> Unit = { _, _ -> },
     onWifiNetworksEnabledChange: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier,
     contentPadding: PaddingValues = PaddingValues(0.dp)
@@ -3005,17 +2959,6 @@ fun DeviceDataConfigScreen(
     var showContactsOptionsSheet by rememberSaveable { mutableStateOf(false) }
     var showMessagesOptionsSheet by rememberSaveable { mutableStateOf(false) }
     var showCalendarOptionsSheet by rememberSaveable { mutableStateOf(false) }
-    var showAndroidSettingsOptionsSheet by rememberSaveable { mutableStateOf(false) }
-    val context = LocalContext.current
-    val hasLineageOs = remember(context) { isLineageOsDevice(context) }
-    val availableSettingsCategories = remember(hasLineageOs) {
-        io.github.hddq.restoid.data.AndroidSettingsCategory.entries.filter {
-            hasLineageOs || it != io.github.hddq.restoid.data.AndroidSettingsCategory.LINEAGE_EXTRAS
-        }
-    }
-    val availableSettingsCategoryKeys = remember(availableSettingsCategories) {
-        availableSettingsCategories.mapTo(linkedSetOf()) { it.key }
-    }
     val hasPrivilegedAccess = hasRoot || hasShizuku
 
     LaunchedEffect(hasReadPermission) {
@@ -3064,21 +3007,10 @@ fun DeviceDataConfigScreen(
         }
     }
 
-    val androidSettingsSubtitle = when {
-        !hasPrivilegedAccess -> stringResource(R.string.device_data_privileged_access_required)
-        selectAllSettingsCategories -> stringResource(R.string.device_data_android_settings_all_categories)
-        else -> {
-            val selectedCount = availableSettingsCategoryKeys.count { it in selectedSettingsCategoryKeys }
-            if (selectedCount == 0) {
-                stringResource(R.string.device_data_android_settings_none_selected)
-            } else {
-                pluralStringResource(
-                    R.plurals.device_data_android_settings_categories_selected_count,
-                    selectedCount,
-                    selectedCount
-                )
-            }
-        }
+    val androidSettingsSubtitle = if (!hasPrivilegedAccess) {
+        stringResource(R.string.device_data_privileged_access_required)
+    } else {
+        null
     }
 
     LazyColumn(
@@ -3189,11 +3121,6 @@ fun DeviceDataConfigScreen(
                             onAndroidSettingsEnabledChange(enabled)
                         }
                     },
-                    onNavigate = if (hasPrivilegedAccess) {
-                        { showAndroidSettingsOptionsSheet = true }
-                    } else {
-                        null
-                    },
                     enabled = hasPrivilegedAccess || androidSettingsEnabled,
                     shapes = ListItemDefaults.segmentedShapes(index = 5, count = 7)
                 )
@@ -3251,17 +3178,6 @@ fun DeviceDataConfigScreen(
             onToggleAllCalendars = onToggleAllCalendars,
             onToggleCalendar = onToggleCalendar,
             onDismissRequest = { showCalendarOptionsSheet = false }
-        )
-    }
-
-    if (showAndroidSettingsOptionsSheet) {
-        AndroidSettingsOptionsBottomSheet(
-            categories = availableSettingsCategories,
-            selectAllCategories = selectAllSettingsCategories,
-            selectedCategoryKeys = selectedSettingsCategoryKeys,
-            onToggleAllCategories = { onToggleAllSettingsCategories(availableSettingsCategoryKeys) },
-            onToggleCategory = { key -> onToggleSettingsCategory(key, availableSettingsCategoryKeys) },
-            onDismissRequest = { showAndroidSettingsOptionsSheet = false }
         )
     }
 }
@@ -3676,114 +3592,4 @@ internal fun CalendarOptionsBottomSheet(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
-@Composable
-fun AndroidSettingsOptionsBottomSheet(
-    categories: List<io.github.hddq.restoid.data.AndroidSettingsCategory>,
-    selectAllCategories: Boolean,
-    selectedCategoryKeys: Set<String>,
-    onToggleAllCategories: () -> Unit,
-    onToggleCategory: (String) -> Unit,
-    onDismissRequest: () -> Unit,
-    modifier: Modifier = Modifier,
-    categoryCounts: Map<String, Int>? = null
-) {
-    val isAllSelected = selectAllCategories ||
-        (categories.isNotEmpty() && categories.all { it.key in selectedCategoryKeys })
 
-    ModalBottomSheet(
-        onDismissRequest = onDismissRequest,
-        modifier = modifier,
-        contentWindowInsets = { WindowInsets(0) }
-    ) {
-        val totalRows = categories.size + 1
-        val navBarPadding = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-        LazyColumn(
-            modifier = Modifier.fillMaxWidth(),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 32.dp + navBarPadding),
-            verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)
-        ) {
-            item(key = "title") {
-                Text(
-                    text = stringResource(R.string.device_data_android_settings_options_title),
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.padding(bottom = 12.dp - ListItemDefaults.SegmentedGap)
-                )
-            }
-            item(key = "select_all") {
-                SelectAllListItem(
-                    isChecked = isAllSelected,
-                    subtitle = null,
-                    onClick = null,
-                    onToggle = onToggleAllCategories,
-                    iconSize = 24.dp,
-                    iconPadding = 0.dp,
-                    shapes = ListItemDefaults.segmentedShapes(index = 0, count = totalRows)
-                )
-            }
-            itemsIndexed(
-                items = categories,
-                key = { _, category -> category.key }
-            ) { index, category ->
-                val isChecked = selectAllCategories || category.key in selectedCategoryKeys
-                val count = categoryCounts?.get(category.key)
-                val description = stringResource(androidSettingsCategoryDescRes(category))
-                val subtitle = if (count != null) {
-                    pluralStringResource(R.plurals.device_data_android_settings_count, count, count) + " • " + description
-                } else {
-                    description
-                }
-                SegmentedListItem(
-                    onClick = { onToggleCategory(category.key) },
-                    shapes = ListItemDefaults.segmentedShapes(index = index + 1, count = totalRows),
-                    verticalAlignment = Alignment.CenterVertically,
-                    colors = expressiveListItemColors(),
-                    leadingContent = {
-                        Icon(
-                            imageVector = androidSettingsCategoryIcon(category),
-                            contentDescription = null,
-                            tint = if (isChecked) {
-                                MaterialTheme.colorScheme.primary
-                            } else {
-                                MaterialTheme.colorScheme.onSurfaceVariant
-                            }
-                        )
-                    },
-                    supportingContent = {
-                        Text(
-                            text = subtitle,
-                            style = MaterialTheme.typography.bodySmall,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    },
-                    trailingContent = {
-                        Switch(
-                            checked = isChecked,
-                            onCheckedChange = { onToggleCategory(category.key) },
-                            thumbContent = if (isChecked) {
-                                {
-                                    Icon(
-                                        imageVector = Icons.Filled.Check,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(SwitchDefaults.IconSize)
-                                    )
-                                }
-                            } else {
-                                null
-                            }
-                        )
-                    },
-                    content = {
-                        Text(
-                            text = stringResource(androidSettingsCategoryTitleRes(category)),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                )
-            }
-        }
-    }
-}

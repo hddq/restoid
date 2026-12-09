@@ -648,8 +648,6 @@ class BackupOperationRunner(
                 }
                 DeviceDataType.ANDROID_SETTINGS -> androidSettingsBackupRepository.exportSettings(
                     outputDir = outputDir,
-                    selectAllCategories = deviceData.selectAllSettingsCategories,
-                    selectedCategoryKeys = deviceData.selectedSettingsCategoryKeys,
                     shouldStop = shouldStop
                 ).let { exported ->
                     pathsToBackup.add(exported.outputDir.absolutePath)
@@ -657,9 +655,7 @@ class BackupOperationRunner(
                         androidSettings = AndroidSettingsBackupMetadata(
                             count = exported.settingCount,
                             size = exported.totalSizeBytes,
-                            path = exported.outputDir.absolutePath,
-                            categories = exported.categories,
-                            categoryCounts = exported.categoryCounts
+                            path = exported.outputDir.absolutePath
                         )
                     )
                 }
@@ -729,8 +725,6 @@ class BackupOperationRunner(
                 R.string.error_calendar_none_selected to R.string.summary_calendar_none_selected
             deviceData.healthConnect && !healthConnectBackupRepository.hasBridgeAccess() ->
                 R.string.error_privileged_access_required to R.string.summary_privileged_access_required
-            deviceData.androidSettings && !deviceData.selectAllSettingsCategories && deviceData.selectedSettingsCategoryKeys.isEmpty() ->
-                R.string.error_android_settings_none_selected to R.string.summary_android_settings_none_selected
             (deviceData.androidSettings || deviceData.wifiNetworks) && !androidSettingsBackupRepository.hasBridgeAccess() ->
                 R.string.error_privileged_access_required to R.string.summary_privileged_access_required
             else -> null

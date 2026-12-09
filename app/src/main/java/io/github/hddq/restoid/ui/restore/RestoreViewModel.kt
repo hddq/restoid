@@ -170,8 +170,6 @@ internal fun applyLoadedSnapshotToState(
         restoreHealthConnectEnabled = hasHealthConnect,
         restoreAndroidSettingsEnabled = hasAndroidSettings,
         restoreWifiNetworksEnabled = hasWifiNetworks,
-        selectAllSettingsCategories = true,
-        selectedSettingsCategoryKeys = emptySet(),
         restoreDeviceDataEnabled = hasContacts ||
             hasCallLogs ||
             hasMessages ||
@@ -336,8 +334,6 @@ data class RestoreUiState(
     val backupDetails: List<BackupDetail> = emptyList(),
     val sortOrder: AppSortOrder = AppSortOrder.SIZE_DESCENDING,
     val customDirectories: Map<String, Boolean> = emptyMap(),
-    val selectAllSettingsCategories: Boolean = true,
-    val selectedSettingsCategoryKeys: Set<String> = emptySet(),
     val contactAccounts: SnapshotItemsState<ContactAccountInfo> = SnapshotItemsState(),
     val calendars: SnapshotItemsState<CalendarInfo> = SnapshotItemsState(),
     val isLoading: Boolean = true,
@@ -590,19 +586,6 @@ class RestoreViewModel(
     fun setRestoreHealthConnectEnabled(enabled: Boolean) = _uiState.update { it.copy(restoreHealthConnectEnabled = enabled) }
     fun setRestoreAndroidSettingsEnabled(enabled: Boolean) = _uiState.update { it.copy(restoreAndroidSettingsEnabled = enabled) }
     fun setRestoreWifiNetworksEnabled(enabled: Boolean) = _uiState.update { it.copy(restoreWifiNetworksEnabled = enabled) }
-
-    fun toggleAllSettingsCategories(availableKeys: Set<String>) = _uiState.update {
-        val allSelected = it.selectAllSettingsCategories ||
-            (availableKeys.isNotEmpty() && availableKeys.all { key -> key in it.selectedSettingsCategoryKeys })
-        it.copy(selectAllSettingsCategories = !allSelected, selectedSettingsCategoryKeys = emptySet())
-    }
-
-    fun toggleSettingsCategory(categoryKey: String, availableKeys: Set<String>) = _uiState.update {
-        val current = if (it.selectAllSettingsCategories) availableKeys else it.selectedSettingsCategoryKeys
-        val updated = if (categoryKey in current) current - categoryKey else current + categoryKey
-        val allSelected = availableKeys.isNotEmpty() && availableKeys.all { key -> key in updated }
-        it.copy(selectAllSettingsCategories = allSelected, selectedSettingsCategoryKeys = if (allSelected) emptySet() else updated)
-    }
 
     fun loadSnapshotContactAccounts(force: Boolean = false) = contactAccountsLoader.load(force)
     fun toggleAllContactAccounts() = contactAccountsLoader.toggleAll()
@@ -956,11 +939,6 @@ class RestoreViewModel(
             return
         }
 
-        if (restoreAndroidSettings && !s.selectAllSettingsCategories && s.selectedSettingsCategoryKeys.isEmpty()) {
-            failPreflight(application.getString(R.string.restore_error_android_settings_none_selected))
-            return
-        }
-
         if (restoreContacts && !s.contactAccounts.selectAll && s.contactAccounts.selectedKeys.isEmpty()) {
             failPreflight(application.getString(R.string.restore_error_contacts_none_selected))
             return
@@ -1027,8 +1005,6 @@ class RestoreViewModel(
                 selectedCalendarKeys = if (s.calendars.selectAll) emptySet() else s.calendars.selectedKeys,
                 healthConnect = restoreHealthConnect,
                 androidSettings = restoreAndroidSettings,
-                selectAllSettingsCategories = s.selectAllSettingsCategories,
-                selectedSettingsCategoryKeys = if (s.selectAllSettingsCategories) emptySet() else s.selectedSettingsCategoryKeys,
                 wifiNetworks = restoreWifiNetworks
             )
         )
