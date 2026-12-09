@@ -365,7 +365,8 @@ class PrivilegedBridgeImpl : IPrivilegedBridge.Stub() {
             }
 
             if (changedSettings.isNotEmpty() && !cancelled.get()) {
-                failed += applySideEffectsForChangedSettings(userId, changedSettings)
+                val currentNightModeCustomType = currentByNamespace[SettingsNamespace.SECURE]?.get("ui_night_mode_custom_type")
+                failed += applySideEffectsForChangedSettings(userId, changedSettings, currentNightModeCustomType)
                 if (cancelled.get()) return errorJson(ERR_CANCELLED)
             }
 
@@ -383,18 +384,15 @@ class PrivilegedBridgeImpl : IPrivilegedBridge.Stub() {
 
     private fun applySideEffectsForChangedSettings(
         userId: Int,
-        changed: Map<Pair<SettingsNamespace, String>, String>
+        changed: Map<Pair<SettingsNamespace, String>, String>,
+        currentNightModeCustomType: String? = null
     ): Int {
         var failed = 0
         val nightMode = changed[SettingsNamespace.SECURE to "ui_night_mode"]
         if (nightMode != null) {
-            val modeArg = when (nightMode) {
-                "2" -> "yes"
-                "1" -> "no"
-                "0" -> "auto"
-                "3" -> "custom_schedule"
-                else -> null
-            }
+            val customType = changed[SettingsNamespace.SECURE to "ui_night_mode_custom_type"]
+                ?: currentNightModeCustomType
+            val modeArg = resolveNightModeArg(nightMode, customType)
             if (modeArg != null) {
                 val proc = runProcess(listOf("cmd", "uimode", "night", modeArg))
                 if (proc.exitCode != 0 && !cancelled.get()) {
@@ -747,8 +745,29 @@ class PrivilegedBridgeImpl : IPrivilegedBridge.Stub() {
 
         private val SIDE_EFFECT_KEYS = setOf(
             SettingsNamespace.SECURE to "ui_night_mode",
+            SettingsNamespace.SECURE to "ui_night_mode_custom_type",
             SettingsNamespace.SECURE to "navigation_mode"
         )
+
+        internal fun resolveNightModeArg(
+            nightMode: String,
+            customType: String?,
+            sdkInt: Int = Build.VERSION.SDK_INT
+        ): String? = when (nightMode) {
+            "2" -> "yes"
+            "1" -> "no"
+            "0" -> "auto"
+            "3" -> if (sdkInt < Build.VERSION_CODES.S) {
+                "custom"
+            } else {
+                when (customType) {
+                    "1" -> "custom_bedtime"
+                    "0", null -> "custom_schedule"
+                    else -> null
+                }
+            }
+            else -> null
+        }
 
         private fun isPublicType(type: Class<*>): Boolean {
             var current: Class<*>? = type

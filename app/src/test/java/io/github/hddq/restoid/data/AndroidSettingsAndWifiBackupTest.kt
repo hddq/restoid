@@ -287,4 +287,18 @@ class AndroidSettingsAndWifiBackupTest {
             PrivilegedBridgeImpl.validateSettingValue(null, "ok")
         )
     }
+
+    @Test
+    fun resolveNightModeArg_handlesAndroid11AndCustomSubtypes() {
+        assertEquals("yes", PrivilegedBridgeImpl.resolveNightModeArg("2", null, sdkInt = 34))
+        assertEquals("no", PrivilegedBridgeImpl.resolveNightModeArg("1", null, sdkInt = 34))
+        assertEquals("auto", PrivilegedBridgeImpl.resolveNightModeArg("0", null, sdkInt = 34))
+        assertEquals("custom", PrivilegedBridgeImpl.resolveNightModeArg("3", null, sdkInt = 30))
+        assertEquals("custom", PrivilegedBridgeImpl.resolveNightModeArg("3", "1", sdkInt = 30))
+        assertEquals("custom_schedule", PrivilegedBridgeImpl.resolveNightModeArg("3", "0", sdkInt = 34))
+        assertEquals("custom_schedule", PrivilegedBridgeImpl.resolveNightModeArg("3", null, sdkInt = 34))
+        assertEquals("custom_bedtime", PrivilegedBridgeImpl.resolveNightModeArg("3", "1", sdkInt = 34))
+        assertNull(PrivilegedBridgeImpl.resolveNightModeArg("3", "99", sdkInt = 34))
+        assertNull(PrivilegedBridgeImpl.resolveNightModeArg("99", null, sdkInt = 34))
+    }
 }
