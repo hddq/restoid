@@ -7,6 +7,7 @@ import android.os.Build
 import android.os.Bundle
 import android.os.IBinder
 import android.util.Log
+import dalvik.system.PathClassLoader
 import io.github.hddq.restoid.privileged.IPrivilegedBridge
 import kotlinx.serialization.json.Json
 import org.json.JSONArray
@@ -14,6 +15,10 @@ import org.json.JSONObject
 import java.io.BufferedReader
 import java.io.File
 import java.io.InputStreamReader
+import java.lang.reflect.Method
+import java.lang.reflect.Modifier
+import java.util.Collections
+import java.util.IdentityHashMap
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
@@ -47,59 +52,216 @@ class PrivilegedBridgeImpl : IPrivilegedBridge.Stub() {
         return result
     }
 
+    private data class NamespacePolicy(
+        val allowedKeys: Set<String>,
+        val validators: Map<String, Any>
+    )
+
+    private fun resolveSettingsProviderApk(): String? {
+        val pmResult = runProcess(listOf("pm", "path", "com.android.providers.settings"))
+        if (pmResult.exitCode == 0) {
+            val resolved = pmResult.stdout.lineSequence()
+                .map { it.trim() }
+                .firstOrNull { it.startsWith("package:") }
+                ?.removePrefix("package:")
+                ?.trim()
+                ?.takeIf { it.isNotEmpty() && File(it).isFile }
+            if (resolved != null) return resolved
+        }
+        return listOf(
+            "/system/priv-app/SettingsProvider/SettingsProvider.apk",
+            "/system_ext/priv-app/SettingsProvider/SettingsProvider.apk"
+        ).firstOrNull { File(it).isFile }
+    }
+
+    private fun loadUnsafeAospValidators(loader: ClassLoader): Set<Any>? {
+        val unsafe = Collections.newSetFromMap(IdentityHashMap<Any, Boolean>())
+        return try {
+            val clazz = loader.loadClass("android.provider.settings.validators.SettingsValidators")
+            for (fieldName in AndroidSettingsExclusions.unsafeAospValidatorFieldNames) {
+                try {
+                    val value = clazz.getField(fieldName).get(null)
+                    if (value != null) unsafe.add(value)
+                } catch (_: Throwable) {
+                    // Field may not exist on older/newer Android versions.
+                }
+            }
+            if (unsafe.isEmpty()) {
+                Log.w(TAG, "No unsafe AOSP validators resolved from SettingsValidators")
+                null
+            } else {
+                unsafe
+            }
+        } catch (t: Throwable) {
+            Log.w(TAG, "Unable to inspect SettingsValidators fields: ${t.message}")
+            null
+        }
+    }
+
+    private fun loadAospNamespacePolicy(
+        loader: ClassLoader,
+        ns: SettingsNamespace,
+        unsafeValidators: Set<Any>
+    ): NamespacePolicy? {
+        val prefix = when (ns) {
+            SettingsNamespace.SYSTEM -> "System"
+            SettingsNamespace.SECURE -> "Secure"
+            SettingsNamespace.GLOBAL -> "Global"
+            else -> return null
+        }
+        return try {
+            val backupClass = loader.loadClass("android.provider.settings.backup.${prefix}Settings")
+            val rawKeys = backupClass.getField("SETTINGS_TO_BACKUP").get(null) as? Array<*> ?: return null
+
+            val validatorClass = loader.loadClass("android.provider.settings.validators.${prefix}SettingsValidators")
+            val rawMap = validatorClass.getField("VALIDATORS").get(null) as? Map<*, *> ?: return null
+            val validators = buildMap<String, Any> {
+                rawMap.forEach { (k, v) ->
+                    if (k is String && v != null) put(k, v)
+                }
+            }
+
+            val allowed = linkedSetOf<String>()
+            for (item in rawKeys) {
+                val key = item as? String ?: continue
+                if (AndroidSettingsExclusions.isExcludedKey(ns, key)) continue
+                val validator = validators[key] ?: continue
+                if (validator in unsafeValidators) continue
+                allowed.add(key)
+            }
+            NamespacePolicy(allowedKeys = allowed, validators = validators)
+        } catch (t: Throwable) {
+            Log.w(TAG, "Unable to load ${prefix}Settings backup policy: ${t.message}")
+            null
+        }
+    }
+
+    private fun loadLineageSettingsClass(): Class<*>? {
+        try {
+            return Class.forName("lineageos.providers.LineageSettings")
+        } catch (_: Throwable) {
+            // Not on boot classpath; fall back to framework jars.
+        }
+        val jarPath = listOf(
+            "/system/framework/org.lineageos.platform.jar",
+            "/system_ext/framework/org.lineageos.platform.jar"
+        ).firstOrNull { File(it).isFile } ?: return null
+
+        return try {
+            val loader = PathClassLoader(jarPath, ClassLoader.getSystemClassLoader())
+            loader.loadClass("lineageos.providers.LineageSettings")
+        } catch (t: Throwable) {
+            Log.w(TAG, "Unable to load LineageSettings from $jarPath: ${t.message}")
+            null
+        }
+    }
+
+    private fun loadLineageNamespacePolicies(): Map<SettingsNamespace, NamespacePolicy> {
+        val baseClass = loadLineageSettingsClass() ?: return emptyMap()
+        val loader = baseClass.classLoader ?: ClassLoader.getSystemClassLoader()
+        val result = linkedMapOf<SettingsNamespace, NamespacePolicy>()
+        val mapping = listOf(
+            SettingsNamespace.LINEAGE_SYSTEM to "System",
+            SettingsNamespace.LINEAGE_SECURE to "Secure",
+            SettingsNamespace.LINEAGE_GLOBAL to "Global"
+        )
+        for ((ns, innerName) in mapping) {
+            try {
+                val innerClass = loader.loadClass("lineageos.providers.LineageSettings\$$innerName")
+                val rawMap = innerClass.getField("VALIDATORS").get(null) as? Map<*, *> ?: continue
+                val validators = linkedMapOf<String, Any>()
+                val allowed = linkedSetOf<String>()
+                rawMap.forEach { (k, v) ->
+                    if (k is String && v != null && !AndroidSettingsExclusions.isExcludedKey(ns, k)) {
+                        validators[k] = v
+                        allowed.add(k)
+                    }
+                }
+                result[ns] = NamespacePolicy(allowedKeys = allowed, validators = validators)
+            } catch (t: Throwable) {
+                Log.w(TAG, "Unable to load LineageSettings.$innerName.VALIDATORS: ${t.message}")
+            }
+        }
+        return result
+    }
+
+    private fun loadRomSettingsPolicy(includeLineage: Boolean): Map<SettingsNamespace, NamespacePolicy>? {
+        val apkPath = resolveSettingsProviderApk() ?: run {
+            Log.w(TAG, "SettingsProvider.apk not found")
+            return null
+        }
+        val aospPolicies = linkedMapOf<SettingsNamespace, NamespacePolicy>()
+        try {
+            val loader = PathClassLoader(apkPath, ClassLoader.getSystemClassLoader())
+            val unsafeValidators = loadUnsafeAospValidators(loader) ?: return null
+            for (ns in SettingsNamespace.aospEntries) {
+                val policy = loadAospNamespacePolicy(loader, ns, unsafeValidators)
+                if (policy != null) {
+                    aospPolicies[ns] = policy
+                }
+            }
+        } catch (t: Throwable) {
+            Log.w(TAG, "Failed to load SettingsProvider.apk ($apkPath): ${t.message}")
+            return null
+        }
+
+        if (aospPolicies.isEmpty()) {
+            return null
+        }
+
+        val combined = linkedMapOf<SettingsNamespace, NamespacePolicy>()
+        combined.putAll(aospPolicies)
+        if (includeLineage) {
+            combined.putAll(loadLineageNamespacePolicies())
+        }
+        return combined
+    }
+
     override fun exportSettings(requestJson: String): String {
         cancelled.set(false)
         return try {
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
+                return errorJson("Android settings backup requires Android 11 or newer")
+            }
             val req = JSONObject(requestJson)
             val userId = req.optInt("userId", 0)
-            val categoriesArray = req.optJSONArray("categories")
-            val requestedCategories = linkedSetOf<AndroidSettingsCategory>()
-            if (categoriesArray != null) {
-                for (i in 0 until categoriesArray.length()) {
-                    AndroidSettingsCategory.fromKey(categoriesArray.optString(i))?.let {
-                        requestedCategories.add(it)
-                    }
-                }
-            }
-            if (requestedCategories.isEmpty()) {
-                requestedCategories.addAll(AndroidSettingsCategory.entries)
-            }
+            val lineageAvailable = hasLineageSettings()
+            val policies = loadRomSettingsPolicy(includeLineage = lineageAvailable)
+                ?: return errorJson("Android settings backup is unavailable on this ROM (could not read SettingsProvider backup policy)")
 
-            val lineageAvailable = if (AndroidSettingsCategory.LINEAGE_EXTRAS in requestedCategories) {
-                hasLineageSettings()
-            } else {
-                false
-            }
-            if (!lineageAvailable) {
-                requestedCategories.remove(AndroidSettingsCategory.LINEAGE_EXTRAS)
-            }
-
-            val namespaces = AndroidSettingsCatalog.namespacesForCategories(requestedCategories)
             val exportedEntries = mutableListOf<SettingEntry>()
+            val skippedNamespaces = mutableListOf<String>()
+            var listedNamespaces = 0
+            var lastError: String? = null
 
-            for (ns in namespaces) {
+            for ((ns, policy) in policies) {
                 if (cancelled.get()) return errorJson(ERR_CANCELLED)
-                val cmd = buildSettingsListCommand(ns, userId)
-                val proc = runProcess(cmd)
+                if (policy.allowedKeys.isEmpty()) continue
+                val proc = runProcess(buildSettingsListCommand(ns, userId))
                 if (cancelled.get()) return errorJson(ERR_CANCELLED)
                 if (proc.exitCode != 0) {
                     val reason = proc.stderr.trim().ifEmpty { "exit code ${proc.exitCode}" }
                     Log.w(TAG, "Failed to list ${ns.wireName} settings: $reason")
-                    return errorJson("Failed to read ${ns.wireName} settings: $reason")
+                    lastError = "Failed to read ${ns.wireName} settings: $reason"
+                    skippedNamespaces.add(ns.wireName)
+                    continue
                 }
-                parseSettingsListOutput(proc.stdout).forEach { (key, value) ->
-                    val spec = AndroidSettingsCatalog.findSpec(ns, key) ?: return@forEach
-                    if (spec.category in requestedCategories) {
-                        exportedEntries.add(
-                            SettingEntry(
-                                namespace = ns.wireName,
-                                key = key,
-                                value = value,
-                                category = spec.category.key
-                            )
+                listedNamespaces++
+                val currentValues = parseSettingsListOutput(proc.stdout)
+                for (key in policy.allowedKeys) {
+                    val value = currentValues[key] ?: continue
+                    exportedEntries.add(
+                        SettingEntry(
+                            namespace = ns.wireName,
+                            key = key,
+                            value = value
                         )
-                    }
+                    )
                 }
+            }
+
+            if (listedNamespaces == 0) {
+                return errorJson(lastError ?: "Failed to read Android settings")
             }
 
             if (cancelled.get()) return errorJson(ERR_CANCELLED)
@@ -116,6 +278,9 @@ class PrivilegedBridgeImpl : IPrivilegedBridge.Stub() {
             JSONObject().apply {
                 put("ok", true)
                 put("payload", json.encodeToString(AndroidSettingsBackupPayload.serializer(), payload))
+                if (skippedNamespaces.isNotEmpty()) {
+                    put("skippedNamespaces", JSONArray(skippedNamespaces))
+                }
             }.toString()
         } catch (t: Throwable) {
             Log.e(TAG, "exportSettings failed", t)
@@ -126,60 +291,83 @@ class PrivilegedBridgeImpl : IPrivilegedBridge.Stub() {
     override fun importSettings(payloadJson: String): String {
         cancelled.set(false)
         return try {
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
+                return errorJson("Android settings restore requires Android 11 or newer")
+            }
             val wrapper = JSONObject(payloadJson)
             val userId = wrapper.optInt("userId", 0)
             val rawPayload = wrapper.getString("payload")
             val payload = json.decodeFromString(AndroidSettingsBackupPayload.serializer(), rawPayload)
 
-            val selectedArray = wrapper.optJSONArray("categories")
-            val selectedCategories = linkedSetOf<AndroidSettingsCategory>()
-            if (selectedArray != null) {
-                for (i in 0 until selectedArray.length()) {
-                    AndroidSettingsCategory.fromKey(selectedArray.optString(i))?.let {
-                        selectedCategories.add(it)
-                    }
-                }
-            } else {
-                selectedCategories.addAll(AndroidSettingsCategory.entries)
-            }
+            val lineageAvailable = hasLineageSettings()
+            val policies = loadRomSettingsPolicy(includeLineage = lineageAvailable)
+                ?: return errorJson("Android settings restore is unavailable on this ROM (could not read SettingsProvider backup policy)")
 
-            val lineageAvailable = if (AndroidSettingsCategory.LINEAGE_EXTRAS in selectedCategories) {
-                hasLineageSettings()
-            } else {
-                false
+            val namespacesInPayload = payload.entries
+                .mapNotNull { SettingsNamespace.fromWireName(it.namespace) }
+                .filterTo(linkedSetOf()) { it in policies }
+
+            val currentByNamespace = mutableMapOf<SettingsNamespace, Map<String, String>>()
+            for (ns in namespacesInPayload) {
+                if (cancelled.get()) return errorJson(ERR_CANCELLED)
+                val proc = runProcess(buildSettingsListCommand(ns, userId))
+                if (cancelled.get()) return errorJson(ERR_CANCELLED)
+                if (proc.exitCode == 0) {
+                    currentByNamespace[ns] = parseSettingsListOutput(proc.stdout)
+                } else {
+                    Log.w(TAG, "Failed to pre-read ${ns.wireName} settings before restore: ${proc.stderr.trim()}")
+                }
             }
 
             var restored = 0
             var skipped = 0
             var failed = 0
+            val changedSettings = linkedMapOf<Pair<SettingsNamespace, String>, String>()
 
             for (entry in payload.entries) {
                 if (cancelled.get()) return errorJson(ERR_CANCELLED)
                 val ns = SettingsNamespace.fromWireName(entry.namespace)
-                if (ns == null) {
+                val policy = ns?.let { policies[it] }
+                if (ns == null || policy == null || entry.key !in policy.allowedKeys) {
                     skipped++
                     continue
                 }
-                val spec = AndroidSettingsCatalog.findSpec(ns, entry.key)
-                if (spec == null || spec.category !in selectedCategories) {
-                    skipped++
-                    continue
+                when (validateSettingValue(policy.validators[entry.key], entry.value)) {
+                    ValidationResult.VALID -> Unit
+                    ValidationResult.REJECTED -> {
+                        skipped++
+                        continue
+                    }
+                    ValidationResult.ERROR -> {
+                        failed++
+                        continue
+                    }
                 }
-                if (ns.isLineage && !lineageAvailable) {
+                val currentValue = currentByNamespace[ns]?.get(entry.key)
+                if (currentValue != null && currentValue == entry.value) {
+                    val nsKey = ns to entry.key
+                    if (nsKey in SIDE_EFFECT_KEYS) {
+                        changedSettings[nsKey] = entry.value
+                    }
                     skipped++
                     continue
                 }
 
-                val cmd = buildSettingsPutCommand(ns, userId, entry.key, entry.value)
-                val proc = runProcess(cmd)
+                val proc = runProcess(buildSettingsPutCommand(ns, userId, entry.key, entry.value))
                 if (cancelled.get()) return errorJson(ERR_CANCELLED)
                 if (proc.exitCode == 0) {
                     restored++
-                    applySideEffectsForSetting(ns, userId, entry.key, entry.value)
+                    changedSettings[ns to entry.key] = entry.value
                 } else {
                     Log.w(TAG, "Failed to restore ${entry.namespace}/${entry.key}: ${proc.stderr}")
                     failed++
                 }
+            }
+
+            if (changedSettings.isNotEmpty() && !cancelled.get()) {
+                val currentNightModeCustomType = currentByNamespace[SettingsNamespace.SECURE]?.get("ui_night_mode_custom_type")
+                failed += applySideEffectsForChangedSettings(userId, changedSettings, currentNightModeCustomType)
+                if (cancelled.get()) return errorJson(ERR_CANCELLED)
             }
 
             JSONObject().apply {
@@ -194,28 +382,44 @@ class PrivilegedBridgeImpl : IPrivilegedBridge.Stub() {
         }
     }
 
-    private fun applySideEffectsForSetting(ns: SettingsNamespace, userId: Int, key: String, value: String) {
-        if (ns == SettingsNamespace.SECURE && key == "ui_night_mode") {
-            val modeArg = when (value) {
-                "2" -> "yes"
-                "1" -> "no"
-                "0" -> "auto"
-                else -> null
-            }
+    private fun applySideEffectsForChangedSettings(
+        userId: Int,
+        changed: Map<Pair<SettingsNamespace, String>, String>,
+        currentNightModeCustomType: String? = null
+    ): Int {
+        var failed = 0
+        val nightMode = changed[SettingsNamespace.SECURE to "ui_night_mode"]
+        if (nightMode != null) {
+            val customType = changed[SettingsNamespace.SECURE to "ui_night_mode_custom_type"]
+                ?: currentNightModeCustomType
+            val modeArg = resolveNightModeArg(nightMode, customType)
             if (modeArg != null) {
-                runProcess(listOf("cmd", "uimode", "night", modeArg))
+                val proc = runProcess(listOf("cmd", "uimode", "night", modeArg))
+                if (proc.exitCode != 0 && !cancelled.get()) {
+                    val detail = (proc.stderr.ifBlank { proc.stdout }).trim().ifEmpty { "exit code ${proc.exitCode}" }
+                    Log.w(TAG, "Failed to apply night mode ($modeArg): $detail")
+                    failed++
+                }
             }
-        } else if (ns == SettingsNamespace.SECURE && key == "navigation_mode") {
-            val overlay = when (value) {
+        }
+        val navMode = changed[SettingsNamespace.SECURE to "navigation_mode"]
+        if (navMode != null) {
+            val overlay = when (navMode) {
                 "0" -> "com.android.internal.systemui.navbar.threebutton"
                 "1" -> "com.android.internal.systemui.navbar.twobutton"
                 "2" -> "com.android.internal.systemui.navbar.gestural"
                 else -> null
             }
             if (overlay != null) {
-                runProcess(listOf("cmd", "overlay", "enable-exclusive", "--user", userId.toString(), "--category", overlay))
+                val proc = runProcess(listOf("cmd", "overlay", "enable-exclusive", "--user", userId.toString(), "--category", overlay))
+                if (proc.exitCode != 0 && !cancelled.get()) {
+                    val detail = (proc.stderr.ifBlank { proc.stdout }).trim().ifEmpty { "exit code ${proc.exitCode}" }
+                    Log.w(TAG, "Failed to apply navigation mode ($overlay): $detail")
+                    failed++
+                }
             }
         }
+        return failed
     }
 
     override fun exportWifiNetworks(): String {
@@ -529,9 +733,73 @@ class PrivilegedBridgeImpl : IPrivilegedBridge.Stub() {
         }
     }
 
+    internal enum class ValidationResult {
+        VALID,
+        REJECTED,
+        ERROR
+    }
+
     companion object {
         private const val TAG = "PrivilegedBridge"
         const val ERR_CANCELLED = "Operation cancelled"
+
+        private val SIDE_EFFECT_KEYS = setOf(
+            SettingsNamespace.SECURE to "ui_night_mode",
+            SettingsNamespace.SECURE to "ui_night_mode_custom_type",
+            SettingsNamespace.SECURE to "navigation_mode"
+        )
+
+        internal fun resolveNightModeArg(
+            nightMode: String,
+            customType: String?,
+            sdkInt: Int = Build.VERSION.SDK_INT
+        ): String? = when (nightMode) {
+            "2" -> "yes"
+            "1" -> "no"
+            "0" -> "auto"
+            "3" -> if (sdkInt < Build.VERSION_CODES.TIRAMISU) {
+                "custom"
+            } else {
+                when (customType) {
+                    "1" -> "custom_bedtime"
+                    "0", null -> "custom_schedule"
+                    else -> null
+                }
+            }
+            else -> null
+        }
+
+        private fun isPublicType(type: Class<*>): Boolean {
+            var current: Class<*>? = type
+            while (current != null) {
+                if (!Modifier.isPublic(current.modifiers)) return false
+                current = current.declaringClass
+            }
+            return true
+        }
+
+        // ROM validators are often package-private or anonymous; invoke through their public Validator interface.
+        internal fun resolveValidateMethod(validatorClass: Class<*>): Method? =
+            generateSequence(validatorClass) { it.superclass }
+                .flatMap { it.interfaces.asSequence() }
+                .filter { isPublicType(it) }
+                .firstNotNullOfOrNull { runCatching { it.getMethod("validate", String::class.java) }.getOrNull() }
+
+        internal fun validateSettingValue(validator: Any?, value: String): ValidationResult {
+            if (validator == null) return ValidationResult.REJECTED
+            return try {
+                val method = resolveValidateMethod(validator.javaClass)
+                    ?: throw IllegalAccessException("No public validate(String) method on ${validator.javaClass.name}")
+                if ((method.invoke(validator, value) as? Boolean) == true) {
+                    ValidationResult.VALID
+                } else {
+                    ValidationResult.REJECTED
+                }
+            } catch (t: Throwable) {
+                Log.w(TAG, "Validator invocation failed (${validator.javaClass.name}): ${t.message}")
+                ValidationResult.ERROR
+            }
+        }
 
         internal fun buildSettingsListCommand(ns: SettingsNamespace, userId: Int): List<String> =
             if (ns.isLineage) {
@@ -547,17 +815,37 @@ class PrivilegedBridgeImpl : IPrivilegedBridge.Stub() {
                 listOf("settings", "--user", userId.toString(), "put", ns.cliNamespace, key, value)
             }
 
+        private val SETTINGS_KEY_REGEX = Regex("^[A-Za-z0-9_.:-]+$")
+
         internal fun parseSettingsListOutput(output: String): Map<String, String> {
             val result = linkedMapOf<String, String>()
-            for (rawLine in output.lineSequence()) {
+            var currentKey: String? = null
+            var currentValue: StringBuilder? = null
+
+            fun flush() {
+                val k = currentKey ?: return
+                val v = currentValue?.toString().orEmpty()
+                if (v != "null") {
+                    result[k] = v
+                }
+                currentKey = null
+                currentValue = null
+            }
+
+            val normalized = output.removeSuffix("\n").removeSuffix("\r")
+            for (rawLine in normalized.lineSequence()) {
                 val line = rawLine.trimEnd('\r')
                 val eq = line.indexOf('=')
-                if (eq <= 0) continue
-                val key = line.substring(0, eq)
-                val value = line.substring(eq + 1)
-                if (value == "null") continue
-                result[key] = value
+                val candidateKey = if (eq > 0) line.substring(0, eq) else null
+                if (candidateKey != null && SETTINGS_KEY_REGEX.matches(candidateKey)) {
+                    flush()
+                    currentKey = candidateKey
+                    currentValue = StringBuilder(line.substring(eq + 1))
+                } else if (currentValue != null) {
+                    currentValue!!.append('\n').append(line)
+                }
             }
+            flush()
             return result
         }
 

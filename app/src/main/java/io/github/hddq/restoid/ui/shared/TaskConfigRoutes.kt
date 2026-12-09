@@ -141,8 +141,6 @@ internal fun NavGraphBuilder.taskConfigRoutes(
             isLoadingCalendars = editor.isLoadingCalendars,
             healthConnectEnabled = editor.healthConnectBackupEnabled,
             androidSettingsEnabled = editor.androidSettingsBackupEnabled,
-            selectAllSettingsCategories = editor.selectAllSettingsCategories,
-            selectedSettingsCategoryKeys = editor.selectedSettingsCategoryKeys,
             wifiNetworksEnabled = editor.wifiNetworksBackupEnabled,
             hasRoot = hasRoot,
             hasShizuku = shizukuAccessState == ShizukuAccessState.Granted,
@@ -159,8 +157,6 @@ internal fun NavGraphBuilder.taskConfigRoutes(
             onRefreshCalendars = controller::refreshCalendars,
             onHealthConnectEnabledChange = controller::setHealthConnectBackupEnabled,
             onAndroidSettingsEnabledChange = controller::setAndroidSettingsBackupEnabled,
-            onToggleAllSettingsCategories = controller::toggleAllSettingsCategories,
-            onToggleSettingsCategory = controller::toggleSettingsCategory,
             onWifiNetworksEnabledChange = controller::setWifiNetworksBackupEnabled,
             contentPadding = contentPadding
         )

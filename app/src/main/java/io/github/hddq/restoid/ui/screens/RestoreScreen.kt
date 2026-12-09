@@ -111,7 +111,6 @@ import io.github.hddq.restoid.ui.restore.RestoreTypes
 import io.github.hddq.restoid.ui.restore.RestoreUiEvent
 import io.github.hddq.restoid.ui.restore.RestoreUiState
 import io.github.hddq.restoid.ui.restore.RestoreViewModel
-import io.github.hddq.restoid.ui.shared.AndroidSettingsOptionsBottomSheet
 import io.github.hddq.restoid.ui.shared.CalendarOptionsBottomSheet
 import io.github.hddq.restoid.ui.shared.ContactsOptionsBottomSheet
 import io.github.hddq.restoid.ui.shared.MessagesOptionsBottomSheet
@@ -674,8 +673,6 @@ fun RestoreDeviceDataConfigScreen(
         restoreHealthConnectEnabled = uiState.restoreHealthConnectEnabled,
         restoreAndroidSettingsEnabled = uiState.restoreAndroidSettingsEnabled,
         restoreWifiNetworksEnabled = uiState.restoreWifiNetworksEnabled,
-        selectAllSettingsCategories = uiState.selectAllSettingsCategories,
-        selectedSettingsCategoryKeys = uiState.selectedSettingsCategoryKeys,
         hasContactsPermission = hasWriteContactsPermission,
         hasCallLogsPermission = hasWriteCallLogPermission,
         hasCalendarPermission = hasWriteCalendarPermission,
@@ -696,8 +693,6 @@ fun RestoreDeviceDataConfigScreen(
         onCalendarEnabledChange = viewModel::setRestoreCalendarEnabled,
         onHealthConnectEnabledChange = viewModel::setRestoreHealthConnectEnabled,
         onAndroidSettingsEnabledChange = viewModel::setRestoreAndroidSettingsEnabled,
-        onToggleAllSettingsCategories = viewModel::toggleAllSettingsCategories,
-        onToggleSettingsCategory = viewModel::toggleSettingsCategory,
         onWifiNetworksEnabledChange = viewModel::setRestoreWifiNetworksEnabled,
         onRequestContactsPermission = requestContactsPermissions,
         onRequestCallLogsPermission = requestCallLogsPermissions,
@@ -735,8 +730,6 @@ internal fun RestoreDeviceDataConfigContent(
     restoreHealthConnectEnabled: Boolean = false,
     restoreAndroidSettingsEnabled: Boolean = false,
     restoreWifiNetworksEnabled: Boolean = false,
-    selectAllSettingsCategories: Boolean = true,
-    selectedSettingsCategoryKeys: Set<String> = emptySet(),
     hasContactsPermission: Boolean = true,
     hasCallLogsPermission: Boolean = true,
     hasCalendarPermission: Boolean = true,
@@ -757,8 +750,6 @@ internal fun RestoreDeviceDataConfigContent(
     onCalendarEnabledChange: (Boolean) -> Unit = {},
     onHealthConnectEnabledChange: (Boolean) -> Unit = {},
     onAndroidSettingsEnabledChange: (Boolean) -> Unit = {},
-    onToggleAllSettingsCategories: (Set<String>) -> Unit = {},
-    onToggleSettingsCategory: (String, Set<String>) -> Unit = { _, _ -> },
     onWifiNetworksEnabledChange: (Boolean) -> Unit = {},
     onRequestContactsPermission: () -> Unit = {},
     onRequestCallLogsPermission: () -> Unit = {},
@@ -778,7 +769,6 @@ internal fun RestoreDeviceDataConfigContent(
     var showContactsOptionsSheet by rememberSaveable { mutableStateOf(false) }
     var showMessagesOptionsSheet by rememberSaveable { mutableStateOf(false) }
     var showCalendarOptionsSheet by rememberSaveable { mutableStateOf(false) }
-    var showAndroidSettingsOptionsSheet by rememberSaveable { mutableStateOf(false) }
 
     val latestLoadSnapshotContactAccounts by rememberUpdatedState(onLoadSnapshotContactAccounts)
     val latestLoadSnapshotCalendars by rememberUpdatedState(onLoadSnapshotCalendars)
@@ -839,35 +829,14 @@ internal fun RestoreDeviceDataConfigContent(
         !hasPrivilegedAccess -> stringResource(R.string.device_data_privileged_access_required)
         else -> formatHealthConnectSummary(context, healthConnectMetadata)
     }
-    val snapshotSettingsCategories = remember(androidSettingsMetadata) {
-        val raw = androidSettingsMetadata?.categories
-        if (!raw.isNullOrEmpty()) {
-            raw.mapNotNull { io.github.hddq.restoid.data.AndroidSettingsCategory.fromKey(it) }
-        } else {
-            io.github.hddq.restoid.data.AndroidSettingsCategory.entries
-        }
-    }
-    val snapshotSettingsCategoryKeys = remember(snapshotSettingsCategories) {
-        snapshotSettingsCategories.mapTo(linkedSetOf()) { it.key }
-    }
-    val androidSettingsAvailable = androidSettingsMetadata != null && hasPrivilegedAccess
+    val isAndroidSettingsSupportedSdk = io.github.hddq.restoid.data.AndroidSettingsBackupRepository.isSupportedSdk()
+    val androidSettingsAvailable = androidSettingsMetadata != null && hasPrivilegedAccess && isAndroidSettingsSupportedSdk
     val androidSettingsChecked = androidSettingsMetadata != null && restoreAndroidSettingsEnabled
     val androidSettingsSubtitle = when {
         androidSettingsMetadata == null -> stringResource(R.string.device_data_not_in_snapshot)
+        !isAndroidSettingsSupportedSdk -> stringResource(R.string.device_data_android_settings_android_11_required)
         !hasPrivilegedAccess -> stringResource(R.string.device_data_privileged_access_required)
-        selectAllSettingsCategories -> formatAndroidSettingsSummary(context, androidSettingsMetadata)
-        else -> {
-            val selectedCount = snapshotSettingsCategoryKeys.count { it in selectedSettingsCategoryKeys }
-            if (selectedCount == 0) {
-                stringResource(R.string.device_data_android_settings_none_selected)
-            } else {
-                pluralStringResource(
-                    R.plurals.device_data_android_settings_categories_selected_count,
-                    selectedCount,
-                    selectedCount
-                )
-            }
-        }
+        else -> formatAndroidSettingsSummary(context, androidSettingsMetadata)
     }
 
     val wifiNetworksAvailable = wifiNetworksMetadata != null && hasPrivilegedAccess
@@ -996,11 +965,6 @@ internal fun RestoreDeviceDataConfigContent(
                             onAndroidSettingsEnabledChange(enabled)
                         }
                     },
-                    onNavigate = if (androidSettingsAvailable) {
-                        { showAndroidSettingsOptionsSheet = true }
-                    } else {
-                        null
-                    },
                     enabled = androidSettingsAvailable || androidSettingsChecked,
                     shapes = ListItemDefaults.segmentedShapes(index = 5, count = 7)
                 )
@@ -1061,18 +1025,6 @@ internal fun RestoreDeviceDataConfigContent(
             errorMessage = calendarsError,
             onRetry = onRetrySnapshotCalendars,
             emptyMessage = stringResource(R.string.device_data_calendar_snapshot_empty)
-        )
-    }
-
-    if (showAndroidSettingsOptionsSheet && androidSettingsAvailable) {
-        AndroidSettingsOptionsBottomSheet(
-            categories = snapshotSettingsCategories,
-            selectAllCategories = selectAllSettingsCategories,
-            selectedCategoryKeys = selectedSettingsCategoryKeys,
-            onToggleAllCategories = { onToggleAllSettingsCategories(snapshotSettingsCategoryKeys) },
-            onToggleCategory = { key -> onToggleSettingsCategory(key, snapshotSettingsCategoryKeys) },
-            onDismissRequest = { showAndroidSettingsOptionsSheet = false },
-            categoryCounts = androidSettingsMetadata.categoryCounts
         )
     }
 }

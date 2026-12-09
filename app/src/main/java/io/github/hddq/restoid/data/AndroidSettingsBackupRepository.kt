@@ -1,20 +1,19 @@
 package io.github.hddq.restoid.data
 
 import android.content.Context
+import android.os.Build
 import io.github.hddq.restoid.util.DeviceUtils
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
-import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 
 data class ExportedAndroidSettingsResult(
     val settingCount: Int,
-    val categories: List<String>,
-    val categoryCounts: Map<String, Int>,
     val totalSizeBytes: Long,
-    val outputDir: File
+    val outputDir: File,
+    val skippedNamespaces: List<String> = emptyList()
 )
 
 data class ImportedAndroidSettingsResult(
@@ -35,33 +34,18 @@ class AndroidSettingsBackupRepository(
 
     fun hasBridgeAccess(): Boolean = bridgeClient.isAvailable()
 
-    suspend fun hasLineageSettings(): Boolean = withContext(Dispatchers.IO) {
-        if (!hasBridgeAccess()) return@withContext false
-        runCatching {
-            bridgeClient.withBridge { bridge -> bridge.hasLineageSettings() }
-        }.getOrDefault(false)
-    }
-
     suspend fun exportSettings(
         outputDir: File,
-        selectAllCategories: Boolean = true,
-        selectedCategoryKeys: Set<String> = emptySet(),
         shouldStop: () -> Boolean = { false }
     ): ExportedAndroidSettingsResult = withContext(Dispatchers.IO) {
+        if (!isSupportedSdk()) {
+            throw IllegalStateException("Android settings backup requires Android 11 or newer")
+        }
         if (!hasBridgeAccess()) {
             throw IllegalStateException("Root or Shizuku access is required to back up Android settings")
         }
         if (shouldStop()) {
             throw IllegalStateException("Android settings export cancelled")
-        }
-
-        val targetCategories = if (selectAllCategories) {
-            AndroidSettingsCategory.allKeys
-        } else {
-            selectedCategoryKeys.filterTo(linkedSetOf()) { AndroidSettingsCategory.fromKey(it) != null }
-        }
-        if (targetCategories.isEmpty()) {
-            throw IllegalStateException("No Android settings categories selected")
         }
 
         outputDir.deleteRecursively()
@@ -71,7 +55,6 @@ class AndroidSettingsBackupRepository(
 
         val requestJson = JSONObject().apply {
             put("userId", DeviceUtils.currentUserId())
-            put("categories", JSONArray(targetCategories.toList()))
         }.toString()
 
         val rawResponse = bridgeClient.withBridge { bridge ->
@@ -90,29 +73,27 @@ class AndroidSettingsBackupRepository(
 
         val payloadRaw = response.getString("payload")
         val payload = json.decodeFromString(AndroidSettingsBackupPayload.serializer(), payloadRaw)
+        val skippedNamespaces = response.optJSONArray("skippedNamespaces")?.let { arr ->
+            List(arr.length()) { index -> arr.optString(index) }.filter { it.isNotBlank() }
+        }.orEmpty()
         val outFile = File(outputDir, SETTINGS_FILE_NAME)
         outFile.writeText(json.encodeToString(AndroidSettingsBackupPayload.serializer(), payload))
 
-        val categoryCounts = payload.entries
-            .groupingBy { it.category }
-            .eachCount()
-            .toSortedMap()
-
         ExportedAndroidSettingsResult(
             settingCount = payload.entries.size,
-            categories = categoryCounts.keys.toList(),
-            categoryCounts = categoryCounts,
             totalSizeBytes = outFile.length(),
-            outputDir = outputDir
+            outputDir = outputDir,
+            skippedNamespaces = skippedNamespaces
         )
     }
 
     suspend fun importSettings(
         inputDir: File,
-        selectAllCategories: Boolean = true,
-        selectedCategoryKeys: Set<String> = emptySet(),
         shouldStop: () -> Boolean = { false }
     ): ImportedAndroidSettingsResult = withContext(Dispatchers.IO) {
+        if (!isSupportedSdk()) {
+            throw IllegalStateException("Android settings restore requires Android 11 or newer")
+        }
         if (!hasBridgeAccess()) {
             throw IllegalStateException("Root or Shizuku access is required to restore Android settings")
         }
@@ -125,19 +106,9 @@ class AndroidSettingsBackupRepository(
             throw IllegalStateException("Android settings backup file not found: ${inputFile.absolutePath}")
         }
 
-        val targetCategories = if (selectAllCategories) {
-            AndroidSettingsCategory.allKeys
-        } else {
-            selectedCategoryKeys.filterTo(linkedSetOf()) { AndroidSettingsCategory.fromKey(it) != null }
-        }
-        if (targetCategories.isEmpty()) {
-            return@withContext ImportedAndroidSettingsResult(restoredCount = 0, skippedCount = 0, failedCount = 0)
-        }
-
         val wrapper = JSONObject().apply {
             put("userId", DeviceUtils.currentUserId())
             put("payload", inputFile.readText())
-            put("categories", JSONArray(targetCategories.toList()))
         }.toString()
 
         val rawResponse = bridgeClient.withBridge { bridge ->
@@ -162,7 +133,10 @@ class AndroidSettingsBackupRepository(
     }
 
     companion object {
+        const val MIN_SUPPORTED_SDK = Build.VERSION_CODES.R
         const val SETTINGS_FILE_NAME = "settings.json"
         const val SETTINGS_RELATIVE_STAGING_PATH = "device-data/android-settings"
+
+        fun isSupportedSdk(): Boolean = Build.VERSION.SDK_INT >= MIN_SUPPORTED_SDK
     }
 }

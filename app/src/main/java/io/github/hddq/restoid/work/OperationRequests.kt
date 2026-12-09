@@ -44,8 +44,6 @@ data class DeviceDataBackupSelection(
     val selectedCalendarKeys: Set<String> = emptySet(),
     val healthConnect: Boolean = false,
     val androidSettings: Boolean = false,
-    val selectAllSettingsCategories: Boolean = true,
-    val selectedSettingsCategoryKeys: Set<String> = emptySet(),
     val wifiNetworks: Boolean = false
 ) {
     fun anyEnabled(): Boolean =
@@ -67,8 +65,6 @@ data class DeviceDataRestoreSelection(
     val selectedCalendarKeys: Set<String> = emptySet(),
     val healthConnect: Boolean = false,
     val androidSettings: Boolean = false,
-    val selectAllSettingsCategories: Boolean = true,
-    val selectedSettingsCategoryKeys: Set<String> = emptySet(),
     val wifiNetworks: Boolean = false
 ) {
     fun anyEnabled(): Boolean =

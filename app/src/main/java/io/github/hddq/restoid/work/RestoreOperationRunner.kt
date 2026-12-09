@@ -137,8 +137,8 @@ class RestoreOperationRunner(
                     R.string.error_calendar_write_permission_required
                 deviceData.healthConnect && !healthConnectBackupRepository.hasBridgeAccess() ->
                     R.string.error_privileged_access_required
-                deviceData.androidSettings && !deviceData.selectAllSettingsCategories && deviceData.selectedSettingsCategoryKeys.isEmpty() ->
-                    R.string.restore_error_android_settings_none_selected
+                deviceData.androidSettings && !AndroidSettingsBackupRepository.isSupportedSdk() ->
+                    R.string.device_data_android_settings_android_11_required
                 (deviceData.androidSettings || deviceData.wifiNetworks) && !androidSettingsBackupRepository.hasBridgeAccess() ->
                     R.string.error_privileged_access_required
                 else -> null
@@ -637,8 +637,6 @@ class RestoreOperationRunner(
                         ).let { listOf(failure(it.failedCount, R.string.restore_failure_health_connect)) }
                         DeviceDataType.ANDROID_SETTINGS -> androidSettingsBackupRepository.importSettings(
                             inputDir = sourceDir,
-                            selectAllCategories = request.deviceData.selectAllSettingsCategories,
-                            selectedCategoryKeys = request.deviceData.selectedSettingsCategoryKeys,
                             shouldStop = shouldStop
                         ).let { listOf(failure(it.failedCount, R.string.restore_failure_android_settings)) }
                         DeviceDataType.WIFI_NETWORKS -> wifiNetworksBackupRepository.importWifiNetworks(

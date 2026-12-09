@@ -80,9 +80,7 @@ data class HealthConnectBackupMetadata(
 data class AndroidSettingsBackupMetadata(
     val count: Int,
     val size: Long,
-    val path: String,
-    val categories: List<String>? = null,
-    val categoryCounts: Map<String, Int>? = null
+    val path: String
 )
 
 @Serializable
