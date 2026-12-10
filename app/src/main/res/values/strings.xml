@@ -421,6 +421,14 @@
     <string name="sort_by_installation_date">Installation Date</string>
     <string name="sort_ascending">Ascending</string>
     <string name="sort_descending">Descending</string>
+    <string name="cd_filter_apps">Filter apps</string>
+    <string name="cd_remove_filter">Remove filter</string>
+    <string name="filter_not_installed">Not installed</string>
+    <string name="filter_installed">Installed</string>
+    <string name="filter_selected">Selected</string>
+    <string name="filter_not_selected">Not selected</string>
+    <string name="filter_downgrades">Downgrades</string>
+    <string name="filter_clear">Clear filters</string>
     <string name="dialog_forget_snapshot_title">Forget Snapshot?</string>
     <string name="dialog_forget_snapshot_failed_title">Failed to Forget Snapshot</string>
     <string name="dialog_forget_snapshot_message">This will remove the snapshot entry. The actual data will only be deleted after running a prune. Are you sure?</string>

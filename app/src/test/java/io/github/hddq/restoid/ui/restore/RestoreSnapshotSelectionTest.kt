@@ -41,7 +41,12 @@ class RestoreSnapshotSelectionTest {
 
     private fun stringFor(resId: Int): String = testStrings.getValue(resId)
 
-    private fun sampleBackupDetail(packageName: String = "com.example.sample"): BackupDetail =
+    private fun sampleBackupDetail(
+        packageName: String = "com.example.sample",
+        isInstalled: Boolean = false,
+        isDowngrade: Boolean = false,
+        isSelected: Boolean = true
+    ): BackupDetail =
         BackupDetail(
             appInfo = AppInfo(
                 name = "Sample",
@@ -50,15 +55,15 @@ class RestoreSnapshotSelectionTest {
                 versionCode = 1L,
                 icon = android.graphics.drawable.ColorDrawable(),
                 apkPaths = emptyList(),
-                isSelected = true,
+                isSelected = isSelected,
                 firstInstallTime = 0L
             ),
             backedUpItems = listOf("APK"),
             versionName = "1.0",
             versionCode = 1L,
             backupSize = 1024L,
-            isDowngrade = false,
-            isInstalled = false
+            isDowngrade = isDowngrade,
+            isInstalled = isInstalled
         )
 
     @Test
@@ -235,6 +240,105 @@ class RestoreSnapshotSelectionTest {
                     "/storage/emulated/0/B/photos" to "/storage/emulated/0/Restored"
                 )
             )
+        )
+    }
+
+    @Test
+    fun `app filter combines install, selection, and downgrade criteria`() {
+        val details = listOf(
+            sampleBackupDetail("com.notinstalled.selected", isInstalled = false, isSelected = true),
+            sampleBackupDetail("com.notinstalled.unselected", isInstalled = false, isSelected = false),
+            sampleBackupDetail("com.installed.selected", isInstalled = true, isSelected = true),
+            sampleBackupDetail("com.installed.downgrade", isInstalled = true, isDowngrade = true, isSelected = true)
+        )
+
+        val notInstalled = filterRestoreBackupDetails(
+            details = details,
+            filter = RestoreAppFilter(install = RestoreInstallFilter.NOT_INSTALLED),
+            allowDowngrade = false
+        )
+        assertEquals(
+            listOf("com.notinstalled.selected", "com.notinstalled.unselected"),
+            notInstalled.map { it.appInfo.packageName }
+        )
+
+        val installedSelected = filterRestoreBackupDetails(
+            details = details,
+            filter = RestoreAppFilter(
+                install = RestoreInstallFilter.INSTALLED,
+                selection = RestoreSelectionFilter.SELECTED
+            ),
+            allowDowngrade = false
+        )
+        assertEquals(
+            listOf("com.installed.selected"),
+            installedSelected.map { it.appInfo.packageName }
+        )
+
+        val notSelectedWithoutDowngrade = filterRestoreBackupDetails(
+            details = details,
+            filter = RestoreAppFilter(selection = RestoreSelectionFilter.NOT_SELECTED),
+            allowDowngrade = false
+        )
+        assertEquals(
+            listOf("com.notinstalled.unselected", "com.installed.downgrade"),
+            notSelectedWithoutDowngrade.map { it.appInfo.packageName }
+        )
+
+        val downgradesOnly = filterRestoreBackupDetails(
+            details = details,
+            filter = RestoreAppFilter(downgradesOnly = true),
+            allowDowngrade = true
+        )
+        assertEquals(
+            listOf("com.installed.downgrade"),
+            downgradesOnly.map { it.appInfo.packageName }
+        )
+    }
+
+    @Test
+    fun `downgrades and not-installed filters clear each other`() {
+        val withNotInstalled = RestoreAppFilter().toggleInstall(RestoreInstallFilter.NOT_INSTALLED)
+        assertEquals(RestoreInstallFilter.NOT_INSTALLED, withNotInstalled.install)
+
+        val withDowngrades = withNotInstalled.toggleDowngradesOnly()
+        assertEquals(null, withDowngrades.install)
+        assertTrue(withDowngrades.downgradesOnly)
+
+        val backToNotInstalled = withDowngrades.toggleInstall(RestoreInstallFilter.NOT_INSTALLED)
+        assertEquals(RestoreInstallFilter.NOT_INSTALLED, backToNotInstalled.install)
+        assertFalse(backToNotInstalled.downgradesOnly)
+    }
+
+    @Test
+    fun `toggle all restore selection scoped to filtered apps preserves hidden selection`() {
+        val state = RestoreUiState(
+            backupDetails = listOf(
+                sampleBackupDetail("com.notinstalled.a", isInstalled = false, isSelected = true),
+                sampleBackupDetail("com.notinstalled.b", isInstalled = false, isSelected = false),
+                sampleBackupDetail("com.installed.c", isInstalled = true, isSelected = true)
+            )
+        )
+
+        val filteredPackages = setOf("com.notinstalled.a", "com.notinstalled.b")
+        val afterSelectFiltered = toggleRestoreSelectionInState(state, filteredPackages)
+        assertEquals(
+            mapOf(
+                "com.notinstalled.a" to true,
+                "com.notinstalled.b" to true,
+                "com.installed.c" to true
+            ),
+            afterSelectFiltered.backupDetails.associate { it.appInfo.packageName to it.appInfo.isSelected }
+        )
+
+        val afterDeselectFiltered = toggleRestoreSelectionInState(afterSelectFiltered, filteredPackages)
+        assertEquals(
+            mapOf(
+                "com.notinstalled.a" to false,
+                "com.notinstalled.b" to false,
+                "com.installed.c" to true
+            ),
+            afterDeselectFiltered.backupDetails.associate { it.appInfo.packageName to it.appInfo.isSelected }
         )
     }
 }

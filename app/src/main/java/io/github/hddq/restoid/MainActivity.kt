@@ -127,6 +127,7 @@ import androidx.window.core.layout.WindowSizeClass
 import kotlinx.coroutines.launch
 import io.github.hddq.restoid.data.NotificationRepository
 import io.github.hddq.restoid.ui.components.AppSortMenuButton
+import io.github.hddq.restoid.ui.components.RestoreAppFilterMenuButton
 import io.github.hddq.restoid.ui.components.ChangelogDialog
 import io.github.hddq.restoid.ui.components.parseChangelogItems
 import io.github.hddq.restoid.ui.home.HomeViewModel
@@ -1206,6 +1207,13 @@ class MainActivity : FragmentActivity() {
                                         onBack = { this@MainActivity.onBackPressedDispatcher.onBackPressed() },
                                         actions = {
                                             if (hasRoot && !uiState.isLoading && uiState.backupDetails.isNotEmpty()) {
+                                                RestoreAppFilterMenuButton(
+                                                    filter = uiState.appFilter,
+                                                    onToggleInstallFilter = vm::toggleInstallFilter,
+                                                    onToggleSelectionFilter = vm::toggleSelectionFilter,
+                                                    onToggleDowngradesOnly = vm::toggleDowngradesOnlyFilter,
+                                                    onClearFilter = vm::clearAppFilter
+                                                )
                                                 AppSortMenuButton(
                                                     sortOrder = uiState.sortOrder,
                                                     onSortOrderChange = vm::setSortOrder
