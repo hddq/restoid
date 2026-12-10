@@ -474,6 +474,7 @@ fun RestoreAppsConfigScreen(
         displayedDetails.filter { uiState.allowDowngrade || !it.isDowngrade }
     }
     val isAllSelected = displayedSelectableDetails.isNotEmpty() && displayedSelectableDetails.all { it.appInfo.isSelected }
+    val canBulkEditRestoreTypes = !isFiltering || displayedSelectableDetails.any { it.appInfo.isSelected }
     val activeFilterPackageNames = remember(isFiltering, displayedDetails) {
         if (isFiltering) displayedDetails.mapTo(mutableSetOf()) { it.appInfo.packageName } else null
     }
@@ -494,7 +495,9 @@ fun RestoreAppsConfigScreen(
                 filter = uiState.appFilter,
                 onRemoveInstallFilter = { uiState.appFilter.install?.let(viewModel::toggleInstallFilter) },
                 onRemoveSelectionFilter = { uiState.appFilter.selection?.let(viewModel::toggleSelectionFilter) },
-                onRemoveDowngradesOnly = viewModel::toggleDowngradesOnlyFilter
+                onRemoveDowngradesOnly = {
+                    if (uiState.appFilter.downgradesOnly) viewModel.toggleDowngradesOnlyFilter()
+                }
             )
         }
 
@@ -561,8 +564,16 @@ fun RestoreAppsConfigScreen(
                     item(key = "apps_select_all") {
                         io.github.hddq.restoid.ui.shared.SelectAllListItem(
                             isChecked = isAllSelected,
-                            subtitle = buildSelectedRestoreTypesSummary(displayedSelectableDetails, uiState.appRestoreTypes, uiState.restoreTypes, context),
-                            onClick = { showBulkRestoreTypesSheet = true },
+                            subtitle = if (canBulkEditRestoreTypes) {
+                                buildSelectedRestoreTypesSummary(displayedSelectableDetails, uiState.appRestoreTypes, uiState.restoreTypes, context)
+                            } else {
+                                null
+                            },
+                            onClick = if (canBulkEditRestoreTypes) {
+                                { showBulkRestoreTypesSheet = true }
+                            } else {
+                                null
+                            },
                             onToggle = { viewModel.toggleAllRestoreSelection(activeFilterPackageNames) },
                             shapes = ListItemDefaults.segmentedShapes(index = 0, count = totalAppRows)
                         )
@@ -583,7 +594,7 @@ fun RestoreAppsConfigScreen(
         }
     }
 
-    if (showBulkRestoreTypesSheet) {
+    if (showBulkRestoreTypesSheet && canBulkEditRestoreTypes) {
         RestoreTypesBottomSheet(
             title = stringResource(R.string.toggle_all),
             restoreTypes = selectedBulkRestoreTypes(displayedSelectableDetails, uiState.appRestoreTypes, uiState.restoreTypes),
