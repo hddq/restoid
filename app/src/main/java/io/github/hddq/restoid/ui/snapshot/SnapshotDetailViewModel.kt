@@ -88,6 +88,7 @@ class SnapshotDetailsViewModel(
 
 
     fun loadSnapshotDetails(snapshotId: String) {
+        if (_snapshot.value?.id == snapshotId && !_isLoading.value && _error.value == null) return
         viewModelScope.launch {
             _isLoading.value = true
             _error.value = null

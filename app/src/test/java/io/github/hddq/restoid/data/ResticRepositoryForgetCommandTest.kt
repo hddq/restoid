@@ -325,12 +325,12 @@ class ResticRepositoryForgetCommandTest {
     }
 
     @Test
-    fun buildRemoveTagFromAllSnapshotsCommand_targetsMatchingTagOnly() {
+    fun buildRemoveTagsFromAllSnapshotsCommand_targetsAllMatchingSpellings() {
         assertEquals(
-            "tag --remove 'Bob'\"'\"'s Tag' --tag 'Bob'\"'\"'s Tag'",
-            buildRemoveTagFromAllSnapshotsCommand(" Bob's Tag ")
+            "tag --remove 'Daily' --remove 'daily' --remove 'Bob'\"'\"'s Tag' --tag 'Daily' --tag 'daily' --tag 'Bob'\"'\"'s Tag'",
+            buildRemoveTagsFromAllSnapshotsCommand(listOf(" Daily ", "daily", "Daily", "Bob's Tag", ""))
         )
-        assertEquals(null, buildRemoveTagFromAllSnapshotsCommand("   "))
+        assertEquals(null, buildRemoveTagsFromAllSnapshotsCommand(listOf("   ", "")))
     }
 
     @Test

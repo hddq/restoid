@@ -483,7 +483,15 @@ fun BackupTagPickerSheet(
             title = { Text(stringResource(R.string.dialog_delete_tag_title, tag.name)) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text(stringResource(R.string.dialog_delete_tag_message))
+                    Text(
+                        stringResource(
+                            if (removeFromSnapshots) {
+                                R.string.dialog_delete_tag_message_with_snapshots
+                            } else {
+                                R.string.dialog_delete_tag_message
+                            }
+                        )
+                    )
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()

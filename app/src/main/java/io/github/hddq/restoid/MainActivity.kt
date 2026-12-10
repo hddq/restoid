@@ -1124,6 +1124,7 @@ class MainActivity : FragmentActivity() {
                                 arguments = listOf(navArgument("snapshotId") { type = NavType.StringType })
                             ) { backStackEntry ->
                                 val snapshotId = backStackEntry.arguments?.getString("snapshotId")
+                                var activeSnapshotId by rememberSaveable(snapshotId) { mutableStateOf(snapshotId) }
                                 DestinationScaffold(
                                     titleRes = R.string.topbar_snapshot_details,
                                     isTopLevel = false,
@@ -1133,13 +1134,14 @@ class MainActivity : FragmentActivity() {
                                         ExtendedFloatingActionButton(
                                             text = { Text(stringResource(R.string.fab_restore)) },
                                             icon = { Icon(Icons.Outlined.Restore, contentDescription = stringResource(R.string.topbar_restore_snapshot)) },
-                                            onClick = { navController.navigate("${Screen.Restore.route}/$snapshotId") }
+                                            onClick = { activeSnapshotId?.let { navController.navigate("${Screen.Restore.route}/$it") } }
                                         )
                                     }
                                 ) { contentPadding ->
                                     SnapshotDetailsScreen(
                                         navController = navController,
-                                        snapshotId = snapshotId,
+                                        snapshotId = activeSnapshotId,
+                                        onSnapshotIdChanged = { activeSnapshotId = it },
                                         contentPadding = contentPadding
                                     )
                                 }

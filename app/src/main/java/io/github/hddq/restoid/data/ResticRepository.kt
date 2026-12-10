@@ -796,14 +796,14 @@ class ResticRepository(
         )
     }
 
-    suspend fun removeTagFromAllSnapshots(
+    suspend fun removeTagsFromAllSnapshots(
         repoPath: String,
         password: String,
-        tagName: String,
+        tagNames: Collection<String>,
         environmentVariables: Map<String, String> = emptyMap(),
         resticOptions: Map<String, String> = emptyMap()
     ): Result<List<SnapshotInfo>> {
-        val command = buildRemoveTagFromAllSnapshotsCommand(tagName)
+        val command = buildRemoveTagsFromAllSnapshotsCommand(tagNames)
             ?: return Result.success(_snapshotsByRepoPath.value[repoPath].orEmpty())
 
         val tagResult = executor.execute(
@@ -1103,10 +1103,15 @@ internal fun buildTagSnapshotCommand(
     return parts.joinToString(" ")
 }
 
-internal fun buildRemoveTagFromAllSnapshotsCommand(tagName: String): String? {
-    val trimmedTag = tagName.trim()
-    if (trimmedTag.isEmpty()) return null
-    return "tag --remove ${shellQuote(trimmedTag)} --tag ${shellQuote(trimmedTag)}"
+internal fun buildRemoveTagsFromAllSnapshotsCommand(tagNames: Collection<String>): String? {
+    val names = tagNames.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+    if (names.isEmpty()) return null
+    val parts = buildList {
+        add("tag")
+        names.forEach { add("--remove ${shellQuote(it)}") }
+        names.forEach { add("--tag ${shellQuote(it)}") }
+    }
+    return parts.joinToString(" ")
 }
 
 private data class SnapshotFingerprint(

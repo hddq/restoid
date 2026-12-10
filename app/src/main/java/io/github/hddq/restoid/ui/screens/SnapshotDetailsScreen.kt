@@ -130,6 +130,7 @@ internal const val SNAPSHOT_FORGOTTEN_RESULT_KEY = "snapshot_forgotten"
 fun SnapshotDetailsScreen(
     navController: NavController,
     snapshotId: String?,
+    onSnapshotIdChanged: (String) -> Unit = {},
     modifier: Modifier = Modifier,
     contentPadding: PaddingValues = PaddingValues(0.dp)
 ) {
@@ -222,6 +223,10 @@ fun SnapshotDetailsScreen(
         if (snapshotId != null) {
             viewModel.loadSnapshotDetails(snapshotId)
         }
+    }
+
+    LaunchedEffect(snapshot?.id) {
+        snapshot?.id?.let(onSnapshotIdChanged)
     }
 
     if (showConfirmDialog) {
