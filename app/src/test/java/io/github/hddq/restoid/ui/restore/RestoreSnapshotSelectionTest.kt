@@ -11,6 +11,7 @@ import io.github.hddq.restoid.model.HealthConnectBackupMetadata
 import io.github.hddq.restoid.model.RestoidMetadata
 import io.github.hddq.restoid.model.WifiNetworksBackupMetadata
 import io.github.hddq.restoid.ui.shared.SkippedTaskItem
+import io.github.hddq.restoid.work.resolveCustomDirectoryRestoreTarget
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -164,5 +165,29 @@ class RestoreSnapshotSelectionTest {
             preflight.blockedItems
         )
         assertFalse(preflight.hasRunnableItems)
+    }
+
+    @Test
+    fun `resolveCustomDirectoryRestoreTarget preserves original path or appends entry name inside custom folder`() {
+        assertEquals(
+            "/storage/emulated/0/DCIM/Camera",
+            resolveCustomDirectoryRestoreTarget("/storage/emulated/0/DCIM/Camera", null)
+        )
+        assertEquals(
+            "/storage/emulated/0/DCIM/Camera",
+            resolveCustomDirectoryRestoreTarget("/storage/emulated/0/DCIM/Camera", "   ")
+        )
+        assertEquals(
+            "/storage/emulated/0/Restored/Camera",
+            resolveCustomDirectoryRestoreTarget("/storage/emulated/0/DCIM/Camera", "/storage/emulated/0/Restored")
+        )
+        assertEquals(
+            "/storage/emulated/0/Restored/notes.txt",
+            resolveCustomDirectoryRestoreTarget("/storage/emulated/0/Documents/notes.txt", "/storage/emulated/0/Restored/")
+        )
+        assertEquals(
+            "/Camera",
+            resolveCustomDirectoryRestoreTarget("/storage/emulated/0/DCIM/Camera/", "/")
+        )
     }
 }

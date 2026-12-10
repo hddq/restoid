@@ -79,6 +79,11 @@
     <string name="no_app_data_found_in_snapshot">No app data found in this snapshot.</string>
     <string name="restore_backup_version_with_installed">Backup: %1$s -&gt; Installed: %2$s</string>
     <string name="restore_backup_version_only">Backup: %1$s</string>
+    <string name="restore_destination_original">Original location</string>
+    <string name="restore_destination_original_bulk_desc">Restore each item to its original path</string>
+    <string name="restore_destination_custom">Custom folder</string>
+    <string name="restore_destination_custom_desc">Choose a folder on this device</string>
+    <string name="restore_destination_target_arrow">→ %1$s</string>
 
     <string name="home_title" translatable="false">Restoid</string>
     <string name="run_tasks_applications">Applications</string>

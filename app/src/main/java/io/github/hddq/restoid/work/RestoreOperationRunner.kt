@@ -497,7 +497,11 @@ class RestoreOperationRunner(
                     
                     // sourcePath is tempRestoreDir + path (since path is absolute e.g. /sdcard/X3, it will be tempRestoreDir/sdcard/X3)
                     val sourcePath = File(tempRestoreDir, path.drop(1)).absolutePath
-                    val targetPath = io.github.hddq.restoid.util.StorageUtils.resolvePathForShell(path)
+                    val resolvedTarget = resolveCustomDirectoryRestoreTarget(
+                        sourcePath = path,
+                        destinationParent = request.customDirectoryDestinations[path]
+                    )
+                    val targetPath = io.github.hddq.restoid.util.StorageUtils.resolvePathForShell(resolvedTarget)
                     val targetFile = File(targetPath)
                     val parent = targetFile.parentFile
                     
@@ -1133,4 +1137,16 @@ internal fun createInstallSession(
         }
     }
     return null
+}
+
+internal fun resolveCustomDirectoryRestoreTarget(
+    sourcePath: String,
+    destinationParent: String?
+): String {
+    val cleanParent = destinationParent?.trim()?.takeIf { it.isNotEmpty() }
+        ?.trimEnd('/')?.ifEmpty { "/" }
+        ?: return sourcePath
+    val entryName = sourcePath.trimEnd('/').substringAfterLast('/')
+    if (entryName.isEmpty()) return cleanParent
+    return if (cleanParent == "/") "/$entryName" else "$cleanParent/$entryName"
 }
