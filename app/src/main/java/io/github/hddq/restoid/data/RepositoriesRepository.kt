@@ -1302,12 +1302,16 @@ class RepositoriesRepository(
         wasEmpty: Boolean
     ) {
         val key = repositoryKey(repo)
+        val existingRepository = existingKey?.let { getRepositoryByKey(it) }
         val persistRepoPassword = if (existingKey != null && preserveExistingSecretPersistence) {
             passwordManager.hasStoredEntry(Secret.REPOSITORY_PASSWORD, existingKey)
         } else {
             save
         }
-        val persistBackendCredentials = if (existingKey != null && preserveExistingSecretPersistence) {
+        val sameBackend = existingRepository?.backendType == repo.backendType
+        val sameSftpAuth = repo.backendType != RepositoryBackendType.SFTP ||
+            existingRepository?.sftpKeyAuthRequired == repo.sftpKeyAuthRequired
+        val persistBackendCredentials = if (existingKey != null && preserveExistingSecretPersistence && sameBackend && sameSftpAuth) {
             when (repo.backendType) {
                 RepositoryBackendType.SFTP -> if (repo.sftpKeyAuthRequired) {
                     passwordManager.hasStoredEntry(Secret.SFTP_KEY, existingKey)
@@ -1321,7 +1325,7 @@ class RepositoriesRepository(
         } else {
             save
         }
-        val persistSftpPassphrase = if (existingKey != null && preserveExistingSecretPersistence) {
+        val persistSftpPassphrase = if (existingKey != null && preserveExistingSecretPersistence && sameBackend && sameSftpAuth) {
             passwordManager.hasStoredEntry(Secret.SFTP_KEY_PASSPHRASE, existingKey) || persistBackendCredentials
         } else {
             save
