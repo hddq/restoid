@@ -10,7 +10,6 @@ import io.github.hddq.restoid.data.*
 import io.github.hddq.restoid.R
 import io.github.hddq.restoid.util.SftpRepositorySpec
 import io.github.hddq.restoid.util.isValidEnvironmentVariableName
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -25,6 +24,7 @@ import kotlinx.coroutines.withContext
 enum class SftpAuthMethod { PASSWORD, KEY }
 
 data class AddRepoUiState(
+    val editingRepositoryKey: String? = null,
     val backendType: RepositoryBackendType = RepositoryBackendType.LOCAL,
     val path: String = "",
     val password: String = "",
@@ -43,9 +43,12 @@ data class AddRepoUiState(
     val sftpServerTrustInfo: SftpServerTrustInfo? = null,
     val environmentVariablesRaw: String = "",
     val savePassword: Boolean = true,
+    val savePasswordModified: Boolean = false,
     val showDialog: Boolean = false,
     val state: AddRepositoryState = AddRepositoryState.Idle
-)
+) {
+    val isEditing: Boolean get() = editingRepositoryKey != null
+}
 
 enum class ChangePasswordState { Idle, InProgress, Success, Error }
 
@@ -57,6 +60,7 @@ data class DeviceDataPermissionsState(
 )
 
 private data class AddRepositoryInput(
+    val editingRepositoryKey: String? = null,
     val path: String,
     val backendType: RepositoryBackendType,
     val password: String,
@@ -69,7 +73,8 @@ private data class AddRepositoryInput(
     val restUsername: String,
     val restPassword: String,
     val environmentVariables: Map<String, String>,
-    val savePassword: Boolean
+    val savePassword: Boolean,
+    val savePasswordModified: Boolean = false
 )
 
 private data class PendingSftpTrustRequest(
@@ -432,12 +437,12 @@ class SettingsViewModel(
 
     fun onNewRepoPathChanged(path: String) {
         pendingSftpTrustRequest = null
-        _addRepoUiState.update { it.copy(path = path, sftpServerTrustInfo = null) }
+        _addRepoUiState.update { it.copy(path = path, sftpServerTrustInfo = null, state = AddRepositoryState.Idle) }
     }
 
     fun onNewRepoPasswordChanged(password: String) {
         pendingSftpTrustRequest = null
-        _addRepoUiState.update { it.copy(password = password, sftpServerTrustInfo = null) }
+        _addRepoUiState.update { it.copy(password = password, sftpServerTrustInfo = null, state = AddRepositoryState.Idle) }
     }
 
     fun onNewRepoSftpHostChanged(host: String) {
@@ -464,7 +469,7 @@ class SettingsViewModel(
 
     fun onNewRepoSftpPasswordChanged(password: String) {
         pendingSftpTrustRequest = null
-        _addRepoUiState.update { it.copy(sftpPassword = password, sftpServerTrustInfo = null) }
+        _addRepoUiState.update { it.copy(sftpPassword = password, sftpServerTrustInfo = null, state = AddRepositoryState.Idle) }
     }
 
     fun onNewRepoSftpKeyChanged(key: String) {
@@ -489,30 +494,32 @@ class SettingsViewModel(
 
     fun onNewRepoS3AccessKeyIdChanged(accessKeyId: String) {
         pendingSftpTrustRequest = null
-        _addRepoUiState.update { it.copy(s3AccessKeyId = accessKeyId, sftpServerTrustInfo = null) }
+        _addRepoUiState.update { it.copy(s3AccessKeyId = accessKeyId, sftpServerTrustInfo = null, state = AddRepositoryState.Idle) }
     }
 
     fun onNewRepoS3SecretAccessKeyChanged(secretAccessKey: String) {
         pendingSftpTrustRequest = null
-        _addRepoUiState.update { it.copy(s3SecretAccessKey = secretAccessKey, sftpServerTrustInfo = null) }
+        _addRepoUiState.update { it.copy(s3SecretAccessKey = secretAccessKey, sftpServerTrustInfo = null, state = AddRepositoryState.Idle) }
     }
 
     fun onNewRepoRestUsernameChanged(username: String) {
         pendingSftpTrustRequest = null
-        _addRepoUiState.update { it.copy(restUsername = username, sftpServerTrustInfo = null) }
+        _addRepoUiState.update { it.copy(restUsername = username, sftpServerTrustInfo = null, state = AddRepositoryState.Idle) }
     }
 
     fun onNewRepoRestPasswordChanged(password: String) {
         pendingSftpTrustRequest = null
-        _addRepoUiState.update { it.copy(restPassword = password, sftpServerTrustInfo = null) }
+        _addRepoUiState.update { it.copy(restPassword = password, sftpServerTrustInfo = null, state = AddRepositoryState.Idle) }
     }
 
     fun onNewRepoEnvironmentVariablesChanged(raw: String) {
         pendingSftpTrustRequest = null
-        _addRepoUiState.update { it.copy(environmentVariablesRaw = raw, sftpServerTrustInfo = null) }
+        _addRepoUiState.update { it.copy(environmentVariablesRaw = raw, sftpServerTrustInfo = null, state = AddRepositoryState.Idle) }
     }
 
-    fun onSavePasswordChanged(save: Boolean) = _addRepoUiState.update { it.copy(savePassword = save) }
+    fun onSavePasswordChanged(save: Boolean) = _addRepoUiState.update {
+        it.copy(savePassword = save, savePasswordModified = true)
+    }
     fun onNewRepoDialogDismiss() {
         pendingSftpTrustRequest = null
         _addRepoUiState.value = AddRepoUiState()
@@ -548,7 +555,7 @@ class SettingsViewModel(
 
             pendingSftpTrustRequest = null
             _addRepoUiState.update { it.copy(sftpServerTrustInfo = null) }
-            executeAddRepository(pendingRequest.input)
+            executeSaveRepository(pendingRequest.input)
         }
     }
 
@@ -556,11 +563,79 @@ class SettingsViewModel(
         if (resticBinaryManager.isInstalled) {
             checkStoragePermission()
             refreshRcloneState()
-            _addRepoUiState.update { it.copy(showDialog = true) }
+            pendingSftpTrustRequest = null
+            _addRepoUiState.value = AddRepoUiState(showDialog = true)
         }
     }
 
-    fun addRepository() {
+    fun onShowEditRepoSheet(key: String) {
+        if (!resticBinaryManager.isInstalled) return
+        val repo = repositoriesRepository.getRepositoryByKey(key) ?: return
+        checkStoragePermission()
+        refreshRcloneState()
+        pendingSftpTrustRequest = null
+
+        val parsedSftp = if (repo.backendType == RepositoryBackendType.SFTP) {
+            SftpRepositorySpec.parse(repo.path)
+        } else {
+            null
+        }
+        val displayPath = when (repo.backendType) {
+            RepositoryBackendType.LOCAL -> repo.path
+            RepositoryBackendType.SFTP -> ""
+            RepositoryBackendType.REST -> repo.path.removePrefix("rest:")
+            RepositoryBackendType.S3 -> repo.path.removePrefix("s3:")
+            RepositoryBackendType.RCLONE -> repo.path.removePrefix("rclone:")
+        }
+        val sftpAuthMethod = if (repo.sftpKeyAuthRequired) SftpAuthMethod.KEY else SftpAuthMethod.PASSWORD
+        val restCredentials = if (repo.backendType == RepositoryBackendType.REST) {
+            repositoriesRepository.getRestCredentials(key)
+        } else {
+            null
+        }
+        val s3Credentials = if (repo.backendType == RepositoryBackendType.S3) {
+            repositoriesRepository.getS3Credentials(key)
+        } else {
+            null
+        }
+
+        _addRepoUiState.value = AddRepoUiState(
+            editingRepositoryKey = key,
+            backendType = repo.backendType,
+            path = displayPath,
+            password = repositoriesRepository.getRepositoryPassword(key).orEmpty(),
+            sftpHost = parsedSftp?.host.orEmpty(),
+            sftpPort = parsedSftp?.port?.takeIf { it != "22" }.orEmpty(),
+            sftpUsername = parsedSftp?.user.orEmpty(),
+            sftpPath = parsedSftp?.path.orEmpty(),
+            sftpPassword = if (repo.backendType == RepositoryBackendType.SFTP && !repo.sftpKeyAuthRequired) {
+                repositoriesRepository.getSftpPassword(key).orEmpty()
+            } else {
+                ""
+            },
+            sftpKey = if (repo.backendType == RepositoryBackendType.SFTP && repo.sftpKeyAuthRequired) {
+                repositoriesRepository.getSftpKey(key).orEmpty()
+            } else {
+                ""
+            },
+            sftpKeyPassphrase = if (repo.backendType == RepositoryBackendType.SFTP && repo.sftpKeyAuthRequired) {
+                repositoriesRepository.getSftpKeyPassphrase(key).orEmpty()
+            } else {
+                ""
+            },
+            sftpAuthMethod = sftpAuthMethod,
+            s3AccessKeyId = s3Credentials?.accessKeyId.orEmpty(),
+            s3SecretAccessKey = s3Credentials?.secretAccessKey.orEmpty(),
+            restUsername = restCredentials?.username.orEmpty(),
+            restPassword = restCredentials?.password.orEmpty(),
+            environmentVariablesRaw = formatEnvironmentVariables(repo.environmentVariables),
+            savePassword = repositoriesRepository.hasStoredRepositoryPasswordEntry(key),
+            showDialog = true,
+            state = AddRepositoryState.Idle
+        )
+    }
+
+    fun saveRepository() {
         if (!resticBinaryManager.isInstalled) {
             _addRepoUiState.update { it.copy(state = AddRepositoryState.Error(context.getString(R.string.error_restic_not_installed))) }
             return
@@ -657,6 +732,7 @@ class SettingsViewModel(
 
         val environmentVariables = envParseResult.getOrNull().orEmpty()
         val input = AddRepositoryInput(
+            editingRepositoryKey = addRepoUiState.value.editingRepositoryKey,
             path = path,
             backendType = backendType,
             password = password,
@@ -669,7 +745,8 @@ class SettingsViewModel(
             restUsername = restUsername,
             restPassword = restPassword,
             environmentVariables = environmentVariables,
-            savePassword = savePassword
+            savePassword = savePassword,
+            savePasswordModified = addRepoUiState.value.savePasswordModified
         )
 
         viewModelScope.launch {
@@ -700,6 +777,13 @@ class SettingsViewModel(
                 }
 
                 val trustInfo = trustInfoResult.getOrThrow()
+                if (input.editingRepositoryKey != null &&
+                    repositoriesRepository.hasTrustedSftpServer(trustInfo.knownHostEntries)
+                ) {
+                    executeSaveRepository(input)
+                    return@launch
+                }
+
                 pendingSftpTrustRequest = PendingSftpTrustRequest(
                     input = input,
                     knownHostEntries = trustInfo.knownHostEntries
@@ -714,40 +798,78 @@ class SettingsViewModel(
                 return@launch
             }
 
-            executeAddRepository(input)
+            executeSaveRepository(input)
         }
     }
 
-    private suspend fun executeAddRepository(input: AddRepositoryInput) {
+    private suspend fun executeSaveRepository(input: AddRepositoryInput) {
         _addRepoUiState.update { it.copy(state = AddRepositoryState.Initializing) }
 
-        val result = repositoriesRepository.addRepository(
-            path = input.path,
-            backendType = input.backendType,
-            password = input.password,
-            environmentVariables = input.environmentVariables,
-            resticOptions = emptyMap(),
-            sftpPassword = input.sftpPassword,
-            sftpKey = input.sftpKey,
-            sftpKeyPassphrase = input.sftpKeyPassphrase,
-            sftpKeyAuthRequired = input.sftpAuthMethod == SftpAuthMethod.KEY,
-            s3AccessKeyId = input.s3AccessKeyId,
-            s3SecretAccessKey = input.s3SecretAccessKey,
-            restUsername = input.restUsername,
-            restPassword = input.restPassword,
-            resticRepository = resticRepository,
-            savePassword = input.savePassword
-        )
+        val editingKey = input.editingRepositoryKey
+        val result = if (editingKey != null) {
+            repositoriesRepository.updateRepository(
+                existingKey = editingKey,
+                path = input.path,
+                backendType = input.backendType,
+                password = input.password,
+                environmentVariables = input.environmentVariables,
+                resticOptions = emptyMap(),
+                sftpPassword = input.sftpPassword,
+                sftpKey = input.sftpKey,
+                sftpKeyPassphrase = input.sftpKeyPassphrase,
+                sftpKeyAuthRequired = input.sftpAuthMethod == SftpAuthMethod.KEY,
+                s3AccessKeyId = input.s3AccessKeyId,
+                s3SecretAccessKey = input.s3SecretAccessKey,
+                restUsername = input.restUsername,
+                restPassword = input.restPassword,
+                resticRepository = resticRepository,
+                savePassword = input.savePassword,
+                preserveExistingSecretPersistence = !input.savePasswordModified
+            )
+        } else {
+            repositoriesRepository.addRepository(
+                path = input.path,
+                backendType = input.backendType,
+                password = input.password,
+                environmentVariables = input.environmentVariables,
+                resticOptions = emptyMap(),
+                sftpPassword = input.sftpPassword,
+                sftpKey = input.sftpKey,
+                sftpKeyPassphrase = input.sftpKeyPassphrase,
+                sftpKeyAuthRequired = input.sftpAuthMethod == SftpAuthMethod.KEY,
+                s3AccessKeyId = input.s3AccessKeyId,
+                s3SecretAccessKey = input.s3SecretAccessKey,
+                restUsername = input.restUsername,
+                restPassword = input.restPassword,
+                resticRepository = resticRepository,
+                savePassword = input.savePassword
+            )
+        }
 
         _addRepoUiState.update { it.copy(state = result, sftpServerTrustInfo = null) }
 
         if (result is AddRepositoryState.Success || result is AddRepositoryState.SuccessWithMetadataWarning) {
             scheduleRepository.reconcileAllSchedules()
-            delay(1000)
             if (result is AddRepositoryState.SuccessWithMetadataWarning) {
                 _showMetadataWarning.value = result.warning
             }
             onNewRepoDialogDismiss()
+        }
+    }
+
+    private fun formatEnvironmentVariables(environmentVariables: Map<String, String>): String {
+        return environmentVariables.entries.joinToString("\n") { (key, value) ->
+            val needsQuotes = value.isNotEmpty() &&
+                (value.first().isWhitespace() || value.last().isWhitespace() ||
+                    (value.length >= 2 &&
+                        ((value.startsWith('"') && value.endsWith('"')) ||
+                            (value.startsWith('\'') && value.endsWith('\'')))))
+            val formattedValue = if (needsQuotes) {
+                if (!value.contains('"')) "\"$value\"" else "'$value'"
+            } else {
+                value
+            }
+            "$key=$formattedValue"
         }
     }
 

@@ -129,7 +129,7 @@ fun SettingsScreen(
     }
 
     if (addRepoUiState.showDialog) {
-        AddRepositoryDialog(
+        RepositoryFormSheet(
             uiState = addRepoUiState,
             hasRcloneConfig = hasRcloneConfig,
             rcloneRemotes = rcloneRemotes,
@@ -153,7 +153,7 @@ fun SettingsScreen(
             onRestPasswordChange = { viewModel.onNewRepoRestPasswordChanged(it) },
             onEnvironmentVariablesChange = { viewModel.onNewRepoEnvironmentVariablesChanged(it) },
             onSavePasswordChange = { viewModel.onSavePasswordChanged(it) },
-            onConfirm = { viewModel.addRepository() },
+            onConfirm = { viewModel.saveRepository() },
             onSelectPath = { showRepoFolderPicker = true },
             hasStorageAccess = hasStorageAccess
         )

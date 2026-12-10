@@ -465,6 +465,7 @@
     <string name="action_stop">Stop</string>
     <string name="action_done">Done</string>
     <string name="action_add">Add</string>
+    <string name="action_edit">Edit</string>
     <string name="action_delete">Delete</string>
     <string name="action_restore_metadata">Restore metadata</string>
     <string name="action_change">Change</string>
@@ -488,6 +489,9 @@
     <string name="progress_placeholder" translatable="false">...</string>
 
     <string name="dialog_add_repository_title">Add Repository</string>
+    <string name="dialog_edit_repository_title">Edit Repository</string>
+    <string name="repo_form_section_connection">Connection</string>
+    <string name="repo_form_section_authentication">Authentication</string>
     <string name="label_repository_type">Repository type</string>
     <string name="label_repository_specification">Repository specification</string>
     <string name="label_environment_variables">Environment variables</string>
@@ -850,11 +854,13 @@
     <string name="dialog_force_stop_operation_message">Do you want to force stop the current operation? Any unfinished work will be canceled and the operation state will be reset.</string>
 
     <string name="repo_error_exists">Repository already exists.</string>
+    <string name="repo_error_not_found">Repository no longer exists.</string>
     <string name="repo_error_binary_not_ready">Restic binary not ready.</string>
     <string name="repo_error_invalid_password_or_corrupted">Invalid password or corrupted repository.</string>
     <string name="repo_error_directory_not_repository">Directory exists but is not a restic repository.</string>
     <string name="repo_error_failed_create_directory">Failed to create directory.</string>
     <string name="repo_error_failed_initialize">Failed to initialize repository.</string>
+    <string name="repo_error_failed_verify">Failed to verify repository.</string>
     <string name="repo_error_failed_get_id">Repo valid, but failed to get ID.</string>
     <string name="repo_error_sftp_password_setup_failed">Failed to configure SFTP authentication.</string>
     <string name="repo_error_sftp_ssh_binary_not_found">SSH binary was not found on this device.</string>

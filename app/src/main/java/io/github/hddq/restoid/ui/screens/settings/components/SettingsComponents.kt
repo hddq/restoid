@@ -331,6 +331,19 @@ fun SelectableRepositoryRow(
                 onDismissRequest = { showMenu = false }
             ) {
                 DropdownMenuItem(
+                    text = { Text(stringResource(R.string.action_edit)) },
+                    leadingIcon = {
+                        Icon(
+                            imageVector = Icons.Outlined.Edit,
+                            contentDescription = null
+                        )
+                    },
+                    onClick = {
+                        viewModel.onShowEditRepoSheet(repoKey)
+                        showMenu = false
+                    }
+                )
+                DropdownMenuItem(
                     text = { Text(stringResource(R.string.action_delete), color = MaterialTheme.colorScheme.error) },
                     leadingIcon = {
                         Icon(

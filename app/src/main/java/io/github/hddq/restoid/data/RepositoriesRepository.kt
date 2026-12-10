@@ -475,6 +475,18 @@ class RepositoriesRepository(
         }
     }
 
+    fun hasTrustedSftpServer(knownHostEntries: List<String>): Boolean {
+        val normalizedEntries = knownHostEntries
+            .map { it.trim() }
+            .filter { it.isNotBlank() && !it.startsWith("#") }
+            .distinct()
+        if (normalizedEntries.isEmpty()) return false
+
+        val knownHostsFile = ensureSftpKnownHostsFile().getOrNull() ?: return false
+        val existingEntries = readKnownHostEntries(knownHostsFile).toSet()
+        return normalizedEntries.all { it in existingEntries }
+    }
+
     suspend fun addRepository(
         path: String,
         backendType: RepositoryBackendType,
@@ -491,8 +503,88 @@ class RepositoriesRepository(
         restPassword: String,
         resticRepository: ResticRepository,
         savePassword: Boolean
+    ): AddRepositoryState = saveOrUpdateRepository(
+        existingKey = null,
+        path = path,
+        backendType = backendType,
+        password = password,
+        environmentVariables = environmentVariables,
+        resticOptions = resticOptions,
+        sftpPassword = sftpPassword,
+        sftpKey = sftpKey,
+        sftpKeyAuthRequired = sftpKeyAuthRequired,
+        sftpKeyPassphrase = sftpKeyPassphrase,
+        s3AccessKeyId = s3AccessKeyId,
+        s3SecretAccessKey = s3SecretAccessKey,
+        restUsername = restUsername,
+        restPassword = restPassword,
+        resticRepository = resticRepository,
+        savePassword = savePassword
+    )
+
+    suspend fun updateRepository(
+        existingKey: String,
+        path: String,
+        backendType: RepositoryBackendType,
+        password: String,
+        environmentVariables: Map<String, String>,
+        resticOptions: Map<String, String>,
+        sftpPassword: String,
+        sftpKey: String,
+        sftpKeyAuthRequired: Boolean,
+        sftpKeyPassphrase: String,
+        s3AccessKeyId: String,
+        s3SecretAccessKey: String,
+        restUsername: String,
+        restPassword: String,
+        resticRepository: ResticRepository,
+        savePassword: Boolean,
+        preserveExistingSecretPersistence: Boolean = false
+    ): AddRepositoryState = saveOrUpdateRepository(
+        existingKey = existingKey,
+        path = path,
+        backendType = backendType,
+        password = password,
+        environmentVariables = environmentVariables,
+        resticOptions = resticOptions,
+        sftpPassword = sftpPassword,
+        sftpKey = sftpKey,
+        sftpKeyAuthRequired = sftpKeyAuthRequired,
+        sftpKeyPassphrase = sftpKeyPassphrase,
+        s3AccessKeyId = s3AccessKeyId,
+        s3SecretAccessKey = s3SecretAccessKey,
+        restUsername = restUsername,
+        restPassword = restPassword,
+        resticRepository = resticRepository,
+        savePassword = savePassword,
+        preserveExistingSecretPersistence = preserveExistingSecretPersistence
+    )
+
+    private suspend fun saveOrUpdateRepository(
+        existingKey: String?,
+        path: String,
+        backendType: RepositoryBackendType,
+        password: String,
+        environmentVariables: Map<String, String>,
+        resticOptions: Map<String, String>,
+        sftpPassword: String,
+        sftpKey: String,
+        sftpKeyAuthRequired: Boolean,
+        sftpKeyPassphrase: String,
+        s3AccessKeyId: String,
+        s3SecretAccessKey: String,
+        restUsername: String,
+        restPassword: String,
+        resticRepository: ResticRepository,
+        savePassword: Boolean,
+        preserveExistingSecretPersistence: Boolean = false
     ): AddRepositoryState {
         return withContext(Dispatchers.IO) {
+            val existingRepository = existingKey?.let { getRepositoryByKey(it) }
+            if (existingKey != null && existingRepository == null) {
+                return@withContext AddRepositoryState.Error(context.getString(R.string.repo_error_not_found))
+            }
+
             if (backendType == RepositoryBackendType.LOCAL) {
                 val isRoot = runCatching { Shell.getShell().isRoot }.getOrDefault(false)
                 val hasStoragePermission = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
@@ -566,11 +658,19 @@ class RepositoriesRepository(
 
             // Bundled rclone/ssh-bridge paths are resolved on every run, never persisted,
             // because nativeLibraryDir changes when the app is updated.
-            val persistedResticOptions = resticOptions
+            val persistedResticOptions = if (
+                resticOptions.isEmpty() &&
+                existingRepository != null &&
+                existingRepository.backendType == backendType
+            ) {
+                existingRepository.resticOptions
+            } else {
+                resticOptions
+            }
             val executionResticOptions = when (backendType) {
-                RepositoryBackendType.RCLONE -> withBundledRcloneProgram(resticOptions)
-                RepositoryBackendType.SFTP -> withBundledSshCommand(resticOptions)
-                else -> resticOptions
+                RepositoryBackendType.RCLONE -> withBundledRcloneProgram(persistedResticOptions)
+                RepositoryBackendType.SFTP -> withBundledSshCommand(persistedResticOptions)
+                else -> persistedResticOptions
             }
 
             val persistedEnvironmentVariables = environmentVariables
@@ -621,7 +721,7 @@ class RepositoriesRepository(
                 return@withContext AddRepositoryState.Error(context.getString(R.string.settings_error_invalid_restic_options))
             }
 
-            if (repositories.value.any { repositoryKey(it) == persistedRepositoryKey }) {
+            if (repositories.value.any { val key = repositoryKey(it); key == persistedRepositoryKey && key != existingKey }) {
                 tempSftpKeyFile?.delete()
                 return@withContext AddRepositoryState.Error(context.getString(R.string.repo_error_exists))
             }
@@ -654,25 +754,30 @@ class RepositoriesRepository(
                     if (repoExists) {
                         val checkResult = Shell.cmd(addRepositoryCommand("list keys --no-lock")).exec()
                         if (checkResult.isSuccess) {
-                            handleSuccessfulRepoAdd(
-                                draftRepository,
-                                password,
-                                resticRepository,
-                                executionEnvironmentVariables,
-                                executionResticOptions,
-                                savePassword,
-                                wasEmpty,
-                                sftpPassword,
-                                sftpKey,
-                                sftpKeyPassphrase,
-                                s3AccessKeyId,
-                                s3SecretAccessKey,
-                                restUsername,
-                                restPassword
+                            handleSuccessfulRepoSave(
+                                existingKey = existingKey,
+                                existingRepoId = existingRepository?.id,
+                                repo = draftRepository,
+                                password = password,
+                                resticRepository = resticRepository,
+                                executionEnvironmentVariables = executionEnvironmentVariables,
+                                executionResticOptions = executionResticOptions,
+                                savePassword = savePassword,
+                                preserveExistingSecretPersistence = preserveExistingSecretPersistence,
+                                wasEmpty = wasEmpty,
+                                sftpPassword = sftpPassword,
+                                sftpKey = sftpKey,
+                                sftpKeyPassphrase = sftpKeyPassphrase,
+                                s3AccessKeyId = s3AccessKeyId,
+                                s3SecretAccessKey = s3SecretAccessKey,
+                                restUsername = restUsername,
+                                restPassword = restPassword
                             )
                         } else {
                             AddRepositoryState.Error(context.getString(R.string.repo_error_invalid_password_or_corrupted))
                         }
+                    } else if (existingKey != null) {
+                        AddRepositoryState.Error(context.getString(R.string.repo_error_directory_not_repository))
                     } else {
                         if (directoryExists) {
                             val directoryHasEntries = Shell.cmd("find ${shellQuote(resolvedPath)} -mindepth 1 -print -quit | grep -q .").exec().isSuccess
@@ -688,21 +793,24 @@ class RepositoriesRepository(
 
                         val initResult = Shell.cmd(addRepositoryCommand("init")).exec()
                         if (initResult.isSuccess) {
-                            handleSuccessfulRepoAdd(
-                                draftRepository,
-                                password,
-                                resticRepository,
-                                executionEnvironmentVariables,
-                                executionResticOptions,
-                                savePassword,
-                                wasEmpty,
-                                sftpPassword,
-                                sftpKey,
-                                sftpKeyPassphrase,
-                                s3AccessKeyId,
-                                s3SecretAccessKey,
-                                restUsername,
-                                restPassword
+                            handleSuccessfulRepoSave(
+                                existingKey = null,
+                                existingRepoId = null,
+                                repo = draftRepository,
+                                password = password,
+                                resticRepository = resticRepository,
+                                executionEnvironmentVariables = executionEnvironmentVariables,
+                                executionResticOptions = executionResticOptions,
+                                savePassword = savePassword,
+                                preserveExistingSecretPersistence = preserveExistingSecretPersistence,
+                                wasEmpty = wasEmpty,
+                                sftpPassword = sftpPassword,
+                                sftpKey = sftpKey,
+                                sftpKeyPassphrase = sftpKeyPassphrase,
+                                s3AccessKeyId = s3AccessKeyId,
+                                s3SecretAccessKey = s3SecretAccessKey,
+                                restUsername = restUsername,
+                                restPassword = restPassword
                             )
                         } else {
                             if (!directoryExists) {
@@ -721,21 +829,24 @@ class RepositoriesRepository(
                     val (checkResult, checkErrorOutput) = execShellWithCapturedError(checkCommand)
 
                     if (checkResult.isSuccess) {
-                        handleSuccessfulRepoAdd(
-                            draftRepository,
-                            password,
-                            resticRepository,
-                            executionEnvironmentVariables,
-                            executionResticOptions,
-                            savePassword,
-                            wasEmpty,
-                            sftpPassword,
-                            sftpKey,
-                            sftpKeyPassphrase,
-                            s3AccessKeyId,
-                            s3SecretAccessKey,
-                            restUsername,
-                            restPassword
+                        handleSuccessfulRepoSave(
+                            existingKey = existingKey,
+                            existingRepoId = existingRepository?.id,
+                            repo = draftRepository,
+                            password = password,
+                            resticRepository = resticRepository,
+                            executionEnvironmentVariables = executionEnvironmentVariables,
+                            executionResticOptions = executionResticOptions,
+                            savePassword = savePassword,
+                            preserveExistingSecretPersistence = preserveExistingSecretPersistence,
+                            wasEmpty = wasEmpty,
+                            sftpPassword = sftpPassword,
+                            sftpKey = sftpKey,
+                            sftpKeyPassphrase = sftpKeyPassphrase,
+                            s3AccessKeyId = s3AccessKeyId,
+                            s3SecretAccessKey = s3SecretAccessKey,
+                            restUsername = restUsername,
+                            restPassword = restPassword
                         )
                     } else {
                         // exit code 124 = killed by timeout, or stderr explicitly says bucket missing
@@ -746,33 +857,53 @@ class RepositoriesRepository(
                             isMissingS3Bucket = timedOut || bucketMissing
                         }
 
-                        val initCommand = addRepositoryCommand("init")
-                        val (initResult, initErrorOutput) = execShellWithCapturedError(initCommand)
-
-                        if (initResult.isSuccess) {
-                            handleSuccessfulRepoAdd(
-                                draftRepository,
-                                password,
-                                resticRepository,
-                                executionEnvironmentVariables,
-                                executionResticOptions,
-                                savePassword,
-                                wasEmpty,
-                                sftpPassword,
-                                sftpKey,
-                                sftpKeyPassphrase,
-                                s3AccessKeyId,
-                                s3SecretAccessKey,
-                                restUsername,
-                                restPassword
-                            )
-                        } else {
+                        if (existingKey != null) {
                             if (isMissingS3Bucket) {
                                 AddRepositoryState.Error(context.getString(R.string.repo_error_s3_bucket_not_found))
                             } else {
                                 AddRepositoryState.Error(
-                                    formatInitializationError(initResult.code, initErrorOutput)
+                                    formatResticError(
+                                        context.getString(R.string.repo_error_failed_verify),
+                                        checkResult.code,
+                                        checkErrorOutput
+                                    )
                                 )
+                            }
+                        } else {
+                            val initCommand = addRepositoryCommand("init")
+                            val (initResult, initErrorOutput) = execShellWithCapturedError(initCommand)
+
+                            if (initResult.isSuccess) {
+                                handleSuccessfulRepoSave(
+                                    existingKey = null,
+                                    existingRepoId = null,
+                                    repo = draftRepository,
+                                    password = password,
+                                    resticRepository = resticRepository,
+                                    executionEnvironmentVariables = executionEnvironmentVariables,
+                                    executionResticOptions = executionResticOptions,
+                                    savePassword = savePassword,
+                                    wasEmpty = wasEmpty,
+                                    sftpPassword = sftpPassword,
+                                    sftpKey = sftpKey,
+                                    sftpKeyPassphrase = sftpKeyPassphrase,
+                                    s3AccessKeyId = s3AccessKeyId,
+                                    s3SecretAccessKey = s3SecretAccessKey,
+                                    restUsername = restUsername,
+                                    restPassword = restPassword
+                                )
+                            } else {
+                                if (isMissingS3Bucket) {
+                                    AddRepositoryState.Error(context.getString(R.string.repo_error_s3_bucket_not_found))
+                                } else {
+                                    AddRepositoryState.Error(
+                                        formatResticError(
+                                            context.getString(R.string.repo_error_failed_initialize),
+                                            initResult.code,
+                                            initErrorOutput
+                                        )
+                                    )
+                                }
                             }
                         }
                     }
@@ -783,13 +914,16 @@ class RepositoriesRepository(
         }
     }
 
-    private suspend fun handleSuccessfulRepoAdd(
+    private suspend fun handleSuccessfulRepoSave(
+        existingKey: String?,
+        existingRepoId: String?,
         repo: LocalRepository,
         password: String,
         resticRepository: ResticRepository,
         executionEnvironmentVariables: Map<String, String>,
         executionResticOptions: Map<String, String>,
         savePassword: Boolean,
+        preserveExistingSecretPersistence: Boolean = false,
         wasEmpty: Boolean,
         sftpPassword: String,
         sftpKey: String,
@@ -808,7 +942,8 @@ class RepositoriesRepository(
         if (configResult.isSuccess) {
             val repoId = configResult.getOrNull()?.id
             var metadataRestoreSuccess = true
-            if (repoId != null) {
+            val shouldRestoreMetadata = repoId != null && (existingKey == null || repoId != existingRepoId)
+            if (shouldRestoreMetadata) {
                 val restoreResult = restoreMetadataForRepo(
                     repoId,
                     repo.path,
@@ -821,8 +956,12 @@ class RepositoriesRepository(
                     metadataRestoreSuccess = false
                 }
             }
+            if (existingKey != null && existingKey != repo.path) {
+                resticRepository.clearSnapshots(existingKey)
+            }
             resticRepository.clearSnapshots(repo.path)
-            saveNewRepository(
+            persistRepository(
+                existingKey = existingKey,
                 repo = repo.copy(id = repoId),
                 password = password,
                 sftpPassword = sftpPassword,
@@ -833,6 +972,7 @@ class RepositoriesRepository(
                 restUsername = restUsername,
                 restPassword = restPassword,
                 save = savePassword,
+                preserveExistingSecretPersistence = preserveExistingSecretPersistence,
                 wasEmpty = wasEmpty
             )
             return if (metadataRestoreSuccess) {
@@ -1146,7 +1286,8 @@ class RepositoriesRepository(
         }
     }
 
-    private fun saveNewRepository(
+    private fun persistRepository(
+        existingKey: String?,
         repo: LocalRepository,
         password: String,
         sftpPassword: String,
@@ -1157,35 +1298,76 @@ class RepositoriesRepository(
         restUsername: String,
         restPassword: String,
         save: Boolean,
+        preserveExistingSecretPersistence: Boolean,
         wasEmpty: Boolean
     ) {
-        saveRepository(repo)
         val key = repositoryKey(repo)
-        passwordManager.save(Secret.REPOSITORY_PASSWORD, key, password, persist = save)
+        val existingRepository = existingKey?.let { getRepositoryByKey(it) }
+        val persistRepoPassword = if (existingKey != null && preserveExistingSecretPersistence) {
+            passwordManager.hasStoredEntry(Secret.REPOSITORY_PASSWORD, existingKey)
+        } else {
+            save
+        }
+        val sameBackend = existingRepository?.backendType == repo.backendType
+        val sameSftpAuth = repo.backendType != RepositoryBackendType.SFTP ||
+            existingRepository?.sftpKeyAuthRequired == repo.sftpKeyAuthRequired
+        val persistBackendCredentials = if (existingKey != null && preserveExistingSecretPersistence && sameBackend && sameSftpAuth) {
+            when (repo.backendType) {
+                RepositoryBackendType.SFTP -> if (repo.sftpKeyAuthRequired) {
+                    passwordManager.hasStoredEntry(Secret.SFTP_KEY, existingKey)
+                } else {
+                    passwordManager.hasStoredEntry(Secret.SFTP_PASSWORD, existingKey)
+                }
+                RepositoryBackendType.S3 -> hasStoredS3CredentialsEntry(existingKey)
+                RepositoryBackendType.REST -> hasStoredRestCredentialsEntry(existingKey)
+                else -> save
+            }
+        } else {
+            save
+        }
+        val persistSftpPassphrase = if (existingKey != null && preserveExistingSecretPersistence && sameBackend && sameSftpAuth) {
+            passwordManager.hasStoredEntry(Secret.SFTP_KEY_PASSPHRASE, existingKey) || persistBackendCredentials
+        } else {
+            save
+        }
+        if (existingKey != null) {
+            replaceRepository(existingKey, repo)
+            Secret.entries.forEach { passwordManager.remove(it, existingKey) }
+            deleteSftpKeyFile(existingKey)
+            if (key != existingKey) {
+                Secret.entries.forEach { passwordManager.remove(it, key) }
+                deleteSftpKeyFile(key)
+            }
+        } else {
+            saveRepository(repo)
+        }
+        passwordManager.save(Secret.REPOSITORY_PASSWORD, key, password, persist = persistRepoPassword)
 
         if (repo.backendType == RepositoryBackendType.SFTP) {
             if (repo.sftpKeyAuthRequired && sftpKey.isNotBlank()) {
-                passwordManager.save(Secret.SFTP_KEY, key, sftpKey, persist = save)
+                passwordManager.save(Secret.SFTP_KEY, key, sftpKey, persist = persistBackendCredentials)
                 if (repo.sftpKeyPassphraseRequired && sftpKeyPassphrase.isNotBlank()) {
-                    passwordManager.save(Secret.SFTP_KEY_PASSPHRASE, key, sftpKeyPassphrase, persist = save)
+                    passwordManager.save(Secret.SFTP_KEY_PASSPHRASE, key, sftpKeyPassphrase, persist = persistSftpPassphrase)
                 }
             } else if (!repo.sftpKeyAuthRequired && sftpPassword.isNotBlank()) {
-                passwordManager.save(Secret.SFTP_PASSWORD, key, sftpPassword, persist = save)
+                passwordManager.save(Secret.SFTP_PASSWORD, key, sftpPassword, persist = persistBackendCredentials)
             }
         }
 
         if (repo.backendType == RepositoryBackendType.S3 && s3AccessKeyId.isNotBlank() && s3SecretAccessKey.isNotBlank()) {
-            passwordManager.save(Secret.S3_ACCESS_KEY_ID, key, s3AccessKeyId, persist = save)
-            passwordManager.save(Secret.S3_SECRET_ACCESS_KEY, key, s3SecretAccessKey, persist = save)
+            passwordManager.save(Secret.S3_ACCESS_KEY_ID, key, s3AccessKeyId, persist = persistBackendCredentials)
+            passwordManager.save(Secret.S3_SECRET_ACCESS_KEY, key, s3SecretAccessKey, persist = persistBackendCredentials)
         }
 
         if (repo.backendType == RepositoryBackendType.REST && restUsername.isNotBlank() && restPassword.isNotBlank()) {
-            passwordManager.save(Secret.REST_USERNAME, key, restUsername, persist = save)
-            passwordManager.save(Secret.REST_PASSWORD, key, restPassword, persist = save)
+            passwordManager.save(Secret.REST_USERNAME, key, restUsername, persist = persistBackendCredentials)
+            passwordManager.save(Secret.REST_PASSWORD, key, restPassword, persist = persistBackendCredentials)
         }
 
         loadRepositories()
-        selectRepository(key)
+        if (existingKey == null) {
+            selectRepository(key)
+        }
     }
 
     // Captures stderr separately so callers can inspect the error message,
@@ -1200,8 +1382,7 @@ class RepositoriesRepository(
         return result to errorOutput
     }
 
-    private fun formatInitializationError(exitCode: Int, errorOutput: String): String {
-        val header = context.getString(R.string.repo_error_failed_initialize)
+    private fun formatResticError(header: String, exitCode: Int, errorOutput: String): String {
         val details = errorOutput.trim().take(MAX_INITIALIZATION_ERROR_LENGTH)
         val diagnostic = details.ifBlank { "Restic exited with code $exitCode and returned no error details." }
         return "$header (exit code $exitCode)\n\n$diagnostic"
@@ -1212,6 +1393,22 @@ class RepositoriesRepository(
         val repoJson = LenientJson.encodeToString(repository)
         currentJsonSet.add(repoJson)
         prefs.edit().putStringSet(REPOS_KEY, currentJsonSet).apply()
+    }
+
+    private fun replaceRepository(existingKey: String, repository: LocalRepository) {
+        val currentJsonSet = prefs.getStringSet(REPOS_KEY, emptySet()).orEmpty().filterNot {
+            try {
+                repositoryKey(LenientJson.decodeFromString<LocalRepository>(it)) == existingKey
+            } catch (_: Exception) {
+                false
+            }
+        }.toMutableSet()
+        currentJsonSet.add(LenientJson.encodeToString(repository))
+        val editor = prefs.edit().putStringSet(REPOS_KEY, currentJsonSet)
+        if (prefs.getString(SELECTED_REPO_KEY, null) == existingKey) {
+            editor.putString(SELECTED_REPO_KEY, repositoryKey(repository))
+        }
+        editor.apply()
     }
 
     private fun normalizeRepositoryPath(path: String, backendType: RepositoryBackendType): String {
