@@ -40,6 +40,7 @@ import io.github.hddq.restoid.work.OperationWorkRepository
 import io.github.hddq.restoid.work.RestoreAppSelection
 import io.github.hddq.restoid.work.RestoreTypeSelection
 import io.github.hddq.restoid.work.RestoreWorkRequest
+import io.github.hddq.restoid.work.findConflictingCustomDirectoryRestoreTarget
 import kotlinx.serialization.Serializable
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -963,6 +964,14 @@ class RestoreViewModel(
             return
         }
 
+        findConflictingCustomDirectoryRestoreTarget(
+            selectedPaths = selectedCustomDirectories,
+            destinations = s.customDirectoryDestinations
+        )?.let { conflictingTarget ->
+            failPreflight(application.getString(R.string.restore_error_conflicting_destination, conflictingTarget))
+            return
+        }
+
         repositoriesRepository.missingCredential(selectedRepoKey, selectedRepository, includePassword = false)?.let {
             failPreflight(application.getString(it.errorRes))
             return
@@ -1091,7 +1100,7 @@ class RestoreViewModel(
     }
 
     private fun normalizeDestinationForSource(sourcePath: String, destinationParent: String?): String? {
-        val cleanDest = destinationParent?.trim()?.takeIf { it.isNotEmpty() }
+        val cleanDest = destinationParent?.takeIf { it.isNotBlank() }
             ?.trimEnd('/')?.ifEmpty { "/" }
             ?: return null
         val originalParent = parentDirectoryPath(sourcePath.trimEnd('/').ifEmpty { "/" })

@@ -117,6 +117,15 @@ class RestoreOperationRunner(
                 throw IllegalStateException(context.getString(R.string.root_access_denied))
             }
 
+            findConflictingCustomDirectoryRestoreTarget(
+                selectedPaths = request.selectedCustomDirectories,
+                destinations = request.customDirectoryDestinations
+            )?.let { conflictingTarget ->
+                throw IllegalStateException(
+                    context.getString(R.string.restore_error_conflicting_destination, conflictingTarget)
+                )
+            }
+
             val deviceData = request.deviceData
             val deviceDataError = when {
                 deviceData.contacts && !deviceData.selectAllContactAccounts && deviceData.selectedContactAccountKeys.isEmpty() ->
@@ -1143,10 +1152,25 @@ internal fun resolveCustomDirectoryRestoreTarget(
     sourcePath: String,
     destinationParent: String?
 ): String {
-    val cleanParent = destinationParent?.trim()?.takeIf { it.isNotEmpty() }
+    val cleanParent = destinationParent?.takeIf { it.isNotBlank() }
         ?.trimEnd('/')?.ifEmpty { "/" }
         ?: return sourcePath
     val entryName = sourcePath.trimEnd('/').substringAfterLast('/')
     if (entryName.isEmpty()) return cleanParent
     return if (cleanParent == "/") "/$entryName" else "$cleanParent/$entryName"
+}
+
+internal fun findConflictingCustomDirectoryRestoreTarget(
+    selectedPaths: List<String>,
+    destinations: Map<String, String>
+): String? {
+    val seenTargets = HashSet<String>(selectedPaths.size)
+    for (sourcePath in selectedPaths) {
+        val target = resolveCustomDirectoryRestoreTarget(sourcePath, destinations[sourcePath])
+            .trimEnd('/').ifEmpty { "/" }
+        if (!seenTargets.add(target)) {
+            return target
+        }
+    }
+    return null
 }

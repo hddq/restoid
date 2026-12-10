@@ -721,6 +721,7 @@
     <string name="restore_error_calendar_none_selected">No calendars selected to restore.</string>
     <string name="restore_summary_calendar_none_selected">Select at least one calendar to restore.</string>
     <string name="restore_error_no_restore_types_selected">No restore types selected.</string>
+    <string name="restore_error_conflicting_destination">Multiple items resolve to the same destination: %1$s</string>
     <string name="restore_error_password_not_found">Password not found for repository.</string>
     <string name="restore_error_no_files_found">No files found in the snapshot for the selected items.</string>
     <string name="restore_error_command_failed">Restic restore command failed.</string>

@@ -11,6 +11,7 @@ import io.github.hddq.restoid.model.HealthConnectBackupMetadata
 import io.github.hddq.restoid.model.RestoidMetadata
 import io.github.hddq.restoid.model.WifiNetworksBackupMetadata
 import io.github.hddq.restoid.ui.shared.SkippedTaskItem
+import io.github.hddq.restoid.work.findConflictingCustomDirectoryRestoreTarget
 import io.github.hddq.restoid.work.resolveCustomDirectoryRestoreTarget
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -188,6 +189,52 @@ class RestoreSnapshotSelectionTest {
         assertEquals(
             "/Camera",
             resolveCustomDirectoryRestoreTarget("/storage/emulated/0/DCIM/Camera/", "/")
+        )
+        assertEquals(
+            "/data/local/tmp/Restored /notes.txt",
+            resolveCustomDirectoryRestoreTarget("/storage/emulated/0/Documents/notes.txt", "/data/local/tmp/Restored ")
+        )
+    }
+
+    @Test
+    fun `findConflictingCustomDirectoryRestoreTarget detects duplicate targets and permits distinct ones`() {
+        assertEquals(
+            "/storage/emulated/0/Restored/notes.txt",
+            findConflictingCustomDirectoryRestoreTarget(
+                selectedPaths = listOf(
+                    "/storage/emulated/0/A/notes.txt",
+                    "/storage/emulated/0/B/notes.txt"
+                ),
+                destinations = mapOf(
+                    "/storage/emulated/0/A/notes.txt" to "/storage/emulated/0/Restored",
+                    "/storage/emulated/0/B/notes.txt" to "/storage/emulated/0/Restored"
+                )
+            )
+        )
+        assertEquals(
+            "/storage/emulated/0/Restored/notes.txt",
+            findConflictingCustomDirectoryRestoreTarget(
+                selectedPaths = listOf(
+                    "/storage/emulated/0/Restored/notes.txt",
+                    "/storage/emulated/0/B/notes.txt"
+                ),
+                destinations = mapOf(
+                    "/storage/emulated/0/B/notes.txt" to "/storage/emulated/0/Restored"
+                )
+            )
+        )
+        assertEquals(
+            null,
+            findConflictingCustomDirectoryRestoreTarget(
+                selectedPaths = listOf(
+                    "/storage/emulated/0/A/notes.txt",
+                    "/storage/emulated/0/B/photos"
+                ),
+                destinations = mapOf(
+                    "/storage/emulated/0/A/notes.txt" to "/storage/emulated/0/Restored",
+                    "/storage/emulated/0/B/photos" to "/storage/emulated/0/Restored"
+                )
+            )
         )
     }
 }
