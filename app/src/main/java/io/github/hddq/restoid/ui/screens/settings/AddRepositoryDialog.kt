@@ -5,16 +5,18 @@ package io.github.hddq.restoid.ui.screens.settings
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.TextObfuscationMode
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.FolderOpen
+import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.CloudDone
 import androidx.compose.material.icons.outlined.CloudOff
-import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.*
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.IconButtonDefaults
@@ -23,16 +25,19 @@ import androidx.compose.material3.ExposedDropdownMenuAnchorType
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.hddq.restoid.R
 import io.github.hddq.restoid.data.AddRepositoryState
 import io.github.hddq.restoid.data.RepositoryBackendType
 import io.github.hddq.restoid.ui.components.PasswordTextField
 import io.github.hddq.restoid.ui.components.SshPrivateKeyField
+import io.github.hddq.restoid.ui.components.expressiveListItemColors
 import io.github.hddq.restoid.ui.settings.AddRepoUiState
 import io.github.hddq.restoid.ui.settings.SftpAuthMethod
 import io.github.hddq.restoid.util.SftpRepositorySpec
@@ -181,103 +186,22 @@ fun AddRepositoryDialog(
                 }
 
                 if (uiState.backendType == RepositoryBackendType.RCLONE) {
-                    Surface(
-                        color = if (hasRcloneConfig) {
-                            MaterialTheme.colorScheme.surfaceContainerHigh
-                        } else {
-                            MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.5f)
-                        },
-                        shape = MaterialTheme.shapes.medium,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(12.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    modifier = Modifier.weight(1f)
-                                ) {
-                                    Icon(
-                                        imageVector = if (hasRcloneConfig) Icons.Outlined.CloudDone else Icons.Outlined.CloudOff,
-                                        contentDescription = null,
-                                        tint = if (hasRcloneConfig) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
-                                        modifier = Modifier.padding(end = 12.dp)
-                                    )
-                                    Column {
-                                        Text(
-                                            text = if (hasRcloneConfig) stringResource(R.string.rclone_config_title) else stringResource(R.string.rclone_missing_config_title),
-                                            style = MaterialTheme.typography.titleSmall
-                                        )
-                                        val statusText = if (hasRcloneConfig && rcloneRemotes.isNotEmpty()) {
-                                            stringResource(R.string.rclone_config_subtitle_configured, rcloneRemotes.size, rcloneRemotes.joinToString(", "))
-                                        } else if (hasRcloneConfig) {
-                                            stringResource(R.string.rclone_no_remotes_warning)
-                                        } else {
-                                            stringResource(R.string.rclone_config_subtitle_none)
-                                        }
-                                        Text(
-                                            text = statusText,
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                    }
-                                }
-
-                                Spacer(modifier = Modifier.width(8.dp))
-
-                                FilledTonalButton(
-                                    onClick = onConfigureRclone,
-                                    enabled = !isBusy,
-                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                                    shapes = ButtonDefaults.shapes()
-                                ) {
-                                    Text(
-                                        text = if (hasRcloneConfig) stringResource(R.string.action_edit_config) else stringResource(R.string.action_load_config)
-                                    )
-                                }
+                    RcloneConfigSection(
+                        hasRcloneConfig = hasRcloneConfig,
+                        rcloneRemotes = rcloneRemotes,
+                        currentPath = uiState.path,
+                        enabled = !isBusy,
+                        onConfigureRclone = onConfigureRclone,
+                        onSelectRemote = { remote ->
+                            val pathWithoutPrefix = uiState.path.removePrefix("rclone:")
+                            val pathSuffix = if (pathWithoutPrefix.contains(":")) {
+                                pathWithoutPrefix.substringAfter(":")
+                            } else {
+                                pathWithoutPrefix
                             }
-
-                            if (hasRcloneConfig && rcloneRemotes.isNotEmpty()) {
-                                FlowRow(
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                                    modifier = Modifier.fillMaxWidth()
-                                ) {
-                                    Text(
-                                        text = stringResource(R.string.rclone_select_remote) + ":",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.align(Alignment.CenterVertically).padding(end = 4.dp)
-                                    )
-                                    rcloneRemotes.forEach { remote ->
-                                        SuggestionChip(
-                                            onClick = {
-                                                val pathWithoutPrefix = uiState.path.removePrefix("rclone:")
-                                                val pathSuffix = if (pathWithoutPrefix.contains(":")) {
-                                                    pathWithoutPrefix.substringAfter(":")
-                                                } else {
-                                                    pathWithoutPrefix
-                                                }
-                                                onPathChange("$remote:$pathSuffix")
-                                            },
-                                            label = { Text("$remote:") },
-                                            colors = SuggestionChipDefaults.suggestionChipColors(
-                                                containerColor = MaterialTheme.colorScheme.surfaceContainerLow
-                                            )
-                                        )
-                                    }
-                                }
-                            }
+                            onPathChange("$remote:$pathSuffix")
                         }
-                    }
+                    )
                 }
 
                 if (uiState.backendType == RepositoryBackendType.SFTP) {
@@ -356,16 +280,14 @@ fun AddRepositoryDialog(
                         } else null,
                         singleLine = true,
                         isError = uiState.state is AddRepositoryState.Error,
-                        trailingIcon = {
-                            if (uiState.backendType == RepositoryBackendType.LOCAL) {
+                        trailingIcon = if (uiState.backendType == RepositoryBackendType.LOCAL) {
+                            {
                                 IconButton(onClick = onSelectPath, enabled = !isBusy && hasStorageAccess, shapes = IconButtonDefaults.shapes()) {
                                     Icon(Icons.Default.FolderOpen, contentDescription = stringResource(R.string.cd_select_folder))
                                 }
-                            } else if (uiState.backendType == RepositoryBackendType.RCLONE) {
-                                IconButton(onClick = onConfigureRclone, enabled = !isBusy, shapes = IconButtonDefaults.shapes()) {
-                                    Icon(Icons.Outlined.Settings, contentDescription = stringResource(R.string.rclone_config_title))
-                                }
                             }
+                        } else {
+                            null
                         },
                         modifier = Modifier.fillMaxWidth(),
                         enabled = !isBusy
@@ -577,4 +499,142 @@ fun AddRepositoryDialog(
             }
         }
     )
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun RcloneConfigSection(
+    hasRcloneConfig: Boolean,
+    rcloneRemotes: List<String>,
+    currentPath: String,
+    enabled: Boolean,
+    onConfigureRclone: () -> Unit,
+    onSelectRemote: (String) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val colorScheme = MaterialTheme.colorScheme
+    val cardContainerColor = if (colorScheme.surface.luminance() < 0.5f) {
+        colorScheme.surfaceContainerHighest
+    } else {
+        colorScheme.surfaceContainerLowest
+    }
+
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        SegmentedListItem(
+            onClick = onConfigureRclone,
+            enabled = enabled,
+            shapes = ListItemDefaults.segmentedShapes(index = 0, count = 1),
+            verticalAlignment = Alignment.CenterVertically,
+            colors = if (hasRcloneConfig) {
+                expressiveListItemColors(containerColor = cardContainerColor)
+            } else {
+                expressiveListItemColors(
+                    containerColor = colorScheme.errorContainer,
+                    contentColor = colorScheme.onErrorContainer,
+                    leadingContentColor = colorScheme.onErrorContainer,
+                    trailingContentColor = colorScheme.onErrorContainer,
+                    supportingContentColor = colorScheme.onErrorContainer.copy(alpha = 0.85f)
+                )
+            },
+            leadingContent = {
+                Icon(
+                    imageVector = if (hasRcloneConfig) Icons.Outlined.CloudDone else Icons.Outlined.CloudOff,
+                    contentDescription = null,
+                    tint = if (hasRcloneConfig) colorScheme.primary else colorScheme.onErrorContainer
+                )
+            },
+            supportingContent = {
+                val statusText = when {
+                    hasRcloneConfig && rcloneRemotes.isNotEmpty() -> stringResource(
+                        R.string.rclone_config_subtitle_configured,
+                        rcloneRemotes.size,
+                        rcloneRemotes.joinToString(", ")
+                    )
+                    hasRcloneConfig -> stringResource(R.string.rclone_no_remotes_warning)
+                    else -> stringResource(R.string.rclone_config_subtitle_none)
+                }
+                Text(
+                    text = statusText,
+                    style = MaterialTheme.typography.bodySmall,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+            },
+            trailingContent = {
+                Icon(
+                    imageVector = Icons.Outlined.ChevronRight,
+                    contentDescription = null
+                )
+            },
+            content = {
+                Text(
+                    text = stringResource(
+                        if (hasRcloneConfig) R.string.rclone_config_title else R.string.rclone_missing_config_title
+                    ),
+                    style = MaterialTheme.typography.titleSmallEmphasized
+                )
+            }
+        )
+
+        if (hasRcloneConfig && rcloneRemotes.isNotEmpty()) {
+            val selectedRemote = remember(currentPath) {
+                val normalized = currentPath.trim().removePrefix("rclone:")
+                if (normalized.contains(":")) normalized.substringBefore(":") else null
+            }
+
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                rcloneRemotes.forEach { remote ->
+                    val isSelected = selectedRemote == remote
+                    FilterChip(
+                        selected = isSelected,
+                        onClick = { onSelectRemote(remote) },
+                        enabled = enabled,
+                        label = {
+                            Text(
+                                text = "$remote:",
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        },
+                        shapes = FilterChipDefaults.shapes(
+                            shape = RoundedCornerShape(16.dp),
+                            selectedShape = RoundedCornerShape(10.dp),
+                            pressedShape = RoundedCornerShape(8.dp)
+                        ),
+                        leadingIcon = if (isSelected) {
+                            {
+                                Icon(
+                                    imageVector = Icons.Filled.Check,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(FilterChipDefaults.IconSize)
+                                )
+                            }
+                        } else {
+                            null
+                        },
+                        colors = FilterChipDefaults.filterChipColors(
+                            containerColor = cardContainerColor,
+                            labelColor = colorScheme.onSurfaceVariant,
+                            selectedContainerColor = colorScheme.secondaryContainer,
+                            selectedLabelColor = colorScheme.onSecondaryContainer,
+                            selectedLeadingIconColor = colorScheme.onSecondaryContainer
+                        ),
+                        border = FilterChipDefaults.filterChipBorder(
+                            enabled = enabled,
+                            selected = isSelected,
+                            borderColor = colorScheme.outlineVariant,
+                            selectedBorderColor = colorScheme.secondaryContainer
+                        )
+                    )
+                }
+            }
+        }
+    }
 }
