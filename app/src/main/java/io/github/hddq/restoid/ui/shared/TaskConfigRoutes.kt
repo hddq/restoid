@@ -180,6 +180,7 @@ internal fun NavGraphBuilder.taskConfigRoutes(
             onKeepDailyChange = controller::setKeepDaily,
             onKeepWeeklyChange = controller::setKeepWeekly,
             onKeepMonthlyChange = controller::setKeepMonthly,
+            onKeepYearlyChange = controller::setKeepYearly,
             availableHosts = editor.availableForgetHosts,
             areRepoSnapshotsLoaded = editor.areRepoSnapshotsLoaded,
             isLoadingHosts = editor.isLoadingForgetHosts,

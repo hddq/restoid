@@ -154,6 +154,7 @@ class RunTasksOperationRunner(
                     keepDaily = request.keepDaily,
                     keepWeekly = request.keepWeekly,
                     keepMonthly = request.keepMonthly,
+                    keepYearly = request.keepYearly,
                     forgetAllHosts = request.forgetAllHosts,
                     forgetHosts = request.forgetHosts,
                     forgetTags = request.forgetTags,

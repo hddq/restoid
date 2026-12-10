@@ -79,6 +79,7 @@ import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.Dns
+import androidx.compose.material.icons.outlined.Event
 import androidx.compose.material.icons.outlined.Fingerprint
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.FolderOff
@@ -1216,6 +1217,7 @@ fun ForgetConfigScreen(
     onKeepDailyChange: (Int) -> Unit,
     onKeepWeeklyChange: (Int) -> Unit,
     onKeepMonthlyChange: (Int) -> Unit,
+    onKeepYearlyChange: (Int) -> Unit = {},
     availableHosts: List<ForgetHostOption>,
     areRepoSnapshotsLoaded: Boolean,
     isLoadingHosts: Boolean,
@@ -1288,7 +1290,7 @@ fun ForgetConfigScreen(
                         value = maintenance.keepLast,
                         range = 0..20,
                         icon = Icons.Outlined.History,
-                        shapes = ListItemDefaults.segmentedShapes(index = 0, count = 4),
+                        shapes = ListItemDefaults.segmentedShapes(index = 0, count = 5),
                         onValueChange = onKeepLastChange
                     )
                     PolicySlider(
@@ -1296,7 +1298,7 @@ fun ForgetConfigScreen(
                         value = maintenance.keepDaily,
                         range = 0..30,
                         icon = Icons.Outlined.Today,
-                        shapes = ListItemDefaults.segmentedShapes(index = 1, count = 4),
+                        shapes = ListItemDefaults.segmentedShapes(index = 1, count = 5),
                         onValueChange = onKeepDailyChange
                     )
                     PolicySlider(
@@ -1304,7 +1306,7 @@ fun ForgetConfigScreen(
                         value = maintenance.keepWeekly,
                         range = 0..12,
                         icon = Icons.Outlined.DateRange,
-                        shapes = ListItemDefaults.segmentedShapes(index = 2, count = 4),
+                        shapes = ListItemDefaults.segmentedShapes(index = 2, count = 5),
                         onValueChange = onKeepWeeklyChange
                     )
                     PolicySlider(
@@ -1312,8 +1314,16 @@ fun ForgetConfigScreen(
                         value = maintenance.keepMonthly,
                         range = 0..24,
                         icon = Icons.Outlined.CalendarMonth,
-                        shapes = ListItemDefaults.segmentedShapes(index = 3, count = 4),
+                        shapes = ListItemDefaults.segmentedShapes(index = 3, count = 5),
                         onValueChange = onKeepMonthlyChange
+                    )
+                    PolicySlider(
+                        label = stringResource(R.string.maintenance_keep_yearly),
+                        value = maintenance.keepYearly,
+                        range = 0..10,
+                        icon = Icons.Outlined.Event,
+                        shapes = ListItemDefaults.segmentedShapes(index = 4, count = 5),
+                        onValueChange = onKeepYearlyChange
                     )
                 }
             }
@@ -2395,7 +2405,8 @@ fun buildForgetSubtitle(config: io.github.hddq.restoid.model.MaintenanceConfig, 
         config.keepLast,
         config.keepDaily,
         config.keepWeekly,
-        config.keepMonthly
+        config.keepMonthly,
+        config.keepYearly
     )
     val parts = mutableListOf(policyText)
     if (!config.forgetAllHosts) {

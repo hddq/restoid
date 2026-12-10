@@ -42,6 +42,7 @@ class PreferencesRepository(private val context: Context) {
             putInt("maintenance_keepDaily", state.keepDaily)
             putInt("maintenance_keepWeekly", state.keepWeekly)
             putInt("maintenance_keepMonthly", state.keepMonthly)
+            putInt("maintenance_keepYearly", state.keepYearly)
             putBoolean("maintenance_forgetAllHosts", state.forgetAllHosts)
             putStringSet(
                 "maintenance_forgetHosts",
@@ -92,6 +93,7 @@ class PreferencesRepository(private val context: Context) {
             keepDaily = prefs.getInt("maintenance_keepDaily", 7),
             keepWeekly = prefs.getInt("maintenance_keepWeekly", 4),
             keepMonthly = prefs.getInt("maintenance_keepMonthly", 6),
+            keepYearly = prefs.getInt("maintenance_keepYearly", 0),
             forgetAllHosts = forgetAllHosts,
             forgetHosts = forgetHosts,
             forgetTags = forgetTags,

@@ -509,6 +509,7 @@ class ResticRepository(
         keepDaily: Int,
         keepWeekly: Int,
         keepMonthly: Int,
+        keepYearly: Int = 0,
         forgetAllHosts: Boolean = true,
         forgetHosts: List<String> = emptyList(),
         forgetTags: List<String> = emptyList(),
@@ -522,6 +523,7 @@ class ResticRepository(
             keepDaily = keepDaily,
             keepWeekly = keepWeekly,
             keepMonthly = keepMonthly,
+            keepYearly = keepYearly,
             forgetAllHosts = forgetAllHosts,
             forgetHosts = forgetHosts,
             forgetTags = forgetTags,
@@ -548,6 +550,7 @@ class ResticRepository(
         keepDaily: Int,
         keepWeekly: Int,
         keepMonthly: Int,
+        keepYearly: Int = 0,
         forgetAllHosts: Boolean = true,
         forgetHosts: List<String> = emptyList(),
         forgetTags: List<String> = emptyList(),
@@ -561,6 +564,7 @@ class ResticRepository(
             keepDaily = keepDaily,
             keepWeekly = keepWeekly,
             keepMonthly = keepMonthly,
+            keepYearly = keepYearly,
             forgetAllHosts = forgetAllHosts,
             forgetHosts = forgetHosts,
             forgetTags = forgetTags,
@@ -591,6 +595,7 @@ class ResticRepository(
         keepDaily: Int,
         keepWeekly: Int,
         keepMonthly: Int,
+        keepYearly: Int = 0,
         forgetAllHosts: Boolean = true,
         forgetHosts: List<String> = emptyList(),
         forgetTags: List<String> = emptyList(),
@@ -605,6 +610,7 @@ class ResticRepository(
             if (keepDaily > 0) append(" --keep-daily $keepDaily")
             if (keepWeekly > 0) append(" --keep-weekly $keepWeekly")
             if (keepMonthly > 0) append(" --keep-monthly $keepMonthly")
+            if (keepYearly > 0) append(" --keep-yearly $keepYearly")
         }
 
         if (forgetOptions.isBlank()) {
