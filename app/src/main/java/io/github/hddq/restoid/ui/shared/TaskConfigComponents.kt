@@ -1232,7 +1232,7 @@ fun ForgetConfigScreen(
     onForgetGroupByTagsChange: (Boolean) -> Unit = {},
     onCreateForgetTag: suspend (name: String, colorArgb: Int) -> Result<BackupTag>,
     onUpdateTagColor: suspend (name: String, colorArgb: Int) -> Result<BackupTag>,
-    onDeleteTag: suspend (name: String) -> Result<Unit>,
+    onDeleteTag: suspend (name: String, removeFromSnapshots: Boolean) -> Result<Unit>,
     onOpenDryRun: () -> Unit = {},
     modifier: Modifier = Modifier,
     contentPadding: PaddingValues = PaddingValues(0.dp)

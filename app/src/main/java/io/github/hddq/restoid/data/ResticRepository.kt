@@ -770,6 +770,56 @@ class ResticRepository(
             }
     }
 
+    suspend fun updateSnapshotTags(
+        repoPath: String,
+        password: String,
+        snapshotId: String,
+        addTags: List<String>,
+        removeTags: List<String>,
+        environmentVariables: Map<String, String> = emptyMap(),
+        resticOptions: Map<String, String> = emptyMap()
+    ): Result<List<SnapshotInfo>> {
+        val command = buildTagSnapshotCommand(snapshotId, addTags, removeTags)
+            ?: return Result.success(_snapshotsByRepoPath.value[repoPath].orEmpty())
+
+        val tagResult = executor.execute(
+            repoPath = repoPath,
+            password = password,
+            command = command,
+            failureMessage = context.getString(R.string.restic_failure_update_tags),
+            environmentVariables = environmentVariables,
+            resticOptions = resticOptions
+        )
+        return tagResult.fold(
+            onSuccess = { refreshSnapshots(repoPath, password, environmentVariables, resticOptions) },
+            onFailure = { Result.failure(it) }
+        )
+    }
+
+    suspend fun removeTagFromAllSnapshots(
+        repoPath: String,
+        password: String,
+        tagName: String,
+        environmentVariables: Map<String, String> = emptyMap(),
+        resticOptions: Map<String, String> = emptyMap()
+    ): Result<List<SnapshotInfo>> {
+        val command = buildRemoveTagFromAllSnapshotsCommand(tagName)
+            ?: return Result.success(_snapshotsByRepoPath.value[repoPath].orEmpty())
+
+        val tagResult = executor.execute(
+            repoPath = repoPath,
+            password = password,
+            command = command,
+            failureMessage = context.getString(R.string.restic_failure_update_tags),
+            environmentVariables = environmentVariables,
+            resticOptions = resticOptions
+        )
+        return tagResult.fold(
+            onSuccess = { refreshSnapshots(repoPath, password, environmentVariables, resticOptions) },
+            onFailure = { Result.failure(it) }
+        )
+    }
+
     suspend fun forgetMetadataSnapshots(
         repoPath: String,
         password: String,
@@ -952,7 +1002,8 @@ class ResticRepository(
         val paths = obj["paths"]?.jsonArray?.mapNotNull { it.jsonPrimitive.contentOrNull } ?: emptyList()
         val tags = obj["tags"]?.jsonArray?.mapNotNull { it.jsonPrimitive.contentOrNull } ?: emptyList()
         val hostname = obj["hostname"]?.jsonPrimitive?.contentOrNull
-        return SnapshotInfo(id, time, paths, tags, hostname)
+        val tree = obj["tree"]?.jsonPrimitive?.contentOrNull
+        return SnapshotInfo(id, time, paths, tags, hostname, tree)
     }
 
     internal fun parseSnapshotObject(jsonObj: String): SnapshotInfo? {
@@ -965,7 +1016,8 @@ class ResticRepository(
             val paths = extractJsonArrayField(jsonObj, "paths")
             val tags = extractJsonArrayField(jsonObj, "tags")
             val hostname = extractJsonField(jsonObj, "hostname")
-            SnapshotInfo(id, time, paths, tags, hostname)
+            val tree = extractJsonField(jsonObj, "tree")
+            SnapshotInfo(id, time, paths, tags, hostname, tree)
         }
     }
 
@@ -985,7 +1037,8 @@ data class SnapshotInfo(
     val time: String,
     val paths: List<String>,
     val tags: List<String>,
-    val hostname: String? = null
+    val hostname: String? = null,
+    val tree: String? = null
 )
 
 data class ForgetDryRunSnapshot(
@@ -1029,4 +1082,61 @@ internal fun removeForgottenSnapshots(
     return existing.filterNot { snapshot ->
         snapshot.id in exactIds || shortPrefixes.any { prefix -> snapshot.id.startsWith(prefix) }
     }
+}
+
+internal fun buildTagSnapshotCommand(
+    snapshotId: String,
+    addTags: List<String>,
+    removeTags: List<String>
+): String? {
+    val trimmedId = snapshotId.trim()
+    val adds = addTags.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+    val removes = removeTags.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+    if (trimmedId.isEmpty() || (adds.isEmpty() && removes.isEmpty())) return null
+
+    val parts = buildList {
+        add("tag")
+        adds.forEach { add("--add ${shellQuote(it)}") }
+        removes.forEach { add("--remove ${shellQuote(it)}") }
+        add(shellQuote(trimmedId))
+    }
+    return parts.joinToString(" ")
+}
+
+internal fun buildRemoveTagFromAllSnapshotsCommand(tagName: String): String? {
+    val trimmedTag = tagName.trim()
+    if (trimmedTag.isEmpty()) return null
+    return "tag --remove ${shellQuote(trimmedTag)} --tag ${shellQuote(trimmedTag)}"
+}
+
+private data class SnapshotFingerprint(
+    val tree: String?,
+    val time: String,
+    val hostname: String?,
+    val paths: List<String>
+)
+
+private fun SnapshotInfo.fingerprint(): SnapshotFingerprint =
+    SnapshotFingerprint(tree = tree, time = time, hostname = hostname, paths = paths)
+
+internal fun matchRetaggedSnapshotIds(
+    before: List<SnapshotInfo>,
+    after: List<SnapshotInfo>
+): Map<String, String> {
+    val afterIds = after.mapTo(HashSet()) { it.id }
+    val beforeIds = before.mapTo(HashSet()) { it.id }
+    val removed = before.filter { it.id !in afterIds }
+    val added = after.filter { it.id !in beforeIds }
+    if (removed.isEmpty() || added.isEmpty()) return emptyMap()
+
+    val addedByFingerprint = added.groupBy { it.fingerprint() }.mapValues { it.value.toMutableList() }
+    val matches = mutableMapOf<String, String>()
+    for (oldSnapshot in removed) {
+        val candidates = addedByFingerprint[oldSnapshot.fingerprint()]
+        val matched = candidates?.removeFirstOrNull()
+        if (matched != null) {
+            matches[oldSnapshot.id] = matched.id
+        }
+    }
+    return matches
 }

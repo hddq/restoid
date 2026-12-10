@@ -9,6 +9,7 @@ import io.github.hddq.restoid.data.MetadataRepository
 import io.github.hddq.restoid.data.RepositoriesRepository
 import io.github.hddq.restoid.data.ResticRepository
 import io.github.hddq.restoid.data.SnapshotInfo
+import io.github.hddq.restoid.data.TagRepository
 import io.github.hddq.restoid.model.AppInfo
 import io.github.hddq.restoid.model.BackupDetail
 import io.github.hddq.restoid.model.BackupTag
@@ -42,7 +43,8 @@ class SnapshotDetailsViewModel(
     private val repositoriesRepository: RepositoriesRepository,
     private val resticRepository: ResticRepository,
     private val appInfoRepository: AppInfoRepository,
-    private val metadataRepository: MetadataRepository
+    private val metadataRepository: MetadataRepository,
+    private val tagRepository: TagRepository
 ) : ViewModel() {
 
     private val _snapshot = MutableStateFlow<SnapshotInfo?>(null)
@@ -74,6 +76,12 @@ class SnapshotDetailsViewModel(
 
     private val _forgetResult = MutableStateFlow<ForgetResult>(ForgetResult.Idle)
     val forgetResult = _forgetResult.asStateFlow()
+
+    private val _isUpdatingTags = MutableStateFlow(false)
+    val isUpdatingTags = _isUpdatingTags.asStateFlow()
+
+    private val _updateTagsError = MutableStateFlow<String?>(null)
+    val updateTagsError = _updateTagsError.asStateFlow()
 
     private val _restoreTypes = MutableStateFlow(RestoreTypes())
     val restoreTypes = _restoreTypes.asStateFlow()
@@ -316,6 +324,107 @@ class SnapshotDetailsViewModel(
 
     fun dismissForgetError() {
         _forgetResult.value = ForgetResult.Idle
+    }
+
+    fun clearUpdateTagsError() {
+        _updateTagsError.value = null
+    }
+
+    fun updateSnapshotTags(desiredUserTags: List<String>, onSuccess: () -> Unit) {
+        if (_isUpdatingTags.value || _isForgetting.value) return
+        val currentSnapshot = _snapshot.value ?: return
+
+        viewModelScope.launch {
+            _isUpdatingTags.value = true
+            _updateTagsError.value = null
+            try {
+                val result = repositoriesRepository.updateSnapshotTags(
+                    snapshotId = currentSnapshot.id,
+                    desiredUserTags = desiredUserTags,
+                    resticRepository = resticRepository,
+                    metadataRepository = metadataRepository
+                )
+                result.fold(
+                    onSuccess = { updatedSnapshot ->
+                        if (updatedSnapshot != null) {
+                            _snapshot.value = updatedSnapshot
+                        }
+                        onSuccess()
+                    },
+                    onFailure = { error ->
+                        _updateTagsError.value = error.message ?: application.getString(R.string.error_unknown)
+                    }
+                )
+            } catch (e: Exception) {
+                _updateTagsError.value = e.message ?: application.getString(R.string.error_unknown)
+            } finally {
+                _isUpdatingTags.value = false
+            }
+        }
+    }
+
+    suspend fun createTag(name: String, colorArgb: Int): Result<BackupTag> {
+        val repoId = currentSelectedRepoId()
+            ?: return Result.failure(IllegalStateException(application.getString(R.string.error_repository_password_or_id_not_found)))
+        val result = tagRepository.createTag(repoId, name, colorArgb)
+        if (result.isSuccess) {
+            _availableTags.value = tagRepository.getTags(repoId)
+        }
+        return result
+    }
+
+    suspend fun updateTagColor(name: String, colorArgb: Int): Result<BackupTag> {
+        val repoId = currentSelectedRepoId()
+            ?: return Result.failure(IllegalStateException(application.getString(R.string.error_repository_password_or_id_not_found)))
+        val result = tagRepository.updateTagColor(repoId, name, colorArgb)
+        if (result.isSuccess) {
+            _availableTags.value = tagRepository.getTags(repoId)
+        }
+        return result
+    }
+
+    suspend fun deleteTag(name: String, removeFromSnapshots: Boolean): Result<Unit> {
+        val selectedRepoKey = repositoriesRepository.selectedRepository.value
+            ?: return Result.failure(IllegalStateException(application.getString(R.string.error_repository_password_or_id_not_found)))
+        val repo = repositoriesRepository.getRepositoryByKey(selectedRepoKey)
+            ?: return Result.failure(IllegalStateException(application.getString(R.string.error_repository_password_or_id_not_found)))
+        val repoId = repo.id
+            ?: return Result.failure(IllegalStateException(application.getString(R.string.error_repository_password_or_id_not_found)))
+
+        if (removeFromSnapshots) {
+            val removeResult = repositoriesRepository.removeTagFromAllSnapshots(
+                tagName = name,
+                resticRepository = resticRepository,
+                metadataRepository = metadataRepository
+            )
+            if (removeResult.isFailure) {
+                return Result.failure(
+                    removeResult.exceptionOrNull()
+                        ?: IllegalStateException(application.getString(R.string.restic_failure_update_tags))
+                )
+            }
+            val idMap = removeResult.getOrDefault(emptyMap())
+            val currentSnapshotId = _snapshot.value?.id
+            val updatedId = currentSnapshotId?.let { idMap[it] }
+            if (updatedId != null) {
+                val updatedSnapshot = resticRepository.getSnapshotsForRepo(repo.path)
+                    ?.find { it.id == updatedId }
+                if (updatedSnapshot != null) {
+                    _snapshot.value = updatedSnapshot
+                }
+            }
+        }
+
+        val result = tagRepository.deleteTag(repoId, name)
+        if (result.isSuccess) {
+            _availableTags.value = tagRepository.getTags(repoId)
+        }
+        return result
+    }
+
+    private fun currentSelectedRepoId(): String? {
+        val repoKey = repositoriesRepository.selectedRepository.value ?: return null
+        return repositoriesRepository.getRepositoryByKey(repoKey)?.id
     }
 
     // --- Restore Type Toggles ---

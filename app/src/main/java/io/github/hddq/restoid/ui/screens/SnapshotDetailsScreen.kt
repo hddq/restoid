@@ -30,6 +30,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.Label
 import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.MonitorHeart
 import androidx.compose.material.icons.outlined.Sms
@@ -113,6 +114,7 @@ import io.github.hddq.restoid.model.MessagesBackupMetadata
 import io.github.hddq.restoid.model.HealthConnectBackupMetadata
 import io.github.hddq.restoid.model.ContactsBackupMetadata
 import io.github.hddq.restoid.ui.components.AppSortMenuButton
+import io.github.hddq.restoid.ui.components.BackupTagPickerSheet
 import io.github.hddq.restoid.ui.components.ExpressiveLabel
 import io.github.hddq.restoid.ui.components.ExpressiveSectionHeader
 import io.github.hddq.restoid.ui.components.ExpressiveTagChip
@@ -140,7 +142,8 @@ fun SnapshotDetailsScreen(
                     application.repositoriesRepository,
                     application.resticRepository,
                     application.appInfoRepository,
-                    application.metadataRepository
+                    application.metadataRepository,
+                    application.tagRepository
                 )
             }
         }
@@ -156,11 +159,18 @@ fun SnapshotDetailsScreen(
     val showConfirmDialog by viewModel.showConfirmForgetDialog.collectAsStateWithLifecycle()
     val isForgetting by viewModel.isForgetting.collectAsStateWithLifecycle()
     val forgetResult by viewModel.forgetResult.collectAsStateWithLifecycle()
+    val isUpdatingTags by viewModel.isUpdatingTags.collectAsStateWithLifecycle()
+    val updateTagsError by viewModel.updateTagsError.collectAsStateWithLifecycle()
+
+    var showTagPickerSheet by remember { mutableStateOf(false) }
+    var draftTags by remember { mutableStateOf<List<String>>(emptyList()) }
 
     val appBarActions = LocalAppBarActions.current
     val hasBackedUpApps = backupDetails.isNotEmpty()
+    val hasSnapshot = snapshot != null
+    val currentSnapshot by rememberUpdatedState(snapshot)
     val currentSortOrder by rememberUpdatedState(sortOrder)
-    DisposableEffect(snapshotId, isForgetting, hasBackedUpApps, viewModel) {
+    DisposableEffect(snapshotId, hasSnapshot, isForgetting, isUpdatingTags, hasBackedUpApps, viewModel) {
         appBarActions.value = {
             if (hasBackedUpApps) {
                 AppSortMenuButton(
@@ -168,15 +178,33 @@ fun SnapshotDetailsScreen(
                     onSortOrderChange = viewModel::setSortOrder
                 )
             }
+            if (hasSnapshot) {
+                IconButton(
+                    onClick = {
+                        currentSnapshot?.let { snap ->
+                            draftTags = BackupTagRules.filterUserTags(snap.tags)
+                            viewModel.clearUpdateTagsError()
+                            showTagPickerSheet = true
+                        }
+                    },
+                    shapes = IconButtonDefaults.shapes(),
+                    enabled = !isForgetting && !isUpdatingTags
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Outlined.Label,
+                        contentDescription = stringResource(R.string.cd_edit_snapshot_tags)
+                    )
+                }
+            }
             IconButton(
                 onClick = { viewModel.onForgetSnapshot() },
                 shapes = IconButtonDefaults.shapes(),
-                enabled = !isForgetting
+                enabled = !isForgetting && !isUpdatingTags
             ) {
                 Icon(
                     Icons.Outlined.Delete,
                     contentDescription = stringResource(R.string.cd_forget_snapshot),
-                    tint = if (isForgetting) MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f) else MaterialTheme.colorScheme.error
+                    tint = if (isForgetting || isUpdatingTags) MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f) else MaterialTheme.colorScheme.error
                 )
             }
         }
@@ -210,6 +238,56 @@ fun SnapshotDetailsScreen(
         ForgetErrorDialog(
             errorMessage = (forgetResult as ForgetResult.Error).message,
             onDismiss = { viewModel.dismissForgetError() }
+        )
+    }
+
+    if (showTagPickerSheet && snapshot != null) {
+        val currentUserTags = remember(snapshot) {
+            BackupTagRules.filterUserTags(snapshot!!.tags)
+        }
+        val hasTagChanges = remember(draftTags, currentUserTags) {
+            draftTags.map { it.lowercase() }.toSet() != currentUserTags.map { it.lowercase() }.toSet()
+        }
+        BackupTagPickerSheet(
+            availableTags = availableTags,
+            selectedTags = draftTags,
+            onToggleTag = { tagName ->
+                draftTags = if (draftTags.any { it.equals(tagName, ignoreCase = true) }) {
+                    draftTags.filterNot { it.equals(tagName, ignoreCase = true) }
+                } else {
+                    draftTags + tagName
+                }
+            },
+            onCreateTag = { name, colorArgb ->
+                val result = viewModel.createTag(name, colorArgb)
+                result.onSuccess { created ->
+                    if (draftTags.none { it.equals(created.name, ignoreCase = true) }) {
+                        draftTags = draftTags + created.name
+                    }
+                }
+                result
+            },
+            onUpdateTagColor = viewModel::updateTagColor,
+            onDeleteTag = { name, removeFromSnapshots ->
+                val result = viewModel.deleteTag(name, removeFromSnapshots)
+                if (result.isSuccess && removeFromSnapshots) {
+                    draftTags = draftTags.filterNot { it.equals(name, ignoreCase = true) }
+                }
+                result
+            },
+            onDismissRequest = {
+                viewModel.clearUpdateTagsError()
+                showTagPickerSheet = false
+            },
+            confirmLabel = stringResource(R.string.action_save),
+            confirmEnabled = hasTagChanges,
+            isConfirming = isUpdatingTags,
+            confirmError = updateTagsError,
+            onConfirmSelection = {
+                viewModel.updateSnapshotTags(draftTags) {
+                    showTagPickerSheet = false
+                }
+            }
         )
     }
 

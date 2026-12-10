@@ -304,4 +304,63 @@ class ResticRepositoryForgetCommandTest {
 
         assertEquals(listOf(fullId3), remaining.map { it.id })
     }
+
+    @Test
+    fun buildTagSnapshotCommand_emitsAddAndRemoveFlagsWithQuoting() {
+        val command = buildTagSnapshotCommand(
+            snapshotId = "abc12345",
+            addTags = listOf("daily", "Bob's Tag", "daily"),
+            removeTags = listOf("old", "")
+        )
+        assertEquals(
+            "tag --add 'daily' --add 'Bob'\"'\"'s Tag' --remove 'old' 'abc12345'",
+            command
+        )
+    }
+
+    @Test
+    fun buildTagSnapshotCommand_noChanges_returnsNull() {
+        assertEquals(null, buildTagSnapshotCommand("abc12345", emptyList(), emptyList()))
+        assertEquals(null, buildTagSnapshotCommand("   ", listOf("daily"), emptyList()))
+    }
+
+    @Test
+    fun buildRemoveTagFromAllSnapshotsCommand_targetsMatchingTagOnly() {
+        assertEquals(
+            "tag --remove 'Bob'\"'\"'s Tag' --tag 'Bob'\"'\"'s Tag'",
+            buildRemoveTagFromAllSnapshotsCommand(" Bob's Tag ")
+        )
+        assertEquals(null, buildRemoveTagFromAllSnapshotsCommand("   "))
+    }
+
+    @Test
+    fun matchRetaggedSnapshotIds_matchesByTreeTimeHostnameAndPaths() {
+        val unchanged = SnapshotInfo(
+            id = "1111",
+            time = "2026-01-01T00:00:00Z",
+            paths = listOf("/data/a"),
+            tags = listOf("restoid", "backup"),
+            hostname = "Pixel-8",
+            tree = "tree-1"
+        )
+        val oldTagged = SnapshotInfo(
+            id = "2222",
+            time = "2026-01-02T00:00:00Z",
+            paths = listOf("/data/b"),
+            tags = listOf("restoid", "backup", "old"),
+            hostname = "Pixel-8",
+            tree = "tree-2"
+        )
+        val newTagged = oldTagged.copy(
+            id = "3333",
+            tags = listOf("restoid", "backup", "new")
+        )
+
+        val matches = matchRetaggedSnapshotIds(
+            before = listOf(unchanged, oldTagged),
+            after = listOf(unchanged, newTagged)
+        )
+
+        assertEquals(mapOf("2222" to "3333"), matches)
+    }
 }
