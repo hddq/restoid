@@ -906,6 +906,9 @@ fun BackupConfigScreen(
         displayedApps.isNotEmpty() && displayedApps.all { it.isSelected }
     }
     val canBulkEditBackupTypes = !isFiltering || displayedApps.any { it.isSelected }
+    LaunchedEffect(canBulkEditBackupTypes) {
+        if (!canBulkEditBackupTypes) showBulkBackupTypesSheet = false
+    }
     val activeFilterPackageNames = remember(isFiltering, displayedApps) {
         if (isFiltering) displayedApps.mapTo(mutableSetOf()) { it.packageName } else null
     }
