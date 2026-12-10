@@ -40,6 +40,7 @@ import io.github.hddq.restoid.work.OperationWorkRepository
 import io.github.hddq.restoid.work.RestoreAppSelection
 import io.github.hddq.restoid.work.RestoreTypeSelection
 import io.github.hddq.restoid.work.RestoreWorkRequest
+import io.github.hddq.restoid.work.findConflictingCustomDirectoryRestoreTarget
 import kotlinx.serialization.Serializable
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -160,6 +161,7 @@ internal fun applyLoadedSnapshotToState(
             detail.appInfo.packageName to (state.appRestoreTypes[detail.appInfo.packageName] ?: state.restoreTypes)
         },
         customDirectories = customDirectories,
+        customDirectoryDestinations = state.customDirectoryDestinations.filterKeys { it in customDirectories },
         restoreAppsEnabled = details.isNotEmpty(),
         restoreCustomDirectoriesEnabled = customDirectories.isNotEmpty(),
         restoreContactsEnabled = hasContacts,
@@ -340,6 +342,7 @@ data class RestoreUiState(
     val backupDetails: List<BackupDetail> = emptyList(),
     val sortOrder: AppSortOrder = AppSortOrder.SIZE_DESCENDING,
     val customDirectories: Map<String, Boolean> = emptyMap(),
+    val customDirectoryDestinations: Map<String, String> = emptyMap(),
     val contactAccounts: SnapshotItemsState<ContactAccountInfo> = SnapshotItemsState(),
     val calendars: SnapshotItemsState<CalendarInfo> = SnapshotItemsState(),
     val isLoading: Boolean = true,
@@ -961,6 +964,14 @@ class RestoreViewModel(
             return
         }
 
+        findConflictingCustomDirectoryRestoreTarget(
+            selectedPaths = selectedCustomDirectories,
+            destinations = s.customDirectoryDestinations
+        )?.let { conflictingTarget ->
+            failPreflight(application.getString(R.string.restore_error_conflicting_destination, conflictingTarget))
+            return
+        }
+
         repositoriesRepository.missingCredential(selectedRepoKey, selectedRepository, includePassword = false)?.let {
             failPreflight(application.getString(it.errorRes))
             return
@@ -1000,6 +1011,7 @@ class RestoreViewModel(
             },
             appRestoreTypes = selectedApps.associate { it.appInfo.packageName to effectiveRestoreTypes(it.appInfo.packageName).toSelection() },
             selectedCustomDirectories = selectedCustomDirectories,
+            customDirectoryDestinations = s.customDirectoryDestinations.filterKeys { it in selectedCustomDirectories },
             deviceData = DeviceDataRestoreSelection(
                 contacts = restoreContacts,
                 selectAllContactAccounts = s.contactAccounts.selectAll,
@@ -1066,6 +1078,33 @@ class RestoreViewModel(
     fun toggleAllCustomDirectoriesSelection() = _uiState.update {
         val shouldSelectAll = it.customDirectories.values.any { selected -> !selected }
         it.copy(customDirectories = it.customDirectories.mapValues { shouldSelectAll })
+    }
+
+    fun setCustomDirectoryDestination(path: String, destinationParent: String?) = _uiState.update { state ->
+        val normalized = normalizeDestinationForSource(path, destinationParent)
+        val updated = if (normalized == null) {
+            state.customDirectoryDestinations - path
+        } else {
+            state.customDirectoryDestinations + (path to normalized)
+        }
+        state.copy(customDirectoryDestinations = updated)
+    }
+
+    fun setSelectedCustomDirectoriesDestination(destinationParent: String?) = _uiState.update { state ->
+        val selectedPaths = state.customDirectories.filterValues { it }.keys
+        val updated = selectedPaths.fold(state.customDirectoryDestinations) { acc, path ->
+            val normalized = normalizeDestinationForSource(path, destinationParent)
+            if (normalized == null) acc - path else acc + (path to normalized)
+        }
+        state.copy(customDirectoryDestinations = updated)
+    }
+
+    private fun normalizeDestinationForSource(sourcePath: String, destinationParent: String?): String? {
+        val cleanDest = destinationParent?.takeIf { it.isNotBlank() }
+            ?.trimEnd('/')?.ifEmpty { "/" }
+            ?: return null
+        val originalParent = parentDirectoryPath(sourcePath.trimEnd('/').ifEmpty { "/" })
+        return if (cleanDest == originalParent) null else cleanDest
     }
 
     fun setAllowDowngrade(value: Boolean) = _uiState.update { state ->

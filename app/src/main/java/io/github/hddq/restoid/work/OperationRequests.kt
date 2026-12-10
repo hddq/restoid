@@ -103,6 +103,7 @@ data class RestoreWorkRequest(
     val selectedApps: List<RestoreAppSelection>,
     val appRestoreTypes: Map<String, RestoreTypeSelection> = emptyMap(),
     val selectedCustomDirectories: List<String> = emptyList(),
+    val customDirectoryDestinations: Map<String, String> = emptyMap(),
     val deviceData: DeviceDataRestoreSelection = DeviceDataRestoreSelection()
 )
 

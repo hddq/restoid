@@ -67,6 +67,7 @@ import androidx.compose.material3.ListItemShapes
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.SegmentedListItem
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
@@ -106,6 +107,7 @@ import io.github.hddq.restoid.ui.components.AppSearchBar
 import io.github.hddq.restoid.ui.components.ExpressiveCardGroup
 import io.github.hddq.restoid.ui.components.ExpressiveEmptyState
 import io.github.hddq.restoid.ui.components.ExpressiveSectionHeader
+import io.github.hddq.restoid.ui.components.FolderPickerSheet
 import io.github.hddq.restoid.ui.components.expressiveListItemColors
 import io.github.hddq.restoid.ui.restore.RestoreTypes
 import io.github.hddq.restoid.ui.restore.RestoreUiEvent
@@ -120,6 +122,7 @@ import io.github.hddq.restoid.ui.shared.buildDeviceDataSubtitle
 import io.github.hddq.restoid.ui.shared.filterBackupDetailsByQuery
 import io.github.hddq.restoid.ui.shared.rememberPermissionsMap
 import io.github.hddq.restoid.ui.shared.rememberPermissionsState
+import io.github.hddq.restoid.work.resolveCustomDirectoryRestoreTarget
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -578,7 +581,13 @@ fun RestoreCustomDirectoriesConfigScreen(
     contentPadding: PaddingValues = PaddingValues(0.dp)
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val hasRoot by viewModel.hasRoot.collectAsStateWithLifecycle()
+    val context = LocalContext.current
     val customDirectoriesList = uiState.customDirectories.toList()
+
+    var editingDestinationPath by rememberSaveable { mutableStateOf<String?>(null) }
+    var editingBulkDestination by rememberSaveable { mutableStateOf(false) }
+    var showFolderPicker by rememberSaveable { mutableStateOf(false) }
 
     LazyColumn(
         modifier = modifier.fillMaxSize(),
@@ -600,14 +609,20 @@ fun RestoreCustomDirectoriesConfigScreen(
         } else {
             item {
                 val isAllCustomDirsSelected = customDirectoriesList.all { it.second }
-                val selectedCount = customDirectoriesList.count { it.second }
                 val totalRows = customDirectoriesList.size + 1
 
                 ExpressiveCardGroup {
                     io.github.hddq.restoid.ui.shared.SelectAllListItem(
                         isChecked = isAllCustomDirsSelected,
-                        subtitle = if (selectedCount > 0) "$selectedCount selected" else "None selected",
-                        onClick = null,
+                        subtitle = buildSelectedCustomDestinationsSummary(
+                            customDirectoriesList = customDirectoriesList,
+                            destinations = uiState.customDirectoryDestinations,
+                            context = context
+                        ),
+                        onClick = {
+                            editingDestinationPath = null
+                            editingBulkDestination = true
+                        },
                         onToggle = viewModel::toggleAllCustomDirectoriesSelection,
                         iconSize = 24.dp,
                         iconPadding = 0.dp,
@@ -617,7 +632,12 @@ fun RestoreCustomDirectoriesConfigScreen(
                         RestoreCustomDirListItem(
                             path = path,
                             savedIsDirectory = uiState.customDirectoryMetadata[path]?.isDirectory,
+                            destinationParent = uiState.customDirectoryDestinations[path],
                             isSelected = isSelected,
+                            onClick = {
+                                editingBulkDestination = false
+                                editingDestinationPath = path
+                            },
                             onToggle = { viewModel.toggleCustomDirectory(path) },
                             shapes = ListItemDefaults.segmentedShapes(index = index + 1, count = totalRows)
                         )
@@ -625,6 +645,81 @@ fun RestoreCustomDirectoriesConfigScreen(
                 }
             }
         }
+    }
+
+    val activeEditingPath = editingDestinationPath
+    if ((editingBulkDestination || activeEditingPath != null) && !showFolderPicker) {
+        val selectedPaths = customDirectoriesList.filter { it.second }.map { it.first }
+        val distinctSelectedDestinations = selectedPaths
+            .map { uiState.customDirectoryDestinations[it] }
+            .distinct()
+        val isMixedBulk = editingBulkDestination && distinctSelectedDestinations.size > 1
+        val currentDestination = if (editingBulkDestination) {
+            distinctSelectedDestinations.singleOrNull()
+        } else {
+            activeEditingPath?.let { uiState.customDirectoryDestinations[it] }
+        }
+        val title = if (editingBulkDestination) {
+            stringResource(R.string.toggle_all)
+        } else {
+            activeEditingPath?.substringAfterLast("/")?.ifEmpty { activeEditingPath }.orEmpty()
+        }
+        val originalDescription = if (editingBulkDestination) {
+            stringResource(R.string.restore_destination_original_bulk_desc)
+        } else {
+            activeEditingPath.orEmpty()
+        }
+
+        RestoreDestinationBottomSheet(
+            title = title,
+            originalDescription = originalDescription,
+            currentDestination = currentDestination,
+            isMixed = isMixedBulk,
+            onSelectOriginal = {
+                if (editingBulkDestination) {
+                    viewModel.setSelectedCustomDirectoriesDestination(null)
+                } else if (activeEditingPath != null) {
+                    viewModel.setCustomDirectoryDestination(activeEditingPath, null)
+                }
+                editingBulkDestination = false
+                editingDestinationPath = null
+            },
+            onSelectCustom = { showFolderPicker = true },
+            onDismissRequest = {
+                editingBulkDestination = false
+                editingDestinationPath = null
+            }
+        )
+    }
+
+    if (showFolderPicker) {
+        val initialPickerPath = if (editingBulkDestination) {
+            customDirectoriesList
+                .filter { it.second }
+                .map { uiState.customDirectoryDestinations[it.first] }
+                .distinct()
+                .singleOrNull()
+        } else {
+            activeEditingPath?.let { path ->
+                uiState.customDirectoryDestinations[path] ?: java.io.File(path).parent
+            }
+        }
+        FolderPickerSheet(
+            initialPath = initialPickerPath,
+            allowSystemPaths = hasRoot,
+            allowFiles = false,
+            onSelectPath = { pickedPath ->
+                if (editingBulkDestination) {
+                    viewModel.setSelectedCustomDirectoriesDestination(pickedPath)
+                } else if (activeEditingPath != null) {
+                    viewModel.setCustomDirectoryDestination(activeEditingPath, pickedPath)
+                }
+                showFolderPicker = false
+                editingBulkDestination = false
+                editingDestinationPath = null
+            },
+            onDismissRequest = { showFolderPicker = false }
+        )
     }
 }
 
@@ -1511,18 +1606,123 @@ private fun selectedBulkRestoreTypes(
         ?: defaultRestoreTypes
 }
 
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun RestoreDestinationBottomSheet(
+    title: String,
+    originalDescription: String,
+    currentDestination: String?,
+    isMixed: Boolean,
+    onSelectOriginal: () -> Unit,
+    onSelectCustom: () -> Unit,
+    onDismissRequest: () -> Unit
+) {
+    val isOriginalSelected = !isMixed && currentDestination == null
+    val isCustomSelected = !isMixed && currentDestination != null
+
+    ModalBottomSheet(onDismissRequest = onDismissRequest) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 16.dp, end = 16.dp, bottom = 32.dp)
+        ) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.padding(bottom = 12.dp)
+            )
+            ExpressiveCardGroup {
+                SegmentedListItem(
+                    onClick = onSelectOriginal,
+                    shapes = ListItemDefaults.segmentedShapes(index = 0, count = 2),
+                    verticalAlignment = Alignment.CenterVertically,
+                    colors = expressiveListItemColors(),
+                    leadingContent = {
+                        Icon(
+                            imageVector = Icons.Outlined.History,
+                            contentDescription = null,
+                            tint = if (isOriginalSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    },
+                    supportingContent = {
+                        Text(
+                            text = originalDescription,
+                            style = MaterialTheme.typography.bodySmall,
+                            maxLines = 1,
+                            overflow = TextOverflow.StartEllipsis
+                        )
+                    },
+                    trailingContent = {
+                        RadioButton(selected = isOriginalSelected, onClick = null)
+                    },
+                    content = { Text(text = stringResource(R.string.restore_destination_original)) }
+                )
+                SegmentedListItem(
+                    onClick = onSelectCustom,
+                    shapes = ListItemDefaults.segmentedShapes(index = 1, count = 2),
+                    verticalAlignment = Alignment.CenterVertically,
+                    colors = expressiveListItemColors(),
+                    leadingContent = {
+                        Icon(
+                            imageVector = Icons.Outlined.Folder,
+                            contentDescription = null,
+                            tint = if (isCustomSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    },
+                    supportingContent = {
+                        Text(
+                            text = when {
+                                isMixed -> stringResource(R.string.backup_types_mixed)
+                                currentDestination != null -> currentDestination
+                                else -> stringResource(R.string.restore_destination_custom_desc)
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            maxLines = 1,
+                            overflow = TextOverflow.StartEllipsis
+                        )
+                    },
+                    trailingContent = {
+                        RadioButton(selected = isCustomSelected, onClick = null)
+                    },
+                    content = { Text(text = stringResource(R.string.restore_destination_custom)) }
+                )
+            }
+        }
+    }
+}
+
+private fun buildSelectedCustomDestinationsSummary(
+    customDirectoriesList: List<Pair<String, Boolean>>,
+    destinations: Map<String, String>,
+    context: Context
+): String {
+    val selectedPaths = customDirectoriesList.filter { it.second }.map { it.first }
+    if (selectedPaths.isEmpty()) {
+        return context.getString(R.string.run_tasks_custom_directories_subtitle_none)
+    }
+    val distinctDestinations = selectedPaths.map { destinations[it] }.distinct()
+    return when {
+        distinctDestinations.size > 1 -> context.getString(R.string.backup_types_mixed)
+        distinctDestinations.first() == null -> context.getString(R.string.restore_destination_original)
+        else -> distinctDestinations.first()!!
+    }
+}
+
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun RestoreCustomDirListItem(
     path: String,
     savedIsDirectory: Boolean?,
+    destinationParent: String?,
     isSelected: Boolean,
+    onClick: () -> Unit,
     onToggle: () -> Unit,
     shapes: ListItemShapes,
     modifier: Modifier = Modifier
 ) {
     savedIsDirectory?.let { isDirectory ->
-        RestoreCustomDirListItemContent(path, isDirectory, isSelected, onToggle, shapes, modifier)
+        RestoreCustomDirListItemContent(path, isDirectory, destinationParent, isSelected, onClick, onToggle, shapes, modifier)
         return
     }
     val initialIsDir = io.github.hddq.restoid.util.StorageUtils.isDirectoryFast(path)
@@ -1536,7 +1736,7 @@ private fun RestoreCustomDirListItem(
             }
         }
     }
-    RestoreCustomDirListItemContent(path, isDirectory, isSelected, onToggle, shapes, modifier)
+    RestoreCustomDirListItemContent(path, isDirectory, destinationParent, isSelected, onClick, onToggle, shapes, modifier)
 }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -1544,13 +1744,15 @@ private fun RestoreCustomDirListItem(
 private fun RestoreCustomDirListItemContent(
     path: String,
     isDirectory: Boolean,
+    destinationParent: String?,
     isSelected: Boolean,
+    onClick: () -> Unit,
     onToggle: () -> Unit,
     shapes: ListItemShapes,
     modifier: Modifier = Modifier
 ) {
     SegmentedListItem(
-        onClick = onToggle,
+        onClick = onClick,
         shapes = shapes,
         modifier = modifier,
         verticalAlignment = Alignment.CenterVertically,
@@ -1563,27 +1765,55 @@ private fun RestoreCustomDirListItemContent(
             )
         },
         supportingContent = {
-            Text(
-                text = path,
-                style = MaterialTheme.typography.bodySmall,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
+            Column {
+                Text(
+                    text = path,
+                    style = MaterialTheme.typography.bodySmall,
+                    maxLines = 1,
+                    overflow = TextOverflow.StartEllipsis
+                )
+                if (destinationParent != null) {
+                    Text(
+                        text = stringResource(
+                            R.string.restore_destination_target_arrow,
+                            resolveCustomDirectoryRestoreTarget(path, destinationParent)
+                        ),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.primary,
+                        maxLines = 1,
+                        overflow = TextOverflow.StartEllipsis
+                    )
+                }
+            }
         },
         trailingContent = {
-            Switch(
-                checked = isSelected,
-                onCheckedChange = { onToggle() },
-                thumbContent = if (isSelected) {
-                    {
-                        Icon(
-                            imageVector = Icons.Filled.Check,
-                            contentDescription = null,
-                            modifier = Modifier.size(SwitchDefaults.IconSize),
-                        )
-                    }
-                } else null
-            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    imageVector = Icons.Outlined.ChevronRight,
+                    contentDescription = null
+                )
+                Spacer(Modifier.width(12.dp))
+                Box(
+                    modifier = Modifier
+                        .height(24.dp)
+                        .width(1.dp)
+                        .background(MaterialTheme.colorScheme.outlineVariant)
+                )
+                Spacer(Modifier.width(16.dp))
+                Switch(
+                    checked = isSelected,
+                    onCheckedChange = { onToggle() },
+                    thumbContent = if (isSelected) {
+                        {
+                            Icon(
+                                imageVector = Icons.Filled.Check,
+                                contentDescription = null,
+                                modifier = Modifier.size(SwitchDefaults.IconSize),
+                            )
+                        }
+                    } else null
+                )
+            }
         },
         content = {
             Text(
