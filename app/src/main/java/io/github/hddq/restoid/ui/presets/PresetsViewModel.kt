@@ -697,9 +697,21 @@ class PresetsViewModel(
         return editorController.updateTagColor(repoId, name, colorArgb)
     }
 
-    override suspend fun deleteTag(name: String): Result<Unit> {
+    override suspend fun deleteTag(name: String, removeFromSnapshots: Boolean): Result<Unit> {
         val repoId = currentSelectedRepoId()
             ?: return Result.failure(IllegalStateException("No repository selected"))
+        if (removeFromSnapshots) {
+            val metadataRepo = (application as? io.github.hddq.restoid.RestoidApplication)?.metadataRepository
+                ?: return Result.failure(IllegalStateException("MetadataRepository unavailable"))
+            val removeResult = repositoriesRepository.removeTagFromAllSnapshots(
+                tagName = name,
+                resticRepository = resticRepository,
+                metadataRepository = metadataRepo
+            )
+            if (removeResult.isFailure) {
+                return Result.failure(removeResult.exceptionOrNull() ?: IllegalStateException("Failed to remove tag from snapshots"))
+            }
+        }
         val result = editorController.deleteTag(repoId, name)
         if (result.isSuccess) {
             loadPresets()

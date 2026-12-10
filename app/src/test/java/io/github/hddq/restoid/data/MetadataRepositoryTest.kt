@@ -159,4 +159,22 @@ class MetadataRepositoryTest {
         val files = repoDir.listFiles()?.map { it.name }?.sorted().orEmpty()
         assertEquals(listOf("$snapshotId.json"), files)
     }
+
+    @Test
+    fun `renameSnapshotMetadata moves snapshot json to new snapshot id`() = runTest {
+        val metadataRoot = tempFolder.newFolder("metadata")
+        val repository = MetadataRepository(metadataRoot)
+        val repoId = "6102bcf8"
+        val oldId = "1111111122222222333333334444444455555555666666667777777788888888"
+        val newId = "aaaaaaaa22222222333333334444444455555555666666667777777788888888"
+        val metadata = RestoidMetadata(apps = emptyMap(), customDirectories = emptyMap())
+
+        assertTrue(repository.saveMetadataForSnapshot(repoId, oldId, metadata))
+        assertTrue(repository.renameSnapshotMetadata(repoId, oldId, newId))
+
+        val repoDir = File(metadataRoot, repoId)
+        assertFalse(File(repoDir, "$oldId.json").exists())
+        assertTrue(File(repoDir, "$newId.json").exists())
+        assertEquals(metadata, repository.getMetadataForSnapshot(repoId, newId))
+    }
 }

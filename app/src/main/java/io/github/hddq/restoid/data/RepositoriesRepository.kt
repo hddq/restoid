@@ -7,6 +7,7 @@ import android.util.Log
 import androidx.annotation.StringRes
 import com.topjohnwu.superuser.Shell
 import io.github.hddq.restoid.R
+import io.github.hddq.restoid.model.BackupTagRules
 import io.github.hddq.restoid.util.SftpRepositorySpec
 import io.github.hddq.restoid.util.StorageUtils
 import io.github.hddq.restoid.util.buildResticCommand
@@ -1015,6 +1016,133 @@ class RepositoriesRepository(
                     Log.w("RepoRepo", "Failed to delete metadata after forgetting snapshot $snapshotId", e)
                 }
             }
+        }
+    }
+
+    suspend fun updateSnapshotTags(
+        snapshotId: String,
+        desiredUserTags: List<String>,
+        resticRepository: ResticRepository,
+        metadataRepository: MetadataRepository
+    ): Result<SnapshotInfo?> {
+        val selectedRepoKey = _selectedRepository.value
+            ?: return Result.failure(Exception(context.getString(R.string.error_repository_password_or_id_not_found)))
+        val repo = getRepositoryByKey(selectedRepoKey)
+            ?: return Result.failure(Exception(context.getString(R.string.error_repository_password_or_id_not_found)))
+        val repoPath = repo.path
+        val password = getRepositoryPassword(selectedRepoKey)
+            ?: return Result.failure(Exception(context.getString(R.string.error_repository_password_or_id_not_found)))
+        val repoId = repo.id
+            ?: return Result.failure(Exception(context.getString(R.string.error_repository_password_or_id_not_found)))
+
+        val executionEnvironment = getExecutionEnvironmentVariables(selectedRepoKey)
+        val resticOptions = getExecutionResticOptions(selectedRepoKey)
+
+        val beforeSnapshots = resticRepository.getSnapshotsForRepo(repoPath)
+            ?: resticRepository.getSnapshots(repoPath, password, executionEnvironment, resticOptions)
+                .getOrElse { return Result.failure(it) }
+        val targetSnapshot = beforeSnapshots.find { it.id == snapshotId || it.id.startsWith(snapshotId) }
+            ?: return Result.failure(Exception(context.getString(R.string.snapshot_not_found)))
+
+        val currentUserTags = BackupTagRules.filterUserTags(targetSnapshot.tags)
+        val desiredNormalized = BackupTagRules.sanitizeBackupTags(desiredUserTags)
+        val currentLower = currentUserTags.mapTo(HashSet()) { it.lowercase() }
+        val desiredLower = desiredNormalized.mapTo(HashSet()) { it.lowercase() }
+
+        val addTags = desiredNormalized.filter { it.lowercase() !in currentLower }
+        val removeTags = currentUserTags.filter { it.lowercase() !in desiredLower }
+        if (addTags.isEmpty() && removeTags.isEmpty()) {
+            return Result.success(targetSnapshot)
+        }
+
+        val result = resticRepository.updateSnapshotTags(
+            repoPath = repoPath,
+            password = password,
+            snapshotId = targetSnapshot.id,
+            addTags = addTags,
+            removeTags = removeTags,
+            environmentVariables = executionEnvironment,
+            resticOptions = resticOptions
+        )
+
+        return result.mapCatching { afterSnapshots ->
+            val idMap = matchRetaggedSnapshotIds(beforeSnapshots, afterSnapshots)
+            idMap.forEach { (oldId, newId) ->
+                try {
+                    if (!metadataRepository.renameSnapshotMetadata(repoId, oldId, newId)) {
+                        Log.w("RepoRepo", "Failed to migrate metadata $oldId -> $newId")
+                    }
+                } catch (e: Exception) {
+                    Log.w("RepoRepo", "Failed to migrate metadata $oldId -> $newId", e)
+                }
+            }
+            val updatedId = idMap[targetSnapshot.id] ?: targetSnapshot.id
+            val updatedSnapshot = afterSnapshots.find { it.id == updatedId }
+                ?: throw IllegalStateException(context.getString(R.string.restic_failure_update_tags))
+            val updatedTags = updatedSnapshot.tags.toSet()
+            if (!addTags.all { it in updatedTags } || removeTags.any { it in updatedTags }) {
+                throw IllegalStateException(context.getString(R.string.restic_failure_update_tags))
+            }
+            updatedSnapshot
+        }
+    }
+
+    suspend fun removeTagFromAllSnapshots(
+        tagName: String,
+        resticRepository: ResticRepository,
+        metadataRepository: MetadataRepository
+    ): Result<Map<String, String>> {
+        val normalizedTag = BackupTagRules.normalizeTagName(tagName)
+        if (normalizedTag.isEmpty()) return Result.success(emptyMap())
+
+        val selectedRepoKey = _selectedRepository.value
+            ?: return Result.failure(Exception(context.getString(R.string.error_repository_password_or_id_not_found)))
+        val repo = getRepositoryByKey(selectedRepoKey)
+            ?: return Result.failure(Exception(context.getString(R.string.error_repository_password_or_id_not_found)))
+        val repoPath = repo.path
+        val password = getRepositoryPassword(selectedRepoKey)
+            ?: return Result.failure(Exception(context.getString(R.string.error_repository_password_or_id_not_found)))
+        val repoId = repo.id
+            ?: return Result.failure(Exception(context.getString(R.string.error_repository_password_or_id_not_found)))
+
+        val executionEnvironment = getExecutionEnvironmentVariables(selectedRepoKey)
+        val resticOptions = getExecutionResticOptions(selectedRepoKey)
+
+        val beforeSnapshots = resticRepository.getSnapshots(repoPath, password, executionEnvironment, resticOptions)
+            .getOrElse { return Result.failure(it) }
+
+        val matchingSpellings = beforeSnapshots
+            .asSequence()
+            .flatMap { BackupTagRules.filterUserTags(it.tags).asSequence() }
+            .filter { it.equals(normalizedTag, ignoreCase = true) }
+            .distinct()
+            .toList()
+        if (matchingSpellings.isEmpty()) return Result.success(emptyMap())
+
+        val result = resticRepository.removeTagsFromAllSnapshots(
+            repoPath = repoPath,
+            password = password,
+            tagNames = matchingSpellings,
+            environmentVariables = executionEnvironment,
+            resticOptions = resticOptions
+        )
+
+        return result.mapCatching { afterSnapshots ->
+            val idMap = matchRetaggedSnapshotIds(beforeSnapshots, afterSnapshots)
+            idMap.forEach { (oldId, newId) ->
+                try {
+                    if (!metadataRepository.renameSnapshotMetadata(repoId, oldId, newId)) {
+                        Log.w("RepoRepo", "Failed to migrate metadata $oldId -> $newId")
+                    }
+                } catch (e: Exception) {
+                    Log.w("RepoRepo", "Failed to migrate metadata $oldId -> $newId", e)
+                }
+            }
+            val spellingsSet = matchingSpellings.toSet()
+            if (afterSnapshots.any { snap -> snap.tags.any { it in spellingsSet } }) {
+                throw IllegalStateException(context.getString(R.string.restic_failure_update_tags))
+            }
+            idMap
         }
     }
 

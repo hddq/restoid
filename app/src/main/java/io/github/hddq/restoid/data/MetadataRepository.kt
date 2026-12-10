@@ -252,6 +252,43 @@ class MetadataRepository internal constructor(
         }
     }
 
+    suspend fun renameSnapshotMetadata(
+        repoId: String,
+        oldSnapshotId: String,
+        newSnapshotId: String
+    ): Boolean {
+        if (oldSnapshotId == newSnapshotId) return true
+        return withContext(Dispatchers.IO) {
+            try {
+                val repoDir = File(metadataRoot, repoId)
+                if (!repoDir.exists()) return@withContext true
+
+                val oldFile = File(repoDir, "$oldSnapshotId.json")
+                if (!oldFile.exists()) return@withContext true
+
+                val newFile = File(repoDir, "$newSnapshotId.json")
+                try {
+                    Files.move(
+                        oldFile.toPath(),
+                        newFile.toPath(),
+                        StandardCopyOption.REPLACE_EXISTING,
+                        StandardCopyOption.ATOMIC_MOVE
+                    )
+                } catch (_: AtomicMoveNotSupportedException) {
+                    Files.move(
+                        oldFile.toPath(),
+                        newFile.toPath(),
+                        StandardCopyOption.REPLACE_EXISTING
+                    )
+                }
+                true
+            } catch (e: Exception) {
+                e.printStackTrace()
+                false
+            }
+        }
+    }
+
     suspend fun pruneOrphanedMetadata(repoId: String, activeSnapshotIds: Set<String>): Int {
         return withContext(Dispatchers.IO) {
             try {

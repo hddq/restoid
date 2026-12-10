@@ -36,7 +36,7 @@ interface TaskConfigEditorOwner {
     val shizukuAccessState: StateFlow<ShizukuAccessState>
     suspend fun createForgetTag(name: String, colorArgb: Int): Result<BackupTag>
     suspend fun updateTagColor(name: String, colorArgb: Int): Result<BackupTag>
-    suspend fun deleteTag(name: String): Result<Unit>
+    suspend fun deleteTag(name: String, removeFromSnapshots: Boolean): Result<Unit>
 }
 
 /** Registers the `$prefix/<config>` sub-routes shared by the Presets and RunTasks flows. */

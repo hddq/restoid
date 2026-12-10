@@ -30,9 +30,10 @@ import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Palette
-import androidx.compose.material3.IconButtonDefaults
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
@@ -40,8 +41,10 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.ListItemShapes
+import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.MaterialTheme
@@ -237,19 +240,29 @@ fun BackupTagPickerSheet(
     onToggleTag: (String) -> Unit,
     onCreateTag: suspend (name: String, colorArgb: Int) -> Result<BackupTag>,
     onUpdateTagColor: suspend (name: String, colorArgb: Int) -> Result<BackupTag>,
-    onDeleteTag: suspend (name: String) -> Result<Unit>,
+    onDeleteTag: suspend (name: String, removeFromSnapshots: Boolean) -> Result<Unit>,
     onDismissRequest: () -> Unit,
     modifier: Modifier = Modifier,
-    title: String = stringResource(R.string.run_tasks_tags)
+    title: String = stringResource(R.string.run_tasks_tags),
+    confirmLabel: String? = null,
+    confirmEnabled: Boolean = true,
+    isConfirming: Boolean = false,
+    confirmError: String? = null,
+    onConfirmSelection: (() -> Unit)? = null
 ) {
     val scope = rememberCoroutineScope()
     var showCreateDialog by remember { mutableStateOf(false) }
     var editingTag by remember { mutableStateOf<BackupTag?>(null) }
     var deletingTag by remember { mutableStateOf<BackupTag?>(null) }
     var isMutating by remember { mutableStateOf(false) }
+    val isBusy = isMutating || isConfirming
 
     ModalBottomSheet(
-        onDismissRequest = onDismissRequest,
+        onDismissRequest = {
+            if (!isBusy) {
+                onDismissRequest()
+            }
+        },
         modifier = modifier
     ) {
         Column(
@@ -270,7 +283,7 @@ fun BackupTagPickerSheet(
                 )
                 FilledTonalButton(
                     onClick = { showCreateDialog = true },
-                    enabled = !isMutating,
+                    enabled = !isBusy,
                     shapes = ButtonDefaults.shapes()
                 ) {
                     Icon(
@@ -314,7 +327,9 @@ fun BackupTagPickerSheet(
             } else {
                 LazyColumn(
                     verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f, fill = false)
                 ) {
                     itemsIndexed(items = entries, key = { _, entry -> entry.key }) { index, entry ->
                         val shapes = ListItemDefaults.segmentedShapes(index = index, count = entries.size)
@@ -322,7 +337,7 @@ fun BackupTagPickerSheet(
                             checked = entry.isSelected,
                             onCheckedChange = { onToggleTag(entry.name) },
                             shapes = shapes.copy(selectedShape = shapes.shape),
-                            enabled = !isMutating,
+                            enabled = !isBusy,
                             verticalAlignment = Alignment.CenterVertically,
                             colors = expressiveListItemColors(
                                 selectedContainerColor = MaterialTheme.colorScheme.surfaceContainer,
@@ -334,7 +349,7 @@ fun BackupTagPickerSheet(
                                     Row(verticalAlignment = Alignment.CenterVertically) {
                                         IconButton(
                                             onClick = { editingTag = trackedTag },
-                                            enabled = !isMutating,
+                                            enabled = !isBusy,
                                             shapes = IconButtonDefaults.shapes()
                                         ) {
                                             Icon(
@@ -344,7 +359,7 @@ fun BackupTagPickerSheet(
                                         }
                                         IconButton(
                                             onClick = { deletingTag = trackedTag },
-                                            enabled = !isMutating,
+                                            enabled = !isBusy,
                                             shapes = IconButtonDefaults.shapes()
                                         ) {
                                             Icon(
@@ -364,6 +379,29 @@ fun BackupTagPickerSheet(
                                 )
                             }
                         )
+                    }
+                }
+            }
+
+            if (confirmError != null) {
+                Text(
+                    text = confirmError,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error
+                )
+            }
+
+            if (onConfirmSelection != null) {
+                Button(
+                    onClick = onConfirmSelection,
+                    enabled = confirmEnabled && !isBusy,
+                    shapes = ButtonDefaults.shapes(),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    if (isConfirming) {
+                        LoadingIndicator(modifier = Modifier.size(20.dp))
+                    } else {
+                        Text(confirmLabel ?: stringResource(R.string.action_save))
                     }
                 }
             }
@@ -434,6 +472,7 @@ fun BackupTagPickerSheet(
     }
 
     deletingTag?.let { tag ->
+        var removeFromSnapshots by remember(tag.name) { mutableStateOf(false) }
         AlertDialog(
             onDismissRequest = {
                 if (!isMutating) {
@@ -443,8 +482,40 @@ fun BackupTagPickerSheet(
             },
             title = { Text(stringResource(R.string.dialog_delete_tag_title, tag.name)) },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(stringResource(R.string.dialog_delete_tag_message))
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text(
+                        stringResource(
+                            if (removeFromSnapshots) {
+                                R.string.dialog_delete_tag_message_with_snapshots
+                            } else {
+                                R.string.dialog_delete_tag_message
+                            }
+                        )
+                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .toggleable(
+                                value = removeFromSnapshots,
+                                enabled = !isMutating,
+                                role = Role.Checkbox,
+                                onValueChange = { removeFromSnapshots = it }
+                            )
+                            .padding(vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Checkbox(
+                            checked = removeFromSnapshots,
+                            onCheckedChange = null,
+                            enabled = !isMutating
+                        )
+                        Text(
+                            text = stringResource(R.string.dialog_delete_tag_remove_from_snapshots),
+                            style = MaterialTheme.typography.bodyMedium
+                        )
+                    }
                     if (deleteError != null) {
                         Text(
                             text = deleteError!!,
@@ -460,7 +531,7 @@ fun BackupTagPickerSheet(
                         isMutating = true
                         deleteError = null
                         scope.launch {
-                            val result = onDeleteTag(tag.name)
+                            val result = onDeleteTag(tag.name, removeFromSnapshots)
                             isMutating = false
                             if (result.isSuccess) {
                                 deleteError = null
@@ -473,10 +544,14 @@ fun BackupTagPickerSheet(
                     enabled = !isMutating,
                     shapes = ButtonDefaults.shapes()
                 ) {
-                    Text(
-                        text = stringResource(R.string.action_delete),
-                        color = MaterialTheme.colorScheme.error
-                    )
+                    if (isMutating) {
+                        LoadingIndicator(modifier = Modifier.size(18.dp))
+                    } else {
+                        Text(
+                            text = stringResource(R.string.action_delete),
+                            color = MaterialTheme.colorScheme.error
+                        )
+                    }
                 }
             },
             dismissButton = {
