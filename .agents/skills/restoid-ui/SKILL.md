@@ -1,0 +1,146 @@
+---
+name: restoid-ui
+description: Restoid's Jetpack Compose Material 3 Expressive (material3 1.5.0) UI architecture, component patterns, two-step bottom sheets, spacing, and spatial spring motion. Read this before creating or modifying any Restoid screen, form, dialog, or bottom sheet.
+---
+
+# Restoid Material 3 Expressive UI Guide (Compose Material3 1.5.0)
+
+Restoid uses **Jetpack Compose Material 3 `1.5.0` stable** with `MaterialExpressiveTheme(motionScheme = MotionScheme.expressive())` in `ui/theme/Theme.kt`.
+
+Always inspect a matching existing Restoid screen before writing new UI:
+- Forms & segmented rows: `app/src/main/java/io/github/hddq/restoid/ui/schedules/SchedulesScreens.kt`
+- Two-step bottom sheet with pinned CTA: `app/src/main/java/io/github/hddq/restoid/ui/components/FolderPickerSheet.kt`
+- Shared M3E primitives: `app/src/main/java/io/github/hddq/restoid/ui/components/ExpressiveComponents.kt`
+- Task lists & selectable chips: `app/src/main/java/io/github/hddq/restoid/ui/runtasks/RunTasksScreens.kt` and `TagComponents.kt`
+
+## 1. Layout, Spacing, and Segmented Rows
+
+- Screen and bottom-sheet horizontal padding is **`16.dp`**. Section spacing is **`16.dp`**.
+- **Never place bare `OutlinedTextField`s or checkboxes directly on a screen or sheet background.** Group every form section with `ExpressiveSectionHeader` + `ExpressiveCardGroup` of `SegmentedListItem` rows:
+
+```kotlin
+Column(modifier = Modifier.fillMaxWidth()) {
+    ExpressiveSectionHeader(title = stringResource(R.string.section_title))
+    ExpressiveCardGroup {
+        SegmentedListItem(
+            shapes = ListItemDefaults.segmentedShapes(index = 0, count = 2),
+            colors = expressiveListItemColors()
+        ) {
+            OutlinedTextField(
+                value = value,
+                onValueChange = onValueChange,
+                label = { Text(stringResource(R.string.label_example)) },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+        SegmentedListItem(
+            onClick = { onCheckedChange(!checked) },
+            shapes = ListItemDefaults.segmentedShapes(index = 1, count = 2),
+            verticalAlignment = Alignment.CenterVertically,
+            colors = expressiveListItemColors(),
+            leadingContent = { Icon(Icons.Outlined.Key, contentDescription = null) },
+            trailingContent = {
+                Switch(
+                    checked = checked,
+                    onCheckedChange = onCheckedChange,
+                    thumbContent = if (checked) {
+                        { Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(SwitchDefaults.IconSize)) }
+                    } else null
+                )
+            },
+            content = { Text(stringResource(R.string.label_toggle)) }
+        )
+    }
+}
+```
+
+- Render screen/hero `Icon`s directly—never wrap them in decorative rounded-square `*Container` boxes.
+- Use `titleLargeEmphasized` for sheet titles and `titleSmallEmphasized` for card/section titles.
+
+## 2. Two-Step `ModalBottomSheet` Pattern
+
+Every `ModalBottomSheet` must use the **two-step partially-expanded behavior** by default (opens half-screen, swipes up to full-screen, and settles back to half-screen instead of dismissing on downward overscroll), unless explicitly requested otherwise:
+
+- Use `rememberBottomSheetState(initialValue = SheetValue.Hidden)` (never skip `SheetValue.PartiallyExpanded` and never use deprecated `rememberModalBottomSheetState`).
+- **No Cancel button** (sheets dismiss via swipe, scrim tap, or back) and **no `HorizontalDivider` above the bottom button**.
+- Use a single full-width `ButtonDefaults.MediumContainerHeight` primary CTA pinned to the visible bottom edge with `graphicsLayer { translationY = -sheetState.offsetOrZero() }`:
+
+```kotlin
+val sheetState = rememberBottomSheetState(initialValue = SheetValue.Hidden)
+
+ModalBottomSheet(
+    onDismissRequest = onDismiss,
+    sheetState = sheetState,
+    containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+    contentWindowInsets = { WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal) }
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .imePadding()
+            .padding(horizontal = 16.dp)
+    ) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleLargeEmphasized,
+            color = MaterialTheme.colorScheme.onSurface
+        )
+        Spacer(Modifier.height(12.dp))
+
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .verticalScroll(rememberScrollState())
+                .padding(bottom = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            // ExpressiveSectionHeader + ExpressiveCardGroup sections
+        }
+
+        val ctaHeight = ButtonDefaults.MediumContainerHeight
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .graphicsLayer { translationY = -sheetState.offsetOrZero() }
+                .background(MaterialTheme.colorScheme.surfaceContainerLow)
+                .windowInsetsPadding(WindowInsets.navigationBars.exclude(WindowInsets.ime))
+                .padding(top = 8.dp, bottom = 12.dp)
+        ) {
+            Button(
+                onClick = onConfirm,
+                enabled = canConfirm,
+                shapes = ButtonDefaults.shapesFor(ctaHeight),
+                contentPadding = ButtonDefaults.contentPaddingFor(ctaHeight),
+                modifier = Modifier.fillMaxWidth().heightIn(min = ctaHeight)
+            ) {
+                if (isBusy) {
+                    LoadingIndicator(modifier = Modifier.size(24.dp), color = MaterialTheme.colorScheme.primary)
+                } else {
+                    Text(text = ctaLabel, style = ButtonDefaults.textStyleFor(ctaHeight))
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+private fun SheetState.offsetOrZero(): Float =
+    runCatching { requireOffset() }.getOrDefault(0f).coerceAtLeast(0f)
+```
+
+## 3. Spatial Spring Motion & Expressive Components (1.5.0)
+
+Always use `val motionScheme = MaterialTheme.motionScheme`—prefer spatial springs over abrupt snaps or `tween`:
+
+- **Movement, size, scale:** `motionScheme.fastSpatialSpec()` / `motionScheme.defaultSpatialSpec()`.
+- **Opacity & color:** `motionScheme.fastEffectsSpec()` / `motionScheme.defaultEffectsSpec()`.
+- **Section & form transitions:**
+  - `AnimatedContent` with `(fadeIn(motionScheme.fastEffectsSpec()) togetherWith fadeOut(motionScheme.fastEffectsSpec())).using(SizeTransform(clip = false, sizeAnimationSpec = { _, _ -> motionScheme.defaultSpatialSpec() }))`
+  - `AnimatedVisibility` with `expandVertically(motionScheme.defaultSpatialSpec()) + fadeIn(motionScheme.fastEffectsSpec())`
+  - `Modifier.animateContentSize(animationSpec = motionScheme.defaultSpatialSpec())` on dynamic card groups.
+- **Selectable chips (`FilterChip` / `ExpressiveTagChip`):**
+  - Use `FilterChipDefaults.shapes(shape = RoundedCornerShape(16.dp), selectedShape = RoundedCornerShape(10.dp), pressedShape = RoundedCornerShape(8.dp))`, show `Icons.Filled.Check` as `leadingIcon` only when `selected` (so width animates on selection), and attach `Modifier.animateContentSize(motionScheme.fastSpatialSpec())`.
+  - Inside a `FlowRow`, use `horizontalArrangement = Arrangement.spacedBy(8.dp)` and `verticalArrangement = Arrangement.spacedBy((-4).dp)` to offset `FilterChip`'s 48dp touch-target vertical margin and keep wrapped rows compact.
+- **Connected toggle controls:** Use `ButtonGroup` + `ToggleButton` with `Modifier.weight(1f).animateWidth(interactionSource)` and `ButtonGroupDefaults.connectedLeadingButtonShapes()` / `connectedTrailingButtonShapes()` (never a plain `Row` of `RadioButton`s).
+- **Buttons & loading:** Pass `shapes = ButtonDefaults.shapes()` / `shapesFor(height)` / `IconButtonDefaults.shapes()`, and use `LoadingIndicator` for busy/loading states.

@@ -1,0 +1,40 @@
+{
+  "project": "Replace with the application or screen under review",
+  "reviewed_at": "YYYY-MM-DD",
+  "platform": "Android / Flutter / Web / Wear OS / other",
+  "library_version": "Exact resolved UI library version or unknown",
+  "checks": {
+    "material_foundations": {
+      "status": "partial",
+      "evidence": "Example only: light theme reviewed; dark theme still needs verification."
+    },
+    "visual_hierarchy": {
+      "status": "partial",
+      "evidence": "Example only: primary action is visible, but secondary sections compete for emphasis."
+    },
+    "expressive_intent": {
+      "status": "na",
+      "evidence": "Replace with a reason if expressive treatment is not relevant to this screen."
+    },
+    "interaction_states": {
+      "status": "partial",
+      "evidence": "Example only: default and pressed states checked; error recovery is not yet tested."
+    },
+    "adaptive_layout": {
+      "status": "na",
+      "evidence": "Replace with a reason if the target surface has no adaptive window behavior."
+    },
+    "accessibility_localization": {
+      "status": "partial",
+      "evidence": "Example only: labels checked; screen reader and RTL remain untested."
+    },
+    "platform_correctness": {
+      "status": "partial",
+      "evidence": "Example only: dependency declaration inspected; exact API signature still needs verification."
+    },
+    "verification": {
+      "status": "partial",
+      "evidence": "Example only: static checks run; no runtime UI test or screenshot comparison."
+    }
+  }
+}
