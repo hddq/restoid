@@ -43,6 +43,7 @@ data class AddRepoUiState(
     val sftpServerTrustInfo: SftpServerTrustInfo? = null,
     val environmentVariablesRaw: String = "",
     val savePassword: Boolean = true,
+    val savePasswordModified: Boolean = false,
     val showDialog: Boolean = false,
     val state: AddRepositoryState = AddRepositoryState.Idle
 ) {
@@ -72,7 +73,8 @@ private data class AddRepositoryInput(
     val restUsername: String,
     val restPassword: String,
     val environmentVariables: Map<String, String>,
-    val savePassword: Boolean
+    val savePassword: Boolean,
+    val savePasswordModified: Boolean = false
 )
 
 private data class PendingSftpTrustRequest(
@@ -515,7 +517,9 @@ class SettingsViewModel(
         _addRepoUiState.update { it.copy(environmentVariablesRaw = raw, sftpServerTrustInfo = null, state = AddRepositoryState.Idle) }
     }
 
-    fun onSavePasswordChanged(save: Boolean) = _addRepoUiState.update { it.copy(savePassword = save) }
+    fun onSavePasswordChanged(save: Boolean) = _addRepoUiState.update {
+        it.copy(savePassword = save, savePasswordModified = true)
+    }
     fun onNewRepoDialogDismiss() {
         pendingSftpTrustRequest = null
         _addRepoUiState.value = AddRepoUiState()
@@ -741,7 +745,8 @@ class SettingsViewModel(
             restUsername = restUsername,
             restPassword = restPassword,
             environmentVariables = environmentVariables,
-            savePassword = savePassword
+            savePassword = savePassword,
+            savePasswordModified = addRepoUiState.value.savePasswordModified
         )
 
         viewModelScope.launch {
@@ -818,7 +823,8 @@ class SettingsViewModel(
                 restUsername = input.restUsername,
                 restPassword = input.restPassword,
                 resticRepository = resticRepository,
-                savePassword = input.savePassword
+                savePassword = input.savePassword,
+                preserveExistingSecretPersistence = !input.savePasswordModified
             )
         } else {
             repositoriesRepository.addRepository(
