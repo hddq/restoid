@@ -325,6 +325,20 @@ class ResticRepositoryForgetCommandTest {
     }
 
     @Test
+    fun buildTagSnapshotsCommand_joinsMultipleIdsAndDeduplicates() {
+        val command = buildTagSnapshotsCommand(
+            snapshotIds = listOf("aaa11111", " bbb22222 ", "aaa11111", ""),
+            addTags = listOf("daily"),
+            removeTags = listOf("old")
+        )
+        assertEquals(
+            "tag --add 'daily' --remove 'old' 'aaa11111' 'bbb22222'",
+            command
+        )
+        assertEquals(null, buildTagSnapshotsCommand(emptyList(), listOf("daily"), emptyList()))
+    }
+
+    @Test
     fun buildRemoveTagsFromAllSnapshotsCommand_targetsAllMatchingSpellings() {
         assertEquals(
             "tag --remove 'Daily' --remove 'daily' --remove 'Bob'\"'\"'s Tag' --tag 'Daily' --tag 'daily' --tag 'Bob'\"'\"'s Tag'",

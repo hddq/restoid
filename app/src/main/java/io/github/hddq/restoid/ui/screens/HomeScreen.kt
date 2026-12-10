@@ -34,6 +34,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.input.TextObfuscationMode
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.Label
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.outlined.CalendarMonth
@@ -120,7 +121,9 @@ import io.github.hddq.restoid.data.OperationRuntimeState
 import io.github.hddq.restoid.data.OperationType
 import io.github.hddq.restoid.data.ResticState
 import io.github.hddq.restoid.model.AppInfo
+import io.github.hddq.restoid.model.BackupTag
 import io.github.hddq.restoid.model.BackupTagRules
+import io.github.hddq.restoid.ui.components.BackupTagPickerSheet
 import io.github.hddq.restoid.ui.components.ExpressiveEmptyState
 import io.github.hddq.restoid.ui.components.ExpressiveInfoFooter
 import io.github.hddq.restoid.ui.components.ExpressiveLabel
@@ -204,6 +207,13 @@ fun HomeScreen(
     onToggleFilterTag: (String) -> Unit = {},
     onClearFilterTags: () -> Unit = {},
     onRefreshRepoTags: () -> Unit = {},
+    onOpenBulkTagEditor: () -> Unit = {},
+    onDismissBulkTagEditor: () -> Unit = {},
+    onToggleBulkTag: (String) -> Unit = {},
+    onSaveBulkTags: () -> Unit = {},
+    onCreateTag: suspend (name: String, colorArgb: Int) -> Result<BackupTag> = { _, _ -> Result.failure(UnsupportedOperationException()) },
+    onUpdateTagColor: suspend (name: String, colorArgb: Int) -> Result<BackupTag> = { _, _ -> Result.failure(UnsupportedOperationException()) },
+    onDeleteTag: suspend (name: String, removeFromSnapshots: Boolean) -> Result<Unit> = { _, _ -> Result.failure(UnsupportedOperationException()) },
     modifier: Modifier = Modifier,
     contentPadding: PaddingValues = PaddingValues(0.dp)
 ) {
@@ -617,6 +627,7 @@ fun HomeScreen(
                             onSelectAllSnapshots(filteredSnapshotIds)
                         }
                     },
+                    enabled = !uiState.isForgettingSnapshot && !uiState.isUpdatingTags,
                     shapes = IconButtonDefaults.shapes()
                 ) {
                     Icon(
@@ -626,8 +637,50 @@ fun HomeScreen(
                         )
                     )
                 }
+                IconButton(
+                    onClick = onOpenBulkTagEditor,
+                    enabled = !uiState.isForgettingSnapshot && !uiState.isUpdatingTags,
+                    shapes = IconButtonDefaults.shapes()
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Outlined.Label,
+                        contentDescription = stringResource(R.string.cd_edit_snapshot_tags)
+                    )
+                }
             }
         }
+    }
+
+    val activeBulkTagDraft = uiState.bulkTagDraft
+    if (activeBulkTagDraft != null) {
+        val availableTags = remember(uiState.repoTagsByName) {
+            uiState.repoTagsByName.values.toList()
+        }
+        BackupTagPickerSheet(
+            availableTags = availableTags,
+            selectedTags = activeBulkTagDraft.selectedTags,
+            partialTags = activeBulkTagDraft.partialTags,
+            extraTags = activeBulkTagDraft.allTagNames,
+            tagSupportingText = { tagName ->
+                activeBulkTagDraft.partialCountFor(tagName)?.let { count ->
+                    context.getString(
+                        R.string.tag_partial_selected_count,
+                        count,
+                        activeBulkTagDraft.totalSnapshots
+                    )
+                }
+            },
+            onToggleTag = onToggleBulkTag,
+            onCreateTag = onCreateTag,
+            onUpdateTagColor = onUpdateTagColor,
+            onDeleteTag = onDeleteTag,
+            onDismissRequest = onDismissBulkTagEditor,
+            confirmLabel = stringResource(R.string.action_save),
+            confirmEnabled = activeBulkTagDraft.hasChanges,
+            isConfirming = uiState.isUpdatingTags,
+            confirmError = uiState.updateTagsError,
+            onConfirmSelection = onSaveBulkTags
+        )
     }
 
     if (showForceStopDialog && isOperationActive) {

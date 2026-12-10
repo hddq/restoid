@@ -26,6 +26,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Label
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.Delete
@@ -102,6 +103,7 @@ fun ExpressiveTagChip(
     selected: Boolean,
     tagColorArgb: Int? = null,
     modifier: Modifier = Modifier,
+    indeterminate: Boolean = false,
     onClick: (() -> Unit)? = null
 ) {
     val colorScheme = MaterialTheme.colorScheme
@@ -114,7 +116,12 @@ fun ExpressiveTagChip(
         tagColor.luminance() > 0.179f -> Color.Black
         else -> Color.White
     }
-    val borderColor = tagColor?.copy(alpha = 0.45f) ?: colorScheme.outlineVariant
+    val borderColor = when {
+        indeterminate && tagColor != null -> tagColor.copy(alpha = 0.7f)
+        indeterminate -> colorScheme.outline
+        tagColor != null -> tagColor.copy(alpha = 0.45f)
+        else -> colorScheme.outlineVariant
+    }
     val chip: @Composable (Modifier) -> Unit = { chipModifier ->
         FilterChip(
             selected = selected,
@@ -127,24 +134,35 @@ fun ExpressiveTagChip(
             ),
             modifier = chipModifier,
             enabled = onClick != null,
-            leadingIcon = if (selected) {
-                {
-                    Icon(
-                        imageVector = Icons.Filled.Check,
-                        contentDescription = null,
-                        modifier = Modifier.size(FilterChipDefaults.IconSize)
-                    )
+            leadingIcon = when {
+                selected -> {
+                    {
+                        Icon(
+                            imageVector = Icons.Filled.Check,
+                            contentDescription = null,
+                            modifier = Modifier.size(FilterChipDefaults.IconSize)
+                        )
+                    }
                 }
-            } else {
-                null
+                indeterminate -> {
+                    {
+                        Icon(
+                            imageVector = Icons.Filled.Remove,
+                            contentDescription = null,
+                            modifier = Modifier.size(FilterChipDefaults.IconSize)
+                        )
+                    }
+                }
+                else -> null
             },
             colors = FilterChipDefaults.filterChipColors(
                 containerColor = containerColor,
                 labelColor = labelColor,
+                iconColor = labelColor,
                 disabledContainerColor = containerColor,
                 // FilterChipColors has no disabledSelectedLabelColor; static selected chips need the selected contrast.
                 disabledLabelColor = if (selected) selectedLabelColor else labelColor,
-                disabledLeadingIconColor = selectedLabelColor,
+                disabledLeadingIconColor = if (selected) selectedLabelColor else labelColor,
                 selectedContainerColor = selectedContainerColor,
                 disabledSelectedContainerColor = selectedContainerColor,
                 selectedLabelColor = selectedLabelColor,
@@ -177,7 +195,8 @@ private data class TagPickerEntry(
     val key: String,
     val name: String,
     val tag: BackupTag?,
-    val isSelected: Boolean
+    val isSelected: Boolean,
+    val isPartial: Boolean = false
 )
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -248,7 +267,10 @@ fun BackupTagPickerSheet(
     confirmEnabled: Boolean = true,
     isConfirming: Boolean = false,
     confirmError: String? = null,
-    onConfirmSelection: (() -> Unit)? = null
+    onConfirmSelection: (() -> Unit)? = null,
+    partialTags: Set<String> = emptySet(),
+    extraTags: List<String> = emptyList(),
+    tagSupportingText: ((String) -> String?)? = null
 ) {
     val scope = rememberCoroutineScope()
     var showCreateDialog by remember { mutableStateOf(false) }
@@ -296,22 +318,28 @@ fun BackupTagPickerSheet(
                 }
             }
 
-            val orphanedSelectedTags = selectedTags.filter { selected ->
-                availableTags.none { it.name.equals(selected, ignoreCase = true) }
-            }
+            val orphanedTags = (selectedTags + partialTags + extraTags)
+                .distinctBy { it.lowercase() }
+                .filter { name ->
+                    availableTags.none { it.name.equals(name, ignoreCase = true) }
+                }
             val entries = availableTags.map { tag ->
+                val isSelected = selectedTags.any { it.equals(tag.name, ignoreCase = true) }
                 TagPickerEntry(
                     key = "tracked_${tag.name}",
                     name = tag.name,
                     tag = tag,
-                    isSelected = selectedTags.any { it.equals(tag.name, ignoreCase = true) }
+                    isSelected = isSelected,
+                    isPartial = !isSelected && partialTags.any { it.equals(tag.name, ignoreCase = true) }
                 )
-            } + orphanedSelectedTags.map { tagName ->
+            } + orphanedTags.map { tagName ->
+                val isSelected = selectedTags.any { it.equals(tagName, ignoreCase = true) }
                 TagPickerEntry(
                     key = "orphan_$tagName",
                     name = tagName,
                     tag = null,
-                    isSelected = true
+                    isSelected = isSelected,
+                    isPartial = !isSelected && partialTags.any { it.equals(tagName, ignoreCase = true) }
                 )
             }
 
@@ -344,6 +372,15 @@ fun BackupTagPickerSheet(
                                 selectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant
                             ),
                             modifier = Modifier.animateItem(),
+                            supportingContent = tagSupportingText?.invoke(entry.name)?.let { supporting ->
+                                {
+                                    Text(
+                                        text = supporting,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            },
                             trailingContent = entry.tag?.let { trackedTag ->
                                 {
                                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -375,6 +412,7 @@ fun BackupTagPickerSheet(
                                 ExpressiveTagChip(
                                     label = entry.name,
                                     selected = entry.isSelected,
+                                    indeterminate = entry.isPartial,
                                     tagColorArgb = entry.tag?.colorArgb
                                 )
                             }

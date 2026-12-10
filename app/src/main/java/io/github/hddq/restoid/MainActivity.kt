@@ -768,6 +768,13 @@ class MainActivity : FragmentActivity() {
                                                         onToggleFilterTag = { homeViewModel.toggleFilterTag(it) },
                                                         onClearFilterTags = { homeViewModel.clearFilterTags() },
                                                         onRefreshRepoTags = { homeViewModel.refreshRepoTags() },
+                                                        onOpenBulkTagEditor = { homeViewModel.openBulkTagEditor() },
+                                                        onDismissBulkTagEditor = { homeViewModel.dismissBulkTagEditor() },
+                                                        onToggleBulkTag = { homeViewModel.toggleBulkTag(it) },
+                                                        onSaveBulkTags = { homeViewModel.saveBulkTags() },
+                                                        onCreateTag = { name, colorArgb -> homeViewModel.createTag(name, colorArgb) },
+                                                        onUpdateTagColor = { name, colorArgb -> homeViewModel.updateTagColor(name, colorArgb) },
+                                                        onDeleteTag = { name, removeFromSnapshots -> homeViewModel.deleteTag(name, removeFromSnapshots) },
                                                         contentPadding = contentPadding
                                                     )
                                                 }
