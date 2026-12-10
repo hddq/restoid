@@ -279,9 +279,9 @@ class StoreScreenshotsTest {
                     appBackupTypes = emptyMap(),
                     backupTypes = BackupTypes(),
                     onRefreshApps = {},
-                    onToggleAllApps = {},
+                    onToggleAllApps = { _ -> },
                     onToggleAppSelection = {},
-                    onSetSelectedAppsBackupTypes = {},
+                    onSetSelectedAppsBackupTypes = { _, _ -> },
                     onSetAppBackupTypes = { _, _ -> },
                     contentPadding = contentPadding
                 )
