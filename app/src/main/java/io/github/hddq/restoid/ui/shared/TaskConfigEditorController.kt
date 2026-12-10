@@ -40,10 +40,105 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+enum class BackupSelectionFilter {
+    SELECTED,
+    NOT_SELECTED
+}
+
+data class BackupAppFilter(
+    val selection: BackupSelectionFilter? = null,
+    val customSettingsOnly: Boolean = false
+) {
+    val isActive: Boolean
+        get() = selection != null || customSettingsOnly
+
+    fun toggleSelection(value: BackupSelectionFilter): BackupAppFilter {
+        val nextSelection = if (selection == value) null else value
+        return copy(selection = nextSelection)
+    }
+
+    fun toggleCustomSettingsOnly(): BackupAppFilter {
+        return copy(customSettingsOnly = !customSettingsOnly)
+    }
+}
+
+internal fun filterBackupApps(
+    apps: List<AppInfo>,
+    filter: BackupAppFilter,
+    appBackupTypes: Map<String, BackupTypes>,
+    defaultBackupTypes: BackupTypes,
+    appExcludedPaths: Map<String, List<CustomDirectory>>
+): List<AppInfo> {
+    if (!filter.isActive) return apps
+    return apps.filter { app ->
+        val matchesSelection = when (filter.selection) {
+            null -> true
+            BackupSelectionFilter.SELECTED -> app.isSelected
+            BackupSelectionFilter.NOT_SELECTED -> !app.isSelected
+        }
+        val customTypes = appBackupTypes[app.packageName]
+        val hasCustomSettings = (customTypes != null && customTypes != defaultBackupTypes) ||
+            !appExcludedPaths[app.packageName].isNullOrEmpty()
+        val matchesCustomSettings = !filter.customSettingsOnly || hasCustomSettings
+        matchesSelection && matchesCustomSettings
+    }
+}
+
+internal fun toggleBackupAppsSelectionInState(
+    state: TaskConfigEditorState,
+    targetPackageNames: Set<String>? = null
+): TaskConfigEditorState {
+    val targetApps = if (targetPackageNames == null) {
+        state.apps
+    } else {
+        state.apps.filter { it.packageName in targetPackageNames }
+    }
+    if (targetApps.isEmpty()) return state
+    val shouldSelectAll = targetApps.any { !it.isSelected }
+    val targetPackages = targetApps.mapTo(mutableSetOf()) { it.packageName }
+    val updatedApps = state.apps.map { app ->
+        if (app.packageName in targetPackages) app.copy(isSelected = shouldSelectAll) else app
+    }
+    val updatedExcluded = if (state.selectAllApps) {
+        if (targetPackageNames == null) {
+            if (shouldSelectAll) emptySet() else state.excludedPackageNames + targetPackages
+        } else {
+            if (shouldSelectAll) state.excludedPackageNames - targetPackages else state.excludedPackageNames + targetPackages
+        }
+    } else {
+        emptySet()
+    }
+    return state.copy(
+        apps = updatedApps,
+        excludedPackageNames = updatedExcluded,
+        appBackupTypes = targetApps.fold(state.appBackupTypes) { acc, app ->
+            if (acc.containsKey(app.packageName)) acc else acc + (app.packageName to state.backupTypes)
+        }
+    )
+}
+
+internal fun setSelectedBackupAppsTypesInState(
+    state: TaskConfigEditorState,
+    backupTypes: BackupTypes,
+    targetPackageNames: Set<String>? = null
+): TaskConfigEditorState {
+    val selectedPackageNames = state.apps
+        .filter { app ->
+            app.isSelected &&
+                (targetPackageNames == null || app.packageName in targetPackageNames)
+        }
+        .map { it.packageName }
+    return state.copy(
+        backupTypes = if (targetPackageNames == null) backupTypes else state.backupTypes,
+        appBackupTypes = state.appBackupTypes + selectedPackageNames.associateWith { backupTypes }
+    )
+}
+
 data class TaskConfigEditorState(
     val apps: List<AppInfo> = emptyList(),
     val isLoadingApps: Boolean = false,
     val appSortOrder: AppSortOrder = AppSortOrder.NAME_ASCENDING,
+    val appFilter: BackupAppFilter = BackupAppFilter(),
     val backupEnabled: Boolean = true,
     val selectAllApps: Boolean = true,
     val excludedPackageNames: Set<String> = emptySet(),
@@ -1222,6 +1317,18 @@ class TaskConfigEditorController(
         }
     }
 
+    fun toggleAppSelectionFilter(filter: BackupSelectionFilter) {
+        updateState { it.copy(appFilter = it.appFilter.toggleSelection(filter)) }
+    }
+
+    fun toggleCustomSettingsFilter() {
+        updateState { it.copy(appFilter = it.appFilter.toggleCustomSettingsOnly()) }
+    }
+
+    fun clearAppFilter() {
+        updateState { if (!it.appFilter.isActive) it else it.copy(appFilter = BackupAppFilter()) }
+    }
+
     fun setSelectAllApps(enabled: Boolean) {
         mutateConfig { state ->
             if (state.selectAllApps == enabled) return@mutateConfig state
@@ -1258,28 +1365,9 @@ class TaskConfigEditorController(
         }
     }
 
-    fun toggleAllApps() {
+    fun toggleAllApps(targetPackageNames: Set<String>? = null) {
         mutateConfig { state ->
-            val shouldSelectAll = state.apps.any { !it.isSelected }
-            val apps = state.apps.map { it.copy(isSelected = shouldSelectAll) }
-            val updatedExcluded = if (state.selectAllApps) {
-                if (shouldSelectAll) {
-                    emptySet()
-                } else {
-                    state.excludedPackageNames + apps.map { it.packageName }
-                }
-            } else {
-                emptySet()
-            }
-            recomputeConflicts(
-                state.copy(
-                    apps = apps,
-                    excludedPackageNames = updatedExcluded,
-                    appBackupTypes = apps.fold(state.appBackupTypes) { acc, app ->
-                        acc.ensurePackage(app.packageName, state.backupTypes)
-                    }
-                )
-            )
+            recomputeConflicts(toggleBackupAppsSelectionInState(state, targetPackageNames))
         }
     }
 
@@ -1291,15 +1379,12 @@ class TaskConfigEditorController(
         }
     }
 
-    fun setSelectedAppsBackupTypes(backupTypes: BackupTypes) {
+    fun setSelectedAppsBackupTypes(
+        backupTypes: BackupTypes,
+        targetPackageNames: Set<String>? = null
+    ) {
         mutateConfig { state ->
-            val selectedPackageNames = state.apps.filter { it.isSelected }.map { it.packageName }
-            recomputeConflicts(
-                state.copy(
-                    backupTypes = backupTypes,
-                    appBackupTypes = state.appBackupTypes + selectedPackageNames.associateWith { backupTypes }
-                )
-            )
+            recomputeConflicts(setSelectedBackupAppsTypesInState(state, backupTypes, targetPackageNames))
         }
     }
 

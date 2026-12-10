@@ -82,13 +82,13 @@ class BackupConfigScreenTest {
                     appBackupTypes = emptyMap(),
                     backupTypes = BackupTypes(),
                     onRefreshApps = {},
-                    onToggleAllApps = {},
+                    onToggleAllApps = { _ -> },
                     onToggleAppSelection = { packageName ->
                         apps = apps.map { app ->
                             if (app.packageName == packageName) app.copy(isSelected = !app.isSelected) else app
                         }
                     },
-                    onSetSelectedAppsBackupTypes = {},
+                    onSetSelectedAppsBackupTypes = { _, _ -> },
                     onSetAppBackupTypes = { _, _ -> }
                 )
             }
@@ -140,9 +140,9 @@ class BackupConfigScreenTest {
                     appBackupTypes = emptyMap(),
                     backupTypes = BackupTypes(),
                     onRefreshApps = {},
-                    onToggleAllApps = {},
+                    onToggleAllApps = { _ -> },
                     onToggleAppSelection = {},
-                    onSetSelectedAppsBackupTypes = {},
+                    onSetSelectedAppsBackupTypes = { _, _ -> },
                     onSetAppBackupTypes = { _, _ -> }
                 )
             }

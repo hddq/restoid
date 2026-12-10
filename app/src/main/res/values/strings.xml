@@ -428,6 +428,7 @@
     <string name="filter_selected">Selected</string>
     <string name="filter_not_selected">Not selected</string>
     <string name="filter_downgrades">Downgrades</string>
+    <string name="filter_custom_settings">Custom settings</string>
     <string name="filter_clear">Clear filters</string>
     <string name="dialog_forget_snapshot_title">Forget Snapshot?</string>
     <string name="dialog_forget_snapshot_failed_title">Failed to Forget Snapshot</string>

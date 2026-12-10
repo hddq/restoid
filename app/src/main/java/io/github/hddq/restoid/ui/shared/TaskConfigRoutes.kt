@@ -23,6 +23,7 @@ import io.github.hddq.restoid.Screen
 import io.github.hddq.restoid.data.ShizukuAccessState
 import io.github.hddq.restoid.model.BackupTag
 import io.github.hddq.restoid.ui.components.AppSortMenuButton
+import io.github.hddq.restoid.ui.components.BackupAppFilterMenuButton
 import io.github.hddq.restoid.ui.home.HomeUiState
 import io.github.hddq.restoid.ui.screens.SNAPSHOT_FORGOTTEN_RESULT_KEY
 import kotlinx.coroutines.flow.StateFlow
@@ -70,6 +71,12 @@ internal fun NavGraphBuilder.taskConfigRoutes(
         actions = { vm, editor ->
             val hasRoot by vm.hasRoot.collectAsStateWithLifecycle()
             if ((hasRoot || !requireRootForApps) && !editor.isLoadingApps && editor.apps.isNotEmpty()) {
+                BackupAppFilterMenuButton(
+                    filter = editor.appFilter,
+                    onToggleSelectionFilter = vm.editorController::toggleAppSelectionFilter,
+                    onToggleCustomSettingsOnly = vm.editorController::toggleCustomSettingsFilter,
+                    onClearFilter = vm.editorController::clearAppFilter
+                )
                 AppSortMenuButton(
                     sortOrder = editor.appSortOrder,
                     onSortOrderChange = vm.editorController::setAppSortOrder,
@@ -101,7 +108,10 @@ internal fun NavGraphBuilder.taskConfigRoutes(
                 appExcludedPaths = editor.appExcludedPaths,
                 onAddAppExcludedPath = controller::addAppExcludedPath,
                 onToggleAppExcludedPath = controller::toggleAppExcludedPath,
-                onRemoveAppExcludedPath = controller::removeAppExcludedPath
+                onRemoveAppExcludedPath = controller::removeAppExcludedPath,
+                appFilter = editor.appFilter,
+                onToggleSelectionFilter = controller::toggleAppSelectionFilter,
+                onToggleCustomSettingsOnly = controller::toggleCustomSettingsFilter
             )
         }
     }
