@@ -74,6 +74,11 @@
     <string name="no_app_data_found_in_snapshot">이 스냅샷에서 앱 데이터를 찾을 수 없습니다.</string>
     <string name="restore_backup_version_with_installed">백업: %1$s -&gt; 설치됨: %2$s</string>
     <string name="restore_backup_version_only">백업: %1$s</string>
+    <string name="restore_destination_original">Original location</string>
+    <string name="restore_destination_original_bulk_desc">Restore each item to its original path</string>
+    <string name="restore_destination_custom">Custom folder</string>
+    <string name="restore_destination_custom_desc">Choose a folder on this device</string>
+    <string name="restore_destination_target_arrow">→ %1$s</string>
     <string name="run_tasks_applications">애플리케이션</string>
     <string name="run_tasks_custom_directories">사용자 지정 디렉터리</string>
     <string name="run_tasks_custom_directories_subtitle_none">선택된 디렉터리 없음</string>
@@ -382,6 +387,15 @@
     <string name="sort_by_installation_date">Installation Date</string>
     <string name="sort_ascending">Ascending</string>
     <string name="sort_descending">Descending</string>
+    <string name="cd_filter_apps">Filter apps</string>
+    <string name="cd_remove_filter">Remove filter</string>
+    <string name="filter_not_installed">Not installed</string>
+    <string name="filter_installed">Installed</string>
+    <string name="filter_selected">Selected</string>
+    <string name="filter_not_selected">Not selected</string>
+    <string name="filter_downgrades">Downgrades</string>
+    <string name="filter_custom_settings">Custom settings</string>
+    <string name="filter_clear">Clear filters</string>
     <string name="dialog_forget_snapshot_title">스냅샷 삭제?</string>
     <string name="dialog_forget_snapshot_failed_title">Failed to Forget Snapshot</string>
     <string name="dialog_forget_snapshot_message">이 작업은 스냅샷 항목을 제거합니다. 실제 데이터는 정리(Prune)를 실행한 후에만 삭제됩니다. 계속하시겠습니까?</string>
@@ -413,6 +427,7 @@
     <string name="action_stop">중지</string>
     <string name="action_done">완료</string>
     <string name="action_add">추가</string>
+    <string name="action_edit">Edit</string>
     <string name="action_delete">삭제</string>
     <string name="action_restore_metadata">메타데이터 복원</string>
     <string name="action_change">변경</string>
@@ -433,6 +448,9 @@
     <string name="progress_size">크기</string>
     <string name="progress_processing">처리 중:</string>
     <string name="dialog_add_repository_title">저장소 추가</string>
+    <string name="dialog_edit_repository_title">Edit Repository</string>
+    <string name="repo_form_section_connection">Connection</string>
+    <string name="repo_form_section_authentication">Authentication</string>
     <string name="label_repository_type">저장소 유형</string>
     <string name="label_repository_specification">저장소 사양</string>
     <string name="label_environment_variables">환경 변수</string>
@@ -450,8 +468,6 @@
     <string name="repo_backend_sftp">SFTP (SSH)</string>
     <string name="repo_backend_rest">HTTP REST 서버</string>
     <string name="rclone_missing_config_title">No rclone.conf found</string>
-    <string name="action_load_config">Load config</string>
-    <string name="action_edit_config">Edit config</string>
     <string name="rclone_config_title">Rclone Configuration</string>
     <string name="rclone_config_subtitle_configured">Config loaded: %1$d remote(s) found (%2$s)</string>
     <string name="rclone_config_subtitle_none">No rclone.conf loaded. Tap to import or paste.</string>
@@ -465,7 +481,6 @@
     <string name="rclone_config_import_error">Failed to read selected file.</string>
     <string name="repo_error_rclone_binary_not_ready">Rclone binary is not ready.</string>
     <string name="repo_error_rclone_config_missing">No rclone.conf configuration found. Please configure Rclone first.</string>
-    <string name="rclone_select_remote">Select remote</string>
     <string name="rclone_no_remotes_warning">No remotes detected in rclone.conf. Make sure it contains valid [remote_name] sections.</string>
     <string name="label_sftp_host">호스트</string>
     <string name="label_sftp_port">포트</string>
@@ -647,6 +662,7 @@
     <string name="restore_error_calendar_none_selected">No calendars selected to restore.</string>
     <string name="restore_summary_calendar_none_selected">Select at least one calendar to restore.</string>
     <string name="restore_error_no_restore_types_selected">복원 유형이 선택되지 않았습니다.</string>
+    <string name="restore_error_conflicting_destination">Multiple items resolve to the same destination: %1$s</string>
     <string name="restore_error_password_not_found">저장소 비밀번호를 찾을 수 없습니다.</string>
     <string name="restore_error_no_files_found">선택한 앱에 대한 스냅샷에서 파일을 찾을 수 없습니다.</string>
     <string name="restore_error_command_failed">Restic 복원 명령이 실패했습니다.</string>
@@ -762,11 +778,13 @@
     <string name="dialog_force_stop_operation_title">작업을 강제 중단하시겠습니까?</string>
     <string name="dialog_force_stop_operation_message">현재 진행 중인 작업을 강제 중단하시겠습니까? 완료되지 않은 작업은 취소되며 작업 상태가 초기화됩니다.</string>
     <string name="repo_error_exists">저장소가 이미 존재합니다.</string>
+    <string name="repo_error_not_found">Repository no longer exists.</string>
     <string name="repo_error_binary_not_ready">Restic 바이너리가 준비되지 않았습니다.</string>
     <string name="repo_error_invalid_password_or_corrupted">비밀번호가 틀리거나 저장소가 손상되었습니다.</string>
     <string name="repo_error_directory_not_repository">디렉토리는 존재하지만 restic 저장소가 아닙니다.</string>
     <string name="repo_error_failed_create_directory">디렉토리 생성에 실패했습니다.</string>
     <string name="repo_error_failed_initialize">저장소 초기화에 실패했습니다.</string>
+    <string name="repo_error_failed_verify">Failed to verify repository.</string>
     <string name="repo_error_failed_get_id">저장소는 유효하지만 ID를 가져오는 데 실패했습니다.</string>
     <string name="repo_error_sftp_password_setup_failed">SFTP 인증 구성에 실패했습니다.</string>
     <string name="repo_error_sftp_ssh_binary_not_found">이 기기에서 SSH 바이너리를 찾을 수 없습니다.</string>
@@ -1017,6 +1035,10 @@
     <string name="dialog_edit_tag_color_title">Edit Tag Color</string>
     <string name="dialog_delete_tag_title">Delete \"%1$s\"?</string>
     <string name="dialog_delete_tag_message">Existing snapshots will keep their tags, but saved presets using this tag will have it removed.</string>
+    <string name="dialog_delete_tag_message_with_snapshots">Saved presets using this tag will have it removed, and the tag will be removed from all existing snapshots.</string>
+    <string name="dialog_delete_tag_remove_from_snapshots">Also remove from existing snapshots</string>
+    <string name="cd_edit_snapshot_tags">Edit snapshot tags</string>
+    <string name="restic_failure_update_tags">Failed to update snapshot tags</string>
     <string name="tag_name_label">Tag name</string>
     <string name="tag_preview_placeholder">Tag preview</string>
     <string name="tag_color_red">Red</string>

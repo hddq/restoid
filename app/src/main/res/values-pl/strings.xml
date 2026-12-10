@@ -73,6 +73,11 @@
     <string name="no_app_data_found_in_snapshot">Nie znaleziono danych aplikacji w tej migawce.</string>
     <string name="restore_backup_version_with_installed">Backup: %1$s -&gt; Zainstalowano: %2$s</string>
     <string name="restore_backup_version_only">Backup: %1$s</string>
+    <string name="restore_destination_original">Oryginalna lokalizacja</string>
+    <string name="restore_destination_original_bulk_desc">Przywróć każdy element do jego oryginalnej ścieżki</string>
+    <string name="restore_destination_custom">Folder niestandardowy</string>
+    <string name="restore_destination_custom_desc">Wybierz folder na tym urządzeniu</string>
+    <string name="restore_destination_target_arrow">→ %1$s</string>
     <string name="run_tasks_applications">Aplikacje</string>
     <string name="run_tasks_custom_directories">Niestandardowe pliki i foldery</string>
     <string name="run_tasks_custom_directories_subtitle_none">Nie wybrano plików ani folderów</string>
@@ -453,6 +458,15 @@
     <string name="sort_by_installation_date">Data instalacji</string>
     <string name="sort_ascending">Rosnąco</string>
     <string name="sort_descending">Malejąco</string>
+    <string name="cd_filter_apps">Filtruj aplikacje</string>
+    <string name="cd_remove_filter">Usuń filtr</string>
+    <string name="filter_not_installed">Niezainstalowane</string>
+    <string name="filter_installed">Zainstalowane</string>
+    <string name="filter_selected">Wybrane</string>
+    <string name="filter_not_selected">Niewybrane</string>
+    <string name="filter_downgrades">Starsze wersje</string>
+    <string name="filter_custom_settings">Ustawienia niestandardowe</string>
+    <string name="filter_clear">Wyczyść filtry</string>
     <string name="dialog_forget_snapshot_title">Zapomnieć migawkę?</string>
     <string name="dialog_forget_snapshot_failed_title">Nie udało się usunąć migawki</string>
     <string name="dialog_forget_snapshot_message">To usunie wpis migawki. Faktyczne dane zostaną usunięte dopiero po uruchomieniu oczyszczania (prune). Jesteś pewien?</string>
@@ -493,6 +507,7 @@
     <string name="action_stop">Zatrzymaj</string>
     <string name="action_done">Gotowe</string>
     <string name="action_add">Dodaj</string>
+    <string name="action_edit">Edytuj</string>
     <string name="action_delete">Usuń</string>
     <string name="action_restore_metadata">Przywróć metadane</string>
     <string name="action_change">Zmień</string>
@@ -513,6 +528,9 @@
     <string name="progress_size">Rozmiar</string>
     <string name="progress_processing">Przetwarzanie:</string>
     <string name="dialog_add_repository_title">Dodaj repozytorium</string>
+    <string name="dialog_edit_repository_title">Edytuj repozytorium</string>
+    <string name="repo_form_section_connection">Połączenie</string>
+    <string name="repo_form_section_authentication">Uwierzytelnianie</string>
     <string name="label_repository_type">Typ repozytorium</string>
     <string name="label_repository_specification">Specyfikacja repozytorium</string>
     <string name="label_environment_variables">Zmienne środowiskowe</string>
@@ -530,8 +548,6 @@
     <string name="repo_backend_sftp">SFTP (SSH)</string>
     <string name="repo_backend_rest">Serwer HTTP REST</string>
     <string name="rclone_missing_config_title">Nie znaleziono pliku rclone.conf</string>
-    <string name="action_load_config">Wczytaj konfigurację</string>
-    <string name="action_edit_config">Edytuj konfigurację</string>
     <string name="rclone_config_title">Konfiguracja Rclone</string>
     <string name="rclone_config_subtitle_configured">Wczytano konfigurację: znaleziono %1$d zdalnych (%2$s)</string>
     <string name="rclone_config_subtitle_none">Brak wczytanego pliku rclone.conf. Stuknij, aby zaimportować lub wkleić.</string>
@@ -545,7 +561,6 @@
     <string name="rclone_config_import_error">Nie udało się odczytać wybranego pliku.</string>
     <string name="repo_error_rclone_binary_not_ready">Binarny plik Rclone nie jest gotowy.</string>
     <string name="repo_error_rclone_config_missing">Nie znaleziono konfiguracji rclone.conf. Najpierw skonfiguruj Rclone.</string>
-    <string name="rclone_select_remote">Wybierz zdalne repozytorium</string>
     <string name="rclone_no_remotes_warning">Nie wykryto zdalnych repozytoriów w pliku rclone.conf. Upewnij się, że zawiera on poprawne sekcje [remote_name].</string>
     <string name="label_sftp_host">Host</string>
     <string name="label_sftp_port">Port</string>
@@ -739,6 +754,7 @@
     <string name="restore_error_calendar_none_selected">Nie wybrano kalendarzy do przywrócenia.</string>
     <string name="restore_summary_calendar_none_selected">Wybierz co najmniej jeden kalendarz do przywrócenia.</string>
     <string name="restore_error_no_restore_types_selected">Nie wybrano typów przywracania.</string>
+    <string name="restore_error_conflicting_destination">Wiele elementów wskazuje na tę samą lokalizację docelową: %1$s</string>
     <string name="restore_error_password_not_found">Nie znaleziono hasła dla repozytorium.</string>
     <string name="restore_error_no_files_found">Nie znaleziono plików w migawce dla wybranych elementów.</string>
     <string name="restore_error_command_failed">Polecenie restic restore zawiodło.</string>
@@ -863,11 +879,13 @@
     <string name="dialog_force_stop_operation_title">Wymusić zatrzymanie operacji?</string>
     <string name="dialog_force_stop_operation_message">Czy chcesz wymusić zatrzymanie bieżącej operacji? Wszelkie niedokończone zadania zostaną anulowane, a stan operacji zresetowany.</string>
     <string name="repo_error_exists">Repozytorium już istnieje.</string>
+    <string name="repo_error_not_found">Repozytorium już nie istnieje.</string>
     <string name="repo_error_binary_not_ready">Restic nie jest gotowy do działania.</string>
     <string name="repo_error_invalid_password_or_corrupted">Nieprawidłowe hasło lub repozytorium jest uszkodzone.</string>
     <string name="repo_error_directory_not_repository">Katalog istnieje, ale to nie jest repozytorium restic.</string>
     <string name="repo_error_failed_create_directory">Nie udało się utworzyć katalogu.</string>
     <string name="repo_error_failed_initialize">Nie udało się zainicjować repozytorium.</string>
+    <string name="repo_error_failed_verify">Nie udało się zweryfikować repozytorium.</string>
     <string name="repo_error_failed_get_id">Repo jest poprawne, ale nie udało się pobrać ID.</string>
     <string name="repo_error_sftp_password_setup_failed">Nie udało się skonfigurować logowania SFTP.</string>
     <string name="repo_error_sftp_ssh_binary_not_found">Plik wykonywalny SSH nie został znaleziony na tym urządzeniu.</string>
@@ -1142,6 +1160,10 @@
     <string name="dialog_edit_tag_color_title">Edytuj kolor etykiety</string>
     <string name="dialog_delete_tag_title">Usunąć \"%1$s\"?</string>
     <string name="dialog_delete_tag_message">Istniejące migawki zachowają swoje etykiety, ale zapisane profile używające tej etykiety będą miały ją usuniętą.</string>
+    <string name="dialog_delete_tag_message_with_snapshots">Zapisane konfiguracje używające tej etykiety będą miały ją usuniętą, a etykieta zostanie usunięta ze wszystkich istniejących migawek.</string>
+    <string name="dialog_delete_tag_remove_from_snapshots">Usuń również z istniejących migawek</string>
+    <string name="cd_edit_snapshot_tags">Edytuj etykiety migawki</string>
+    <string name="restic_failure_update_tags">Nie udało się zaktualizować etykiet migawki</string>
     <string name="tag_name_label">Nazwa etykiety</string>
     <string name="tag_preview_placeholder">Podgląd etykiety</string>
     <string name="tag_color_red">Czerwony</string>

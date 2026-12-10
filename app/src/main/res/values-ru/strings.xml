@@ -74,6 +74,11 @@
     <string name="no_app_data_found_in_snapshot">Данные приложений в снимке не найдены.</string>
     <string name="restore_backup_version_with_installed">Бэкап: %1$s -&gt; Установлено: %2$s</string>
     <string name="restore_backup_version_only">Бэкап: %1$s</string>
+    <string name="restore_destination_original">Original location</string>
+    <string name="restore_destination_original_bulk_desc">Restore each item to its original path</string>
+    <string name="restore_destination_custom">Custom folder</string>
+    <string name="restore_destination_custom_desc">Choose a folder on this device</string>
+    <string name="restore_destination_target_arrow">→ %1$s</string>
     <string name="run_tasks_applications">Приложения</string>
     <string name="run_tasks_custom_directories">Пользовательские директории</string>
     <string name="run_tasks_custom_directories_subtitle_none">Директории не выбраны</string>
@@ -454,6 +459,15 @@
     <string name="sort_by_installation_date">Installation Date</string>
     <string name="sort_ascending">Ascending</string>
     <string name="sort_descending">Descending</string>
+    <string name="cd_filter_apps">Filter apps</string>
+    <string name="cd_remove_filter">Remove filter</string>
+    <string name="filter_not_installed">Not installed</string>
+    <string name="filter_installed">Installed</string>
+    <string name="filter_selected">Selected</string>
+    <string name="filter_not_selected">Not selected</string>
+    <string name="filter_downgrades">Downgrades</string>
+    <string name="filter_custom_settings">Custom settings</string>
+    <string name="filter_clear">Clear filters</string>
     <string name="dialog_forget_snapshot_title">Забыть снимок?</string>
     <string name="dialog_forget_snapshot_failed_title">Failed to Forget Snapshot</string>
     <string name="dialog_forget_snapshot_message">Будет удалена запись о снимке. Сами данные будут удалены только после запуска очистки. Вы уверены?</string>
@@ -494,6 +508,7 @@
     <string name="action_stop">Стоп</string>
     <string name="action_done">Готово</string>
     <string name="action_add">Добавить</string>
+    <string name="action_edit">Edit</string>
     <string name="action_delete">Удалить</string>
     <string name="action_restore_metadata">Восстановить метаданные</string>
     <string name="action_change">Изменить</string>
@@ -514,6 +529,9 @@
     <string name="progress_size">Размер</string>
     <string name="progress_processing">Обработка:</string>
     <string name="dialog_add_repository_title">Добавить репозиторий</string>
+    <string name="dialog_edit_repository_title">Edit Repository</string>
+    <string name="repo_form_section_connection">Connection</string>
+    <string name="repo_form_section_authentication">Authentication</string>
     <string name="label_repository_type">Тип репозитория</string>
     <string name="label_repository_specification">Путь/URL</string>
     <string name="label_environment_variables">Переменные окружения</string>
@@ -531,8 +549,6 @@
     <string name="repo_backend_sftp">SFTP (SSH)</string>
     <string name="repo_backend_rest">HTTP REST сервер</string>
     <string name="rclone_missing_config_title">No rclone.conf found</string>
-    <string name="action_load_config">Load config</string>
-    <string name="action_edit_config">Edit config</string>
     <string name="rclone_config_title">Rclone Configuration</string>
     <string name="rclone_config_subtitle_configured">Config loaded: %1$d remote(s) found (%2$s)</string>
     <string name="rclone_config_subtitle_none">No rclone.conf loaded. Tap to import or paste.</string>
@@ -546,7 +562,6 @@
     <string name="rclone_config_import_error">Failed to read selected file.</string>
     <string name="repo_error_rclone_binary_not_ready">Rclone binary is not ready.</string>
     <string name="repo_error_rclone_config_missing">No rclone.conf configuration found. Please configure Rclone first.</string>
-    <string name="rclone_select_remote">Select remote</string>
     <string name="rclone_no_remotes_warning">No remotes detected in rclone.conf. Make sure it contains valid [remote_name] sections.</string>
     <string name="label_sftp_host">Хост</string>
     <string name="label_sftp_port">Порт</string>
@@ -740,6 +755,7 @@
     <string name="restore_error_calendar_none_selected">No calendars selected to restore.</string>
     <string name="restore_summary_calendar_none_selected">Select at least one calendar to restore.</string>
     <string name="restore_error_no_restore_types_selected">Не выбраны типы восстановления.</string>
+    <string name="restore_error_conflicting_destination">Multiple items resolve to the same destination: %1$s</string>
     <string name="restore_error_password_not_found">Пароль не найден.</string>
     <string name="restore_error_no_files_found">В снимке не найдено файлов для выбранных элементов.</string>
     <string name="restore_error_command_failed">Команда Restic restore не выполнена.</string>
@@ -864,11 +880,13 @@
     <string name="dialog_force_stop_operation_title">Принудительно остановить?</string>
     <string name="dialog_force_stop_operation_message">Принудительно остановить текущую операцию? Все незавершенные задачи будут отменены, а состояние операции сброшено.</string>
     <string name="repo_error_exists">Репозиторий уже существует.</string>
+    <string name="repo_error_not_found">Repository no longer exists.</string>
     <string name="repo_error_binary_not_ready">Restic не готов.</string>
     <string name="repo_error_invalid_password_or_corrupted">Неверный пароль или поврежденный репозиторий.</string>
     <string name="repo_error_directory_not_repository">Папка существует, но это не репозиторий restic.</string>
     <string name="repo_error_failed_create_directory">Не удалось создать папку.</string>
     <string name="repo_error_failed_initialize">Не удалось инициализировать репозиторий.</string>
+    <string name="repo_error_failed_verify">Failed to verify repository.</string>
     <string name="repo_error_failed_get_id">Репозиторий верный, но ID не получен.</string>
     <string name="repo_error_sftp_password_setup_failed">Не удалось настроить авторизацию SFTP.</string>
     <string name="repo_error_sftp_ssh_binary_not_found">SSH бинарник не найден.</string>
@@ -1143,6 +1161,10 @@
     <string name="dialog_edit_tag_color_title">Edit Tag Color</string>
     <string name="dialog_delete_tag_title">Delete \"%1$s\"?</string>
     <string name="dialog_delete_tag_message">Existing snapshots will keep their tags, but saved presets using this tag will have it removed.</string>
+    <string name="dialog_delete_tag_message_with_snapshots">Saved presets using this tag will have it removed, and the tag will be removed from all existing snapshots.</string>
+    <string name="dialog_delete_tag_remove_from_snapshots">Also remove from existing snapshots</string>
+    <string name="cd_edit_snapshot_tags">Edit snapshot tags</string>
+    <string name="restic_failure_update_tags">Failed to update snapshot tags</string>
     <string name="tag_name_label">Tag name</string>
     <string name="tag_preview_placeholder">Tag preview</string>
     <string name="tag_color_red">Red</string>

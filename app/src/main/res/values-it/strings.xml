@@ -74,6 +74,11 @@
     <string name="no_app_data_found_in_snapshot">Nessun dato app trovato in questo snapshot.</string>
     <string name="restore_backup_version_with_installed">Backup: %1$s -&gt; Installata: %2$s</string>
     <string name="restore_backup_version_only">Backup: %1$s</string>
+    <string name="restore_destination_original">Original location</string>
+    <string name="restore_destination_original_bulk_desc">Restore each item to its original path</string>
+    <string name="restore_destination_custom">Custom folder</string>
+    <string name="restore_destination_custom_desc">Choose a folder on this device</string>
+    <string name="restore_destination_target_arrow">→ %1$s</string>
     <string name="run_tasks_applications">Applicazioni</string>
     <string name="run_tasks_custom_directories">Directory personalizzate</string>
     <string name="run_tasks_custom_directories_subtitle_none">Nessuna directory selezionata</string>
@@ -406,6 +411,15 @@
     <string name="sort_by_installation_date">Installation Date</string>
     <string name="sort_ascending">Ascending</string>
     <string name="sort_descending">Descending</string>
+    <string name="cd_filter_apps">Filter apps</string>
+    <string name="cd_remove_filter">Remove filter</string>
+    <string name="filter_not_installed">Not installed</string>
+    <string name="filter_installed">Installed</string>
+    <string name="filter_selected">Selected</string>
+    <string name="filter_not_selected">Not selected</string>
+    <string name="filter_downgrades">Downgrades</string>
+    <string name="filter_custom_settings">Custom settings</string>
+    <string name="filter_clear">Clear filters</string>
     <string name="dialog_forget_snapshot_title">Rimuovere Snapshot?</string>
     <string name="dialog_forget_snapshot_failed_title">Failed to Forget Snapshot</string>
     <string name="dialog_forget_snapshot_message">Questo eliminerà la voce del snapshot. I dati reali verranno eliminati solo dopo aver eseguito una pulizia (Prune). Sei sicuro?</string>
@@ -440,6 +454,7 @@
     <string name="action_stop">Ferma</string>
     <string name="action_done">Fatto</string>
     <string name="action_add">Aggiungi</string>
+    <string name="action_edit">Edit</string>
     <string name="action_delete">Elimina</string>
     <string name="action_restore_metadata">Ripristina metadati</string>
     <string name="action_change">Cambia</string>
@@ -460,6 +475,9 @@
     <string name="progress_size">Dimensione</string>
     <string name="progress_processing">Elaborazione:</string>
     <string name="dialog_add_repository_title">Aggiungi Repository</string>
+    <string name="dialog_edit_repository_title">Edit Repository</string>
+    <string name="repo_form_section_connection">Connection</string>
+    <string name="repo_form_section_authentication">Authentication</string>
     <string name="label_repository_type">Tipo di repository</string>
     <string name="label_repository_specification">Specifica del repository</string>
     <string name="label_environment_variables">Variabili d\'ambiente</string>
@@ -477,8 +495,6 @@
     <string name="repo_backend_sftp">SFTP (SSH)</string>
     <string name="repo_backend_rest">Server REST HTTP</string>
     <string name="rclone_missing_config_title">No rclone.conf found</string>
-    <string name="action_load_config">Load config</string>
-    <string name="action_edit_config">Edit config</string>
     <string name="rclone_config_title">Rclone Configuration</string>
     <string name="rclone_config_subtitle_configured">Config loaded: %1$d remote(s) found (%2$s)</string>
     <string name="rclone_config_subtitle_none">No rclone.conf loaded. Tap to import or paste.</string>
@@ -492,7 +508,6 @@
     <string name="rclone_config_import_error">Failed to read selected file.</string>
     <string name="repo_error_rclone_binary_not_ready">Rclone binary is not ready.</string>
     <string name="repo_error_rclone_config_missing">No rclone.conf configuration found. Please configure Rclone first.</string>
-    <string name="rclone_select_remote">Select remote</string>
     <string name="rclone_no_remotes_warning">No remotes detected in rclone.conf. Make sure it contains valid [remote_name] sections.</string>
     <string name="label_sftp_host">Host</string>
     <string name="label_sftp_port">Porta</string>
@@ -678,6 +693,7 @@
     <string name="restore_error_calendar_none_selected">No calendars selected to restore.</string>
     <string name="restore_summary_calendar_none_selected">Select at least one calendar to restore.</string>
     <string name="restore_error_no_restore_types_selected">Nessun tipo di ripristino selezionato.</string>
+    <string name="restore_error_conflicting_destination">Multiple items resolve to the same destination: %1$s</string>
     <string name="restore_error_password_not_found">Password non trovata per il repository.</string>
     <string name="restore_error_no_files_found">Nessun file trovato nel snapshot per le app selezionate.</string>
     <string name="restore_error_command_failed">Il comando di ripristino Restic è fallito.</string>
@@ -796,11 +812,13 @@
     <string name="dialog_force_stop_operation_title">Interrompere forzatamente l\'operazione?</string>
     <string name="dialog_force_stop_operation_message">Vuoi forzare l\'arresto dell\'operazione corrente? Tutto il lavoro non terminato verrà annullato e lo stato dell\'operazione sarà ripristinato.</string>
     <string name="repo_error_exists">Il repository esiste già.</string>
+    <string name="repo_error_not_found">Repository no longer exists.</string>
     <string name="repo_error_binary_not_ready">Il binario di Restic non è pronto.</string>
     <string name="repo_error_invalid_password_or_corrupted">Password non valida o repository corrotto.</string>
     <string name="repo_error_directory_not_repository">La directory esiste ma non è un repository restic.</string>
     <string name="repo_error_failed_create_directory">Errore durante la creazione della directory.</string>
     <string name="repo_error_failed_initialize">Errore durante l\'inizializzazione del repository.</string>
+    <string name="repo_error_failed_verify">Failed to verify repository.</string>
     <string name="repo_error_failed_get_id">Repo valido, ma errore nel recupero dell\'ID.</string>
     <string name="repo_error_sftp_password_setup_failed">Errore durante la configurazione dell\'autenticazione SFTP.</string>
     <string name="repo_error_sftp_ssh_binary_not_found">Il binario SSH non è stato trovato su questo dispositivo.</string>
@@ -1059,6 +1077,10 @@
     <string name="dialog_edit_tag_color_title">Edit Tag Color</string>
     <string name="dialog_delete_tag_title">Delete \"%1$s\"?</string>
     <string name="dialog_delete_tag_message">Existing snapshots will keep their tags, but saved presets using this tag will have it removed.</string>
+    <string name="dialog_delete_tag_message_with_snapshots">Saved presets using this tag will have it removed, and the tag will be removed from all existing snapshots.</string>
+    <string name="dialog_delete_tag_remove_from_snapshots">Also remove from existing snapshots</string>
+    <string name="cd_edit_snapshot_tags">Edit snapshot tags</string>
+    <string name="restic_failure_update_tags">Failed to update snapshot tags</string>
     <string name="tag_name_label">Tag name</string>
     <string name="tag_preview_placeholder">Tag preview</string>
     <string name="tag_color_red">Red</string>

@@ -73,6 +73,11 @@
     <string name="no_app_data_found_in_snapshot">此快照中未找到应用数据。</string>
     <string name="restore_backup_version_with_installed">备份: %1$s -&gt; 已安装: %2$s</string>
     <string name="restore_backup_version_only">备份: %1$s</string>
+    <string name="restore_destination_original">Original location</string>
+    <string name="restore_destination_original_bulk_desc">Restore each item to its original path</string>
+    <string name="restore_destination_custom">Custom folder</string>
+    <string name="restore_destination_custom_desc">Choose a folder on this device</string>
+    <string name="restore_destination_target_arrow">→ %1$s</string>
     <string name="run_tasks_applications">应用程序</string>
     <string name="run_tasks_custom_directories">自定义目录</string>
     <string name="run_tasks_custom_directories_subtitle_none">未选择目录</string>
@@ -381,6 +386,15 @@
     <string name="sort_by_installation_date">安装日期</string>
     <string name="sort_ascending">升序</string>
     <string name="sort_descending">降序</string>
+    <string name="cd_filter_apps">Filter apps</string>
+    <string name="cd_remove_filter">Remove filter</string>
+    <string name="filter_not_installed">Not installed</string>
+    <string name="filter_installed">Installed</string>
+    <string name="filter_selected">Selected</string>
+    <string name="filter_not_selected">Not selected</string>
+    <string name="filter_downgrades">Downgrades</string>
+    <string name="filter_custom_settings">Custom settings</string>
+    <string name="filter_clear">清除筛选条件</string>
     <string name="dialog_forget_snapshot_title">移除快照？</string>
     <string name="dialog_forget_snapshot_failed_title">移除快照失败</string>
     <string name="dialog_forget_snapshot_message">这会移除该快照记录。实际数据只有在运行清理 (Prune) 后才会被删除。确定继续？</string>
@@ -412,6 +426,7 @@
     <string name="action_stop">停止</string>
     <string name="action_done">完成</string>
     <string name="action_add">添加</string>
+    <string name="action_edit">Edit</string>
     <string name="action_delete">删除</string>
     <string name="action_restore_metadata">恢复元数据</string>
     <string name="action_change">更改</string>
@@ -432,6 +447,9 @@
     <string name="progress_size">大小</string>
     <string name="progress_processing">正在处理:</string>
     <string name="dialog_add_repository_title">添加存储库</string>
+    <string name="dialog_edit_repository_title">Edit Repository</string>
+    <string name="repo_form_section_connection">Connection</string>
+    <string name="repo_form_section_authentication">Authentication</string>
     <string name="label_repository_type">存储库类型</string>
     <string name="label_repository_specification">存储库规范</string>
     <string name="label_environment_variables">环境变量</string>
@@ -449,8 +467,6 @@
     <string name="repo_backend_sftp">SFTP (SSH)</string>
     <string name="repo_backend_rest">HTTP REST 服务器</string>
     <string name="rclone_missing_config_title">未找到 rclone.conf</string>
-    <string name="action_load_config">加载配置</string>
-    <string name="action_edit_config">编辑配置</string>
     <string name="rclone_config_title">Rclone 配置</string>
     <string name="rclone_config_subtitle_configured">已加载配置：找到 %1$d 个远程存储 (%2$s)</string>
     <string name="rclone_config_subtitle_none">尚未加载 rclone.conf。点击导入或粘贴配置。</string>
@@ -464,7 +480,6 @@
     <string name="rclone_config_import_error">读取所选文件失败。</string>
     <string name="repo_error_rclone_binary_not_ready">Rclone 可执行文件尚未就绪。</string>
     <string name="repo_error_rclone_config_missing">未找到 rclone.conf 配置文件。请先配置 Rclone。</string>
-    <string name="rclone_select_remote">选择远程存储</string>
     <string name="rclone_no_remotes_warning">未在 rclone.conf 中检测到远程存储。请确保其中包含有效的 [remote_name] 配置节。</string>
     <string name="label_sftp_host">主机</string>
     <string name="label_sftp_port">端口</string>
@@ -646,6 +661,7 @@
     <string name="restore_error_calendar_none_selected">未选择要恢复的日历。</string>
     <string name="restore_summary_calendar_none_selected">请至少选择一个要恢复的日历。</string>
     <string name="restore_error_no_restore_types_selected">未选择还原类型。</string>
+    <string name="restore_error_conflicting_destination">Multiple items resolve to the same destination: %1$s</string>
     <string name="restore_error_password_not_found">找不到存储库的密码。</string>
     <string name="restore_error_no_files_found">在快照中未找到所选应用的文件。</string>
     <string name="restore_error_command_failed">Restic 恢复命令失败。</string>
@@ -761,11 +777,13 @@
     <string name="dialog_force_stop_operation_title">强行停止操作？</string>
     <string name="dialog_force_stop_operation_message">是否要强行停止当前操作？任何未完成的工作将被取消，且操作状态将被重置。</string>
     <string name="repo_error_exists">存储库已存在。</string>
+    <string name="repo_error_not_found">Repository no longer exists.</string>
     <string name="repo_error_binary_not_ready">Restic 二进制文件未准备就绪。</string>
     <string name="repo_error_invalid_password_or_corrupted">密码无效或存储库损坏。</string>
     <string name="repo_error_directory_not_repository">目录存在，但不是 restic 存储库。</string>
     <string name="repo_error_failed_create_directory">创建目录失败。</string>
     <string name="repo_error_failed_initialize">初始化存储库失败。</string>
+    <string name="repo_error_failed_verify">Failed to verify repository.</string>
     <string name="repo_error_failed_get_id">Repo 有效，但获取 ID 失败。</string>
     <string name="repo_error_sftp_password_setup_failed">配置 SFTP 身份验证失败。</string>
     <string name="repo_error_sftp_ssh_binary_not_found">在此设备上找不到 SSH 二进制文件。</string>
@@ -1016,6 +1034,10 @@
     <string name="dialog_edit_tag_color_title">编辑标签颜色</string>
     <string name="dialog_delete_tag_title">删除“%1$s”？</string>
     <string name="dialog_delete_tag_message">现有快照将保留其标签，但使用此标签的已保存预设将移除该标签。</string>
+    <string name="dialog_delete_tag_message_with_snapshots">Saved presets using this tag will have it removed, and the tag will be removed from all existing snapshots.</string>
+    <string name="dialog_delete_tag_remove_from_snapshots">Also remove from existing snapshots</string>
+    <string name="cd_edit_snapshot_tags">Edit snapshot tags</string>
+    <string name="restic_failure_update_tags">Failed to update snapshot tags</string>
     <string name="tag_name_label">标签名称</string>
     <string name="tag_preview_placeholder">标签预览</string>
     <string name="tag_color_red">红色</string>

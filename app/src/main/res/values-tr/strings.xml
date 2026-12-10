@@ -74,6 +74,11 @@
     <string name="no_app_data_found_in_snapshot">Bu anlık görüntüde hiçbir uygulama verisi bulunamadı.</string>
     <string name="restore_backup_version_with_installed">Yedek: %1$s -&gt; Yüklü: %2$s</string>
     <string name="restore_backup_version_only">Yedek: %1$s</string>
+    <string name="restore_destination_original">Original location</string>
+    <string name="restore_destination_original_bulk_desc">Restore each item to its original path</string>
+    <string name="restore_destination_custom">Custom folder</string>
+    <string name="restore_destination_custom_desc">Choose a folder on this device</string>
+    <string name="restore_destination_target_arrow">→ %1$s</string>
     <string name="run_tasks_applications">Uygulamalar</string>
     <string name="run_tasks_custom_directories">Özel Dizinler</string>
     <string name="run_tasks_custom_directories_subtitle_none">Dizin seçilmedi</string>
@@ -406,6 +411,15 @@
     <string name="sort_by_installation_date">Installation Date</string>
     <string name="sort_ascending">Ascending</string>
     <string name="sort_descending">Descending</string>
+    <string name="cd_filter_apps">Filter apps</string>
+    <string name="cd_remove_filter">Remove filter</string>
+    <string name="filter_not_installed">Not installed</string>
+    <string name="filter_installed">Installed</string>
+    <string name="filter_selected">Selected</string>
+    <string name="filter_not_selected">Not selected</string>
+    <string name="filter_downgrades">Downgrades</string>
+    <string name="filter_custom_settings">Custom settings</string>
+    <string name="filter_clear">Clear filters</string>
     <string name="dialog_forget_snapshot_title">Anlık Görüntüyü Unut?</string>
     <string name="dialog_forget_snapshot_failed_title">Failed to Forget Snapshot</string>
     <string name="dialog_forget_snapshot_message">Bu, anlık görüntü girdisini kaldıracaktır. Asıl veriler yalnızca budama işlemi çalıştırıldıktan sonra silinecektir. Emin misiniz?</string>
@@ -440,6 +454,7 @@
     <string name="action_stop">Durdur</string>
     <string name="action_done">Bitti</string>
     <string name="action_add">Ekle</string>
+    <string name="action_edit">Edit</string>
     <string name="action_delete">Sil</string>
     <string name="action_restore_metadata">Meta verileri geri yükle</string>
     <string name="action_change">Değiştir</string>
@@ -460,6 +475,9 @@
     <string name="progress_size">Boyut</string>
     <string name="progress_processing">İşleniyor:</string>
     <string name="dialog_add_repository_title">Depo Ekle</string>
+    <string name="dialog_edit_repository_title">Edit Repository</string>
+    <string name="repo_form_section_connection">Connection</string>
+    <string name="repo_form_section_authentication">Authentication</string>
     <string name="label_repository_type">Depo türü</string>
     <string name="label_repository_specification">Depo belirtimi</string>
     <string name="label_environment_variables">Ortam değişkenleri</string>
@@ -477,8 +495,6 @@
     <string name="repo_backend_sftp">SFTP (SSH)</string>
     <string name="repo_backend_rest">HTTP REST sunucusu</string>
     <string name="rclone_missing_config_title">No rclone.conf found</string>
-    <string name="action_load_config">Load config</string>
-    <string name="action_edit_config">Edit config</string>
     <string name="rclone_config_title">Rclone Configuration</string>
     <string name="rclone_config_subtitle_configured">Config loaded: %1$d remote(s) found (%2$s)</string>
     <string name="rclone_config_subtitle_none">No rclone.conf loaded. Tap to import or paste.</string>
@@ -492,7 +508,6 @@
     <string name="rclone_config_import_error">Failed to read selected file.</string>
     <string name="repo_error_rclone_binary_not_ready">Rclone binary is not ready.</string>
     <string name="repo_error_rclone_config_missing">No rclone.conf configuration found. Please configure Rclone first.</string>
-    <string name="rclone_select_remote">Select remote</string>
     <string name="rclone_no_remotes_warning">No remotes detected in rclone.conf. Make sure it contains valid [remote_name] sections.</string>
     <string name="label_sftp_host">Sunucu</string>
     <string name="label_sftp_port">Bağlantı Noktası</string>
@@ -678,6 +693,7 @@
     <string name="restore_error_calendar_none_selected">No calendars selected to restore.</string>
     <string name="restore_summary_calendar_none_selected">Select at least one calendar to restore.</string>
     <string name="restore_error_no_restore_types_selected">Geri yükleme türü seçilmedi.</string>
+    <string name="restore_error_conflicting_destination">Multiple items resolve to the same destination: %1$s</string>
     <string name="restore_error_password_not_found">Depo için parola bulunamadı.</string>
     <string name="restore_error_no_files_found">Seçili ögeler için anlık görüntüde (snapshot) hiçbir dosya bulunamadı.</string>
     <string name="restore_error_command_failed">Restic geri yükleme komutu başarısız oldu.</string>
@@ -796,11 +812,13 @@
     <string name="dialog_force_stop_operation_title">İşlem zorla durdurulsun mu?</string>
     <string name="dialog_force_stop_operation_message">Mevcut işlemi zorla durdurmak istiyor musunuz? Tamamlanmamış işler iptal edilecek ve işlem durumu sıfırlanacaktır.</string>
     <string name="repo_error_exists">Depo zaten mevcut.</string>
+    <string name="repo_error_not_found">Repository no longer exists.</string>
     <string name="repo_error_binary_not_ready">Restic ikili dosyası hazır değil.</string>
     <string name="repo_error_invalid_password_or_corrupted">Geçersiz parola veya bozuk depo.</string>
     <string name="repo_error_directory_not_repository">Dizin mevcut ancak bir restic deposu değil.</string>
     <string name="repo_error_failed_create_directory">Dizin oluşturulamadı.</string>
     <string name="repo_error_failed_initialize">Depo başlatılamadı.</string>
+    <string name="repo_error_failed_verify">Failed to verify repository.</string>
     <string name="repo_error_failed_get_id">Depo geçerli ancak kimlik bilgisi alınamadı.</string>
     <string name="repo_error_sftp_password_setup_failed">SFTP kimlik doğrulaması yapılandırılamadı.</string>
     <string name="repo_error_sftp_ssh_binary_not_found">SSH ikili dosyası bu cihazda bulunamadı.</string>
@@ -1059,6 +1077,10 @@
     <string name="dialog_edit_tag_color_title">Edit Tag Color</string>
     <string name="dialog_delete_tag_title">Delete \"%1$s\"?</string>
     <string name="dialog_delete_tag_message">Existing snapshots will keep their tags, but saved presets using this tag will have it removed.</string>
+    <string name="dialog_delete_tag_message_with_snapshots">Saved presets using this tag will have it removed, and the tag will be removed from all existing snapshots.</string>
+    <string name="dialog_delete_tag_remove_from_snapshots">Also remove from existing snapshots</string>
+    <string name="cd_edit_snapshot_tags">Edit snapshot tags</string>
+    <string name="restic_failure_update_tags">Failed to update snapshot tags</string>
     <string name="tag_name_label">Tag name</string>
     <string name="tag_preview_placeholder">Tag preview</string>
     <string name="tag_color_red">Red</string>
