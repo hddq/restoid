@@ -23,8 +23,12 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.hddq.restoid.R
+import io.github.hddq.restoid.ui.components.ExpressiveTagChip
 import io.github.hddq.restoid.ui.settings.SettingsViewModel
+
+private val RCLONE_REMOTE_HEADER_REGEX = Regex("""^\s*\[([^\]]+)\]\s*$""", RegexOption.MULTILINE)
 
 @Composable
 fun RcloneConfigDialog(
@@ -35,7 +39,7 @@ fun RcloneConfigDialog(
     var configText by rememberSaveable { mutableStateOf(viewModel.getRcloneConfigContent().orEmpty()) }
     var isImporting by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
-    val initialExists = remember { viewModel.hasRcloneConfig.value }
+    val hasExistingConfig by viewModel.hasRcloneConfig.collectAsStateWithLifecycle()
 
     val filePickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.GetContent()
@@ -62,8 +66,10 @@ fun RcloneConfigDialog(
     }
 
     val detectedRemotes = remember(configText) {
-        val regex = Regex("""^\s*\[([^\]]+)\]\s*$""", RegexOption.MULTILINE)
-        regex.findAll(configText).map { it.groupValues[1].trim() }.filter { it.isNotBlank() }.toList()
+        RCLONE_REMOTE_HEADER_REGEX.findAll(configText)
+            .map { it.groupValues[1].trim() }
+            .filter { it.isNotBlank() }
+            .toList()
     }
 
     AlertDialog(
@@ -82,7 +88,7 @@ fun RcloneConfigDialog(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
 
-                OutlinedButton(
+                FilledTonalButton(
                     onClick = { filePickerLauncher.launch("*/*") },
                     enabled = !isImporting,
                     modifier = Modifier.fillMaxWidth(),
@@ -98,17 +104,17 @@ fun RcloneConfigDialog(
                 }
 
                 if (detectedRemotes.isNotEmpty()) {
-                    Surface(
-                        color = MaterialTheme.colorScheme.secondaryContainer,
-                        shape = MaterialTheme.shapes.small,
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Text(
-                            text = stringResource(R.string.rclone_config_subtitle_configured, detectedRemotes.size, detectedRemotes.joinToString(", ")),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSecondaryContainer,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
-                        )
+                        detectedRemotes.forEach { remote ->
+                            ExpressiveTagChip(
+                                label = "$remote:",
+                                selected = true
+                            )
+                        }
                     }
                 }
 
@@ -123,7 +129,7 @@ fun RcloneConfigDialog(
                         .heightIn(min = 180.dp, max = 320.dp)
                 )
 
-                if (initialExists) {
+                if (hasExistingConfig) {
                     TextButton(
                         onClick = {
                             viewModel.deleteRcloneConfig()
