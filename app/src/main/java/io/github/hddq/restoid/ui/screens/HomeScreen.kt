@@ -34,6 +34,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.input.TextObfuscationMode
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.Label
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.outlined.CalendarMonth
@@ -120,7 +121,9 @@ import io.github.hddq.restoid.data.OperationRuntimeState
 import io.github.hddq.restoid.data.OperationType
 import io.github.hddq.restoid.data.ResticState
 import io.github.hddq.restoid.model.AppInfo
+import io.github.hddq.restoid.model.BackupTag
 import io.github.hddq.restoid.model.BackupTagRules
+import io.github.hddq.restoid.ui.components.BackupTagPickerSheet
 import io.github.hddq.restoid.ui.components.ExpressiveEmptyState
 import io.github.hddq.restoid.ui.components.ExpressiveInfoFooter
 import io.github.hddq.restoid.ui.components.ExpressiveLabel
@@ -135,11 +138,13 @@ import io.github.hddq.restoid.ui.components.UsernamePasswordDialog
 import io.github.hddq.restoid.ui.components.expressiveListItemColors
 import io.github.hddq.restoid.ui.components.swipeActionHint
 import coil.compose.AsyncImage
+import io.github.hddq.restoid.ui.home.BulkTagDraft
 import io.github.hddq.restoid.ui.home.HomeAuthFailure
 import io.github.hddq.restoid.ui.home.CredentialPrompt
 import io.github.hddq.restoid.ui.home.HomeCredentialPrompt
 import io.github.hddq.restoid.ui.home.HomeUiState
 import io.github.hddq.restoid.ui.home.SnapshotWithMetadata
+import io.github.hddq.restoid.ui.home.buildBulkTagDraft
 import io.github.hddq.restoid.ui.home.extractAvailableFilterTags
 import io.github.hddq.restoid.ui.home.filterSnapshotsByTags
 
@@ -204,10 +209,17 @@ fun HomeScreen(
     onToggleFilterTag: (String) -> Unit = {},
     onClearFilterTags: () -> Unit = {},
     onRefreshRepoTags: () -> Unit = {},
+    onUpdateSelectedSnapshotsTags: (addTags: List<String>, removeTags: List<String>, onSuccess: () -> Unit) -> Unit = { _, _, _ -> },
+    onClearUpdateTagsError: () -> Unit = {},
+    onCreateTag: suspend (name: String, colorArgb: Int) -> Result<BackupTag> = { _, _ -> Result.failure(UnsupportedOperationException()) },
+    onUpdateTagColor: suspend (name: String, colorArgb: Int) -> Result<BackupTag> = { _, _ -> Result.failure(UnsupportedOperationException()) },
+    onDeleteTag: suspend (name: String, removeFromSnapshots: Boolean) -> Result<Unit> = { _, _ -> Result.failure(UnsupportedOperationException()) },
     modifier: Modifier = Modifier,
     contentPadding: PaddingValues = PaddingValues(0.dp)
 ) {
     var showForceStopDialog by remember { mutableStateOf(false) }
+    var showTagPickerSheet by remember { mutableStateOf(false) }
+    var bulkTagDraft by remember { mutableStateOf<BulkTagDraft?>(null) }
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val currentOnCheckStoragePermission by rememberUpdatedState(onCheckStoragePermission)
@@ -249,6 +261,13 @@ fun HomeScreen(
     LaunchedEffect(isOperationActive) {
         if (!isOperationActive) {
             showForceStopDialog = false
+        }
+    }
+
+    LaunchedEffect(isSelectionMode) {
+        if (!isSelectionMode) {
+            showTagPickerSheet = false
+            bulkTagDraft = null
         }
     }
 
@@ -617,6 +636,7 @@ fun HomeScreen(
                             onSelectAllSnapshots(filteredSnapshotIds)
                         }
                     },
+                    enabled = !uiState.isForgettingSnapshot && !uiState.isUpdatingTags,
                     shapes = IconButtonDefaults.shapes()
                 ) {
                     Icon(
@@ -626,8 +646,85 @@ fun HomeScreen(
                         )
                     )
                 }
+                IconButton(
+                    onClick = {
+                        val selectedSnapshots = uiState.snapshotsWithMetadata
+                            .filter { it.snapshotInfo.id in uiState.selectedSnapshotIds }
+                            .map { it.snapshotInfo }
+                        if (selectedSnapshots.isNotEmpty()) {
+                            bulkTagDraft = buildBulkTagDraft(
+                                snapshots = selectedSnapshots,
+                                availableTags = uiState.repoTagsByName.values.toList()
+                            )
+                            onClearUpdateTagsError()
+                            showTagPickerSheet = true
+                        }
+                    },
+                    enabled = !uiState.isForgettingSnapshot && !uiState.isUpdatingTags,
+                    shapes = IconButtonDefaults.shapes()
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Outlined.Label,
+                        contentDescription = stringResource(R.string.cd_edit_snapshot_tags)
+                    )
+                }
             }
         }
+    }
+
+    val activeBulkTagDraft = bulkTagDraft
+    if (showTagPickerSheet && activeBulkTagDraft != null) {
+        val availableTags = remember(uiState.repoTagsByName) {
+            uiState.repoTagsByName.values.toList()
+        }
+        BackupTagPickerSheet(
+            availableTags = availableTags,
+            selectedTags = activeBulkTagDraft.selectedTags,
+            partialTags = activeBulkTagDraft.partialTags,
+            tagSupportingText = { tagName ->
+                activeBulkTagDraft.partialCountFor(tagName)?.let { count ->
+                    context.getString(
+                        R.string.tag_partial_selected_count,
+                        count,
+                        activeBulkTagDraft.totalSnapshots
+                    )
+                }
+            },
+            onToggleTag = { tagName ->
+                bulkTagDraft = activeBulkTagDraft.toggle(tagName)
+            },
+            onCreateTag = { name, colorArgb ->
+                val result = onCreateTag(name, colorArgb)
+                result.onSuccess { created ->
+                    bulkTagDraft = (bulkTagDraft ?: activeBulkTagDraft).withCreatedTag(created.name)
+                }
+                result
+            },
+            onUpdateTagColor = onUpdateTagColor,
+            onDeleteTag = { name, removeFromSnapshots ->
+                val result = onDeleteTag(name, removeFromSnapshots)
+                if (result.isSuccess && removeFromSnapshots) {
+                    bulkTagDraft = (bulkTagDraft ?: activeBulkTagDraft).withDeletedTagFromSnapshots(name)
+                }
+                result
+            },
+            onDismissRequest = {
+                onClearUpdateTagsError()
+                showTagPickerSheet = false
+                bulkTagDraft = null
+            },
+            confirmLabel = stringResource(R.string.action_save),
+            confirmEnabled = activeBulkTagDraft.hasChanges,
+            isConfirming = uiState.isUpdatingTags,
+            confirmError = uiState.updateTagsError,
+            onConfirmSelection = {
+                val (addTags, removeTags) = activeBulkTagDraft.computeDelta()
+                onUpdateSelectedSnapshotsTags(addTags, removeTags) {
+                    showTagPickerSheet = false
+                    bulkTagDraft = null
+                }
+            }
+        )
     }
 
     if (showForceStopDialog && isOperationActive) {

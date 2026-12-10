@@ -778,8 +778,26 @@ class ResticRepository(
         removeTags: List<String>,
         environmentVariables: Map<String, String> = emptyMap(),
         resticOptions: Map<String, String> = emptyMap()
+    ): Result<List<SnapshotInfo>> = updateSnapshotsTags(
+        repoPath = repoPath,
+        password = password,
+        snapshotIds = listOf(snapshotId),
+        addTags = addTags,
+        removeTags = removeTags,
+        environmentVariables = environmentVariables,
+        resticOptions = resticOptions
+    )
+
+    suspend fun updateSnapshotsTags(
+        repoPath: String,
+        password: String,
+        snapshotIds: Collection<String>,
+        addTags: List<String>,
+        removeTags: List<String>,
+        environmentVariables: Map<String, String> = emptyMap(),
+        resticOptions: Map<String, String> = emptyMap()
     ): Result<List<SnapshotInfo>> {
-        val command = buildTagSnapshotCommand(snapshotId, addTags, removeTags)
+        val command = buildTagSnapshotsCommand(snapshotIds, addTags, removeTags)
             ?: return Result.success(_snapshotsByRepoPath.value[repoPath].orEmpty())
 
         val tagResult = executor.execute(
@@ -1088,17 +1106,27 @@ internal fun buildTagSnapshotCommand(
     snapshotId: String,
     addTags: List<String>,
     removeTags: List<String>
+): String? = buildTagSnapshotsCommand(
+    snapshotIds = listOf(snapshotId),
+    addTags = addTags,
+    removeTags = removeTags
+)
+
+internal fun buildTagSnapshotsCommand(
+    snapshotIds: Collection<String>,
+    addTags: List<String>,
+    removeTags: List<String>
 ): String? {
-    val trimmedId = snapshotId.trim()
+    val ids = normalizeForgetSnapshotIds(snapshotIds)
     val adds = addTags.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
     val removes = removeTags.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
-    if (trimmedId.isEmpty() || (adds.isEmpty() && removes.isEmpty())) return null
+    if (ids.isEmpty() || (adds.isEmpty() && removes.isEmpty())) return null
 
     val parts = buildList {
         add("tag")
         adds.forEach { add("--add ${shellQuote(it)}") }
         removes.forEach { add("--remove ${shellQuote(it)}") }
-        add(shellQuote(trimmedId))
+        ids.forEach { add(shellQuote(it)) }
     }
     return parts.joinToString(" ")
 }

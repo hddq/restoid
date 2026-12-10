@@ -1147,6 +1147,7 @@
     <string name="dialog_delete_tag_message_with_snapshots">Saved presets using this tag will have it removed, and the tag will be removed from all existing snapshots.</string>
     <string name="dialog_delete_tag_remove_from_snapshots">Also remove from existing snapshots</string>
     <string name="cd_edit_snapshot_tags">Edit snapshot tags</string>
+    <string name="tag_partial_selected_count">On %1$d of %2$d selected</string>
     <string name="restic_failure_update_tags">Failed to update snapshot tags</string>
     <string name="tag_name_label">Tag name</string>
     <string name="tag_preview_placeholder">Tag preview</string>
