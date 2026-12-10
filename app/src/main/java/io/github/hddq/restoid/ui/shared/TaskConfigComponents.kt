@@ -843,6 +843,10 @@ fun BackupTypesBottomSheet(
     }
 }
 
+private data class BulkBackupTypesSheetScope(
+    val targetPackageNames: Set<String>?
+)
+
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun BackupConfigScreen(
@@ -870,7 +874,7 @@ fun BackupConfigScreen(
     val lifecycleOwner = LocalLifecycleOwner.current
     var selectedAppPackageName by remember { mutableStateOf<String?>(null) }
     var excludePickerApp by remember { mutableStateOf<AppInfo?>(null) }
-    var showBulkBackupTypesSheet by remember { mutableStateOf(false) }
+    var bulkBackupTypesSheetScope by remember { mutableStateOf<BulkBackupTypesSheetScope?>(null) }
     val searchState = rememberTextFieldState()
     val searchQuery = searchState.text.toString()
     val isSearching = searchQuery.isNotBlank()
@@ -906,9 +910,6 @@ fun BackupConfigScreen(
         displayedApps.isNotEmpty() && displayedApps.all { it.isSelected }
     }
     val canBulkEditBackupTypes = !isFiltering || displayedApps.any { it.isSelected }
-    LaunchedEffect(canBulkEditBackupTypes) {
-        if (!canBulkEditBackupTypes) showBulkBackupTypesSheet = false
-    }
     val activeFilterPackageNames = remember(isFiltering, displayedApps) {
         if (isFiltering) displayedApps.mapTo(mutableSetOf()) { it.packageName } else null
     }
@@ -999,7 +1000,15 @@ fun BackupConfigScreen(
                             isChecked = isAllSelected,
                             subtitle = selectAllSubtitle,
                             onClick = if (canBulkEditBackupTypes) {
-                                { showBulkBackupTypesSheet = true }
+                                {
+                                    bulkBackupTypesSheetScope = BulkBackupTypesSheetScope(
+                                        targetPackageNames = if (isFiltering) {
+                                            displayedApps.filter { it.isSelected }.mapTo(mutableSetOf()) { it.packageName }
+                                        } else {
+                                            null
+                                        }
+                                    )
+                                }
                             } else {
                                 null
                             },
@@ -1040,12 +1049,17 @@ fun BackupConfigScreen(
         }
     }
 
-    if (showBulkBackupTypesSheet && canBulkEditBackupTypes) {
+    bulkBackupTypesSheetScope?.let { scope ->
+        val sheetApps = if (scope.targetPackageNames == null) {
+            apps
+        } else {
+            apps.filter { it.packageName in scope.targetPackageNames }
+        }
         BackupTypesBottomSheet(
             title = stringResource(R.string.backup_types_for_selected_apps),
-            backupTypes = selectedBulkBackupTypes(displayedApps, appBackupTypes, backupTypes),
-            onBackupTypesChange = { onSetSelectedAppsBackupTypes(it, activeFilterPackageNames) },
-            onDismissRequest = { showBulkBackupTypesSheet = false }
+            backupTypes = selectedBulkBackupTypes(sheetApps, appBackupTypes, backupTypes),
+            onBackupTypesChange = { onSetSelectedAppsBackupTypes(it, scope.targetPackageNames) },
+            onDismissRequest = { bulkBackupTypesSheetScope = null }
         )
     }
 
