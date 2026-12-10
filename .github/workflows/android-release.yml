@@ -42,24 +42,21 @@ jobs:
           fi
 
           VERSION_NAME=$(sed -n -E 's/^[[:space:]]*versionName = "([^"]+)".*/\1/p' "$GRADLE_FILE")
-          BASE_CODE=$(sed -n -E 's/^val baseAppVersionCode = ([0-9]+).*/\1/p' "$GRADLE_FILE")
-          DEFAULT_CODE=$(sed -n -E 's/^[[:space:]]*versionCode = ([0-9]+).*/\1/p' "$GRADLE_FILE")
-          echo "Tag: $TAG | versionName: $VERSION_NAME | baseAppVersionCode: $BASE_CODE | defaultConfig.versionCode: $DEFAULT_CODE"
+          VERSION_CODE=$(sed -n -E 's/^[[:space:]]*versionCode = ([0-9]+).*/\1/p' "$GRADLE_FILE")
+          echo "Tag: $TAG | versionName: $VERSION_NAME | versionCode: $VERSION_CODE"
 
           if [ "v${VERSION_NAME}" != "$TAG" ]; then
             echo "::error::Tag '$TAG' does not match versionName '$VERSION_NAME' in $GRADLE_FILE (expected tag 'v$VERSION_NAME')."
             exit 1
           fi
-          # F-Droid checkupdates parses the literal defaultConfig.versionCode, while the
-          # APKs use baseAppVersionCode; both must be bumped together.
-          if [ -z "$BASE_CODE" ] || [ "$BASE_CODE" != "$DEFAULT_CODE" ]; then
-            echo "::error::baseAppVersionCode ($BASE_CODE) and defaultConfig versionCode ($DEFAULT_CODE) must be equal."
+          if [ -z "$VERSION_CODE" ]; then
+            echo "::error::Could not parse literal defaultConfig.versionCode from $GRADLE_FILE."
             exit 1
           fi
 
           if [[ "$TAG" == *-* ]]; then IS_PRERELEASE=true; else IS_PRERELEASE=false; fi
           # Fastlane/F-Droid changelogs are keyed by the highest per-ABI versionCode (x86_64 = 10 * base + 2).
-          CHANGELOG_VERSION_CODE=$((BASE_CODE * 10 + 2))
+          CHANGELOG_VERSION_CODE=$((VERSION_CODE * 10 + 2))
           CHANGELOG_FILE="fastlane/metadata/android/en-US/changelogs/${CHANGELOG_VERSION_CODE}.txt"
           if [ ! -f "$CHANGELOG_FILE" ]; then
             if [ "$IS_PRERELEASE" = "true" ]; then

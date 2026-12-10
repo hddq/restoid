@@ -28,20 +28,6 @@ val hasReleaseSigning = listOf(
     signingKeyPassword
 ).all { !it.isNullOrBlank() }
 
-// Bump by 1 for every release tag, stable or pre-release (e.g. v0.9.0-beta.1 -> 29, v0.9.0 -> 30).
-// Per-ABI APK version code: 10 * base + abiCode. Keep the defaultConfig version code below equal to
-// this value as a literal: F-Droid's checkupdates regex-parses it and cannot resolve variables.
-val baseAppVersionCode = 38
-
-val fastlaneChangelogsDir = layout.projectDirectory.dir("../fastlane/metadata/android/en-US/changelogs")
-val currentChangelogText = providers.fileContents(
-    fastlaneChangelogsDir.file("${baseAppVersionCode * 10 + 2}.txt")
-).asText.orElse(
-    providers.fileContents(
-        fastlaneChangelogsDir.file("$baseAppVersionCode.txt")
-    ).asText
-).orElse("").get().trim()
-
 fun escapeBuildConfigString(value: String): String = buildString(value.length + 16) {
     value.replace("\r\n", "\n").replace("\r", "\n").forEach { ch ->
         when (ch) {
@@ -102,9 +88,21 @@ android {
         applicationId = "io.github.hddq.restoid"
         minSdk = 29
         targetSdk = 37
-        versionCode = 38
-        versionName = "1.0.0-beta.4"
-        buildConfigField("int", "BASE_VERSION_CODE", baseAppVersionCode.toString())
+        // Bump by 1 for every release tag, stable or pre-release (e.g. v0.9.0-beta.1 -> 29, v0.9.0 -> 30).
+        // Per-ABI APK version code: 10 * base + abiCode. Keep this as a literal: F-Droid's checkupdates
+        // regex-parses it and cannot resolve variables.
+        versionCode = 39
+        versionName = "1.0.0-beta.5"
+        val baseVersionCode = checkNotNull(versionCode)
+        val fastlaneChangelogsDir = layout.projectDirectory.dir("../fastlane/metadata/android/en-US/changelogs")
+        val currentChangelogText = providers.fileContents(
+            fastlaneChangelogsDir.file("${baseVersionCode * 10 + 2}.txt")
+        ).asText.orElse(
+            providers.fileContents(
+                fastlaneChangelogsDir.file("$baseVersionCode.txt")
+            ).asText
+        ).orElse("").get().trim()
+        buildConfigField("int", "BASE_VERSION_CODE", baseVersionCode.toString())
         buildConfigField("String", "APP_CHANGELOG", "\"${escapeBuildConfigString(currentChangelogText)}\"")
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
@@ -206,6 +204,8 @@ android {
         generateLocaleConfig = true
     }
 }
+
+val baseAppVersionCode = checkNotNull(android.defaultConfig.versionCode)
 
 androidComponents {
     onVariants { variant ->
