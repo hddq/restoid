@@ -162,8 +162,9 @@ class HomeTagFilteringTest {
         assertEquals(emptySet<String>(), draft.partialTags)
         assertEquals(listOf("work", "fresh") to listOf("daily"), draft.computeDelta())
 
-        val afterDelete = draft.withDeletedTagFromSnapshots("daily")
+        val afterDelete = draft.withDeletedTag("daily", removedFromSnapshots = true)
         assertEquals(listOf("work", "fresh") to emptyList<String>(), afterDelete.computeDelta())
+        assertFalse("daily" in afterDelete.allTagNames)
     }
 
     @Test

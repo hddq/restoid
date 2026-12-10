@@ -161,14 +161,29 @@ data class BulkTagDraft(
         )
     }
 
-    fun withDeletedTagFromSnapshots(tagName: String): BulkTagDraft {
+    fun withDeletedTag(tagName: String, removedFromSnapshots: Boolean): BulkTagDraft {
         val key = BackupTagRules.normalizeTagName(tagName).lowercase()
         if (key.isEmpty()) return this
-        return copy(
-            initialStates = initialStates + (key to BulkTagSelectionState.UNSELECTED),
-            currentStates = currentStates + (key to BulkTagSelectionState.UNSELECTED),
-            initialTagCounts = initialTagCounts - key
-        )
+        if (removedFromSnapshots) {
+            return copy(
+                initialStates = initialStates - key,
+                currentStates = currentStates - key,
+                initialTagCounts = initialTagCounts - key,
+                canonicalNames = canonicalNames - key
+            )
+        }
+        val initial = initialStates[key] ?: BulkTagSelectionState.UNSELECTED
+        val current = currentStates[key] ?: BulkTagSelectionState.UNSELECTED
+        return if (initial == BulkTagSelectionState.UNSELECTED && current == BulkTagSelectionState.UNSELECTED) {
+            copy(
+                initialStates = initialStates - key,
+                currentStates = currentStates - key,
+                initialTagCounts = initialTagCounts - key,
+                canonicalNames = canonicalNames - key
+            )
+        } else {
+            this
+        }
     }
 
     fun computeDelta(): Pair<List<String>, List<String>> {
@@ -1342,7 +1357,7 @@ class HomeViewModel(
                     if (state.selectedRepo == repoKey) {
                         state.copy(
                             selectedSnapshotIds = remappedSelection,
-                            bulkTagDraft = state.bulkTagDraft?.withDeletedTagFromSnapshots(name)
+                            bulkTagDraft = state.bulkTagDraft?.withDeletedTag(name, removedFromSnapshots = true)
                         )
                     } else {
                         state
@@ -1354,7 +1369,7 @@ class HomeViewModel(
             } else {
                 _uiState.update { state ->
                     if (state.selectedRepo == repoKey) {
-                        state.copy(bulkTagDraft = state.bulkTagDraft?.withDeletedTagFromSnapshots(name))
+                        state.copy(bulkTagDraft = state.bulkTagDraft?.withDeletedTag(name, removedFromSnapshots = true))
                     } else {
                         state
                     }
@@ -1365,6 +1380,15 @@ class HomeViewModel(
         val result = tagRepository.deleteTag(repoId, name)
         if (result.isSuccess) {
             updateRepoTags(repoId)
+            if (!removeFromSnapshots) {
+                _uiState.update { state ->
+                    if (state.selectedRepo == repoKey) {
+                        state.copy(bulkTagDraft = state.bulkTagDraft?.withDeletedTag(name, removedFromSnapshots = false))
+                    } else {
+                        state
+                    }
+                }
+            }
         }
         return result
     }
