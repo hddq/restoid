@@ -6,9 +6,19 @@ import android.text.format.Formatter
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.shrinkHorizontally
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -27,6 +37,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -41,6 +52,7 @@ import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material.icons.outlined.Wifi
 import androidx.compose.material.icons.outlined.Call
 import androidx.compose.material.icons.outlined.ChevronRight
+import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Contacts
 import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.Fingerprint
@@ -61,6 +73,8 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.ListItemShapes
@@ -109,10 +123,14 @@ import io.github.hddq.restoid.ui.components.ExpressiveEmptyState
 import io.github.hddq.restoid.ui.components.ExpressiveSectionHeader
 import io.github.hddq.restoid.ui.components.FolderPickerSheet
 import io.github.hddq.restoid.ui.components.expressiveListItemColors
+import io.github.hddq.restoid.ui.restore.RestoreAppFilter
+import io.github.hddq.restoid.ui.restore.RestoreInstallFilter
+import io.github.hddq.restoid.ui.restore.RestoreSelectionFilter
 import io.github.hddq.restoid.ui.restore.RestoreTypes
 import io.github.hddq.restoid.ui.restore.RestoreUiEvent
 import io.github.hddq.restoid.ui.restore.RestoreUiState
 import io.github.hddq.restoid.ui.restore.RestoreViewModel
+import io.github.hddq.restoid.ui.restore.filterRestoreBackupDetails
 import io.github.hddq.restoid.ui.shared.CalendarOptionsBottomSheet
 import io.github.hddq.restoid.ui.shared.ContactsOptionsBottomSheet
 import io.github.hddq.restoid.ui.shared.MessagesOptionsBottomSheet
@@ -440,15 +458,25 @@ fun RestoreAppsConfigScreen(
         return
     }
 
-    val selectableBackupDetails = uiState.backupDetails.filter { uiState.allowDowngrade || !it.isDowngrade }
-    val isAllSelected = selectableBackupDetails.isNotEmpty() && selectableBackupDetails.all { it.appInfo.isSelected }
     var selectedAppPackageName by remember { mutableStateOf<String?>(null) }
     var showBulkRestoreTypesSheet by remember { mutableStateOf(false) }
     val searchState = rememberTextFieldState()
     val searchQuery = searchState.text.toString()
     val isSearching = searchQuery.isNotBlank()
-    val filteredBackupDetails = remember(uiState.backupDetails, searchQuery) {
-        filterBackupDetailsByQuery(uiState.backupDetails, searchQuery)
+    val isFiltering = uiState.appFilter.isActive
+    val filteredByAppFilter = remember(uiState.backupDetails, uiState.appFilter, uiState.allowDowngrade) {
+        filterRestoreBackupDetails(uiState.backupDetails, uiState.appFilter, uiState.allowDowngrade)
+    }
+    val displayedDetails = remember(filteredByAppFilter, searchQuery) {
+        filterBackupDetailsByQuery(filteredByAppFilter, searchQuery)
+    }
+    val displayedSelectableDetails = remember(displayedDetails, uiState.allowDowngrade) {
+        displayedDetails.filter { uiState.allowDowngrade || !it.isDowngrade }
+    }
+    val isAllSelected = displayedSelectableDetails.isNotEmpty() && displayedSelectableDetails.all { it.appInfo.isSelected }
+    val canBulkEditRestoreTypes = !isFiltering || displayedSelectableDetails.any { it.appInfo.isSelected }
+    val activeFilterPackageNames = remember(isFiltering, displayedDetails) {
+        if (isFiltering) displayedDetails.mapTo(mutableSetOf()) { it.appInfo.packageName } else null
     }
     val showSearchBar = !uiState.isLoading && uiState.backupDetails.isNotEmpty()
     val context = LocalContext.current
@@ -462,6 +490,14 @@ fun RestoreAppsConfigScreen(
             AppSearchBar(
                 state = searchState,
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+            )
+            ActiveRestoreFilterChipsRow(
+                filter = uiState.appFilter,
+                onRemoveInstallFilter = { uiState.appFilter.install?.let(viewModel::toggleInstallFilter) },
+                onRemoveSelectionFilter = { uiState.appFilter.selection?.let(viewModel::toggleSelectionFilter) },
+                onRemoveDowngradesOnly = {
+                    if (uiState.appFilter.downgradesOnly) viewModel.toggleDowngradesOnlyFilter()
+                }
             )
         }
 
@@ -508,7 +544,7 @@ fun RestoreAppsConfigScreen(
                         modifier = Modifier.padding(16.dp)
                     )
                 }
-            } else if (isSearching && filteredBackupDetails.isEmpty()) {
+            } else if ((isSearching || isFiltering) && displayedDetails.isEmpty()) {
                 item(key = "search_empty") {
                     ExpressiveEmptyState(
                         icon = Icons.Outlined.SearchOff,
@@ -519,7 +555,6 @@ fun RestoreAppsConfigScreen(
                     )
                 }
             } else {
-                val displayedDetails = if (isSearching) filteredBackupDetails else uiState.backupDetails
                 val indexOffset = if (isSearching) 0 else 1
                 val totalAppRows = displayedDetails.size + indexOffset
                 if (!isSearching) {
@@ -529,9 +564,17 @@ fun RestoreAppsConfigScreen(
                     item(key = "apps_select_all") {
                         io.github.hddq.restoid.ui.shared.SelectAllListItem(
                             isChecked = isAllSelected,
-                            subtitle = buildSelectedRestoreTypesSummary(selectableBackupDetails, uiState.appRestoreTypes, uiState.restoreTypes, context),
-                            onClick = { showBulkRestoreTypesSheet = true },
-                            onToggle = viewModel::toggleAllRestoreSelection,
+                            subtitle = if (canBulkEditRestoreTypes) {
+                                buildSelectedRestoreTypesSummary(displayedSelectableDetails, uiState.appRestoreTypes, uiState.restoreTypes, context)
+                            } else {
+                                null
+                            },
+                            onClick = if (canBulkEditRestoreTypes) {
+                                { showBulkRestoreTypesSheet = true }
+                            } else {
+                                null
+                            },
+                            onToggle = { viewModel.toggleAllRestoreSelection(activeFilterPackageNames) },
                             shapes = ListItemDefaults.segmentedShapes(index = 0, count = totalAppRows)
                         )
                     }
@@ -551,11 +594,11 @@ fun RestoreAppsConfigScreen(
         }
     }
 
-    if (showBulkRestoreTypesSheet) {
+    if (showBulkRestoreTypesSheet && canBulkEditRestoreTypes) {
         RestoreTypesBottomSheet(
             title = stringResource(R.string.toggle_all),
-            restoreTypes = selectedBulkRestoreTypes(selectableBackupDetails, uiState.appRestoreTypes, uiState.restoreTypes),
-            onRestoreTypesChange = viewModel::setSelectedAppsRestoreTypes,
+            restoreTypes = selectedBulkRestoreTypes(displayedSelectableDetails, uiState.appRestoreTypes, uiState.restoreTypes),
+            onRestoreTypesChange = { viewModel.setSelectedAppsRestoreTypes(it, activeFilterPackageNames) },
             onDismissRequest = { showBulkRestoreTypesSheet = false }
         )
     }
@@ -571,6 +614,141 @@ fun RestoreAppsConfigScreen(
             )
         }
     }
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun ActiveRestoreFilterChipsRow(
+    filter: RestoreAppFilter,
+    onRemoveInstallFilter: () -> Unit,
+    onRemoveSelectionFilter: () -> Unit,
+    onRemoveDowngradesOnly: () -> Unit
+) {
+    val motionScheme = MaterialTheme.motionScheme
+    var lastActiveFilter by remember { mutableStateOf(filter) }
+    if (filter.isActive) {
+        lastActiveFilter = filter
+    }
+    val displayedFilter = if (filter.isActive) filter else lastActiveFilter
+
+    var lastInstallFilter by remember { mutableStateOf(displayedFilter.install) }
+    if (displayedFilter.install != null) {
+        lastInstallFilter = displayedFilter.install
+    }
+    var lastSelectionFilter by remember { mutableStateOf(displayedFilter.selection) }
+    if (displayedFilter.selection != null) {
+        lastSelectionFilter = displayedFilter.selection
+    }
+
+    val chipEnter = expandHorizontally(
+        animationSpec = motionScheme.fastSpatialSpec(),
+        expandFrom = Alignment.Start
+    ) + scaleIn(
+        initialScale = 0.85f,
+        animationSpec = motionScheme.fastSpatialSpec()
+    ) + fadeIn(
+        animationSpec = motionScheme.fastEffectsSpec()
+    )
+    val chipExit = shrinkHorizontally(
+        animationSpec = motionScheme.fastSpatialSpec(),
+        shrinkTowards = Alignment.Start
+    ) + scaleOut(
+        targetScale = 0.85f,
+        animationSpec = motionScheme.fastSpatialSpec()
+    ) + fadeOut(
+        animationSpec = motionScheme.fastEffectsSpec()
+    )
+
+    AnimatedVisibility(
+        visible = filter.isActive,
+        enter = expandVertically(animationSpec = motionScheme.fastSpatialSpec()) +
+            fadeIn(animationSpec = motionScheme.fastEffectsSpec()),
+        exit = shrinkVertically(animationSpec = motionScheme.fastSpatialSpec()) +
+            fadeOut(animationSpec = motionScheme.fastEffectsSpec())
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState())
+                .padding(start = 16.dp, end = 8.dp, bottom = 4.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            AnimatedVisibility(
+                visible = displayedFilter.install != null,
+                enter = chipEnter,
+                exit = chipExit
+            ) {
+                lastInstallFilter?.let { install ->
+                    ActiveFilterChip(
+                        label = stringResource(
+                            when (install) {
+                                RestoreInstallFilter.NOT_INSTALLED -> R.string.filter_not_installed
+                                RestoreInstallFilter.INSTALLED -> R.string.filter_installed
+                            }
+                        ),
+                        onRemove = onRemoveInstallFilter,
+                        modifier = Modifier.padding(end = 8.dp)
+                    )
+                }
+            }
+            AnimatedVisibility(
+                visible = displayedFilter.selection != null,
+                enter = chipEnter,
+                exit = chipExit
+            ) {
+                lastSelectionFilter?.let { selection ->
+                    ActiveFilterChip(
+                        label = stringResource(
+                            when (selection) {
+                                RestoreSelectionFilter.SELECTED -> R.string.filter_selected
+                                RestoreSelectionFilter.NOT_SELECTED -> R.string.filter_not_selected
+                            }
+                        ),
+                        onRemove = onRemoveSelectionFilter,
+                        modifier = Modifier.padding(end = 8.dp)
+                    )
+                }
+            }
+            AnimatedVisibility(
+                visible = displayedFilter.downgradesOnly,
+                enter = chipEnter,
+                exit = chipExit
+            ) {
+                ActiveFilterChip(
+                    label = stringResource(R.string.filter_downgrades),
+                    onRemove = onRemoveDowngradesOnly,
+                    modifier = Modifier.padding(end = 8.dp)
+                )
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun ActiveFilterChip(
+    label: String,
+    onRemove: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    FilterChip(
+        selected = true,
+        onClick = onRemove,
+        modifier = modifier,
+        label = { Text(text = label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+        shapes = FilterChipDefaults.shapes(
+            shape = RoundedCornerShape(16.dp),
+            selectedShape = RoundedCornerShape(10.dp),
+            pressedShape = RoundedCornerShape(8.dp)
+        ),
+        trailingIcon = {
+            Icon(
+                imageVector = Icons.Outlined.Close,
+                contentDescription = stringResource(R.string.cd_remove_filter),
+                modifier = Modifier.size(FilterChipDefaults.IconSize)
+            )
+        }
+    )
 }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)

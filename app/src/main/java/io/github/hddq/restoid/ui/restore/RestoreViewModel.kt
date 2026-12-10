@@ -336,11 +336,100 @@ internal fun evaluateRestorePermissionPreflight(
     )
 }
 
+enum class RestoreInstallFilter {
+    NOT_INSTALLED,
+    INSTALLED
+}
+
+enum class RestoreSelectionFilter {
+    SELECTED,
+    NOT_SELECTED
+}
+
+data class RestoreAppFilter(
+    val install: RestoreInstallFilter? = null,
+    val selection: RestoreSelectionFilter? = null,
+    val downgradesOnly: Boolean = false
+) {
+    val isActive: Boolean
+        get() = install != null || selection != null || downgradesOnly
+
+    fun toggleInstall(value: RestoreInstallFilter): RestoreAppFilter {
+        val nextInstall = if (install == value) null else value
+        return copy(
+            install = nextInstall,
+            downgradesOnly = if (nextInstall == RestoreInstallFilter.NOT_INSTALLED) false else downgradesOnly
+        )
+    }
+
+    fun toggleSelection(value: RestoreSelectionFilter): RestoreAppFilter {
+        val nextSelection = if (selection == value) null else value
+        return copy(selection = nextSelection)
+    }
+
+    fun toggleDowngradesOnly(): RestoreAppFilter {
+        val nextDowngrades = !downgradesOnly
+        return copy(
+            install = if (nextDowngrades && install == RestoreInstallFilter.NOT_INSTALLED) null else install,
+            downgradesOnly = nextDowngrades
+        )
+    }
+}
+
+internal fun filterRestoreBackupDetails(
+    details: List<BackupDetail>,
+    filter: RestoreAppFilter,
+    allowDowngrade: Boolean
+): List<BackupDetail> {
+    if (!filter.isActive) return details
+    return details.filter { detail ->
+        val matchesInstall = when (filter.install) {
+            null -> true
+            RestoreInstallFilter.NOT_INSTALLED -> !detail.isInstalled
+            RestoreInstallFilter.INSTALLED -> detail.isInstalled
+        }
+        val effectivelySelected = detail.appInfo.isSelected && (allowDowngrade || !detail.isDowngrade)
+        val matchesSelection = when (filter.selection) {
+            null -> true
+            RestoreSelectionFilter.SELECTED -> effectivelySelected
+            RestoreSelectionFilter.NOT_SELECTED -> !effectivelySelected
+        }
+        val matchesDowngrade = !filter.downgradesOnly || detail.isDowngrade
+        matchesInstall && matchesSelection && matchesDowngrade
+    }
+}
+
+internal fun toggleRestoreSelectionInState(
+    state: RestoreUiState,
+    targetPackageNames: Set<String>? = null
+): RestoreUiState {
+    val selectableDetails = state.backupDetails.filter { detail ->
+        (state.allowDowngrade || !detail.isDowngrade) &&
+            (targetPackageNames == null || detail.appInfo.packageName in targetPackageNames)
+    }
+    if (selectableDetails.isEmpty()) return state
+    val shouldSelectAll = selectableDetails.any { !it.appInfo.isSelected }
+    val targetSelectablePackages = selectableDetails.mapTo(mutableSetOf()) { it.appInfo.packageName }
+    return state.copy(
+        appRestoreTypes = selectableDetails.fold(state.appRestoreTypes) { acc, detail ->
+            if (acc.containsKey(detail.appInfo.packageName)) acc else acc + (detail.appInfo.packageName to state.restoreTypes)
+        },
+        backupDetails = state.backupDetails.map { detail ->
+            if (detail.appInfo.packageName in targetSelectablePackages) {
+                detail.copy(appInfo = detail.appInfo.copy(isSelected = shouldSelectAll))
+            } else {
+                detail
+            }
+        }
+    )
+}
+
 data class RestoreUiState(
     val snapshot: SnapshotInfo? = null,
     val metadata: RestoidMetadata? = null,
     val backupDetails: List<BackupDetail> = emptyList(),
     val sortOrder: AppSortOrder = AppSortOrder.SIZE_DESCENDING,
+    val appFilter: RestoreAppFilter = RestoreAppFilter(),
     val customDirectories: Map<String, Boolean> = emptyMap(),
     val customDirectoryDestinations: Map<String, String> = emptyMap(),
     val contactAccounts: SnapshotItemsState<ContactAccountInfo> = SnapshotItemsState(),
@@ -576,6 +665,22 @@ class RestoreViewModel(
 
     fun setSortOrder(order: AppSortOrder) = _uiState.update {
         if (it.sortOrder == order) it else it.copy(sortOrder = order, backupDetails = sortBackupDetails(it.backupDetails, order))
+    }
+
+    fun toggleInstallFilter(filter: RestoreInstallFilter) = _uiState.update {
+        it.copy(appFilter = it.appFilter.toggleInstall(filter))
+    }
+
+    fun toggleSelectionFilter(filter: RestoreSelectionFilter) = _uiState.update {
+        it.copy(appFilter = it.appFilter.toggleSelection(filter))
+    }
+
+    fun toggleDowngradesOnlyFilter() = _uiState.update {
+        it.copy(appFilter = it.appFilter.toggleDowngradesOnly())
+    }
+
+    fun clearAppFilter() = _uiState.update {
+        if (!it.appFilter.isActive) it else it.copy(appFilter = RestoreAppFilter())
     }
 
     fun setRestoreAppsEnabled(enabled: Boolean) = _uiState.update {
@@ -1057,18 +1162,8 @@ class RestoreViewModel(
         )
     }
 
-    fun toggleAllRestoreSelection() = _uiState.update { state ->
-        val selectableDetails = state.backupDetails.filter { state.allowDowngrade || !it.isDowngrade }
-        val shouldSelectAll = selectableDetails.any { !it.appInfo.isSelected }
-        state.copy(
-            appRestoreTypes = selectableDetails.fold(state.appRestoreTypes) { acc, detail ->
-                acc.ensurePackage(detail.appInfo.packageName, state.restoreTypes)
-            },
-            backupDetails = state.backupDetails.map { detail ->
-                val canBeSelected = state.allowDowngrade || !detail.isDowngrade
-                detail.copy(appInfo = detail.appInfo.copy(isSelected = shouldSelectAll && canBeSelected))
-            }
-        )
+    fun toggleAllRestoreSelection(targetPackageNames: Set<String>? = null) = _uiState.update { state ->
+        toggleRestoreSelectionInState(state, targetPackageNames)
     }
 
     fun toggleCustomDirectory(path: String) = _uiState.update {
@@ -1122,12 +1217,19 @@ class RestoreViewModel(
         it.copy(appRestoreTypes = it.appRestoreTypes + (packageName to restoreTypes))
     }
 
-    fun setSelectedAppsRestoreTypes(restoreTypes: RestoreTypes) = _uiState.update { state ->
+    fun setSelectedAppsRestoreTypes(
+        restoreTypes: RestoreTypes,
+        targetPackageNames: Set<String>? = null
+    ) = _uiState.update { state ->
         val selectedPackageNames = state.backupDetails
-            .filter { it.appInfo.isSelected && (state.allowDowngrade || !it.isDowngrade) }
+            .filter { detail ->
+                detail.appInfo.isSelected &&
+                    (state.allowDowngrade || !detail.isDowngrade) &&
+                    (targetPackageNames == null || detail.appInfo.packageName in targetPackageNames)
+            }
             .map { it.appInfo.packageName }
         state.copy(
-            restoreTypes = restoreTypes,
+            restoreTypes = if (targetPackageNames == null) restoreTypes else state.restoreTypes,
             appRestoreTypes = state.appRestoreTypes + selectedPackageNames.associateWith { restoreTypes }
         )
     }
