@@ -165,4 +165,25 @@ class HomeTagFilteringTest {
         val afterDelete = draft.withDeletedTagFromSnapshots("daily")
         assertEquals(listOf("work", "fresh") to emptyList<String>(), afterDelete.computeDelta())
     }
+
+    @Test
+    fun bulkTagDraft_allTagNamesRetainsUnselectedOrphanForThirdTapCycle() {
+        val snaps = listOf(
+            SnapshotInfo("s1", "2026-01-01T00:00:00Z", emptyList(), listOf("restoid", "backup", "orphan")),
+            SnapshotInfo("s2", "2026-01-02T00:00:00Z", emptyList(), listOf("restoid", "backup"))
+        )
+
+        val unselected = buildBulkTagDraft(snaps, emptyList())
+            .toggle("orphan") // PARTIAL -> SELECTED
+            .toggle("orphan") // SELECTED -> UNSELECTED
+
+        assertTrue("orphan" in unselected.allTagNames)
+        assertEquals(emptyList<String>(), unselected.selectedTags)
+        assertEquals(emptySet<String>(), unselected.partialTags)
+        assertEquals(emptyList<String>() to listOf("orphan"), unselected.computeDelta())
+
+        val restored = unselected.toggle("orphan") // UNSELECTED -> PARTIAL
+        assertEquals(setOf("orphan"), restored.partialTags)
+        assertFalse(restored.hasChanges)
+    }
 }

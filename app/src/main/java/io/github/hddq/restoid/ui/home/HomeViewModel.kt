@@ -90,23 +90,26 @@ data class HomeUiState(
     val forgetSnapshotError: String? = null,
     val isUpdatingTags: Boolean = false,
     val updateTagsError: String? = null,
+    val bulkTagDraft: BulkTagDraft? = null,
     val repoTagsByName: Map<String, BackupTag> = emptyMap(),
     val selectedFilterTags: Set<String> = emptySet()
 )
 
-internal enum class BulkTagSelectionState {
+enum class BulkTagSelectionState {
     SELECTED,
     PARTIAL,
     UNSELECTED
 }
 
-internal data class BulkTagDraft(
+data class BulkTagDraft(
     val initialStates: Map<String, BulkTagSelectionState>,
     val currentStates: Map<String, BulkTagSelectionState>,
     val initialTagCounts: Map<String, Int>,
     val canonicalNames: Map<String, String>,
     val totalSnapshots: Int
 ) {
+    val allTagNames: List<String>
+        get() = canonicalNames.values.toList()
     val selectedTags: List<String>
         get() = currentStates.entries
             .filter { it.value == BulkTagSelectionState.SELECTED }
@@ -399,6 +402,7 @@ class HomeViewModel(
                         forgetSnapshotError = null,
                         isUpdatingTags = false,
                         updateTagsError = null,
+                        bulkTagDraft = null,
                         repoTagsByName = emptyMap(),
                         selectedFilterTags = emptySet()
                     )
@@ -428,6 +432,7 @@ class HomeViewModel(
                         forgetSnapshotError = null,
                         isUpdatingTags = false,
                         updateTagsError = null,
+                        bulkTagDraft = null,
                         repoTagsByName = emptyMap(),
                         selectedFilterTags = emptySet()
                     )
@@ -477,6 +482,7 @@ class HomeViewModel(
                         forgetSnapshotError = null,
                         isUpdatingTags = false,
                         updateTagsError = null,
+                        bulkTagDraft = null,
                         repoTagsByName = emptyMap(),
                         selectedFilterTags = emptySet()
                     )
@@ -1063,6 +1069,7 @@ class HomeViewModel(
                 forgetSnapshotError = null,
                 isUpdatingTags = false,
                 updateTagsError = null,
+                bulkTagDraft = null,
                 isRepoReady = false
             )
         }
@@ -1170,7 +1177,7 @@ class HomeViewModel(
 
     fun clearSnapshotSelection() {
         if (_uiState.value.isForgettingSnapshot || _uiState.value.isUpdatingTags) return
-        _uiState.update { it.copy(selectedSnapshotIds = emptySet()) }
+        _uiState.update { it.copy(selectedSnapshotIds = emptySet(), bulkTagDraft = null, updateTagsError = null) }
     }
 
     fun requestForgetSnapshot(snapshotId: String) {
@@ -1184,18 +1191,41 @@ class HomeViewModel(
         _uiState.update { it.copy(snapshotsPendingForget = selectedIds, forgetSnapshotError = null) }
     }
 
-    fun clearUpdateTagsError() {
-        _uiState.update { it.copy(updateTagsError = null) }
+    fun openBulkTagEditor() {
+        val state = _uiState.value
+        if (state.isForgettingSnapshot || state.isUpdatingTags) return
+        val selectedSnapshots = state.snapshotsWithMetadata
+            .filter { it.snapshotInfo.id in state.selectedSnapshotIds }
+            .map { it.snapshotInfo }
+        if (selectedSnapshots.isEmpty()) return
+        val draft = buildBulkTagDraft(
+            snapshots = selectedSnapshots,
+            availableTags = state.repoTagsByName.values.toList()
+        )
+        _uiState.update { it.copy(bulkTagDraft = draft, updateTagsError = null) }
     }
 
-    fun updateSelectedSnapshotsTags(
-        addTags: List<String>,
-        removeTags: List<String>,
-        onSuccess: () -> Unit
-    ) {
-        if (_uiState.value.isUpdatingTags || _uiState.value.isForgettingSnapshot) return
-        val selectedIds = _uiState.value.selectedSnapshotIds.toList()
+    fun dismissBulkTagEditor() {
+        if (_uiState.value.isUpdatingTags) return
+        _uiState.update { it.copy(bulkTagDraft = null, updateTagsError = null) }
+    }
+
+    fun toggleBulkTag(tagName: String) {
+        if (_uiState.value.isUpdatingTags) return
+        _uiState.update { state ->
+            state.copy(bulkTagDraft = state.bulkTagDraft?.toggle(tagName))
+        }
+    }
+
+    fun saveBulkTags() {
+        val state = _uiState.value
+        if (state.isUpdatingTags || state.isForgettingSnapshot) return
+        val repoKey = state.selectedRepo ?: return
+        val draft = state.bulkTagDraft ?: return
+        val selectedIds = state.selectedSnapshotIds.toList()
         if (selectedIds.isEmpty()) return
+        val (addTags, removeTags) = draft.computeDelta()
+        if (addTags.isEmpty() && removeTags.isEmpty()) return
 
         viewModelScope.launch {
             _uiState.update { it.copy(isUpdatingTags = true, updateTagsError = null) }
@@ -1209,35 +1239,68 @@ class HomeViewModel(
                 )
                 result.fold(
                     onSuccess = {
-                        _uiState.update {
-                            it.copy(
-                                selectedSnapshotIds = emptySet(),
-                                isUpdatingTags = false,
-                                updateTagsError = null
-                            )
+                        _uiState.update { current ->
+                            if (current.selectedRepo == repoKey) {
+                                current.copy(
+                                    selectedSnapshotIds = emptySet(),
+                                    bulkTagDraft = null,
+                                    isUpdatingTags = false,
+                                    updateTagsError = null
+                                )
+                            } else {
+                                current
+                            }
                         }
-                        onSuccess()
+                        if (_uiState.value.selectedRepo == repoKey) {
+                            refreshTrigger.update { it + 1 }
+                        }
                     },
                     onFailure = { error ->
                         val msg = error.message ?: context.getString(R.string.error_unknown)
-                        _uiState.update { it.copy(isUpdatingTags = false, updateTagsError = msg) }
+                        _uiState.update { current ->
+                            if (current.selectedRepo == repoKey) {
+                                current.copy(isUpdatingTags = false, updateTagsError = msg)
+                            } else {
+                                current
+                            }
+                        }
                     }
                 )
             } catch (e: Exception) {
                 val msg = e.message ?: context.getString(R.string.error_unknown)
-                _uiState.update { it.copy(isUpdatingTags = false, updateTagsError = msg) }
+                _uiState.update { current ->
+                    if (current.selectedRepo == repoKey) {
+                        current.copy(isUpdatingTags = false, updateTagsError = msg)
+                    } else {
+                        current
+                    }
+                }
             } finally {
-                _uiState.update { it.copy(isUpdatingTags = false) }
+                _uiState.update { current ->
+                    if (current.selectedRepo == repoKey) {
+                        current.copy(isUpdatingTags = false)
+                    } else {
+                        current
+                    }
+                }
             }
         }
     }
 
     suspend fun createTag(name: String, colorArgb: Int): Result<BackupTag> {
+        val repoKey = _uiState.value.selectedRepo
         val repoId = currentSelectedRepoId()
             ?: return Result.failure(IllegalStateException(context.getString(R.string.error_repository_password_or_id_not_found)))
         val result = tagRepository.createTag(repoId, name, colorArgb)
-        if (result.isSuccess) {
+        result.onSuccess { created ->
             updateRepoTags(repoId)
+            _uiState.update { state ->
+                if (state.selectedRepo == repoKey) {
+                    state.copy(bulkTagDraft = state.bulkTagDraft?.withCreatedTag(created.name))
+                } else {
+                    state
+                }
+            }
         }
         return result
     }
@@ -1253,8 +1316,10 @@ class HomeViewModel(
     }
 
     suspend fun deleteTag(name: String, removeFromSnapshots: Boolean): Result<Unit> {
+        val repoKey = _uiState.value.selectedRepo
         val repoId = currentSelectedRepoId()
             ?: return Result.failure(IllegalStateException(context.getString(R.string.error_repository_password_or_id_not_found)))
+        val originalSelectedIds = _uiState.value.selectedSnapshotIds
 
         if (removeFromSnapshots) {
             val removeResult = repositoriesRepository.removeTagFromAllSnapshots(
@@ -1270,12 +1335,29 @@ class HomeViewModel(
             }
             val idMap = removeResult.getOrDefault(emptyMap())
             if (idMap.isNotEmpty()) {
+                val remappedSelection = originalSelectedIds.mapTo(mutableSetOf()) { id ->
+                    idMap[id] ?: id
+                }
                 _uiState.update { state ->
-                    state.copy(
-                        selectedSnapshotIds = state.selectedSnapshotIds.mapTo(mutableSetOf()) { id ->
-                            idMap[id] ?: id
-                        }
-                    )
+                    if (state.selectedRepo == repoKey) {
+                        state.copy(
+                            selectedSnapshotIds = remappedSelection,
+                            bulkTagDraft = state.bulkTagDraft?.withDeletedTagFromSnapshots(name)
+                        )
+                    } else {
+                        state
+                    }
+                }
+                if (_uiState.value.selectedRepo == repoKey) {
+                    refreshTrigger.update { it + 1 }
+                }
+            } else {
+                _uiState.update { state ->
+                    if (state.selectedRepo == repoKey) {
+                        state.copy(bulkTagDraft = state.bulkTagDraft?.withDeletedTagFromSnapshots(name))
+                    } else {
+                        state
+                    }
                 }
             }
         }

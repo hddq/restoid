@@ -269,6 +269,7 @@ fun BackupTagPickerSheet(
     confirmError: String? = null,
     onConfirmSelection: (() -> Unit)? = null,
     partialTags: Set<String> = emptySet(),
+    extraTags: List<String> = emptyList(),
     tagSupportingText: ((String) -> String?)? = null
 ) {
     val scope = rememberCoroutineScope()
@@ -317,7 +318,7 @@ fun BackupTagPickerSheet(
                 }
             }
 
-            val orphanedTags = (selectedTags + partialTags)
+            val orphanedTags = (selectedTags + partialTags + extraTags)
                 .distinctBy { it.lowercase() }
                 .filter { name ->
                     availableTags.none { it.name.equals(name, ignoreCase = true) }

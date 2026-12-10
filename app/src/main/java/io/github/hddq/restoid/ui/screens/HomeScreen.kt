@@ -138,13 +138,11 @@ import io.github.hddq.restoid.ui.components.UsernamePasswordDialog
 import io.github.hddq.restoid.ui.components.expressiveListItemColors
 import io.github.hddq.restoid.ui.components.swipeActionHint
 import coil.compose.AsyncImage
-import io.github.hddq.restoid.ui.home.BulkTagDraft
 import io.github.hddq.restoid.ui.home.HomeAuthFailure
 import io.github.hddq.restoid.ui.home.CredentialPrompt
 import io.github.hddq.restoid.ui.home.HomeCredentialPrompt
 import io.github.hddq.restoid.ui.home.HomeUiState
 import io.github.hddq.restoid.ui.home.SnapshotWithMetadata
-import io.github.hddq.restoid.ui.home.buildBulkTagDraft
 import io.github.hddq.restoid.ui.home.extractAvailableFilterTags
 import io.github.hddq.restoid.ui.home.filterSnapshotsByTags
 
@@ -209,8 +207,10 @@ fun HomeScreen(
     onToggleFilterTag: (String) -> Unit = {},
     onClearFilterTags: () -> Unit = {},
     onRefreshRepoTags: () -> Unit = {},
-    onUpdateSelectedSnapshotsTags: (addTags: List<String>, removeTags: List<String>, onSuccess: () -> Unit) -> Unit = { _, _, _ -> },
-    onClearUpdateTagsError: () -> Unit = {},
+    onOpenBulkTagEditor: () -> Unit = {},
+    onDismissBulkTagEditor: () -> Unit = {},
+    onToggleBulkTag: (String) -> Unit = {},
+    onSaveBulkTags: () -> Unit = {},
     onCreateTag: suspend (name: String, colorArgb: Int) -> Result<BackupTag> = { _, _ -> Result.failure(UnsupportedOperationException()) },
     onUpdateTagColor: suspend (name: String, colorArgb: Int) -> Result<BackupTag> = { _, _ -> Result.failure(UnsupportedOperationException()) },
     onDeleteTag: suspend (name: String, removeFromSnapshots: Boolean) -> Result<Unit> = { _, _ -> Result.failure(UnsupportedOperationException()) },
@@ -218,8 +218,6 @@ fun HomeScreen(
     contentPadding: PaddingValues = PaddingValues(0.dp)
 ) {
     var showForceStopDialog by remember { mutableStateOf(false) }
-    var showTagPickerSheet by remember { mutableStateOf(false) }
-    var bulkTagDraft by remember { mutableStateOf<BulkTagDraft?>(null) }
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val currentOnCheckStoragePermission by rememberUpdatedState(onCheckStoragePermission)
@@ -261,13 +259,6 @@ fun HomeScreen(
     LaunchedEffect(isOperationActive) {
         if (!isOperationActive) {
             showForceStopDialog = false
-        }
-    }
-
-    LaunchedEffect(isSelectionMode) {
-        if (!isSelectionMode) {
-            showTagPickerSheet = false
-            bulkTagDraft = null
         }
     }
 
@@ -647,19 +638,7 @@ fun HomeScreen(
                     )
                 }
                 IconButton(
-                    onClick = {
-                        val selectedSnapshots = uiState.snapshotsWithMetadata
-                            .filter { it.snapshotInfo.id in uiState.selectedSnapshotIds }
-                            .map { it.snapshotInfo }
-                        if (selectedSnapshots.isNotEmpty()) {
-                            bulkTagDraft = buildBulkTagDraft(
-                                snapshots = selectedSnapshots,
-                                availableTags = uiState.repoTagsByName.values.toList()
-                            )
-                            onClearUpdateTagsError()
-                            showTagPickerSheet = true
-                        }
-                    },
+                    onClick = onOpenBulkTagEditor,
                     enabled = !uiState.isForgettingSnapshot && !uiState.isUpdatingTags,
                     shapes = IconButtonDefaults.shapes()
                 ) {
@@ -672,8 +651,8 @@ fun HomeScreen(
         }
     }
 
-    val activeBulkTagDraft = bulkTagDraft
-    if (showTagPickerSheet && activeBulkTagDraft != null) {
+    val activeBulkTagDraft = uiState.bulkTagDraft
+    if (activeBulkTagDraft != null) {
         val availableTags = remember(uiState.repoTagsByName) {
             uiState.repoTagsByName.values.toList()
         }
@@ -681,6 +660,7 @@ fun HomeScreen(
             availableTags = availableTags,
             selectedTags = activeBulkTagDraft.selectedTags,
             partialTags = activeBulkTagDraft.partialTags,
+            extraTags = activeBulkTagDraft.allTagNames,
             tagSupportingText = { tagName ->
                 activeBulkTagDraft.partialCountFor(tagName)?.let { count ->
                     context.getString(
@@ -690,40 +670,16 @@ fun HomeScreen(
                     )
                 }
             },
-            onToggleTag = { tagName ->
-                bulkTagDraft = activeBulkTagDraft.toggle(tagName)
-            },
-            onCreateTag = { name, colorArgb ->
-                val result = onCreateTag(name, colorArgb)
-                result.onSuccess { created ->
-                    bulkTagDraft = (bulkTagDraft ?: activeBulkTagDraft).withCreatedTag(created.name)
-                }
-                result
-            },
+            onToggleTag = onToggleBulkTag,
+            onCreateTag = onCreateTag,
             onUpdateTagColor = onUpdateTagColor,
-            onDeleteTag = { name, removeFromSnapshots ->
-                val result = onDeleteTag(name, removeFromSnapshots)
-                if (result.isSuccess && removeFromSnapshots) {
-                    bulkTagDraft = (bulkTagDraft ?: activeBulkTagDraft).withDeletedTagFromSnapshots(name)
-                }
-                result
-            },
-            onDismissRequest = {
-                onClearUpdateTagsError()
-                showTagPickerSheet = false
-                bulkTagDraft = null
-            },
+            onDeleteTag = onDeleteTag,
+            onDismissRequest = onDismissBulkTagEditor,
             confirmLabel = stringResource(R.string.action_save),
             confirmEnabled = activeBulkTagDraft.hasChanges,
             isConfirming = uiState.isUpdatingTags,
             confirmError = uiState.updateTagsError,
-            onConfirmSelection = {
-                val (addTags, removeTags) = activeBulkTagDraft.computeDelta()
-                onUpdateSelectedSnapshotsTags(addTags, removeTags) {
-                    showTagPickerSheet = false
-                    bulkTagDraft = null
-                }
-            }
+            onConfirmSelection = onSaveBulkTags
         )
     }
 
