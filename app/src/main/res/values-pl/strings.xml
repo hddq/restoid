@@ -57,6 +57,9 @@
     <string name="backup_type_ssaid_desc">Android ID dla aplikacji</string>
     <string name="restore_type_ssaid_desc">Android ID dla aplikacji (wymagany restart)</string>
     <string name="apps_title">Aplikacje</string>
+    <string name="search_apps_hint">Szukaj aplikacji</string>
+    <string name="search_apps_empty">Brak pasujących aplikacji</string>
+    <string name="cd_clear_search">Wyczyść wyszukiwanie</string>
     <string name="toggle_all">Zaznacz/Odznacz Wszystko</string>
     <string name="backup_include_new_apps_title">Uwzględniaj nowo zainstalowane aplikacje</string>
     <string name="backup_include_new_apps_subtitle">Automatycznie wykonuj kopie zapasowe aplikacji zainstalowanych w przyszłości</string>
@@ -96,6 +99,12 @@
     <string name="device_data_call_logs">Rejestr połączeń</string>
     <string name="device_data_call_logs_permission_required">Wymagane uprawnienie do rejestru połączeń</string>
     <string name="device_data_sms">SMS</string>
+    <string name="device_data_messages">Wiadomości</string>
+    <string name="device_data_messages_include_mms">Uwzględnij MMS</string>
+    <string name="device_data_messages_include_mms_description">Utwórz kopię zapasową wiadomości MMS i załączników (zdjęcia, wideo, czaty grupowe)</string>
+    <string name="device_data_messages_restore_include_mms_description">Przywróć wiadomości MMS i załączniki z tego snapshot</string>
+    <string name="device_data_messages_include_mms_subtitle">SMS &amp; MMS</string>
+    <string name="device_data_messages_sms_only_subtitle">Tylko SMS</string>
     <string name="device_data_sms_permission_required">Wymagane uprawnienie do SMS</string>
     <string name="device_data_permissions_required">Wymagane uprawnienia</string>
     <string name="device_data_not_in_snapshot">Nie uwzględniono w tej migawce</string>
@@ -121,6 +130,13 @@
         <item quantity="many">%1$d wiadomości</item>
         <item quantity="other">%1$d wiadomości</item>
     </plurals>
+    <plurals name="device_data_mms_count">
+        <item quantity="one">%1$d MMS</item>
+        <item quantity="few">%1$d MMS</item>
+        <item quantity="many">%1$d MMS</item>
+        <item quantity="other">%1$d MMS</item>
+    </plurals>
+    <string name="device_data_messages_sms_mms_count">%1$s, %2$s</string>
     <string name="device_data_sms_count_size">%1$s – Rozmiar: %2$s</string>
     <string name="device_data_health_connect">Health Connect</string>
     <string name="device_data_health_connect_root_required">Wymagany dostęp do roota</string>
@@ -135,17 +151,9 @@
     </plurals>
     <string name="device_data_health_connect_count_size">%1$s – Rozmiar: %2$s</string>
     <string name="device_data_android_settings">Ustawienia Androida</string>
+    <string name="device_data_android_settings_android_11_required">Wymaga systemu Android 11 lub nowszego</string>
     <string name="device_data_wifi_networks">Sieci Wi-Fi</string>
     <string name="device_data_privileged_access_required">Wymagany dostęp root lub Shizuku</string>
-    <string name="device_data_android_settings_options_title">Kategorie ustawień</string>
-    <string name="device_data_android_settings_all_categories">Wszystkie kategorie</string>
-    <string name="device_data_android_settings_none_selected">Nie wybrano kategorii</string>
-    <plurals name="device_data_android_settings_categories_selected_count">
-        <item quantity="one">wybrano %1$d kategorię</item>
-        <item quantity="few">wybrano %1$d kategorie</item>
-        <item quantity="many">wybrano %1$d kategorii</item>
-        <item quantity="other">wybrano %1$d kategorii</item>
-    </plurals>
     <plurals name="device_data_android_settings_count">
         <item quantity="one">%1$d ustawienie</item>
         <item quantity="few">%1$d ustawienia</item>
@@ -166,24 +174,6 @@
         <item quantity="other">pominięto %1$d nieobsługiwanych</item>
     </plurals>
     <string name="device_data_wifi_networks_count_size">%1$s – Rozmiar: %2$s</string>
-    <string name="settings_category_display">Wyświetlanie &amp; wygląd</string>
-    <string name="settings_category_display_desc">Motyw ciemny, oświetlenie nocne, wygaszanie, obrótr, skala czcionki i ekran ambientowy</string>
-    <string name="settings_category_sound">Dźwięk &amp; wibracje</string>
-    <string name="settings_category_sound_desc">Głośności, haptyka, dźwięki interfejsu i siła wibracji</string>
-    <string name="settings_category_navigation">Nawigacja &amp; interfejs systemowy</string>
-    <string name="settings_category_navigation_desc">Nawigacja gestami/przyciskami, kafelki Szybkich ustawień, ikony paska stanu i gesty</string>
-    <string name="settings_category_lockscreen_notifications">Ekran blokady &amp; powiadomienia</string>
-    <string name="settings_category_lockscreen_notifications_desc">Czas blokady, widoczność na ekranie blokady, kropki, dymki i historia powiadomień</string>
-    <string name="settings_category_network">Sieć &amp; łączność</string>
-    <string name="settings_category_network_desc">Prywatny DNS, captive portal, skanowanie Wi-Fi/BLE i domyślne ustawienia roamingu</string>
-    <string name="settings_category_date_time_input">Data, czas &amp; wprowadzanie</string>
-    <string name="settings_category_date_time_input_desc">Tryb 24-godzinny, automatyczny czas/strefa, sprawdzanie pisowni i prędkość wskaźnika</string>
-    <string name="settings_category_accessibility">Dostępność</string>
-    <string name="settings_category_accessibility_desc">Wysoki kontrast, korekcja kolorów, dodatkowe przyciemnienie, napisy, dźwięk mono i opóźnienia</string>
-    <string name="settings_category_developer">Opcje programisty</string>
-    <string name="settings_category_developer_desc">Skale animacji, nie wygaszaj ekranu, pokazywanie dotknięć i przełączniki wielu okien</string>
-    <string name="settings_category_lineage_extras">Dodatki LineageOS</string>
-    <string name="settings_category_lineage_extras_desc">Zegar/bateria na pasku stanu, monitor ruchu sieciowego, przyciski, LiveDisplay i sterowanie ładowaniem</string>
     <string name="error_privileged_access_required">Wymagany dostęp root lub Shizuku.</string>
     <string name="summary_privileged_access_required">Wymagany dostęp root lub Shizuku</string>
     <string name="dialog_missing_permissions_title">Brakujące uprawnienia</string>
@@ -193,10 +183,6 @@
     <string name="action_skip_and_run">Pomiń &amp; uruchom</string>
     <string name="action_skip_and_restore">Pomiń &amp; przywróć</string>
     <string name="permission_reason_all_files_access">Wymagany dostęp do wszystkich plików</string>
-    <string name="error_android_settings_none_selected">Wybierz co najmniej jedną kategorię ustawień systemu Android do kopii zapasowej.</string>
-    <string name="summary_android_settings_none_selected">Nie wybrano kategorii ustawień</string>
-    <string name="restore_error_android_settings_none_selected">Wybierz co najmniej jedną kategorię ustawień systemu Android do przywrócenia.</string>
-    <string name="restore_summary_android_settings_none_selected">Nie wybrano kategorii ustawień</string>
     <string name="restore_failure_android_settings">Ustawienia Androida: Nie udało się przywrócić %1$d ustawienia (-ń).</string>
     <string name="restore_failure_android_settings_missing">Ustawienia Androida: Nie znaleziono danych kopii zapasowej w tym snapshocie.</string>
     <string name="restore_failure_wifi_networks">Sieci Wi-Fi: Nie udało się przywrócić %1$d sieci.</string>
@@ -261,6 +247,10 @@
     <string name="custom_directories_section_include">Zawiera</string>
     <string name="custom_directories_section_exclude">Wyklucz</string>
     <string name="custom_directories_exclude_description">Wybierz podfoldery lub pliki do wykluczenia z kopii zapasowej.</string>
+    <string name="backup_app_excluded_count">{NUM, plural, one {%1$d wykluczony} few {%1$d wykluczone} many {%1$d wykluczonych} other {%1$d wykluczonych}}</string>
+    <string name="backup_app_exclusions_title">Wykluczone pliki i &amp; foldery</string>
+    <string name="backup_app_exclusions_desc">Pomiń określone pliki lub foldery w danych tej aplikacji, takie jak pobrane media.</string>
+    <string name="app_exclusion_outside_app_roots">Ścieżka musi znajdować się w folderach danych tej aplikacji.</string>
     <string name="action_exclude_subfolder">Wyklucz podfolder…</string>
     <string name="warning_exclusion_conflict_header">Niektóre wykluczenia mogą wykluczyć pliki z kopii zapasowych aplikacji:</string>
     <string name="warning_exclusion_conflict_show_more">Pokaż %1$d więcej…</string>
@@ -709,6 +699,7 @@
     <string name="backup_error_no_files_selected_for_items">Nie znaleziono plików do zarchiwizowania dla wybranych elementów.</string>
     <string name="backup_error_command_failed_with_code">Polecenie restic zakończyło się błędem z kodem %1$d.</string>
     <string name="backup_warning_metadata_not_saved">Ostrzeżenie: Nie udało się lokalnie zapisać pliku z metadanymi backupu.</string>
+    <string name="backup_warning_android_settings_partial">Ostrzeżenie: Niektóre przestrzenie nazw ustawień systemu Android nie mogły zostać odczytane (%1$s).</string>
     <plurals name="backup_summary_success_items">
         <item quantity="one">Zarchiwizowano %1$d element.</item>
         <item quantity="few">Zarchiwizowano %1$d elementów.</item>
