@@ -79,7 +79,7 @@ import io.github.hddq.restoid.data.StoragePermissionState
 import io.github.hddq.restoid.ui.components.ExpressiveCallout
 import io.github.hddq.restoid.ui.components.FolderPickerSheet
 import io.github.hddq.restoid.ui.screens.settings.AccessModeCard
-import io.github.hddq.restoid.ui.screens.settings.AddRepositoryDialog
+import io.github.hddq.restoid.ui.screens.settings.RepositoryFormSheet
 import io.github.hddq.restoid.ui.screens.settings.PermissionsSectionsContent
 import io.github.hddq.restoid.ui.screens.settings.SftpServerTrustDialog
 import io.github.hddq.restoid.ui.screens.settings.dialogs.RcloneConfigDialog
@@ -219,7 +219,7 @@ fun WelcomeScreen(
     }
 
     if (addRepoUiState.showDialog) {
-        AddRepositoryDialog(
+        RepositoryFormSheet(
             uiState = addRepoUiState,
             hasRcloneConfig = hasRcloneConfig,
             rcloneRemotes = rcloneRemotes,
@@ -243,7 +243,7 @@ fun WelcomeScreen(
             onRestPasswordChange = { viewModel.onNewRepoRestPasswordChanged(it) },
             onEnvironmentVariablesChange = { viewModel.onNewRepoEnvironmentVariablesChanged(it) },
             onSavePasswordChange = { viewModel.onSavePasswordChanged(it) },
-            onConfirm = { viewModel.addRepository() },
+            onConfirm = { viewModel.saveRepository() },
             onSelectPath = { showRepoFolderPicker = true },
             hasStorageAccess = hasStorageAccess
         )

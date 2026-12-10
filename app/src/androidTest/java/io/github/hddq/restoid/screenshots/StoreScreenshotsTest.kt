@@ -56,7 +56,7 @@ import io.github.hddq.restoid.ui.schedules.AddEditScheduleContent
 import io.github.hddq.restoid.ui.screens.HomeScreen
 import io.github.hddq.restoid.ui.screens.SnapshotDetailsContent
 import io.github.hddq.restoid.ui.screens.settings.AboutSettings
-import io.github.hddq.restoid.ui.screens.settings.AddRepositoryDialog
+import io.github.hddq.restoid.ui.screens.settings.RepositoryFormSheet
 import io.github.hddq.restoid.ui.screens.settings.DependencySettingsContent
 import io.github.hddq.restoid.ui.screens.settings.OptionsSettingsContent
 import io.github.hddq.restoid.ui.screens.settings.RepositorySettingsContent
@@ -473,7 +473,7 @@ class StoreScreenshotsTest {
             }
 
             if (showAddRepositoryDialog) {
-                AddRepositoryDialog(
+                RepositoryFormSheet(
                     uiState = ScreenshotFixtures.addRepoDialogState(),
                     hasRcloneConfig = true,
                     rcloneRemotes = listOf("nextcloud", "b2"),

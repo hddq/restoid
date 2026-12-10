@@ -20,7 +20,8 @@ object SftpRepositorySpec {
     data class Parsed(
         val host: String,
         val port: String,
-        val user: String
+        val user: String,
+        val path: String = ""
     )
 
     sealed interface Result {
@@ -81,7 +82,8 @@ object SftpRepositorySpec {
                         ?: return null
                     portNum.toString()
                 }
-                Parsed(host = host, port = port, user = user)
+                val decodedPath = percentDecode(withoutScheme.substring(slashIndex + 1)) ?: return null
+                Parsed(host = host, port = port, user = user, path = decodedPath)
             }
             trimmed.startsWith("sftp:") -> {
                 val withoutScheme = trimmed.removePrefix("sftp:")
@@ -95,7 +97,8 @@ object SftpRepositorySpec {
                     else -> "${parts[0]}@${parts[1]}" to parts.drop(2).joinToString("@")
                 }
                 if (host.isBlank()) return null
-                Parsed(host = host, port = DEFAULT_PORT.toString(), user = user)
+                val path = withoutScheme.substring(colonIndex + 1)
+                Parsed(host = host, port = DEFAULT_PORT.toString(), user = user, path = path)
             }
             else -> null
         }
