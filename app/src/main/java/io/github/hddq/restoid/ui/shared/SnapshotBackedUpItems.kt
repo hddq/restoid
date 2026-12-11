@@ -3,6 +3,7 @@ package io.github.hddq.restoid.ui.shared
 import android.content.Context
 import io.github.hddq.restoid.R
 import io.github.hddq.restoid.model.AppMetadata
+import io.github.hddq.restoid.util.ApkSnapshotPaths
 
 internal enum class SnapshotPathItemType {
     APK,
@@ -23,6 +24,9 @@ internal fun indexSnapshotPathsByPackage(paths: List<String>): Map<String, Set<S
 }
 
 private fun classifySnapshotRootPath(path: String): Pair<String, SnapshotPathItemType>? {
+    ApkSnapshotPaths.extractPackageFromStagedSnapshotPath(path)?.let {
+        return it to SnapshotPathItemType.APK
+    }
     return when {
         path.startsWith("/data/app/") -> {
             extractApkPackageName(path)?.let { it to SnapshotPathItemType.APK }
