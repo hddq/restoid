@@ -15,12 +15,15 @@ import io.github.hddq.restoid.model.BackupDetail
 import io.github.hddq.restoid.model.BackupTag
 import io.github.hddq.restoid.model.RestoidMetadata
 import io.github.hddq.restoid.ui.shared.AppSortOrder
+import io.github.hddq.restoid.ui.shared.SnapshotBackedUpItemsResolver
 import io.github.hddq.restoid.ui.shared.sortBackupDetails
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 sealed class ForgetResult {
     object Idle : ForgetResult()
@@ -148,13 +151,20 @@ class SnapshotDetailsViewModel(
 
                     _metadata.value = loadedMetadata
 
-                    val result = resticRepository.getSnapshots(repoPath, password, executionEnvironment, resticOptions)
-                    result.onSuccess { snapshots ->
-                        val foundSnapshot = snapshots.find { it.id.startsWith(snapshotId) }
-                        _snapshot.value = foundSnapshot
-                        foundSnapshot?.let { processSnapshot(it, loadedMetadata) }
-                    }.onFailure {
-                        _error.value = it.message
+                    val cachedSnapshot = resticRepository.getSnapshotsForRepo(repoPath)
+                        ?.find { it.id.startsWith(snapshotId) }
+                    if (cachedSnapshot != null) {
+                        _snapshot.value = cachedSnapshot
+                        processSnapshot(cachedSnapshot, loadedMetadata)
+                    } else {
+                        val result = resticRepository.getSnapshots(repoPath, password, executionEnvironment, resticOptions)
+                        result.onSuccess { snapshots ->
+                            val foundSnapshot = snapshots.find { it.id.startsWith(snapshotId) }
+                            _snapshot.value = foundSnapshot
+                            foundSnapshot?.let { processSnapshot(it, loadedMetadata) }
+                        }.onFailure {
+                            _error.value = it.message
+                        }
                     }
                 } else {
                     _error.value = application.getString(R.string.error_repository_password_or_id_not_found)
@@ -177,41 +187,40 @@ class SnapshotDetailsViewModel(
         }
 
         val appInfos = appInfoRepository.getAppInfoForPackages(packageNames)
-        val appInfoMap = appInfos.associateBy { it.packageName }
+        val sortOrder = _sortOrder.value
+        val sortedDetails = withContext(Dispatchers.Default) {
+            val appInfoMap = appInfos.associateBy { it.packageName }
+            val itemsResolver = SnapshotBackedUpItemsResolver(application, snapshot.paths)
 
-        val details = appMetadataMap.map { (packageName, appMeta) ->
-            val appInfo = appInfoMap[packageName]
-            val items = findBackedUpItems(
-                snapshot = snapshot,
-                pkg = packageName,
-                hasPermissionBackup = appMeta.grantedRuntimePermissions.isNotEmpty(),
-                hasSpecialAccessBackup = appMeta.hasSpecialAccessBackup(),
-                hasAccessibilityBackup = appMeta.hasAccessibilityBackup(),
-                hasSsaidBackup = appMeta.hasSsaidBackup()
-            )
+            val details = appMetadataMap.map { (packageName, appMeta) ->
+                val appInfo = appInfoMap[packageName]
+                val items = itemsResolver.resolve(packageName, appMeta)
 
-            val isInstalled = appInfo != null
-            val isDowngrade = if (isInstalled) {
-                appMeta.versionCode < appInfo.versionCode
-            } else {
-                false
+                val isInstalled = appInfo != null
+                val isDowngrade = if (isInstalled) {
+                    appMeta.versionCode < appInfo.versionCode
+                } else {
+                    false
+                }
+
+                val finalAppInfo = appInfo ?: AppInfo(
+                    name = appMeta.appName ?: packageName,
+                    packageName = packageName,
+                    versionName = appMeta.versionName,
+                    versionCode = appMeta.versionCode,
+                    icon = application.packageManager.defaultActivityIcon,
+                    apkPaths = emptyList(),
+                    isSelected = true,
+                    firstInstallTime = 0L
+                )
+
+                BackupDetail(finalAppInfo, items, appMeta.versionName, appMeta.versionCode, appMeta.size, isDowngrade, isInstalled, appMeta.detailedSizes)
             }
 
-            val finalAppInfo = appInfo ?: AppInfo(
-                name = appMeta.appName ?: packageName,
-                packageName = packageName,
-                versionName = appMeta.versionName,
-                versionCode = appMeta.versionCode,
-                icon = application.packageManager.defaultActivityIcon,
-                apkPaths = emptyList(),
-                isSelected = true,
-                firstInstallTime = 0L
-            )
-
-            BackupDetail(finalAppInfo, items, appMeta.versionName, appMeta.versionCode, appMeta.size, isDowngrade, isInstalled, appMeta.detailedSizes)
+            sortBackupDetails(details, sortOrder)
         }
 
-        _backupDetails.value = sortBackupDetails(details, _sortOrder.value)
+        _backupDetails.value = sortedDetails
     }
 
     fun setSortOrder(order: AppSortOrder) {
@@ -219,40 +228,6 @@ class SnapshotDetailsViewModel(
 
         _sortOrder.value = order
         _backupDetails.update { details -> sortBackupDetails(details, order) }
-    }
-
-    private fun findBackedUpItems(
-        snapshot: SnapshotInfo,
-        pkg: String,
-        hasPermissionBackup: Boolean,
-        hasSpecialAccessBackup: Boolean,
-        hasAccessibilityBackup: Boolean,
-        hasSsaidBackup: Boolean
-    ): List<String> {
-        val items = mutableListOf<String>()
-        snapshot.paths.forEach { path ->
-            when {
-                (path.startsWith("/data/app/") && path.contains("/${pkg}-")) -> if (!items.contains(application.getString(R.string.backup_type_apk))) items.add(application.getString(R.string.backup_type_apk))
-                path == "/data/data/$pkg" || path.matches(Regex("^/data/user/\\d+/${Regex.escape(pkg)}$")) -> if (!items.contains(application.getString(R.string.backup_type_data))) items.add(application.getString(R.string.backup_type_data))
-                path.matches(Regex("^/data/user_de/\\d+/${Regex.escape(pkg)}$")) -> if (!items.contains(application.getString(R.string.backup_type_device_protected_data))) items.add(application.getString(R.string.backup_type_device_protected_data))
-                path.matches(Regex("^/storage/emulated/\\d+/Android/data/${Regex.escape(pkg)}$")) -> if (!items.contains(application.getString(R.string.backup_type_external_data))) items.add(application.getString(R.string.backup_type_external_data))
-                path.matches(Regex("^/storage/emulated/\\d+/Android/obb/${Regex.escape(pkg)}$")) -> if (!items.contains(application.getString(R.string.backup_item_obb))) items.add(application.getString(R.string.backup_item_obb))
-                path.matches(Regex("^/storage/emulated/\\d+/Android/media/${Regex.escape(pkg)}$")) -> if (!items.contains(application.getString(R.string.backup_item_media))) items.add(application.getString(R.string.backup_item_media))
-            }
-        }
-        if (hasPermissionBackup && !items.contains(application.getString(R.string.backup_item_permissions))) {
-            items.add(application.getString(R.string.backup_item_permissions))
-        }
-        if (hasSpecialAccessBackup && !items.contains(application.getString(R.string.backup_item_special_access))) {
-            items.add(application.getString(R.string.backup_item_special_access))
-        }
-        if (hasAccessibilityBackup && !items.contains(application.getString(R.string.backup_item_accessibility))) {
-            items.add(application.getString(R.string.backup_item_accessibility))
-        }
-        if (hasSsaidBackup && !items.contains(application.getString(R.string.backup_item_ssaid))) {
-            items.add(application.getString(R.string.backup_item_ssaid))
-        }
-        return if (items.isNotEmpty()) items else listOf(application.getString(R.string.backup_item_unknown))
     }
 
 
