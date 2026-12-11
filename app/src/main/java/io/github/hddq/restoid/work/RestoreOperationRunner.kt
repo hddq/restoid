@@ -24,6 +24,7 @@ import io.github.hddq.restoid.data.SpecialPermissionsManager
 import io.github.hddq.restoid.data.SsaidManager
 import io.github.hddq.restoid.data.WifiNetworksBackupRepository
 import io.github.hddq.restoid.ui.shared.OperationProgress
+import io.github.hddq.restoid.util.ApkSnapshotPaths
 import io.github.hddq.restoid.util.DeviceUtils
 import io.github.hddq.restoid.util.ResticOutputParser
 import io.github.hddq.restoid.util.buildCustomDirectoryRestoreCommand
@@ -310,7 +311,9 @@ class RestoreOperationRunner(
 
                     if (appRestoreTypes.apk) {
                         throwIfCancelled()
-                        val originalApkPath = pathsToRestore.find { it.startsWith("/data/app/") && it.contains("/$packageName-") }
+                        val originalApkPath = pathsToRestore.find {
+                            ApkSnapshotPaths.isApkSnapshotPath(it, packageName)
+                        }
                         val restoredContentDir = originalApkPath?.let { File(tempRestoreDir, it.drop(1)) }
                         val apkFiles = restoredContentDir?.walk()?.filter { it.isFile && it.extension == "apk" }?.toList() ?: emptyList()
 
@@ -831,7 +834,7 @@ class RestoreOperationRunner(
             val types = appRestoreTypes[pkg] ?: defaultTypes
 
             fun addApkPathIfExists() {
-                snapshot.paths.find { it.startsWith("/data/app/") && it.contains("/$pkg-") }?.let { paths.add(it) }
+                ApkSnapshotPaths.resolveRestoreIncludePath(snapshot.paths, pkg)?.let { paths.add(it) }
             }
 
             fun addDataPaths() {

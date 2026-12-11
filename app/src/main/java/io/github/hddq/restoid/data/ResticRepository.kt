@@ -6,6 +6,7 @@ import com.topjohnwu.superuser.CallbackList
 import com.topjohnwu.superuser.Shell
 import io.github.hddq.restoid.R
 import io.github.hddq.restoid.model.ResticConfig
+import io.github.hddq.restoid.util.ApkSnapshotPaths
 import io.github.hddq.restoid.util.buildResticCommand
 import io.github.hddq.restoid.util.isValidEnvironmentVariableName
 import io.github.hddq.restoid.util.isValidResticOptionName
@@ -410,6 +411,9 @@ class ResticRepository(
                         else -> null
                     }
                 } else null
+            }
+            path.startsWith("/${ApkSnapshotPaths.APKS_DIR_NAME}/") -> {
+                ApkSnapshotPaths.extractPackageFromSnapshotTreePath(path)?.let { it to "apk" }
             }
             path.startsWith("/data/app/") -> {
                 for ((prefixWithSlash, pkg) in apkPrefixToPkg) {

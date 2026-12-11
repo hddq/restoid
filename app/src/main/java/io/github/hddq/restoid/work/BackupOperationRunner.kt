@@ -36,6 +36,7 @@ import io.github.hddq.restoid.model.HealthConnectBackupMetadata
 import io.github.hddq.restoid.model.MessagesBackupMetadata
 import io.github.hddq.restoid.model.WifiNetworksBackupMetadata
 import io.github.hddq.restoid.ui.shared.OperationProgress
+import io.github.hddq.restoid.util.ApkSnapshotPaths
 import io.github.hddq.restoid.util.DeviceUtils
 import io.github.hddq.restoid.util.ResticOutputParser
 import io.github.hddq.restoid.util.buildResticCommand
@@ -193,29 +194,60 @@ class BackupOperationRunner(
             emitStageProgress(stage2Title, 0f, (currentStage - 1f) / totalStages, false)
             throwIfCancelled()
 
+            val existingPathSet = pathsToBackup.toSet()
+            val apkPathsByPackage = linkedMapOf<String, List<String>>()
+            selectedApps.forEach { app ->
+                val effectiveTypes = request.appBackupTypes[app.packageName] ?: request.backupTypes
+                if (effectiveTypes.apk) {
+                    val existingApks = app.apkPaths.distinct().filter { it in existingPathSet }
+                    if (existingApks.isNotEmpty()) {
+                        apkPathsByPackage[app.packageName] = existingApks
+                    }
+                }
+            }
+            val (apkDirSymlinks, apkSourceToRelativePath) =
+                ApkSnapshotPaths.buildStagedApkRelativePaths(apkPathsByPackage)
+
             val mediaRwRegex = Regex("^/mnt/media_rw/([A-Fa-f0-9-]+)(?:/(.*))?$")
-            val effectivePathsToBackup = if (!Shell.getShell().isRoot && pathsToBackup.any { mediaRwRegex.matches(it) }) {
-                val root = File(context.cacheDir, "restic-staging")
+            val needsMediaRwStaging = !Shell.getShell().isRoot && pathsToBackup.any { mediaRwRegex.matches(it) }
+            val needsApkStaging = apkSourceToRelativePath.isNotEmpty()
+            val effectivePathsToBackup = if (needsMediaRwStaging || needsApkStaging) {
+                val root = File(context.cacheDir, ApkSnapshotPaths.STAGING_DIR_NAME)
                 Shell.cmd("rm -rf ${shellQuote(root.absolutePath)}").exec()
-                val mediaRwDir = File(root, "mnt/media_rw").also { it.mkdirs() }
+                root.mkdirs()
                 stagingRoot = root
+
+                apkDirSymlinks.forEach { (relativeLinkPath, targetDir) ->
+                    val linkFile = File(root, relativeLinkPath)
+                    linkFile.parentFile?.mkdirs()
+                    android.system.Os.symlink(targetDir, linkFile.absolutePath)
+                }
+
+                val mediaRwDir = if (needsMediaRwStaging) File(root, "mnt/media_rw").also { it.mkdirs() } else null
                 val linkedUuids = mutableSetOf<String>()
                 pathsToBackup.distinct().flatMap { path ->
-                    val match = mediaRwRegex.matchEntire(path)
-                    if (match != null) {
-                        val uuid = match.groupValues[1]
-                        val subPath = match.groupValues[2].trim('/')
-                        if (linkedUuids.add(uuid)) {
-                            val linkTarget = "/mnt/media_rw/$uuid"
-                            val linkFile = File(mediaRwDir, uuid)
-                            android.system.Os.symlink(linkTarget, linkFile.absolutePath)
-                        }
-                        if (subPath.isNotEmpty()) {
-                            listOf("mnt/media_rw/$uuid/$subPath")
+                    val stagedApkPath = apkSourceToRelativePath[path]
+                    if (stagedApkPath != null) {
+                        listOf(stagedApkPath)
+                    } else if (needsMediaRwStaging) {
+                        val match = mediaRwRegex.matchEntire(path)
+                        if (match != null) {
+                            val uuid = match.groupValues[1]
+                            val subPath = match.groupValues[2].trim('/')
+                            if (linkedUuids.add(uuid)) {
+                                val linkTarget = "/mnt/media_rw/$uuid"
+                                val linkFile = File(mediaRwDir!!, uuid)
+                                android.system.Os.symlink(linkTarget, linkFile.absolutePath)
+                            }
+                            if (subPath.isNotEmpty()) {
+                                listOf("mnt/media_rw/$uuid/$subPath")
+                            } else {
+                                val entries = File("/mnt/media_rw/$uuid").list()
+                                    ?: throw IllegalStateException("Failed to read directory contents of /mnt/media_rw/$uuid")
+                                entries.map { entry -> "mnt/media_rw/$uuid/$entry" }
+                            }
                         } else {
-                            val entries = File("/mnt/media_rw/$uuid").list()
-                                ?: throw IllegalStateException("Failed to read directory contents of /mnt/media_rw/$uuid")
-                            entries.map { entry -> "mnt/media_rw/$uuid/$entry" }
+                            listOf(path)
                         }
                     } else {
                         listOf(path)
@@ -232,7 +264,7 @@ class BackupOperationRunner(
 
             val tags = (listOf("restoid", "backup") + BackupTagRules.sanitizeBackupTags(request.backupTags)).distinct()
             val tagFlags = tags.joinToString(" ") { "--tag ${shellQuote(it)}" }
-            val effectiveExcludePatterns = if (stagingRoot != null) {
+            val effectiveExcludePatterns = if (needsMediaRwStaging) {
                 excludePatterns.flatMap { pattern ->
                     val match = mediaRwRegex.matchEntire(pattern)
                     if (match != null) {
@@ -858,9 +890,7 @@ internal fun filterActiveAppExclusions(
 fun generateFilePathsForApp(app: AppInfo, backupTypes: BackupTypeSelection, currentUserId: Int): List<String> {
     return mutableListOf<String>().apply {
         if (backupTypes.apk) {
-            app.apkPaths.firstOrNull()?.let { path ->
-                File(path).parentFile?.absolutePath?.let { add(it) }
-            }
+            addAll(app.apkPaths.distinct())
         }
         if (backupTypes.data) add("/data/user/$currentUserId/${app.packageName}")
         if (backupTypes.deviceProtectedData) add("/data/user_de/$currentUserId/${app.packageName}")
