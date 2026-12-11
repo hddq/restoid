@@ -24,6 +24,19 @@ class RootRepositoryTest {
     }
 
     @Test
+    fun onShellCreated_updatesAndPersistsOnlyOnChange() {
+        val saved = mutableListOf<Boolean>()
+        val repo = RootRepository(loadPersistedHasRoot = { false }, savePersistedHasRoot = { saved += it })
+
+        repo.onShellCreated(true)
+        repo.onShellCreated(true)
+        repo.onShellCreated(false)
+
+        assertFalse(repo.hasRoot.value)
+        assertEquals(listOf(true, false), saved)
+    }
+
+    @Test
     fun checkRootAccess_updatesAndPersistsGrantedAndDenied() = runTest {
         var persisted = false
         var probeResult = true

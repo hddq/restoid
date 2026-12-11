@@ -1,6 +1,7 @@
 package io.github.hddq.restoid
 
 import android.app.Application
+import android.content.Context
 import io.github.hddq.restoid.data.*
 import io.github.hddq.restoid.updater.AppUpdateManager
 import io.github.hddq.restoid.updater.AppUpdateProvider
@@ -67,7 +68,9 @@ class RestoidApplication : Application() {
         Shell.enableVerboseLogging = BuildConfig.DEBUG
         
         com.topjohnwu.superuser.Shell.setDefaultBuilder(
-            com.topjohnwu.superuser.Shell.Builder.create().setFlags(com.topjohnwu.superuser.Shell.FLAG_MOUNT_MASTER)
+            com.topjohnwu.superuser.Shell.Builder.create()
+                .setFlags(com.topjohnwu.superuser.Shell.FLAG_MOUNT_MASTER)
+                .setInitializers(RootStateShellInitializer::class.java)
         )
 
         // Initialize specialized components
@@ -134,5 +137,17 @@ class RestoidApplication : Application() {
         applicationScope.launch(Dispatchers.IO) {
             operationWorkRepository.reconcileStateWithWorkManager()
         }
+    }
+
+    internal fun onShellCreated(isRoot: Boolean) {
+        if (::rootRepository.isInitialized) rootRepository.onShellCreated(isRoot)
+    }
+}
+
+/** Instantiated by libsu for every new shell; keeps [RootRepository.hasRoot] in sync without extra su requests. */
+class RootStateShellInitializer : Shell.Initializer() {
+    override fun onInit(context: Context, shell: Shell): Boolean {
+        (context.applicationContext as? RestoidApplication)?.onShellCreated(shell.isRoot)
+        return true
     }
 }

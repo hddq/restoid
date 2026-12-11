@@ -294,9 +294,6 @@ class HomeViewModel(
         viewModelScope.launch {
             repositoriesRepository.loadRepositories()
             resticBinaryManager.checkResticStatus()
-            if (!storagePermissionRepository.hasStoragePermission()) {
-                rootRepository.checkRootAccess()
-            }
         }
 
         viewModelScope.launch {
@@ -1062,7 +1059,6 @@ class HomeViewModel(
 
     private suspend fun hasLocalRepositoryAccess(): Boolean {
         if (storagePermissionRepository.hasStoragePermission()) return true
-        rootRepository.checkRootAccess()
         return rootRepository.hasRoot.value
     }
 

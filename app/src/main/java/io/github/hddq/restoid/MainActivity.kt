@@ -112,6 +112,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
@@ -226,6 +227,10 @@ class MainActivity : FragmentActivity() {
         super.onStart()
 
         val app = applicationContext as RestoidApplication
+        // Root granted in the root manager is only seen by a new shell; retry while denied (no su prompt on unrooted devices).
+        if (!app.rootRepository.hasRoot.value) {
+            lifecycleScope.launch { app.rootRepository.checkRootAccess() }
+        }
         if (!app.preferencesRepository.loadRequireAppUnlock()) {
             backgroundedAtElapsedRealtimeMs = null
             return
