@@ -53,6 +53,26 @@ class ResticRepositoryForgetCommandTest {
     }
 
     @Test
+    fun buildForgetCommand_keepYearly_includesKeepYearlyFlag() {
+        val repository = createRepository()
+
+        val result = repository.buildForgetCommand(
+            keepLast = 0,
+            keepDaily = 0,
+            keepWeekly = 0,
+            keepMonthly = 0,
+            keepYearly = 3,
+            forgetAllHosts = true
+        )
+
+        assertTrue(result.isSuccess)
+        assertEquals(
+            "forget --keep-yearly 3 --group-by host,tags --tag 'restoid,backup'",
+            result.getOrNull()
+        )
+    }
+
+    @Test
     fun buildForgetCommand_selectedHosts_quotesAndDeduplicatesHosts() {
         val repository = createRepository()
 

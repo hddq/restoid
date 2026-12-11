@@ -10,6 +10,7 @@ data class MaintenanceConfig(
     val keepDaily: Int = 7,
     val keepWeekly: Int = 4,
     val keepMonthly: Int = 6,
+    val keepYearly: Int = 0,
     val forgetAllHosts: Boolean = false,
     val forgetHosts: List<String> = emptyList(),
     val forgetTags: List<String> = emptyList(),

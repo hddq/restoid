@@ -415,6 +415,7 @@ fun TaskConfigEditorState.toRunTasksConfig(): RunTasksConfig {
         keepDaily = maintenance.keepDaily,
         keepWeekly = maintenance.keepWeekly,
         keepMonthly = maintenance.keepMonthly,
+        keepYearly = maintenance.keepYearly,
         forgetAllHosts = maintenance.forgetAllHosts,
         forgetHosts = if (maintenance.forgetAllHosts) emptyList() else normalizeForgetHosts(maintenance.forgetHosts),
         forgetTags = BackupTagRules.sanitizeBackupTags(maintenance.forgetTags),
@@ -513,6 +514,7 @@ fun TaskConfigEditorState.withAppliedRunTasksConfig(
             keepDaily = config.keepDaily,
             keepWeekly = config.keepWeekly,
             keepMonthly = config.keepMonthly,
+            keepYearly = config.keepYearly,
             forgetAllHosts = config.forgetAllHosts,
             forgetHosts = normalizedHosts,
             forgetTags = BackupTagRules.sanitizeBackupTags(config.forgetTags),
@@ -1141,6 +1143,10 @@ class TaskConfigEditorController(
         clearForgetDryRun()
         mutateConfig { it.copy(maintenance = it.maintenance.copy(keepMonthly = value)) }
     }
+    fun setKeepYearly(value: Int) {
+        clearForgetDryRun()
+        mutateConfig { it.copy(maintenance = it.maintenance.copy(keepYearly = value)) }
+    }
 
     fun toggleAllForgetHosts() {
         clearForgetDryRun()
@@ -1195,7 +1201,8 @@ class TaskConfigEditorController(
         if (maintenance.keepLast <= 0 &&
             maintenance.keepDaily <= 0 &&
             maintenance.keepWeekly <= 0 &&
-            maintenance.keepMonthly <= 0
+            maintenance.keepMonthly <= 0 &&
+            maintenance.keepYearly <= 0
         ) {
             updateState {
                 it.copy(
@@ -1269,6 +1276,7 @@ class TaskConfigEditorController(
                     keepDaily = maintenance.keepDaily,
                     keepWeekly = maintenance.keepWeekly,
                     keepMonthly = maintenance.keepMonthly,
+                    keepYearly = maintenance.keepYearly,
                     forgetAllHosts = maintenance.forgetAllHosts,
                     forgetHosts = maintenance.forgetHosts,
                     forgetTags = maintenance.forgetTags,
