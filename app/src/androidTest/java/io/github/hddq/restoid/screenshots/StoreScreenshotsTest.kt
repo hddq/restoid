@@ -17,6 +17,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.HelpOutline
+import androidx.compose.material.icons.automirrored.outlined.Label
 import androidx.compose.material.icons.automirrored.outlined.ReceiptLong
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.BookmarkAdd
@@ -62,7 +63,9 @@ import io.github.hddq.restoid.ui.screens.settings.OptionsSettingsContent
 import io.github.hddq.restoid.ui.screens.settings.RepositorySettingsContent
 import io.github.hddq.restoid.ui.screens.settings.SystemSettingsCard
 import io.github.hddq.restoid.ui.components.AppSortMenuButton
+import io.github.hddq.restoid.ui.components.BackupAppFilterMenuButton
 import io.github.hddq.restoid.ui.shared.AppSortOrder
+import io.github.hddq.restoid.ui.shared.BackupAppFilter
 import io.github.hddq.restoid.ui.shared.BackupConfigScreen
 import io.github.hddq.restoid.ui.shared.BackupTypes
 import io.github.hddq.restoid.ui.shared.ProgressScreenContent
@@ -189,6 +192,12 @@ class StoreScreenshotsTest {
                     )
                     IconButton(onClick = {}) {
                         Icon(
+                            imageVector = Icons.AutoMirrored.Outlined.Label,
+                            contentDescription = stringResource(R.string.cd_edit_snapshot_tags)
+                        )
+                    }
+                    IconButton(onClick = {}) {
+                        Icon(
                             Icons.Outlined.Delete,
                             contentDescription = stringResource(R.string.cd_forget_snapshot),
                             tint = MaterialTheme.colorScheme.error
@@ -266,6 +275,12 @@ class StoreScreenshotsTest {
                 isTopLevel = false,
                 onBack = {},
                 actions = {
+                    BackupAppFilterMenuButton(
+                        filter = BackupAppFilter(),
+                        onToggleSelectionFilter = {},
+                        onToggleCustomSettingsOnly = {},
+                        onClearFilter = {}
+                    )
                     AppSortMenuButton(
                         sortOrder = AppSortOrder.NAME_ASCENDING,
                         onSortOrderChange = {},
