@@ -114,6 +114,7 @@ import io.github.hddq.restoid.model.MessagesBackupMetadata
 import io.github.hddq.restoid.model.HealthConnectBackupMetadata
 import io.github.hddq.restoid.model.ContactsBackupMetadata
 import io.github.hddq.restoid.ui.components.AppSortMenuButton
+import io.github.hddq.restoid.ui.shared.AppSortOrder
 import io.github.hddq.restoid.ui.components.BackupTagPickerSheet
 import io.github.hddq.restoid.ui.components.ExpressiveLabel
 import io.github.hddq.restoid.ui.components.ExpressiveSectionHeader
@@ -173,41 +174,23 @@ fun SnapshotDetailsScreen(
     val currentSortOrder by rememberUpdatedState(sortOrder)
     DisposableEffect(snapshotId, hasSnapshot, isForgetting, isUpdatingTags, hasBackedUpApps, viewModel) {
         appBarActions.value = {
-            if (hasBackedUpApps) {
-                AppSortMenuButton(
-                    sortOrder = currentSortOrder,
-                    onSortOrderChange = viewModel::setSortOrder
-                )
-            }
-            if (hasSnapshot) {
-                IconButton(
-                    onClick = {
+            SnapshotDetailsTopBarActions(
+                sortOrder = if (hasBackedUpApps) currentSortOrder else null,
+                onSortOrderChange = viewModel::setSortOrder,
+                onEditTags = if (hasSnapshot) {
+                    {
                         currentSnapshot?.let { snap ->
                             draftTags = BackupTagRules.filterUserTags(snap.tags)
                             viewModel.clearUpdateTagsError()
                             showTagPickerSheet = true
                         }
-                    },
-                    shapes = IconButtonDefaults.shapes(),
-                    enabled = !isForgetting && !isUpdatingTags
-                ) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Outlined.Label,
-                        contentDescription = stringResource(R.string.cd_edit_snapshot_tags)
-                    )
-                }
-            }
-            IconButton(
-                onClick = { viewModel.onForgetSnapshot() },
-                shapes = IconButtonDefaults.shapes(),
+                    }
+                } else {
+                    null
+                },
+                onForget = viewModel::onForgetSnapshot,
                 enabled = !isForgetting && !isUpdatingTags
-            ) {
-                Icon(
-                    Icons.Outlined.Delete,
-                    contentDescription = stringResource(R.string.cd_forget_snapshot),
-                    tint = if (isForgetting || isUpdatingTags) MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f) else MaterialTheme.colorScheme.error
-                )
-            }
+            )
         }
         onDispose { appBarActions.value = null }
     }
@@ -306,6 +289,36 @@ fun SnapshotDetailsScreen(
         modifier = modifier,
         contentPadding = contentPadding
     )
+}
+
+/** Pass null [sortOrder] / [onEditTags] to hide the sort menu / tag editor button. */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+internal fun SnapshotDetailsTopBarActions(
+    sortOrder: AppSortOrder?,
+    onSortOrderChange: (AppSortOrder) -> Unit,
+    onEditTags: (() -> Unit)?,
+    onForget: () -> Unit,
+    enabled: Boolean = true
+) {
+    if (sortOrder != null) {
+        AppSortMenuButton(sortOrder = sortOrder, onSortOrderChange = onSortOrderChange)
+    }
+    if (onEditTags != null) {
+        IconButton(onClick = onEditTags, shapes = IconButtonDefaults.shapes(), enabled = enabled) {
+            Icon(
+                imageVector = Icons.AutoMirrored.Outlined.Label,
+                contentDescription = stringResource(R.string.cd_edit_snapshot_tags)
+            )
+        }
+    }
+    IconButton(onClick = onForget, shapes = IconButtonDefaults.shapes(), enabled = enabled) {
+        Icon(
+            Icons.Outlined.Delete,
+            contentDescription = stringResource(R.string.cd_forget_snapshot),
+            tint = if (enabled) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
+        )
+    }
 }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)

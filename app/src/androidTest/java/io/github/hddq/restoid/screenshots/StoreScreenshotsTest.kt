@@ -16,17 +16,12 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.HelpOutline
-import androidx.compose.material.icons.automirrored.outlined.ReceiptLong
 import androidx.compose.material.icons.outlined.Add
-import androidx.compose.material.icons.outlined.BookmarkAdd
 import androidx.compose.material.icons.outlined.Check
-import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.Restore
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -52,18 +47,23 @@ import io.github.hddq.restoid.Screen
 import io.github.hddq.restoid.data.ResticState
 import io.github.hddq.restoid.ui.presets.PresetsContent
 import io.github.hddq.restoid.ui.runtasks.RunTasksContent
+import io.github.hddq.restoid.ui.runtasks.RunTasksTopBarActions
 import io.github.hddq.restoid.ui.schedules.AddEditScheduleContent
+import io.github.hddq.restoid.ui.schedules.EditScheduleTopBarActions
 import io.github.hddq.restoid.ui.screens.HomeScreen
+import io.github.hddq.restoid.ui.screens.HomeTopBarActions
 import io.github.hddq.restoid.ui.screens.SnapshotDetailsContent
+import io.github.hddq.restoid.ui.screens.SnapshotDetailsTopBarActions
 import io.github.hddq.restoid.ui.screens.settings.AboutSettings
 import io.github.hddq.restoid.ui.screens.settings.RepositoryFormSheet
 import io.github.hddq.restoid.ui.screens.settings.DependencySettingsContent
 import io.github.hddq.restoid.ui.screens.settings.OptionsSettingsContent
 import io.github.hddq.restoid.ui.screens.settings.RepositorySettingsContent
 import io.github.hddq.restoid.ui.screens.settings.SystemSettingsCard
-import io.github.hddq.restoid.ui.components.AppSortMenuButton
 import io.github.hddq.restoid.ui.shared.AppSortOrder
+import io.github.hddq.restoid.ui.shared.BackupAppFilter
 import io.github.hddq.restoid.ui.shared.BackupConfigScreen
+import io.github.hddq.restoid.ui.shared.BackupConfigTopBarActions
 import io.github.hddq.restoid.ui.shared.BackupTypes
 import io.github.hddq.restoid.ui.shared.ProgressScreenContent
 import io.github.hddq.restoid.ui.theme.RestoidTheme
@@ -136,12 +136,7 @@ class StoreScreenshotsTest {
                 titleOverride = "Restoid",
                 isHome = true,
                 actions = {
-                    IconButton(onClick = {}) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Outlined.ReceiptLong,
-                            contentDescription = stringResource(R.string.screen_operation_logs)
-                        )
-                    }
+                    HomeTopBarActions(onOpenOperationLogs = {})
                 },
                 floatingActionButton = {
                     ExtendedFloatingActionButton(
@@ -183,17 +178,12 @@ class StoreScreenshotsTest {
                 isTopLevel = false,
                 onBack = {},
                 actions = {
-                    AppSortMenuButton(
+                    SnapshotDetailsTopBarActions(
                         sortOrder = AppSortOrder.SIZE_DESCENDING,
-                        onSortOrderChange = {}
+                        onSortOrderChange = {},
+                        onEditTags = {},
+                        onForget = {}
                     )
-                    IconButton(onClick = {}) {
-                        Icon(
-                            Icons.Outlined.Delete,
-                            contentDescription = stringResource(R.string.cd_forget_snapshot),
-                            tint = MaterialTheme.colorScheme.error
-                        )
-                    }
                 },
                 floatingActionButton = {
                     ExtendedFloatingActionButton(
@@ -225,18 +215,7 @@ class StoreScreenshotsTest {
                 isTopLevel = false,
                 onBack = {},
                 actions = {
-                    IconButton(onClick = {}) {
-                        Icon(
-                            imageVector = Icons.Outlined.BookmarkAdd,
-                            contentDescription = stringResource(R.string.action_save_as_preset)
-                        )
-                    }
-                    IconButton(onClick = {}) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Outlined.HelpOutline,
-                            contentDescription = stringResource(R.string.cd_help)
-                        )
-                    }
+                    RunTasksTopBarActions(onSaveAsPreset = {}, onShowHelp = {})
                 },
                 floatingActionButton = {
                     ExtendedFloatingActionButton(
@@ -266,10 +245,13 @@ class StoreScreenshotsTest {
                 isTopLevel = false,
                 onBack = {},
                 actions = {
-                    AppSortMenuButton(
+                    BackupConfigTopBarActions(
+                        filter = BackupAppFilter(),
+                        onToggleSelectionFilter = {},
+                        onToggleCustomSettingsOnly = {},
+                        onClearFilter = {},
                         sortOrder = AppSortOrder.NAME_ASCENDING,
-                        onSortOrderChange = {},
-                        showSizeSort = false
+                        onSortOrderChange = {}
                     )
                 }
             ) { contentPadding ->
@@ -354,20 +336,7 @@ class StoreScreenshotsTest {
                 isTopLevel = false,
                 onBack = {},
                 actions = {
-                    IconButton(onClick = {}) {
-                        Icon(
-                            Icons.Outlined.PlayArrow,
-                            contentDescription = stringResource(R.string.action_run_now),
-                            tint = MaterialTheme.colorScheme.primary
-                        )
-                    }
-                    IconButton(onClick = {}) {
-                        Icon(
-                            Icons.Outlined.Delete,
-                            contentDescription = stringResource(R.string.action_delete),
-                            tint = MaterialTheme.colorScheme.error
-                        )
-                    }
+                    EditScheduleTopBarActions(onRunNow = {}, onDelete = {})
                 },
                 floatingActionButton = {
                     ExtendedFloatingActionButton(

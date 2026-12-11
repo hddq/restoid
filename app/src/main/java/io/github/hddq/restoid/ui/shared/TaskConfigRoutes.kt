@@ -71,16 +71,14 @@ internal fun NavGraphBuilder.taskConfigRoutes(
         actions = { vm, editor ->
             val hasRoot by vm.hasRoot.collectAsStateWithLifecycle()
             if ((hasRoot || !requireRootForApps) && !editor.isLoadingApps && editor.apps.isNotEmpty()) {
-                BackupAppFilterMenuButton(
+                val controller = vm.editorController
+                BackupConfigTopBarActions(
                     filter = editor.appFilter,
-                    onToggleSelectionFilter = vm.editorController::toggleAppSelectionFilter,
-                    onToggleCustomSettingsOnly = vm.editorController::toggleCustomSettingsFilter,
-                    onClearFilter = vm.editorController::clearAppFilter
-                )
-                AppSortMenuButton(
+                    onToggleSelectionFilter = controller::toggleAppSelectionFilter,
+                    onToggleCustomSettingsOnly = controller::toggleCustomSettingsFilter,
+                    onClearFilter = controller::clearAppFilter,
                     sortOrder = editor.appSortOrder,
-                    onSortOrderChange = vm.editorController::setAppSortOrder,
-                    showSizeSort = false
+                    onSortOrderChange = controller::setAppSortOrder
                 )
             }
         }
@@ -237,4 +235,26 @@ internal fun NavGraphBuilder.taskConfigRoutes(
             contentPadding = contentPadding
         )
     }
+}
+
+@Composable
+internal fun BackupConfigTopBarActions(
+    filter: BackupAppFilter,
+    onToggleSelectionFilter: (BackupSelectionFilter) -> Unit,
+    onToggleCustomSettingsOnly: () -> Unit,
+    onClearFilter: () -> Unit,
+    sortOrder: AppSortOrder,
+    onSortOrderChange: (AppSortOrder) -> Unit
+) {
+    BackupAppFilterMenuButton(
+        filter = filter,
+        onToggleSelectionFilter = onToggleSelectionFilter,
+        onToggleCustomSettingsOnly = onToggleCustomSettingsOnly,
+        onClearFilter = onClearFilter
+    )
+    AppSortMenuButton(
+        sortOrder = sortOrder,
+        onSortOrderChange = onSortOrderChange,
+        showSizeSort = false
+    )
 }

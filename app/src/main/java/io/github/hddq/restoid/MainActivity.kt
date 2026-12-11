@@ -48,7 +48,6 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.MenuOpen
-import androidx.compose.material.icons.automirrored.outlined.ReceiptLong
 import androidx.compose.material.icons.filled.Bookmarks
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Schedule
@@ -149,6 +148,7 @@ import io.github.hddq.restoid.ui.schedules.SchedulesScreen
 import io.github.hddq.restoid.ui.schedules.SchedulesViewModel
 import io.github.hddq.restoid.ui.operation.OperationLogsViewModel
 import io.github.hddq.restoid.ui.screens.HomeScreen
+import io.github.hddq.restoid.ui.screens.HomeTopBarActions
 import io.github.hddq.restoid.ui.screens.LicensesScreen
 import io.github.hddq.restoid.ui.screens.OperationLogsScreen
 import io.github.hddq.restoid.ui.screens.OperationProgressScreen
@@ -696,21 +696,15 @@ class MainActivity : FragmentActivity() {
                                                     isExiting = isExiting,
                                                     onBack = { this@MainActivity.onBackPressedDispatcher.onBackPressed() },
                                                     actions = {
-                                                        IconButton(
-                                                            onClick = {
+                                                        HomeTopBarActions(
+                                                            onOpenOperationLogs = {
                                                                 navigateFromTab(Screen.Home) {
                                                                     navController.navigate(Screen.OperationLogs.route) {
                                                                         launchSingleTop = true
                                                                     }
                                                                 }
-                                                            },
-                                                            shapes = IconButtonDefaults.shapes()
-                                                        ) {
-                                                            Icon(
-                                                                imageVector = Icons.AutoMirrored.Outlined.ReceiptLong,
-                                                                contentDescription = stringResource(R.string.screen_operation_logs)
-                                                            )
-                                                        }
+                                                            }
+                                                        )
                                                     },
                                                     floatingActionButton = {
                                                         if (homeUiState.selectedSnapshotIds.isEmpty()) {

@@ -35,6 +35,7 @@ import androidx.compose.foundation.text.input.TextObfuscationMode
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Label
+import androidx.compose.material.icons.automirrored.outlined.ReceiptLong
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.outlined.CalendarMonth
@@ -173,6 +174,17 @@ private fun HomeCenteredStatus(
             iconTint = iconTint,
             titleColor = titleColor,
             action = action
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+internal fun HomeTopBarActions(onOpenOperationLogs: () -> Unit) {
+    IconButton(onClick = onOpenOperationLogs, shapes = IconButtonDefaults.shapes()) {
+        Icon(
+            imageVector = Icons.AutoMirrored.Outlined.ReceiptLong,
+            contentDescription = stringResource(R.string.screen_operation_logs)
         )
     }
 }
