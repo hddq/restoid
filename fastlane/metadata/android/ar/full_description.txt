@@ -1,55 +1,23 @@
-Restoid هو تطبيق نسخ احتياطي حديث يركز على الخصوصية لنظام أندرويد مدعوم بمحرك restic القوي والمفتوح المصدر. حافظ على سلامة تطبيقاتك، وبياناتك، وجهات اتصالك، وسجلات مكالماتك، وصورك، ومستنداتك باستخدام تشفير بمستوى المؤسسات وإلغاء تكرار فائق السرعة وموفر للمساحة.
+Restoid is a free, open-source backup app for Android built on restic. Backups are encrypted, deduplicated, and stored in a standard restic repository that you can open on any computer with the restic CLI.
 
-سواء كنت تريد نسخ الصور احتياطياً إلى جهاز تخزين متصل بشبكة المنزل (NAS)، أو تخزين لقطات مشفرة في السحابة، أو الاحتفاظ ببيانات التطبيق بالكامل على جهاز بجذور (root)، يمنحك Restoid تحكماً كاملاً بدون متعقبات، أو إعلانات، أو قيود احتكار ملكية.
+What you can back up
+• Apps (root): APK, app data, external data, OBB and media, plus permissions and SSAID.
+• Per-app exclusions: skip chosen files and folders inside an app, such as a messenger's media cache, while keeping its databases and settings.
+• Any folder on your device, such as photos, documents or downloads.
+• Contacts, call logs, SMS and MMS, and calendars.
+• Health Connect (Android 16+), Android settings and Wi-Fi networks (root or Shizuku).
 
-صلاحيات Root و Shizuku اختيارية: قم بعمل نسخة احتياطية للمجلدات المخصصة، والصور، والمستندات، جهات الاتصال، وسجل المكالمات بدونها. صلاحية Root مطلوبة فقط لبيانات التطبيقات الخاصة؛ بينما تتطلب Health Connect (Android 16+) وإعدادات Android وشبكات Wi-Fi صلاحية Root أو Shizuku.
+Root is only needed for app data. Files, contacts, call logs, messages and calendars work without root or Shizuku.
 
-الميزات الرئيسية:
+Where backups go
+• Internal storage, SD card or USB drive
+• SFTP, REST server and S3-compatible storage (MinIO, Garage, Backblaze B2, Cloudflare R2, Wasabi)
+• Google Drive, OneDrive, Dropbox, WebDAV, Nextcloud and dozens more through built-in rclone
 
-فائق السرعة وخالٍ من التكرار
-• إلغاء التكرار المحدد بالمحتوى: يتم رفع الكتل الفريدة المتغيرة فقط، مما يجعل النسخ الاحتياطية اللاحقة سريعة بشكل مذهل وأكثر كفاءة بكثير من أرشيفات tar.gz التقليدية.
-• توفير المساحة: تشترك اللقطات المتعددة في البيانات المشتركة، مما يبقي مساحة التخزين في الحد الأدنى.
+How it works
+• Only changed data is uploaded, and snapshots share storage.
+• Presets and schedules run backups automatically, optionally only while charging or on unmetered networks.
+• Restore everything, or just one app's data, one folder or your messages.
+• Retention policies and repository checks keep the repository healthy.
 
-تشفير بمعرفة صفرية
-• أمان بمستوى المؤسسات: يتم تشفير جميع اللقطات باستخدام restic مع تقنيات تشفير متطورة.
-• كلمات المرور ومفاتيح التشفير الخاصة بك تحت سيطرتك بالكامل.
-
-خوادم تخزين مرنة
-• التخزين المحلي: الحفظ في الذاكرة الداخلية، أو بطاقة SD، أو محركات USB OTG.
-• الواجهات الخلفية للشبكات الأصلية: دعم مباشر لـ SFTP (مفتاح SSH وكلمة المرور)، وخادم REST، وتخزين الكائنات المتوافق مع Amazon S3 (Garage، وMinIO، وWasabi، وCloudflare R2، وBackblaze B2).
-• الواجهات الخلفية السحابية والإضافية عبر Rclone: الاتصال بعشرات مزודי التخزين وبروتوكولاتهم (مثل Google Drive، وOneDrive، وDropbox، وWebDAV، وNextcloud، وpCloud، وغيرها) مع دعم rclone المدمج عن طريق استيراد أو لصق ملف rclone.conf.
-
-نسخ احتياطي كامل للتطبيقات والبيانات (يتطلب الرووت)
-• تحديد تطبيقات المستخدم المثبتة لنسخها احتياطياً بشكل انتقائي.
-• تحكم دقيق: اختر ما إذا كنت تريد تضمين ملفات APK، أو بيانات التطبيقات، أو البيانات المحمية للجهاز، أو الملفات الخارجية، أو ذاكرة التخزين المؤقت لملفات OBB، واستثناء مسارات محددة داخل بيانات التطبيقات (مثل ذاكرة التخزين المؤقت الكبيرة أو الوسائط القابلة لإعادة التحميل) مع الحفاظ على قواعد البيانات والإعدادات الأساسية.
-
-ملفات وموسائط مخصصة
-• نسخ المجلدات الشخصية احتياطياً: DCIM، أو المستندات، أو التنزيلات، أو أي مجلد على جهازك.
-
-جهات الاتصال وسجلات المكالمات
-• نسخ احتياطي واستعادة جهات الاتصال الخاصة بك (بما في ذلك المجموعات والصور) وسجلات المكالمات دون الحاجة إلى صلاحية root؛ ويمكن تشغيل النسخ الاحتياطي يدويًا أو وفقًا لجداول زمنية تلقائية.
-
-Health Connect (صلاحية Root أو Shizuku، Android 16+)
-• نسخة احتياطية بدون فقدان للبيانات واستعادة مباشرة لبيانات Health Connect دون إعادة تشغيل أو الاعتماد على مزودي التخزين السحابي.
-
-إعدادات Android وشبكات Wi-Fi (صلاحية Root أو Shizuku)
-• نسخ احتياطي واستعادة لإعدادات Android المصنفة وشبكات Wi-Fi المحفوظة.
-
-جداول زمنية تلقائية في الخلفية
-• تكوين جداول زمنية متكررة (يومياً، أسبوعياً، أو فترات مخصصة).
-• قيود تشغيل ذكية: العمل فقط أثناء الشحن، أو على شبكة Wi-Fi غير محدودة البيانات، أو عند استيفاء شروط البطارية.
-
-استعادة دقيقة وآمنة
-• استعادة تطبيقات كاملة أو أجزاء محددة (مثل استعادة البيانات دون الكتابة فوق ملف APK المثبت)، المجلدات المخصصة، جهات الاتصال، سجل المكالمات، إعدادات Android، شبكات Wi-Fi، وHealth Connect.
-• حماية الرجوع لإصدار أقدم تمنع الاستعادة العرضية لإصدارات أقدم فوق الإصدارات الأحدث.
-
-بدون قيود احتكار للمورد
-• تنسيق restic القياسي: تستخدم المستودعات تنسيق restic الأصلي والمفتوح المصدر. يمكنك دائماً الوصول إلى بياناتك، أو فحصها، أو تحميلها، أو استعادتها على أي جهاز كمبيوتر (Linux وmacOS وWindows) باستخدام واجهة سطر الأوامر (CLI) الرسمية لـ restic، حتى بدون هاتفك.
-
-الصيانة وصحة المستودع
-• حافظ على حجم مستودعك مضغوطاً باستخدام سياسات الاحتفاظ باللقطات التلقائية (حذف النسخ الاحتياطية القديمة حسب اليوم أو الأسبوع أو الشهر).
-• إجراء فحوصات سلامة المستودع ومسح القفل العالق بنقرة واحدة.
-
-واجهة مستخدم Material 3 Expressive حديثة
-• مُبنى باستخدام Jetpack Compose وتصميم Material 3 Expressive الحديث، ويتميز بسمات ديناميكية، ورسوم متحركة سلسة، وتخطيط يمتد من الحافة إلى الحافة.
-• مجاني ومفتوح المصدر 100% (GPLv3)، بدون أي تحليلات أو قياس عن بعد أو تتبع من طرف ثالث.
+No ads, analytics or tracking. Licensed under GPLv3.

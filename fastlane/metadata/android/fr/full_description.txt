@@ -1,55 +1,23 @@
-Restoid est une solution de sauvegarde moderne axée sur la confidentialité pour Android, propulsée par le moteur robuste et open-source restic. Protégez vos applications, données, contacts, journaux d'appels, photos et documents grâce à un chiffrement de niveau entreprise et à une déduplication ultra-rapide et économe en espace.
+Restoid is a free, open-source backup app for Android built on restic. Backups are encrypted, deduplicated, and stored in a standard restic repository that you can open on any computer with the restic CLI.
 
-Que vous souhaitiez sauvegarder des photos sur un NAS domestique, stocker des instantanés chiffrés dans le cloud ou préserver toutes les données d'applications sur un appareil rooté, Restoid vous offre un contrôle total, sans traceurs, sans publicités et sans verrouillage propriétaire.
+What you can back up
+• Apps (root): APK, app data, external data, OBB and media, plus permissions and SSAID.
+• Per-app exclusions: skip chosen files and folders inside an app, such as a messenger's media cache, while keeping its databases and settings.
+• Any folder on your device, such as photos, documents or downloads.
+• Contacts, call logs, SMS and MMS, and calendars.
+• Health Connect (Android 16+), Android settings and Wi-Fi networks (root or Shizuku).
 
-L'accès root et Shizuku est optionnel : sauvegardez des dossiers personnalisés, des photos, des documents, des contacts et l'historique des appels sans eux. Le root est requis uniquement pour les données d'applications privées ; le root ou Shizuku est nécessaire pour Health Connect (Android 16+), les paramètres Android et les réseaux Wi-Fi.
+Root is only needed for app data. Files, contacts, call logs, messages and calendars work without root or Shizuku.
 
-Fonctionnalités principales :
+Where backups go
+• Internal storage, SD card or USB drive
+• SFTP, REST server and S3-compatible storage (MinIO, Garage, Backblaze B2, Cloudflare R2, Wasabi)
+• Google Drive, OneDrive, Dropbox, WebDAV, Nextcloud and dozens more through built-in rclone
 
-Ultra-rapide et dédupliqué
-• Déduplication définie par le contenu : Seuls les blocs modifiés uniques sont téléchargés, ce qui rend les sauvegardes suivantes extrêmement rapides et nettement plus efficaces que les archives tar.gz traditionnelles.
-• Économie d'espace : Plusieurs instantanés partagent des données communes, réduisant au minimum l'empreinte de stockage.
+How it works
+• Only changed data is uploaded, and snapshots share storage.
+• Presets and schedules run backups automatically, optionally only while charging or on unmetered networks.
+• Restore everything, or just one app's data, one folder or your messages.
+• Retention policies and repository checks keep the repository healthy.
 
-Chiffrement Zero-Knowledge
-• Sécurité de niveau professionnel : Tous les instantanés sont chiffrés avec restic en utilisant une cryptographie de pointe.
-• Vos mots de passe et clés de chiffrement restent entièrement sous votre contrôle.
-
-Backends de stockage flexibles
-• Stockage local : Enregistrez sur la mémoire interne, une carte SD ou des clés USB OTG.
-• Backends réseau natifs : prise en charge directe de SFTP (clé SSH et mot de passe), de serveur REST et de stockage d'objets compatible Amazon S3 (Garage, MinIO, Wasabi, Cloudflare R2, Backblaze B2).
-• Backends cloud et supplémentaires via Rclone : connectez-vous à des dizaines de fournisseurs de stockage et de protocoles (tels que Google Drive, OneDrive, Dropbox, WebDAV, Nextcloud, pCloud, etc.) grâce à la prise en charge intégrée de rclone en important ou en collant un rclone.conf.
-
-Sauvegarde complète des applications et des données (Root requis)
-• Sauvegardez sélectivement les applications utilisateur installées.
-• Contrôle précis : choisissez d'inclure ou non les fichiers APK, les données d'application, les données protégées de l'appareil, les fichiers externes ou les caches OBB, et excluez des chemins spécifiques dans les données d'application (tels que les caches volumineux ou les médias retéléchargeables) tout en préservant les bases de données et les paramètres principaux.
-
-Fichiers et médias personnalisés
-• Sauvegardez des dossiers personnels : DCIM, Documents, Téléchargements ou tout autre répertoire de votre appareil.
-
-Contacts et journaux d'appels
-• Sauvegardez et restaurez vos contacts (y compris les groupes et les photos) et journaux d'appels sans nécessiter le root ; les sauvegardes peuvent s'exécuter manuellement ou selon des planifications automatiques.
-
-Health Connect (Root ou Shizuku, Android 16+)
-• Sauvegarde sans perte et restauration en direct des données de Health Connect sans redémarrage ni dépendance à des fournisseurs de stockage cloud.
-
-Paramètres Android et réseaux Wi-Fi (Root ou Shizuku)
-• Sauvegardez et restaurez les paramètres Android catégorisés et les réseaux Wi-Fi enregistrés.
-
-Planifications automatisées en arrière-plan
-• Configurez des planifications récurrentes (quotidiennes, hebdomadaires ou intervalles personnalisés).
-• Contraintes de déclenchement intelligentes : Exécutez uniquement en cours de charge, sur un Wi-Fi non mesuré ou lorsque les conditions de batterie sont remplies.
-
-Restauration chirurgicale et sûre
-• Restaurez des applications entières ou des parties spécifiques (ex. : restaurer les données sans écraser l'APK installé), les répertoires personnalisés, les contacts, l'historique des appels, les paramètres Android, les réseaux Wi-Fi et Health Connect.
-• La protection contre le downgrade empêche la restauration accidentelle d'une ancienne version sur une plus récente.
-
-Zéro verrouillage fournisseur
-• Format restic standard : Les dépôts utilisent le format natif et open-source de restic. Vous pouvez toujours accéder, inspecter, monter ou restaurer vos données sur n'importe quel PC (Linux, macOS, Windows) à l'aide de l'interface de commande officielle restic, même sans votre téléphone.
-
-Maintenance et intégrité du dépôt
-• Gardez votre dépôt compact grâce aux politiques automatisées de rétention des instantanés (nettoyez les anciennes sauvegardes par jour, semaine, mois).
-• Exécutez des vérifications d'intégrité du dépôt et supprimez les verrous obsolètes en un seul geste.
-
-Interface moderne Material 3 Expressive
-• Conçu avec les technologies modernes Jetpack Compose et le design Material 3 Expressive, offrant un thémage dynamique, des animations fluides et une mise en page edge-to-edge.
-• 100 % gratuit et open-source (GPLv3), sans aucun outil d'analyse, de télémétrie ou de suivi tiers.
+No ads, analytics or tracking. Licensed under GPLv3.

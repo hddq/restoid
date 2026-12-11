@@ -1,55 +1,23 @@
-Restoid là ứng dụng sao lưu hiện đại, tập trung vào quyền riêng tư trên Android, được vận hành bởi công cụ restic mã nguồn mở, mạnh mẽ. Giữ an toàn cho ứng dụng, dữ liệu, danh bạ, nhật ký cuộc gọi, ảnh và tài liệu của bạn bằng mã hóa cấp doanh nghiệp và tính năng chống trùng lặp siêu nhanh, tiết kiệm dung lượng.
+Restoid is a free, open-source backup app for Android built on restic. Backups are encrypted, deduplicated, and stored in a standard restic repository that you can open on any computer with the restic CLI.
 
-Cho dù bạn muốn sao lưu ảnh vào NAS gia đình, lưu trữ các bản snapshot được mã hóa trên đám mây hay bảo toàn toàn bộ dữ liệu ứng dụng trên thiết bị đã root, Restoid mang đến cho bạn quyền kiểm soát hoàn toàn mà không có trình theo dõi, quảng cáo hay sự ràng buộc độc quyền.
+What you can back up
+• Apps (root): APK, app data, external data, OBB and media, plus permissions and SSAID.
+• Per-app exclusions: skip chosen files and folders inside an app, such as a messenger's media cache, while keeping its databases and settings.
+• Any folder on your device, such as photos, documents or downloads.
+• Contacts, call logs, SMS and MMS, and calendars.
+• Health Connect (Android 16+), Android settings and Wi-Fi networks (root or Shizuku).
 
-Quyền root và Shizuku là tùy chọn: sao lưu các thư mục tùy chỉnh, ảnh, tài liệu, danhติดต่อ và nhật ký cuộc gọi mà không cần chúng. Root chỉ cần thiết cho dữ liệu ứng dụng riêng tư; cần có Root hoặc Shizuku cho Health Connect (Android 16+), cài đặt Android và mạng Wi-Fi.
+Root is only needed for app data. Files, contacts, call logs, messages and calendars work without root or Shizuku.
 
-Tính năng chính:
+Where backups go
+• Internal storage, SD card or USB drive
+• SFTP, REST server and S3-compatible storage (MinIO, Garage, Backblaze B2, Cloudflare R2, Wasabi)
+• Google Drive, OneDrive, Dropbox, WebDAV, Nextcloud and dozens more through built-in rclone
 
-Siêu tốc & Khử trùng lặp
-• Khử trùng lặp theo nội dung: Chỉ các khối dữ liệu thay đổi duy nhất được tải lên, giúp các lần sao lưu tiếp theo diễn ra cực kỳ nhanh chóng và hiệu quả hơn rất nhiều so với các lưu trữ tar.gz truyền thống.
-• Tiết kiệm dung lượng: Nhiều snapshot chia sẻ dữ liệu chung, giữ mức sử dụng bộ nhớ ở mức tối thiểu.
+How it works
+• Only changed data is uploaded, and snapshots share storage.
+• Presets and schedules run backups automatically, optionally only while charging or on unmetered networks.
+• Restore everything, or just one app's data, one folder or your messages.
+• Retention policies and repository checks keep the repository healthy.
 
-Mã hóa không kiến thức (Zero-Knowledge)
-• Bảo mật cấp doanh nghiệp: Tất cả các snapshot được mã hóa bằng restic sử dụng công nghệ mật mã tối tân.
-• Mật khẩu và khóa mã hóa của bạn hoàn toàn nằm dưới quyền kiểm soát của bạn.
-
-Hệ thống lưu trữ linh hoạt
-• Bộ nhớ cục bộ: Lưu vào bộ nhớ trong, thẻ SD hoặc ổ USB OTG.
-• Hỗ trợ mạng nguyên bản: Hỗ trợ trực tiếp cho SFTP (khóa SSH & mật khẩu), máy chủ REST, và lưu trữ đối tượng tương thích với Amazon S3 (Garage, MinIO, Wasabi, Cloudflare R2, Backblaze B2).
-• Cloud & các Backend phụ qua Rclone: Kết nối với hàng chục nhà cung cấp lưu trữ và giao thức (như Google Drive, OneDrive, Dropbox, WebDAV, Nextcloud, pCloud, v.v.) bằng hỗ trợ rclone tích hợp sẵn bằng cách nhập hoặc dán tệp rclone.conf.
-
-Sao lưu toàn bộ ứng dụng & dữ liệu (Yêu cầu Root)
-• Tùy chọn sao lưu các ứng dụng người dùng đã cài đặt.
-• Khả năng kiểm soát chi tiết: Chọn bao gồm hay không bao gồm APK, dữ liệu ứng dụng, dữ liệu được bảo vệ trên thiết bị, tệp bên ngoài hoặc bộ nhớ đệm OBB, đồng thời loại trừ các đường dẫn cụ thể bên trong dữ liệu ứng dụng (như bộ nhớ đệm lớn hoặc tệp phương tiện có thể tải xuống lại) nhưng vẫn giữ nguyên các cơ sở dữ liệu và cài đặt cốt lõi.
-
-Tệp tùy chỉnh & Phương tiện
-• Sao lưu các thư mục cá nhân: DCIM, Documents, Downloads hoặc bất kỳ thư mục nào trên thiết bị của bạn.
-
-Danh bạ & Nhật ký cuộc gọi
-• Sao lưu và khôi phục danh bạ (bao gồm cả nhóm và ảnh) và nhật ký cuộc gọi của bạn mà không cần yêu cầu root; bản sao lưu có thể chạy thủ công hoặc theo lịch tự động.
-
-Health Connect (Root hoặc Shizuku, Android 16+)
-• Sao lưu không mất dữ liệu và khôi phục trực tiếp dữ liệu Health Connect mà không cần khởi động lại hoặc phụ thuộc vào nhà cung cấp lưu trữ đám mây.
-
-Cài đặt Android & Mạng Wi-Fi (Root hoặc Shizuku)
-• Sao lưu và khôi phục cài đặt Android được phân loại và mạng Wi-Fi đã lưu.
-
-Lịch trình nền tự động
-• Định cấu hình lịch trình định kỳ (hàng ngày, hàng tuần hoặc khoảng thời gian tùy chỉnh).
-• Ràng buộc kích hoạt thông minh: Chỉ chạy khi đang sạc, trên Wi-Fi không giới hạn dung lượng hoặc khi đáp ứng các điều kiện về pin.
-
-Khôi phục chính xác & An toàn
-• Khôi phục toàn bộ ứng dụng hoặc các phần cụ thể (ví dụ: khôi phục dữ liệu mà không ghi đè lên tệp APK đã cài đặt), các thư mục tùy chỉnh, danh bạ, nhật ký cuộc gọi, cài đặt Android, mạng Wi-Fi và Health Connect.
-• Bảo vệ hạ cấp giúp ngăn chặn việc vô tình khôi phục các phiên bản cũ hơn đè lên phiên bản mới hơn.
-
-Không bị ràng buộc nhà cung cấp
-• Định dạng restic tiêu chuẩn: Các kho lưu trữ sử dụng định dạng restic gốc, mã nguồn mở. Bạn luôn có thể truy cập, kiểm tra, gắn kết hoặc khôi phục dữ liệu của mình trên bất kỳ máy tính nào (Linux, macOS, Windows) bằng giao diện dòng lệnh (CLI) restic chính thức—ngay cả khi không có điện thoại.
-
-Bảo trì & Tình trạng kho lưu trữ
-• Giữ kho lưu trữ của bạn gọn gàng với các chính sách giữ lại snapshot tự động (dọn dẹp các bản sao lưu cũ theo ngày, tuần, tháng).
-• Chạy kiểm tra tính toàn vẹn của kho lưu trữ và xóa các khóa cũ chỉ với một lần chạm.
-
-Giao diện Material 3 Expressive hiện đại
-• Được xây dựng bằng Jetpack Compose hiện đại và thiết kế Material 3 Expressive, có tính năng tạo chủ đề động, hoạt ảnh mượt mà và bố cục tràn viền.
-• Miễn phí 100% và Mã nguồn mở (GPLv3), hoàn toàn không có tính năng phân tích, đo từ xa hoặc theo dõi từ bên thứ ba.
+No ads, analytics or tracking. Licensed under GPLv3.

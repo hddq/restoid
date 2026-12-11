@@ -250,7 +250,7 @@
     <string name="run_tasks_backup_subtitle">%1$d aplikasi dipilih - %2$s</string>
     <string name="run_tasks_backup_subtitle_all_apps">%1$s - %2$s</string>
     <string name="run_tasks_forget_snapshots">Lupakan Snapshot</string>
-    <string name="run_tasks_forget_subtitle">Simpan %1$d terakhir, harian %2$d, mingguan %3$d, bulanan %4$d</string>
+    <string name="run_tasks_forget_subtitle">Keep last %1$d, daily %2$d, weekly %3$d, monthly %4$d, yearly %5$d</string>
     <string name="forget_section_retention_policy">Retention policy</string>
     <string name="forget_section_hosts">Hosts</string>
     <string name="forget_section_grouping">Grouping</string>
@@ -366,6 +366,7 @@
     <string name="maintenance_keep_daily">Simpan Harian</string>
     <string name="maintenance_keep_weekly">Simpan Mingguan</string>
     <string name="maintenance_keep_monthly">Simpan Bulanan</string>
+    <string name="maintenance_keep_yearly">Keep Yearly</string>
     <string name="maintenance_read_all_data">Baca semua data</string>
     <plurals name="snapshot_backed_up_apps_count">
         <item quantity="other">Aplikasi di-backup (%1$d)</item>
@@ -1038,6 +1039,7 @@
     <string name="dialog_delete_tag_message_with_snapshots">Saved presets using this tag will have it removed, and the tag will be removed from all existing snapshots.</string>
     <string name="dialog_delete_tag_remove_from_snapshots">Also remove from existing snapshots</string>
     <string name="cd_edit_snapshot_tags">Edit snapshot tags</string>
+    <string name="tag_partial_selected_count">On %1$d of %2$d selected</string>
     <string name="restic_failure_update_tags">Failed to update snapshot tags</string>
     <string name="tag_name_label">Tag name</string>
     <string name="tag_preview_placeholder">Tag preview</string>

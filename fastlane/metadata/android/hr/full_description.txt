@@ -1,55 +1,23 @@
-Restoid je moderno rješenje za sigurnosno kopiranje na Androidu usmjereno na privatnost koje pokreće snažan, open-source restic mehanizam. Čuvajte svoje aplikacije, podatke, kontakte, zapise poziva, fotografije i dokumente sigurnima uz šifriranje razine poduzeća i iznimno brzu deduplikaciju koja štedi prostor.
+Restoid is a free, open-source backup app for Android built on restic. Backups are encrypted, deduplicated, and stored in a standard restic repository that you can open on any computer with the restic CLI.
 
-Bilo da želite sigurnosno kopirati fotografije na kućni NAS, pohraniti šifrirane snimke u oblak ili sačuvati potpune podatke aplikacija na rootanom uređaju, Restoid vam daje potpunu kontrolu bez pratitelja, oglasa ili vlasničkog zaključavanja.
+What you can back up
+• Apps (root): APK, app data, external data, OBB and media, plus permissions and SSAID.
+• Per-app exclusions: skip chosen files and folders inside an app, such as a messenger's media cache, while keeping its databases and settings.
+• Any folder on your device, such as photos, documents or downloads.
+• Contacts, call logs, SMS and MMS, and calendars.
+• Health Connect (Android 16+), Android settings and Wi-Fi networks (root or Shizuku).
 
-Root i Shizuku pristup nisu obavezni: napravite beksup prilagođenih mapa, fotografija, dokumenata, kontakata i dnevnika poziva bez njih. Root je potreban samo za privatne podatke aplikacija; Root ili Shizuku je potreban za Health Connect (Android 16+), Android postavke i Wi-Fi mreže.
+Root is only needed for app data. Files, contacts, call logs, messages and calendars work without root or Shizuku.
 
-Ključne značajke:
+Where backups go
+• Internal storage, SD card or USB drive
+• SFTP, REST server and S3-compatible storage (MinIO, Garage, Backblaze B2, Cloudflare R2, Wasabi)
+• Google Drive, OneDrive, Dropbox, WebDAV, Nextcloud and dozens more through built-in rclone
 
-Munjevito brzo i s deduplikacijom
-• Deduplikacija definirana sadržajem: Prenose se samo jedinstveni promijenjeni blokovi, što naknadne sigurnosne kopije čini munjevito brzima i drastično učinkovitijima od tradicionalnih tar.gz arhiva.
-• Ušteda prostora: Više snimaka dijeli zajedničke podatke, čime se zauzeće pohrane svodi na minimum.
+How it works
+• Only changed data is uploaded, and snapshots share storage.
+• Presets and schedules run backups automatically, optionally only while charging or on unmetered networks.
+• Restore everything, or just one app's data, one folder or your messages.
+• Retention policies and repository checks keep the repository healthy.
 
-Enkripcija bez znanja
-• Sigurnost poslovne klase: Sve snimke šifrirane su pomoću restica uz korištenje najsuvremenije kriptografije.
-• Vaše lozinke i ključevi za enkripciju ostaju u potpunosti pod vašom kontrolom.
-
-Fleksibilne pozadinske pohrane
-• Lokalna pohrana: Spremite na unutarnju memoriju, SD karticu ili USB OTG pogone.
-• Izvorne mrežne pozadine: izravna podrška za SFTP (SSH ključ i lozinka), REST poslužitelj i pohranu objekata kompatibilnu s Amazon S3 (Garage, MinIO, Wasabi, Cloudflare R2, Backblaze B2).
-• Oblak i dodatne pozadine putem Rclone-a: Povežite se s desecima pružatelja usluga pohrane i protokola (kao što su Google Drive, OneDrive, Dropbox, WebDAV, Nextcloud, pCloud i drugi) uz ugrađenu podršku za rclone uvozom ili lijepljenjem datoteke rclone.conf.
-
-Potpuna sigurnosna kopija aplikacija i podataka (potreban root)
-• Selektivno sigurnosno kopirajte instalirane korisničke aplikacije.
-• Granularna kontrola: odaberite želite li uključiti APK datoteke, podatke aplikacija, podatke zaštićene uređajem, vanjske datoteke ili OBB predmemorije te izuzeti određene putanje unutar podataka aplikacija (poput velikih predmemorija ili medija koji se ponovno preuzimaju) uz očuvanje ključnih baza podataka i postavki.
-
-Prilagođene datoteke i mediji
-• Sigurnosno kopirajte osobne mape: DCIM, Dokumente, Preuzimanja ili bilo koji direktorij na vašem uređaju.
-
-Kontakti i zapisi poziva
-• Sigurnosno kopirajte i vratite svoje kontakte (uključujući grupe i fotografije) i zapise poziva bez potrebe za root-om; sigurnosne kopije mogu se pokretati ručno ili po automatskom rasporedu.
-
-Health Connect (Root ili Shizuku, Android 16+)
-• Beksup bez gubitaka i vraćanje podataka uživo za Health Connect bez ponovnog pokretanja ili oslanjanja na pružatelje usluga u oblaku.
-
-Android postavke i Wi-Fi mreže (Root ili Shizuku)
-• Napravite beksup i vratite kategorizirane Android postavke i spremljene Wi-Fi mreže.
-
-Automatski rasporedi u pozadini
-• Konfigurirajte ponavljajuće rasporede (dnevno, tjedno ili prilagođeni intervali).
-• Pametna ograničenja okidača: Pokrećite samo tijekom punjenja, na Wi-Fi mreži bez ograničenja prometa ili kada su ispunjeni uvjeti baterije.
-
-Precizno i sigurno vraćanje
-• Vratite cijele aplikacije ili određene dijelove (npr. vratite podatke bez prepisivanja instaliranog APK-a), prilagođene direktorije, kontakte, dnevnike poziva, Android postavke, Wi-Fi mreže i Health Connect.
-• Zaštita od vraćanja na stariju verziju sprječava slučajno vraćanje starijih verzija preko novijih.
-
-Bez vezivanja uz dobavljača
-• Standardni restic format: Repozitoriji koriste izvorni, open-source restic format. Uvijek možete pristupiti, pregledati, montirati ili vratiti svoje podatke na bilo kojem računalniku (Linux, macOS, Windows) pomoću službenog restic CLI-ja — čak i bez svog telefona.
-
-Održavanje i zdravlje repozitorija
-• Održavajte svoj repozitorij kompaktnim pomoću automatiziranih pravila zadržavanja snimaka (uklonite stare sigurnosne kopije po danu, tjednu, mjesecu).
-• Pokrenite provjere integriteta repozitorija i očistite zastarjele zaključavanja jednim dodirom.
-
-Moderno Material 3 izražajno sučelje
-• Izgrađeno s modernim Jetpack Compose i Material 3 Expressive dizajnom, s dinamičnim temama, glatkim animacijama i prilagodljivim rasporedom.
-• 100% besplatno i otvorenog koda (GPLv3), bez analitike, telemetrije ili praćenja treće strane.
+No ads, analytics or tracking. Licensed under GPLv3.

@@ -250,7 +250,7 @@
     <string name="run_tasks_backup_subtitle">Đã chọn %1$d ứng dụng - %2$s</string>
     <string name="run_tasks_backup_subtitle_all_apps">%1$s - %2$s</string>
     <string name="run_tasks_forget_snapshots">Xóa Snapshots</string>
-    <string name="run_tasks_forget_subtitle">Giữ lại %1$d bản mới nhất, %2$d ngày, %3$d tuần, %4$d tháng</string>
+    <string name="run_tasks_forget_subtitle">Keep last %1$d, daily %2$d, weekly %3$d, monthly %4$d, yearly %5$d</string>
     <string name="forget_section_retention_policy">Retention policy</string>
     <string name="forget_section_hosts">Hosts</string>
     <string name="forget_section_grouping">Grouping</string>
@@ -366,6 +366,7 @@
     <string name="maintenance_keep_daily">Giữ theo ngày</string>
     <string name="maintenance_keep_weekly">Giữ theo tuần</string>
     <string name="maintenance_keep_monthly">Giữ theo tháng</string>
+    <string name="maintenance_keep_yearly">Keep Yearly</string>
     <string name="maintenance_read_all_data">Đọc toàn bộ dữ liệu</string>
     <plurals name="snapshot_backed_up_apps_count">
         <item quantity="other">Ứng dụng đã sao lưu (%1$d)</item>
@@ -1038,6 +1039,7 @@
     <string name="dialog_delete_tag_message_with_snapshots">Saved presets using this tag will have it removed, and the tag will be removed from all existing snapshots.</string>
     <string name="dialog_delete_tag_remove_from_snapshots">Also remove from existing snapshots</string>
     <string name="cd_edit_snapshot_tags">Edit snapshot tags</string>
+    <string name="tag_partial_selected_count">On %1$d of %2$d selected</string>
     <string name="restic_failure_update_tags">Failed to update snapshot tags</string>
     <string name="tag_name_label">Tag name</string>
     <string name="tag_preview_placeholder">Tag preview</string>

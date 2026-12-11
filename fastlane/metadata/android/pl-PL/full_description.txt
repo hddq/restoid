@@ -1,55 +1,23 @@
-Restoid to nowoczesne, skupione na prywatności rozwiązanie do tworzenia kopii zapasowych dla systemu Android, napędzane przez solidny, otwartoźródłowy silnik restic. Chroń swoje aplikacje, dane, kontakty, rejestry połączeń, zdjęcia i dokumenty za pomocą szyfrowania klasy korporacyjnej oraz błyskawicznej, oszczędzającej miejsce deduplikacji.
+Restoid to darmowa, otwartoźródłowa aplikacja do backupu dla systemu Android, oparta na restic. Kopie zapasowe są szyfrowane, deduplikowane i przechowywane w standardowym repozytorium restic, które można otworzyć na dowolnym komputerze za pomocą interfejsu CLI restic.
 
-Niezależnie od tego, czy chcesz tworzyć kopie zapasowe zdjęć na domowym NASie, przechowywać zaszyfrowane migawki w chmurze, czy zachować pełne dane aplikacji na urządzeniu z rootem, Restoid daje Ci pełną kontrolę bez trackerów, reklam i blokady dostawcy.
+Co można archiwizować
+• Aplikacje (root): APK, dane aplikacji, dane zewnętrzne, OBB i media, a także uprawnienia i SSAID.
+• Wykluczenia dla poszczególnych aplikacji: pomijanie wybranych plików i folderów wewnątrz aplikacji, takich jak pamięć podręczna multimediów komunikatora, przy jednoczesnym zachowaniu jej baz danych i ustawień.
+• Dowolny folder na urządzeniu, taki jak zdjęcia, dokumenty czy pobrane pliki.
+• Kontakty, rejestr połączeń, SMS-y i MMS-y oraz kalendarze.
+• Health Connect (Android 16+), ustawienia systemu Android i sieci Wi-Fi (root lub Shizuku).
 
-Dostęp z uprawnieniami root i Shizuku jest opcjonalny: bez nich możesz tworzyć kopie zapasowe niestandardowych folderów, zdjęć, dokumentów, kontaktów i rejestru połączeń. Root jest wymagany tylko do prywatnych danych aplikacji; dostęp root lub Shizuku jest potrzebny do Health Connect (Android 16+), ustawień systemu Android oraz sieci Wi-Fi.
+Root jest wymagany tylko dla danych aplikacji. Pliki, kontakty, rejestr połączeń, wiadomości i kalendarze działają bez roota i Shizuku.
 
-Kluczowe funkcje:
+Gdzie trafiają kopie zapasowe
+• Pamięć wewnętrzna, karta SD lub dysk USB
+• SFTP, serwer REST i pamięć masowa kompatybilna z S3 (MinIO, Garage, Backblaze B2, Cloudflare R2, Wasabi)
+• Dysk Google, OneDrive, Dropbox, WebDAV, Nextcloud i dziesiątki innych dzięki wbudowanemu narzędziu rclone
 
-Błyskawiczna i z deduplikacją
-• Deduplikacja definiowana przez zawartość: przesyłane są tylko unikalne zmienione bloki, dzięki czemu kolejne kopie zapasowe są błyskawiczne i znacznie wydajniejsze niż tradycyjne archiwa tar.gz.
-• Oszczędność miejsca: wiele migawek współdzieli wspólne dane, utrzymując zajętość pamięci na minimalnym poziomie.
+Jak to działa
+• Przesyłane są tylko zmienione dane, a migawki współdzielą przestrzeń dyskową.
+• Presety i harmonogramy uruchamiają kopie zapasowe automatycznie, opcjonalnie tylko podczas ładowania lub w sieciach nieliczonych.
+• Przywróć wszystko lub tylko dane jednej aplikacji, jeden folder albo wiadomości.
+• Zasady retencji i sprawdzanie repozytorium dbają o jego dobrą kondycję.
 
-Szyfrowanie Zero-Knowledge
-• Bezpieczeństwo korporacyjne: wszystkie migawki są szyfrowane przez restic przy użyciu najnowocześniejszej kryptografii.
-• Twoje hasła i klucze szyfrowania pozostają w pełni pod Twoją kontrolą.
-
-Elastyczne zaplecze pamięci masowej
-• Pamięć lokalna: zapisuj w pamięci wewnętrznej, na karcie SD lub dyskach USB OTG.
-• Wbudowane backendy sieciowe: bezpośrednia obsługa SFTP (klucz SSH i hasło), serwera REST oraz pamięci obiektowej zgodnej z Amazon S3 (Garage, MinIO, Wasabi, Cloudflare R2, Backblaze B2).
-• Chmura i dodatkowe backendy przez Rclone: łączenie się z dziesiątkami dostawców i protokołów pamięci masowej (takimi jak Google Drive, OneDrive, Dropbox, WebDAV, Nextcloud, pCloud i innymi) dzięki wbudowanej obsłudze rclone poprzez import lub wklejenie pliku rclone.conf.
-
-Pełna kopia zapasowa aplikacji i danych (wymagany root)
-• Wybiórcze tworzenie kopii zapasowych zainstalowanych aplikacji użytkownika.
-• Precyzyjna kontrola: Wybieraj, czy chcesz uwzględnić pliki APK, dane aplikacji, dane chronione urządzenia, pliki zewnętrzne lub pamięć podręczną OBB, a także wykluczaj konkretne ścieżki wewnątrz danych aplikacji (takie jak duże pliki podręczne czy media możliwe do ponownego pobrania), zachowując jednocześnie kluczowe bazy danych i ustawienia.
-
-Własne pliki i media
-• Twórz kopie zapasowe folderów osobistych: DCIM, Dokumenty, Pobrane lub dowolny katalog na urządzeniu.
-
-Kontakty i rejestry połączeń
-• Twórz kopie zapasowe i przywracaj kontakty (w tym grupy i zdjęcia) oraz rejestry połączeń bez wymagania dostępu root; kopie zapasowe mogą być wykonywane ręcznie lub zgodnie z zautomatyzowanym harmonogramem.
-
-Health Connect (Root lub Shizuku, Android 16+)
-• Bezstratna kopia zapasowa i przywracanie danych Health Connect na żywo bez konieczności ponownego uruchamiania urządzenia ani polegania na dostawcach pamięci masowej w chmurze.
-
-Ustawienia Androida i sieci Wi-Fi (Root lub Shizuku)
-• Twórz kopie zapasowe i przywracaj skategoryzowane ustawienia Androida oraz zapisane sieci Wi-Fi.
-
-Zautomatyzowane harmonogramy w tle
-• Skonfiguruj harmonogramy cykliczne (codzienne, tygodniowe lub niestandardowe interwały).
-• Inteligentne ograniczenia wyzwalaczy: uruchamiaj tylko podczas ładowania, w nielimitowanej sieci Wi-Fi lub po spełnieniu warunków baterii.
-
-Precyzyjne i bezpieczne przywracanie
-• Przywracaj całe aplikacje lub ich konkretne części (np. przywracanie danych bez nadpisywania zainstalowanego pliku APK), katalogów niestandardowych, kontaktów, rejestru połączeń, ustawień Androida, sieci Wi-Fi i Health Connect.
-• Ochrona przed starszą wersją zapobiega przypadkowemu przywróceniu starszych wersji zamiast nowszych.
-
-Brak uzależnienia od dostawcy
-• Standardowy format restic: repozytoria wykorzystują natywny, otwartoźródłowy format restic. Zawsze możesz uzyskać dostęp, sprawdzić, zamontować lub przywrócić swoje dane na dowolnym komputerze (Linux, macOS, Windows) za pomocą oficjalnego interfejsu CLI restic — nawet bez telefonu.
-
-Konserwacja i stan repozytorium
-• Dbaj o kompaktowość repozytorium dzięki zautomatyzowanym zasadom zachowywania migawek (usuwanie starych kopii zapasowych według dni, tygodni, miesięcy).
-• Przeprowadzaj kontrole integralności repozytorium i czyść przestarzałe blokady jednym dotknięciem.
-
-Nowoczesny interfejs Material 3 Expressive
-• Zbudowany przy użyciu nowoczesnego Jetpack Compose i designu Material 3 Expressive, wyposażony w dynamiczne motywy, płynne animacje i układ od krawędzi do krawędzi.
-• W 100% darmowy i otwartoźródłowy (GPLv3), bez analityki, telemetrii i śledzenia przez osoby trzecie.
+Brak reklam, analityki i śledzenia. Na licencji GPLv3.

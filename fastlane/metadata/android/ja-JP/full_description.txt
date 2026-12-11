@@ -1,55 +1,23 @@
-Restoidは、堅牢なオープンソースのresticエンジンを搭載した、Android向けのモダンでプライバシー重視のバックアップソリューションです。エンタープライズグレードの暗号化と、超高速かつ容量を節約する重複排除機能により、アプリ、データ、連絡先、通話履歴、写真、ドキュメントを安全に保護します。
+Restoid is a free, open-source backup app for Android built on restic. Backups are encrypted, deduplicated, and stored in a standard restic repository that you can open on any computer with the restic CLI.
 
-写真をホームNASにバックアップしたり、暗号化されたスナップショットをクラウドに保存したり、root化されたデバイスでアプリの完全なデータを保持したりする場合でも、Restoidを使用すれば、トラッカー、広告、ベンダーロックインなしで完全にコントロールできます。
+What you can back up
+• Apps (root): APK, app data, external data, OBB and media, plus permissions and SSAID.
+• Per-app exclusions: skip chosen files and folders inside an app, such as a messenger's media cache, while keeping its databases and settings.
+• Any folder on your device, such as photos, documents or downloads.
+• Contacts, call logs, SMS and MMS, and calendars.
+• Health Connect (Android 16+), Android settings and Wi-Fi networks (root or Shizuku).
 
-root権限やShizukuアクセスはオプションです。これらを使用せずに、カスタムフォルダ、写真、ドキュメント、連絡先、通話履歴をバックアップできます。プライベートなアプリデータのバックアップにはroot権限のみが必要ですが、Health Connect（Android 16以降）、Androidの設定、Wi-Fiネットワークにはroot権限またはShizukuが必要です。
+Root is only needed for app data. Files, contacts, call logs, messages and calendars work without root or Shizuku.
 
-主な機能:
+Where backups go
+• Internal storage, SD card or USB drive
+• SFTP, REST server and S3-compatible storage (MinIO, Garage, Backblaze B2, Cloudflare R2, Wasabi)
+• Google Drive, OneDrive, Dropbox, WebDAV, Nextcloud and dozens more through built-in rclone
 
-圧倒的な高速性と重複排除
-• コンテンツ定義による重複排除: 変更された一意のブロックのみがアップロードされるため、従来のtar.gzアーカイブに比べて、後続のバックアップが劇的に高速になり、効率も大幅に向上します。
-• 容量の節約: 複数のスナップショット間で共通データが共有されるため、ストレージの占有領域を最小限に抑えられます。
+How it works
+• Only changed data is uploaded, and snapshots share storage.
+• Presets and schedules run backups automatically, optionally only while charging or on unmetered networks.
+• Restore everything, or just one app's data, one folder or your messages.
+• Retention policies and repository checks keep the repository healthy.
 
-ゼロ知識暗号化
-• エンタープライズセキュリティ: すべてのスナップショットは、最新の暗号化技術を使用してresticにより暗号化されます。
-• パスワードと暗号化キーは、完全にユーザーの管理下に置かれます。
-
-柔軟なストレージバックエンド
-• ローカルストレージ: 内部メモリ、SDカード、またはUSB OTGドライブに保存できます。
-• ネイティブネットワークバックエンド：SFTP（SSHキーおよびパスワード）、RESTサーバー、およびAmazon S3互換オブジェクトストレージ（Garage、MinIO、Wasabi、Cloudflare R2、Backblaze B2）を直接サポート。
-• Rcloneによるクラウド＆追加バックエンド：rclone.confをインポートまたは貼り付けることで、組み込みのrcloneサポートにより、多数のストレージプロバイダーやプロトコル（Google Drive、OneDrive、Dropbox、WebDAV、Nextcloud、pCloudなど）に接続可能。
-
-アプリとデータの完全バックアップ（root必須）
-• インストールされているユーザーアプリを選択してバックアップできます。
-• きめ細かな制御: APK、アプリデータ、デバイス保護データ、外部ファイル、OBBキャッシュを含めるかどうかを選択でき、アプリデータ内の特定のパス（大容量キャッシュや再ダウンロード可能なメディアなど）を除外しながら、コアデータベースや設定を維持できます。
-
-カスタムファイルとメディア
-• 個人フォルダー（DCIM、ドキュメント、ダウンロード、またはデバイス上の任意のディレクトリ）をバックアップできます。
-
-連絡先と通話履歴
-• root不要で連絡先（グループや写真を含む）および通話履歴をバックアップ・復元できます。手動または自動スケジュールでバックアップを実行可能です。
-
-Health Connect（root権限またはShizuku、Android 16以降）
-• クラウドストレージプロバイダーに依存したり再起動したりすることなく、Health Connectデータをロスレスでバックアップおよびライブ復元できます。
-
-Androidの設定とWi-Fiネットワーク（root権限またはShizuku）
-• カテゴリ分けされたAndroidの設定と保存されたWi-Fiネットワークをバックアップおよび復元します。
-
-自動バックアップスケジュール
-• 定期的なスケジュール（毎日、毎週、またはカスタム間隔）を設定できます。
-• スマートなトリガー条件: 充電中、従量制ではないWi-Fi接続時、またはバッテリー条件が満たされた場合にのみ実行します。
-
-ピンポイントかつ安全な復元
-• アプリ全体または特定の部分を復元します（例：インストール済みのAPKを上書きせずにデータを復元)、カスタムディレクトリ、連絡先、通話履歴、Androidの設定、Wi-Fiネットワーク、Health Connect。
-• ダウングレード保護により、新しいバージョンのアプリを古いバージョンで誤って上書き復元してしまうことを防ぎます。
-
-ベンダーロックインなし
-• 標準のrestic形式: リポジトリには、ネイティブのオープンソースrestic形式が使用されます。公式のrestic CLIを使用すれば、スマートフォンが手元になくても、いつでも任意のPC（Linux、macOS、Windows）でデータにアクセス、検査、マウント、または復元できます。
-
-メンテナンスとリポジトリの健全性
-• 自動スナップショット保持ポリシー（日、週、月ごとの古いバックアップの削除）により、リポジトリをコンパクトに維持できます。
-• ワンタップでリポジトリの整合性チェックを実行し、古いロックをクリアできます。
-
-モダンなMaterial 3 Expressive UI
-• モダンなJetpack ComposeとMaterial 3 Expressiveデザインで構築されており、ダイナミックテーマ、スムーズなアニメーション、エッジツーエッジレイアウトを備えています。
-• 100%フリーでオープンソース（GPLv3）であり、アナリティクス、テレメトリー、サードパーティ製トラッキングは一切ありません。
+No ads, analytics or tracking. Licensed under GPLv3.

@@ -1,55 +1,23 @@
-برنامه Restoid یک راهکار پشتیبان‌گیری مدرن و متمرکز بر حریم خصوصی برای اندروید است که توسط موتور قدرتمند و متن‌باز restic قدرت می‌گیرد. برنامه‌ها، داده‌ها، مخاطبین، سیاهه تماس‌ها، عکس‌ها و اسناد خود را با رمزنگاری در سطح سازمانی و حذف داده‌های تکراری بسیار سریع و کم‌حجم، ایمن نگه دارید.
+Restoid is a free, open-source backup app for Android built on restic. Backups are encrypted, deduplicated, and stored in a standard restic repository that you can open on any computer with the restic CLI.
 
-چه بخواهید از عکس‌ها روی یک NAS خانگی پشتیبان‌گیری کنید، اسنپ‌شات‌های رمزنگاری‌شده را در ابر ذخیره کنید، یا داده‌های کامل برنامه را روی یک دستگاه روت‌شده حفظ کنید، Restoid کنترل کاملی را بدون ردیاب‌ها، تبلیغات یا انحصار مالکیتی در اختیار شما قرار می‌دهد.
+What you can back up
+• Apps (root): APK, app data, external data, OBB and media, plus permissions and SSAID.
+• Per-app exclusions: skip chosen files and folders inside an app, such as a messenger's media cache, while keeping its databases and settings.
+• Any folder on your device, such as photos, documents or downloads.
+• Contacts, call logs, SMS and MMS, and calendars.
+• Health Connect (Android 16+), Android settings and Wi-Fi networks (root or Shizuku).
 
-دسترسی روت و Shizuku اختیاری است: بدون آن‌ها از پوشه‌های سفارشی، عکس‌ها، اسناد، مخاطبین و سیاهه تماس‌ها پشتیبان‌گیری کنید. دسترسی روت فقط برای داده‌های خصوصی برنامه‌ها مورد نیاز است؛ دسترسی روت یا Shizuku برای هلث کانکت (Health Connect) (اندروید ۱۶+)، تنظیمات اندروید و شبکه‌های Wi-Fi لازم است.
+Root is only needed for app data. Files, contacts, call logs, messages and calendars work without root or Shizuku.
 
-ویژگی‌های کلیدی:
+Where backups go
+• Internal storage, SD card or USB drive
+• SFTP, REST server and S3-compatible storage (MinIO, Garage, Backblaze B2, Cloudflare R2, Wasabi)
+• Google Drive, OneDrive, Dropbox, WebDAV, Nextcloud and dozens more through built-in rclone
 
-فوق‌العاده سریع و حذف داده‌های تکراری
-• حذف داده‌های تکراری مبتنی بر محتوا: فقط بلوک‌های تغییر یافته منحصر‌به‌فرد آپلود می‌شوند و پشتیبان‌گیری‌های بعدی را بسیار سریع‌تر و به‌طور چشمگیری کارآمدتر از آرشیوهای سنتی tar.gz می‌کند.
-• کم‌حجم: چندین اسنپ‌شات داده‌های مشترک را به اشتراک می‌گذارند و فضای مصرفی ذخیره‌سازی را به حداقل می‌رسانند.
+How it works
+• Only changed data is uploaded, and snapshots share storage.
+• Presets and schedules run backups automatically, optionally only while charging or on unmetered networks.
+• Restore everything, or just one app's data, one folder or your messages.
+• Retention policies and repository checks keep the repository healthy.
 
-رمزنگاری صفر-دانش (Zero-Knowledge)
-• امنیت سازمانی: تمام اسنپ‌شات‌ها با استفاده از پیشرفته‌ترین رمزنگاری توسط restic رمزگذاری می‌شوند.
-• رمزهای عبور و کلیدهای رمزنگاری شما کاملاً تحت کنترل خودتان باقی می‌مانند.
-
-بک‌اندهای ذخیره‌سازی انعطاف‌پذیر
-• ذخیره‌سازی محلی: ذخیره در حافظه داخلی، کارت SD یا درایوهای USB OTG.
-• بستر‌های شبکه بومی: پشتیبانی مستقیم از SFTP (کلید SSH و رمز عبور)، سرور REST و فضای ذخیره‌سازی شیء سازگار با Amazon S3 (گاراژ، MinIO، Wasabi، Cloudflare R2، Backblaze B2).
-• ابری و بستر‌های اضافی از طریق Rclone: اتصال به ده‌ها ارائه‌دهنده فضای ذخیره‌سازی و پروتکل (مانند Google Drive، OneDrive، Dropbox، WebDAV، Nextcloud، pCloud و غیره) با پشتیبانی داخلی rclone از طریق وارد کردن یا چسباندن یک rclone.conf.
-
-پشتیبان‌گیری کامل از برنامه و داده‌ها (نیازمند روت)
-• پشتیبان‌گیری انتخابی از برنامه‌های کاربر نصب‌شده.
-• کنترل دقیق: انتخاب کنید که آیا APKها، داده‌های برنامه‌ها، داده‌های محافظت‌شده‌ی دستگاه، فایل‌های خارجی یا کش‌های OBB شامل شوند یا خیر، و مسیرهای خاص درون داده‌های برنامه‌ها (مانند کش‌های حجیم یا رسانه‌های قابل دانلود مجدد) را در حالی که پایگاه‌های داده و تنظیمات اصلی حفظ می‌شوند، مستثنی کنید.
-
-فایل‌ها و رسانه‌های سفارشی
-• پشتیبان‌گیری از پوشه‌های شخصی: DCIM، اسناد، دانلودها یا هر دایرکتوری دیگری در دستگاه شما.
-
-مخاطبین و سیاهه تماس‌ها
-• پشتیبان‌گیری و بازیابی مخاطبین (شامل گروه‌ها و عکس‌ها) و سیاهه تماس‌ها بدون نیاز به root؛ پشتیبان‌گیری‌ها می‌توانند به صورت دستی یا در زمان‌بندی‌های خودکار اجرا شوند.
-
-هلث کانکت (Health Connect) (روت یا Shizuku، اندروید ۱۶+)
-• پشتیبان‌گیری بدون افت کیفیت و بازیابی زنده داده‌های هلث کانکت (Health Connect) بدون نیاز به راه‌اندازی مجدد یا اتکا به ارائه‌دهندگان ذخیره‌سازی ابری.
-
-تنظیمات اندروید و شبکه‌های Wi-Fi (روت یا Shizuku)
-• پشتیبان‌گیری و بازیابی تنظیمات دسته‌بندی‌شده اندروید و شبکه‌های Wi-Fi ذخیره‌شده.
-
-زمان‌بندی‌های خودکار پس‌زمینه
-• پیکربندی زمان‌بندی‌های تکرارپذیر (روزانه، هفتگی یا فواصل سفارشی).
-• محدودیت‌های محرک هوشمند: اجرا فقط در حین شارژ، در Wi-Fi بدون محدودیت ترافیک، یا زمانی که شرایط باتری فراهم است.
-
-بازیابی دقیق و ایمن
-• بازیابی برنامه‌های کامل یا بخش‌های خاص (به عنوان مثال، بازیابی داده‌ها بدون بازنویسی APK نصب‌شده)، دایرکتوری‌های سفارشی، مخاطبین، سیاهه تماس‌ها، تنظیمات اندروید، شبکه‌های Wi-Fi و هلث کانکت (Health Connect).
-• محافظت در برابر دانگ‌گرید از بازیابی تصادفی نسخه‌های قدیمی‌تر روی نسخه‌های جدیدتر جلوگیری می‌کند.
-
-بدون وابستگی به ارائه‌دهنده خاص (Zero Vendor Lock-in)
-• قالب استاندارد restic: مخازن از قالب بومی و متن‌باز restic استفاده می‌کنند. شما همیشه می‌توانید داده‌های خود را در هر رایانه‌ای (لینوکس، مک‌اواس، ویندوز) با استفاده از رابط خط فرمان رسمی restic—حتی بدون گوشی خود—دسترسی، بررسی، مانت یا بازیابی کنید.
-
-نگهداری و سلامت مخزن
-• مخزن خود را با سیاست‌های نگهداری اسنپ‌شات خودکار فشرده نگه دارید (حذف پشتیبان‌های قدیمی بر اساس روز، هفته، ماه).
-• بررسی‌های یکپارچگی مخزن را اجرا کنید و قفل‌های معلق را با یک ضربه پاک کنید.
-
-رابط کاربری مدرن و بیانی Material 3
-• ساخته شده با Jetpack Compose مدرن و طراحی Expressive متریال 3، دارای تم پویا، انیمیشن‌های روان و طرح‌بندی لبه‌به‌لبه.
-• ۱۰۰٪ رایگان و متن‌باز (GPLv3)، بدون هیچ‌گونه تجزیه‌وتحلیل، تله‌متری یا ردیابی شخص ثالث.
+No ads, analytics or tracking. Licensed under GPLv3.
