@@ -21,6 +21,14 @@ class RootRepository(
     private val _hasRoot = MutableStateFlow(loadPersistedHasRoot())
     val hasRoot = _hasRoot.asStateFlow()
 
+    /** Called for every new libsu shell, so root state follows shells the app already opens. */
+    fun onShellCreated(isRoot: Boolean) {
+        if (_hasRoot.value != isRoot) {
+            _hasRoot.value = isRoot
+            savePersistedHasRoot(isRoot)
+        }
+    }
+
     suspend fun checkRootAccess() {
         checkMutex.withLock {
             if (isShellBusy()) {
