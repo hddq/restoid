@@ -249,20 +249,10 @@ fun AddEditScheduleScreen(
     DisposableEffect(state.id) {
         appBarActions.value = {
             if (state.id != null) {
-                IconButton(onClick = { viewModel.runCurrentScheduleNow() }, shapes = IconButtonDefaults.shapes()) {
-                    Icon(
-                        Icons.Outlined.PlayArrow,
-                        contentDescription = stringResource(R.string.action_run_now),
-                        tint = MaterialTheme.colorScheme.primary
-                    )
-                }
-                IconButton(onClick = { viewModel.onDeleteScheduleClick() }, shapes = IconButtonDefaults.shapes()) {
-                    Icon(
-                        Icons.Outlined.Delete,
-                        contentDescription = stringResource(R.string.action_delete),
-                        tint = MaterialTheme.colorScheme.error
-                    )
-                }
+                EditScheduleTopBarActions(
+                    onRunNow = viewModel::runCurrentScheduleNow,
+                    onDelete = viewModel::onDeleteScheduleClick
+                )
             }
         }
         onDispose { appBarActions.value = null }
@@ -352,6 +342,25 @@ fun AddEditScheduleScreen(
                     Text(stringResource(R.string.action_cancel))
                 }
             }
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+internal fun EditScheduleTopBarActions(onRunNow: () -> Unit, onDelete: () -> Unit) {
+    IconButton(onClick = onRunNow, shapes = IconButtonDefaults.shapes()) {
+        Icon(
+            Icons.Outlined.PlayArrow,
+            contentDescription = stringResource(R.string.action_run_now),
+            tint = MaterialTheme.colorScheme.primary
+        )
+    }
+    IconButton(onClick = onDelete, shapes = IconButtonDefaults.shapes()) {
+        Icon(
+            Icons.Outlined.Delete,
+            contentDescription = stringResource(R.string.action_delete),
+            tint = MaterialTheme.colorScheme.error
         )
     }
 }

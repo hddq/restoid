@@ -114,24 +114,10 @@ fun RunTasksScreen(
 
     DisposableEffect(Unit) {
         appBarActions.value = {
-            IconButton(
-                onClick = { viewModel.openSaveAsPresetDialog() },
-                shapes = IconButtonDefaults.shapes()
-            ) {
-                Icon(
-                    imageVector = Icons.Outlined.BookmarkAdd,
-                    contentDescription = stringResource(R.string.action_save_as_preset)
-                )
-            }
-            IconButton(
-                onClick = { showGuideSheet = true },
-                shapes = IconButtonDefaults.shapes()
-            ) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Outlined.HelpOutline,
-                    contentDescription = stringResource(R.string.cd_help)
-                )
-            }
+            RunTasksTopBarActions(
+                onSaveAsPreset = viewModel::openSaveAsPresetDialog,
+                onShowHelp = { showGuideSheet = true }
+            )
         }
         onDispose {
             appBarActions.value = null
@@ -275,6 +261,23 @@ fun RunTasksScreen(
             onUpdateTagColor = viewModel::updateTagColor,
             onDeleteTag = viewModel::deleteTag,
             onDismissRequest = { showTagPickerSheet = false }
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+internal fun RunTasksTopBarActions(onSaveAsPreset: () -> Unit, onShowHelp: () -> Unit) {
+    IconButton(onClick = onSaveAsPreset, shapes = IconButtonDefaults.shapes()) {
+        Icon(
+            imageVector = Icons.Outlined.BookmarkAdd,
+            contentDescription = stringResource(R.string.action_save_as_preset)
+        )
+    }
+    IconButton(onClick = onShowHelp, shapes = IconButtonDefaults.shapes()) {
+        Icon(
+            imageVector = Icons.AutoMirrored.Outlined.HelpOutline,
+            contentDescription = stringResource(R.string.cd_help)
         )
     }
 }
