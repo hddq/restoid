@@ -1,55 +1,23 @@
-Restoid is a modern, privacy-focused backup solution for Android powered by the robust, open-source restic engine. Keep your apps, data, contacts, call logs, photos, and documents safe with enterprise-grade encryption and lightning-fast, space-saving deduplication.
+Restoid is a free, open-source backup app for Android built on restic. Backups are encrypted, deduplicated, and stored in a standard restic repository that you can open on any computer with the restic CLI.
 
-Whether you want to back up photos to a home NAS, store encrypted snapshots in the cloud, or preserve full app data on a rooted device, Restoid gives you complete control without trackers, ads, or proprietary lock-in.
+What you can back up
+• Apps (root): APK, app data, external data, OBB and media, plus permissions and SSAID.
+• Per-app exclusions: skip chosen files and folders inside an app, such as a messenger's media cache, while keeping its databases and settings.
+• Any folder on your device, such as photos, documents or downloads.
+• Contacts, call logs, SMS and MMS, and calendars.
+• Health Connect (Android 16+), Android settings and Wi-Fi networks (root or Shizuku).
 
-Root and Shizuku access are optional: back up custom folders, photos, documents, contacts, and call logs without them. Root is only needed for private app data; Root or Shizuku is needed for Health Connect (Android 16+), Android settings, and Wi-Fi networks.
+Root is only needed for app data. Files, contacts, call logs, messages and calendars work without root or Shizuku.
 
-Key Features:
+Where backups go
+• Internal storage, SD card or USB drive
+• SFTP, REST server and S3-compatible storage (MinIO, Garage, Backblaze B2, Cloudflare R2, Wasabi)
+• Google Drive, OneDrive, Dropbox, WebDAV, Nextcloud and dozens more through built-in rclone
 
-Blazing Fast & Deduplicated
-• Content-Defined Deduplication: Only unique changed blocks are uploaded, making subsequent backups blazingly fast and drastically more efficient than traditional tar.gz archives.
-• Space-Saving: Multiple snapshots share common data, keeping storage footprints minimal.
+How it works
+• Only changed data is uploaded, and snapshots share storage.
+• Presets and schedules run backups automatically, optionally only while charging or on unmetered networks.
+• Restore everything, or just one app's data, one folder or your messages.
+• Retention policies and repository checks keep the repository healthy.
 
-Zero-Knowledge Encryption
-• Enterprise security: All snapshots are encrypted with restic using state-of-the-art cryptography.
-• Your passwords and encryption keys remain entirely under your control.
-
-Flexible Storage Backends
-• Local Storage: Save to internal memory, SD card, or USB OTG drives.
-• Native Network Backends: Direct support for SFTP (SSH key & password), REST server, and Amazon S3-compatible object storage (Garage, MinIO, Wasabi, Cloudflare R2, Backblaze B2).
-• Cloud & Extra Backends via Rclone: Connect to dozens of storage providers and protocols (such as Google Drive, OneDrive, Dropbox, WebDAV, Nextcloud, pCloud, and more) with built-in rclone support by importing or pasting an rclone.conf.
-
-Full App & Data Backup (Root Required)
-• Selectively back up installed user applications.
-• Granular control: Choose whether to include APKs, app data, device-protected data, external files, or OBB caches, and exclude specific paths inside app data (such as large caches or re-downloadable media) while preserving core databases and settings.
-
-Custom Files & Media
-• Back up personal folders: DCIM, Documents, Downloads, or any directory on your device.
-
-Contacts & Call Logs
-• Back up and restore your contacts (including groups and photos) and call logs without requiring root; backups can run manually or on automated schedules.
-
-Health Connect (Root or Shizuku, Android 16+)
-• Lossless backup and live restore of Health Connect data without rebooting or relying on cloud storage providers.
-
-Android Settings & Wi-Fi Networks (Root or Shizuku)
-• Back up and restore categorized Android settings and saved Wi-Fi networks.
-
-Automated Background Schedules
-• Configure recurring schedules (daily, weekly, or custom intervals).
-• Smart trigger constraints: Run only while charging, on unmetered Wi-Fi, or when battery conditions are met.
-
-Surgical & Safe Restore
-• Restore entire apps or specific parts (e.g. restore data without overwriting the installed APK), custom directories, contacts, call logs, Android settings, Wi-Fi networks, and Health Connect.
-• Downgrade protection prevents accidental restoration of older versions over newer ones.
-
-Zero Vendor Lock-in
-• Standard restic format: Repositories use the native, open-source restic format. You can always access, inspect, mount, or restore your data on any PC (Linux, macOS, Windows) using the official restic CLI—even without your phone.
-
-Maintenance & Repository Health
-• Keep your repository compact with automated snapshot retention policies (prune old backups by day, week, month).
-• Run repository integrity checks and clear stale locks with one tap.
-
-Modern Material 3 Expressive UI
-• Built with modern Jetpack Compose and Material 3 Expressive design, featuring dynamic theming, smooth animations, and edge-to-edge layout.
-• 100% Free and Open Source (GPLv3), with zero analytics, telemetry, or third-party tracking.
+No ads, analytics or tracking. Licensed under GPLv3.

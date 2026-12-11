@@ -4,9 +4,7 @@ All-in-one encrypted, deduplicated Android data backup powered by [`restic`](htt
 [![F-Droid Downloads](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2Fkitswas%2Ffdroid-metrics-dashboard%2Frefs%2Fheads%2Fmain%2Fprocessed%2Ftotal%2Fio.github.hddq.restoid.json&query=%24.total_downloads&logo=fdroid&label=F-Droid%20downloads)](https://f-droid.org/packages/io.github.hddq.restoid)
 [![GitHub Downloads](https://img.shields.io/github/downloads/hddq/restoid/total?logo=github&label=GitHub%20downloads)](https://github.com/hddq/restoid/releases)
 
-Restoid is a modern, privacy-focused backup solution for Android powered by the robust, open-source restic engine. Keep your apps, data, contacts, call logs, photos, and documents safe with enterprise-grade encryption and lightning-fast, space-saving deduplication.
-
-Whether you want to back up photos to a home NAS, store encrypted snapshots in the cloud, or preserve full app data on a rooted device, Restoid gives you complete control without trackers, ads, or proprietary lock-in.
+Restoid is a free, open-source backup app for Android built on restic. Backups are encrypted, deduplicated, and stored in a standard restic repository that you can open on any computer with the `restic` CLI.
 
 ## 📥 Download
 
@@ -46,25 +44,25 @@ Whether you want to back up photos to a home NAS, store encrypted snapshots in t
 
 ## ✨ Features
 
-* ⚡ **Blazing Fast & Deduplicated**: Content-defined deduplication uploads only unique changed blocks, making subsequent backups blazingly fast and drastically more efficient than traditional `tar.gz` archives.
-* 🔒 **Zero-Knowledge Encryption**: All snapshots are encrypted with `restic` using state-of-the-art cryptography. Your encryption keys remain under your control.
-* ☁️ **Flexible Storage Backends**: Store backups on local storage (internal memory, SD card, USB OTG), natively over the network (SFTP/SSH, REST server, and Amazon S3-compatible object storage like Garage, MinIO, Wasabi, Cloudflare R2, or Backblaze B2), or across dozens of cloud providers and protocols (such as Google Drive, OneDrive, Dropbox, WebDAV, Nextcloud, pCloud, and more) via built-in [`rclone`](https://rclone.org/) support using your `rclone.conf`.
-* 📱 **Full App & Data Backup (Root Required)**: Selectively back up installed user applications with granular control: APKs, app user data, device-protected data, and external/OBB storage, with path-level exclusions inside app data so you can skip large caches or re-downloadable media while keeping core databases and settings.
-* 📁 **Custom Files & Media**: Back up personal folders and files (DCIM, Documents, Downloads, or any directory) without requiring root.
-* 👤 **Contacts & Call Logs**: Back up and restore your contacts (including groups and photos) and call logs without requiring root; backups can run manually or on automated schedules.
-* ❤️ **Health Connect (Root or Shizuku Required, Android 16+)**: Lossless backup and live restore of Health Connect data without rebooting or relying on cloud storage providers.
-* ⚙️ **Android Settings & Wi-Fi Networks (Root or Shizuku Required)**: Back up and restore categorized Android system settings and saved Wi-Fi networks.
-* ⏰ **Automated Schedules**: Set up recurring backups with customizable intervals and smart trigger constraints (charging only, unmetered Wi-Fi).
-* 🔄 **Surgical & Safe Restore**: Restore entire apps or specific parts (like app data without overwriting the installed APK), custom directories, or device data (contacts, call logs, Android settings, Wi-Fi networks, and Health Connect), with downgrade protection to prevent version conflicts.
-* 🔓 **Zero Vendor Lock-in**: Restoid uses the standard, native `restic` repository format. You can always access, inspect, mount (`restic mount`), or restore your data on any computer (Linux, macOS, Windows) using the official `restic` CLI—no proprietary container or phone required.
-* 🧹 **Maintenance & Repository Health**: Automated snapshot retention policies (prune old snapshots by day, week, month), repository integrity checks, and stale lock management.
-* 🎨 **Material 3 Expressive UI**: Built with modern Jetpack Compose and Material 3 Expressive design, featuring dynamic theming, smooth animations, and edge-to-edge layout.
-* 🛡️ **100% Free & Open Source**: Licensed under GPLv3 with zero analytics, telemetry, or third-party tracking.
+**What you can back up**
+* **Apps** (root): APK, app data, external data, OBB and media, plus permissions and SSAID.
+* **Per-app exclusions**: skip chosen files and folders inside an app, such as a messenger's media cache, while keeping its databases and settings.
+* **Files**: any folder on your device, such as photos, documents or downloads.
+* **Personal data**: contacts, call logs, SMS and MMS, and calendars.
+* **System data** (root or Shizuku): Health Connect (Android 16+), Android settings and Wi-Fi networks.
 
-## ⚠️ Requirements
+**Where backups go**
+* Internal storage, SD card or USB drive
+* SFTP, REST server and S3-compatible storage (MinIO, Garage, Backblaze B2, Cloudflare R2, Wasabi)
+* Google Drive, OneDrive, Dropbox, WebDAV, Nextcloud and dozens more through built-in [`rclone`](https://rclone.org/)
 
-* **Root & Shizuku Access (Optional)**: Root access is only required to back up installed apps and their private data. Root or Shizuku is required for Health Connect (Android 16+), Android settings, and Wi-Fi networks. Custom folders, photos, documents, contacts, and call logs can be backed up completely without root or Shizuku.
-* **Android Version**: Minimum SDK 29 (Android 10), with SDK 37 (Android 17) recommended.
+**How it works**
+* Only changed data is uploaded, and snapshots share storage.
+* Presets and schedules run backups automatically, optionally only while charging or on unmetered networks.
+* Restore everything, or just one app's data, one folder or your messages.
+* Retention policies and repository checks keep the repository healthy.
+* No lock-in: browse, `restic mount` or restore your snapshots on Linux, macOS or Windows without your phone.
+* No ads, analytics or tracking.
 
 ## 🤝 How to Contribute
 
@@ -77,15 +75,9 @@ All contributions are welcome!
 
 ## 🌐 Translations
 
-Translations for Restoid are managed via Crowdin. If you'd like to help translate the app into your language, [please visit the project page](https://crowdin.com/project/restoid).
+Translations are managed on [Crowdin](https://crowdin.com/project/restoid) and synced to this repository automatically.
 
 <a href="https://crowdin.com/project/restoid"><img src="https://badges.crowdin.net/restoid/localized.svg" alt="Translation status"></a>
-
-### 🌍 How to contribute translations:
-
-- Create an account on [Crowdin](https://crowdin.com/) (if you don't already have one).
-- Join the Restoid project, pick a language, and translate strings using Crowdin's web editor.
-- Translated strings are automatically synchronized with the repository via GitHub Actions.
 
 ## 📜 License
 
