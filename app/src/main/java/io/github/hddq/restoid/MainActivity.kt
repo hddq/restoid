@@ -363,6 +363,22 @@ class MainActivity : FragmentActivity() {
                     modifier = Modifier.fillMaxSize(),
                     color = androidx.compose.material3.MaterialTheme.colorScheme.background
                 ) {
+                    // Created before the app-lock early return so the back stack, its ViewModels
+                    // and selected tab survive locking instead of resetting to Home.
+                    val startDestination = remember {
+                        if (app.preferencesRepository.loadOnboardingCompleted()) {
+                            TOP_LEVEL_ROUTE
+                        } else if (app.repositoriesRepository.hasAnyConfiguredRepositories()) {
+                            app.preferencesRepository.saveOnboardingCompleted(true)
+                            TOP_LEVEL_ROUTE
+                        } else {
+                            Screen.Welcome.route
+                        }
+                    }
+                    val navController = key(TOP_LEVEL_ROUTE) { rememberNavController() }
+                    var selectedTabRoute by rememberSaveable { mutableStateOf(Screen.Home.route) }
+                    var selectCreatedPresetInSchedule by rememberSaveable { mutableStateOf(false) }
+
                     if (!isAppUnlocked && app.preferencesRepository.loadRequireAppUnlock()) {
                         androidx.compose.foundation.layout.Box(
                             modifier = androidx.compose.ui.Modifier.fillMaxSize(),
@@ -384,17 +400,6 @@ class MainActivity : FragmentActivity() {
                         return@Surface
                     }
 
-                    val startDestination = remember {
-                        if (app.preferencesRepository.loadOnboardingCompleted()) {
-                            TOP_LEVEL_ROUTE
-                        } else if (app.repositoriesRepository.hasAnyConfiguredRepositories()) {
-                            app.preferencesRepository.saveOnboardingCompleted(true)
-                            TOP_LEVEL_ROUTE
-                        } else {
-                            Screen.Welcome.route
-                        }
-                    }
-                    val navController = key(TOP_LEVEL_ROUTE) { rememberNavController() }
                     val topLevelTabOrder = remember {
                         mapOf(
                             Screen.Home.route to 0,
@@ -407,8 +412,6 @@ class MainActivity : FragmentActivity() {
                     val currentRoute = navBackStackEntry?.destination?.route
                     val showBottomBar = currentRoute == TOP_LEVEL_ROUTE ||
                         (currentRoute == null && startDestination == TOP_LEVEL_ROUTE)
-                    var selectedTabRoute by rememberSaveable { mutableStateOf(Screen.Home.route) }
-                    var selectCreatedPresetInSchedule by rememberSaveable { mutableStateOf(false) }
                     val selectedTopLevelScreen = when (selectedTabRoute) {
                         Screen.Presets.route -> Screen.Presets
                         Screen.Schedules.route -> Screen.Schedules
