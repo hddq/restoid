@@ -34,6 +34,7 @@ import io.github.hddq.restoid.model.WifiNetworksBackupMetadata
 import io.github.hddq.restoid.model.toCalendarInfo
 import io.github.hddq.restoid.model.toContactAccountInfo
 import io.github.hddq.restoid.ui.shared.AppSortOrder
+import io.github.hddq.restoid.ui.shared.SnapshotBackedUpItemsResolver
 import io.github.hddq.restoid.ui.shared.sortBackupDetails
 import io.github.hddq.restoid.work.DeviceDataRestoreSelection
 import io.github.hddq.restoid.work.OperationWorkRepository
@@ -579,36 +580,38 @@ class RestoreViewModel(
                     val executionEnvironment = repositoriesRepository.getExecutionEnvironmentVariables(selectedRepoKey)
                     val resticOptions = repositoriesRepository.getExecutionResticOptions(selectedRepoKey)
 
-                    val result = resticRepository.getSnapshots(
-                        repoPath,
-                        password,
-                        executionEnvironment,
-                        resticOptions
-                    )
-                    result.fold(
-                        onSuccess = { snapshots ->
-                            val foundSnapshot = snapshots.find { it.id.startsWith(snapshotId) }
-                            _uiState.update { it.copy(snapshot = foundSnapshot) }
-                            if (foundSnapshot != null) {
-                                val metadata = metadataRepository.getMetadataForSnapshot(repoId, foundSnapshot.id)
-                                    ?: resticRepository.recoverMetadataFromSnapshot(
-                                        repoPath = repoPath,
-                                        password = password,
-                                        snapshotId = foundSnapshot.id,
-                                        environmentVariables = executionEnvironment,
-                                        resticOptions = resticOptions
-                                    ).onSuccess {
-                                        metadataRepository.saveMetadataForSnapshot(repoId, foundSnapshot.id, it)
-                                    }.onFailure {
-                                        android.util.Log.e("RestoreViewModel", "Failed to recover metadata: ${it.message}")
-                                    }.getOrNull()
-                                processSnapshot(foundSnapshot, metadata)
-                            } else {
-                                setError(application.getString(R.string.error_snapshot_not_found))
+                    val foundSnapshot = resticRepository.getSnapshotsForRepo(repoPath)
+                        ?.find { it.id.startsWith(snapshotId) }
+                        ?: resticRepository.getSnapshots(
+                            repoPath,
+                            password,
+                            executionEnvironment,
+                            resticOptions
+                        ).fold(
+                            onSuccess = { snapshots -> snapshots.find { it.id.startsWith(snapshotId) } },
+                            onFailure = {
+                                setError(it.message)
+                                return@launch
                             }
-                        },
-                        onFailure = { setError(it.message) }
-                    )
+                        )
+                    _uiState.update { it.copy(snapshot = foundSnapshot) }
+                    if (foundSnapshot != null) {
+                        val metadata = metadataRepository.getMetadataForSnapshot(repoId, foundSnapshot.id)
+                            ?: resticRepository.recoverMetadataFromSnapshot(
+                                repoPath = repoPath,
+                                password = password,
+                                snapshotId = foundSnapshot.id,
+                                environmentVariables = executionEnvironment,
+                                resticOptions = resticOptions
+                            ).onSuccess {
+                                metadataRepository.saveMetadataForSnapshot(repoId, foundSnapshot.id, it)
+                            }.onFailure {
+                                android.util.Log.e("RestoreViewModel", "Failed to recover metadata: ${it.message}")
+                            }.getOrNull()
+                        processSnapshot(foundSnapshot, metadata)
+                    } else {
+                        setError(application.getString(R.string.error_snapshot_not_found))
+                    }
                 } else {
                     setError(application.getString(R.string.error_repository_password_or_id_not_found))
                 }
@@ -623,38 +626,35 @@ class RestoreViewModel(
     private suspend fun processSnapshot(snapshot: SnapshotInfo, metadata: RestoidMetadata?) {
         val appMetadataMap = metadata?.apps.orEmpty().filterKeys { it != application.packageName }
         val details = if (appMetadataMap.isEmpty()) emptyList<BackupDetail>() else {
-            val appInfoMap = appInfoRepository.getAppInfoForPackages(appMetadataMap.keys.toList()).associateBy { it.packageName }
+            val appInfos = appInfoRepository.getAppInfoForPackages(appMetadataMap.keys.toList())
+            withContext(Dispatchers.Default) {
+                val appInfoMap = appInfos.associateBy { it.packageName }
+                val itemsResolver = SnapshotBackedUpItemsResolver(application, snapshot.paths)
 
-            appMetadataMap.map { (packageName, appMeta) ->
-                val appInfo = appInfoMap[packageName]
-                val items = findBackedUpItems(
-                    snapshot = snapshot,
-                    pkg = packageName,
-                    hasPermissionBackup = appMeta.grantedRuntimePermissions.isNotEmpty(),
-                    hasSpecialAccessBackup = appMeta.hasSpecialAccessBackup(),
-                    hasAccessibilityBackup = appMeta.hasAccessibilityBackup(),
-                    hasSsaidBackup = appMeta.hasSsaidBackup()
-                )
+                appMetadataMap.map { (packageName, appMeta) ->
+                    val appInfo = appInfoMap[packageName]
+                    val items = itemsResolver.resolve(packageName, appMeta)
 
-                val isInstalled = appInfo != null
-                val isDowngrade = if (isInstalled) {
-                    appMeta.versionCode < appInfo.versionCode
-                } else {
-                    false
+                    val isInstalled = appInfo != null
+                    val isDowngrade = if (isInstalled) {
+                        appMeta.versionCode < appInfo.versionCode
+                    } else {
+                        false
+                    }
+
+                    val finalAppInfo = appInfo ?: AppInfo(
+                        name = appMeta.appName ?: packageName,
+                        packageName = packageName,
+                        versionName = appMeta.versionName,
+                        versionCode = appMeta.versionCode,
+                        icon = application.packageManager.defaultActivityIcon,
+                        apkPaths = emptyList(),
+                        isSelected = true,
+                        firstInstallTime = 0L
+                    )
+
+                    BackupDetail(finalAppInfo, items, appMeta.versionName, appMeta.versionCode, appMeta.size, isDowngrade, isInstalled)
                 }
-
-                val finalAppInfo = appInfo ?: AppInfo(
-                    name = appMeta.appName ?: packageName,
-                    packageName = packageName,
-                    versionName = appMeta.versionName,
-                    versionCode = appMeta.versionCode,
-                    icon = application.packageManager.defaultActivityIcon,
-                    apkPaths = emptyList(),
-                    isSelected = true,
-                    firstInstallTime = 0L
-                )
-
-                BackupDetail(finalAppInfo, items, appMeta.versionName, appMeta.versionCode, appMeta.size, isDowngrade, isInstalled)
             }
         }
 
@@ -873,40 +873,6 @@ class RestoreViewModel(
             slashIndex == 0 -> "/"
             else -> filePath.substring(0, slashIndex)
         }
-    }
-
-    private fun findBackedUpItems(
-        snapshot: SnapshotInfo,
-        pkg: String,
-        hasPermissionBackup: Boolean,
-        hasSpecialAccessBackup: Boolean,
-        hasAccessibilityBackup: Boolean,
-        hasSsaidBackup: Boolean
-    ): List<String> {
-        val items = mutableListOf<String>()
-        snapshot.paths.forEach { path ->
-            when {
-                (path.startsWith("/data/app/") && path.contains("/${pkg}-")) -> if (!items.contains(application.getString(R.string.backup_type_apk))) items.add(application.getString(R.string.backup_type_apk))
-                path == "/data/data/$pkg" || path.matches(Regex("^/data/user/\\d+/${Regex.escape(pkg)}$")) -> if (!items.contains(application.getString(R.string.backup_type_data))) items.add(application.getString(R.string.backup_type_data))
-                path.matches(Regex("^/data/user_de/\\d+/${Regex.escape(pkg)}$")) -> if (!items.contains(application.getString(R.string.backup_type_device_protected_data))) items.add(application.getString(R.string.backup_type_device_protected_data))
-                path.matches(Regex("^/storage/emulated/\\d+/Android/data/${Regex.escape(pkg)}$")) -> if (!items.contains(application.getString(R.string.backup_type_external_data))) items.add(application.getString(R.string.backup_type_external_data))
-                path.matches(Regex("^/storage/emulated/\\d+/Android/obb/${Regex.escape(pkg)}$")) -> if (!items.contains(application.getString(R.string.backup_item_obb))) items.add(application.getString(R.string.backup_item_obb))
-                path.matches(Regex("^/storage/emulated/\\d+/Android/media/${Regex.escape(pkg)}$")) -> if (!items.contains(application.getString(R.string.backup_item_media))) items.add(application.getString(R.string.backup_item_media))
-            }
-        }
-        if (hasPermissionBackup && !items.contains(application.getString(R.string.backup_item_permissions))) {
-            items.add(application.getString(R.string.backup_item_permissions))
-        }
-        if (hasSpecialAccessBackup && !items.contains(application.getString(R.string.backup_item_special_access))) {
-            items.add(application.getString(R.string.backup_item_special_access))
-        }
-        if (hasAccessibilityBackup && !items.contains(application.getString(R.string.backup_item_accessibility))) {
-            items.add(application.getString(R.string.backup_item_accessibility))
-        }
-        if (hasSsaidBackup && !items.contains(application.getString(R.string.backup_item_ssaid))) {
-            items.add(application.getString(R.string.backup_item_ssaid))
-        }
-        return if (items.isNotEmpty()) items else listOf(application.getString(R.string.backup_item_unknown))
     }
 
     fun dismissPermissionPreflight() {

@@ -77,8 +77,8 @@ class ResticRepository(
         password: String,
         environmentVariables: Map<String, String> = emptyMap(),
         resticOptions: Map<String, String> = emptyMap()
-    ): Result<List<SnapshotInfo>> {
-        return fetchSnapshotsRaw(repoPath, password, environmentVariables, resticOptions).map { output ->
+    ): Result<List<SnapshotInfo>> = withContext(Dispatchers.IO) {
+        fetchSnapshotsRaw(repoPath, password, environmentVariables, resticOptions).map { output ->
             val snapshots = parseSnapshotsJson(output)
             updateSharedSnapshots(repoPath, snapshots)
             snapshots
@@ -99,9 +99,9 @@ class ResticRepository(
         password: String,
         environmentVariables: Map<String, String> = emptyMap(),
         resticOptions: Map<String, String> = emptyMap()
-    ): Result<List<SnapshotInfo>> {
+    ): Result<List<SnapshotInfo>> = withContext(Dispatchers.IO) {
         val rawResult = fetchSnapshotsRaw(repoPath, password, environmentVariables, resticOptions)
-        return rawResult.fold(
+        rawResult.fold(
             onSuccess = { output ->
                 val strictResult = parseSnapshotsJsonStrict(output)
                 strictResult.onSuccess { snapshots ->

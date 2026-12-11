@@ -226,10 +226,13 @@ class MaintenanceOperationRunner(
                     repositoryResticOptions
                 )
                 if (forgetSucceeded) {
-                    val repoId = repository.id
                     val activeIds = snapshotsResult.getOrNull()?.map { it.id }?.toSet()
-                    if (repoId != null && activeIds != null) {
-                        metadataRepository.pruneOrphanedMetadata(repoId, activeIds)
+                    if (activeIds != null) {
+                        repository.id?.let { repoId ->
+                            metadataRepository.pruneOrphanedMetadata(repoId, activeIds)
+                        }
+                    } else {
+                        resticRepository.clearSnapshots(selectedRepoPath)
                     }
                 }
             }
