@@ -225,11 +225,6 @@ class SettingsViewModel(
 
     fun refreshSystemState() {
         shizukuRepository.refreshStatus()
-        if (hasRoot.value) {
-            viewModelScope.launch {
-                rootRepository.checkRootAccess()
-            }
-        }
         viewModelScope.launch {
             withContext(Dispatchers.IO) {
                 resticBinaryManager.checkResticStatus()
