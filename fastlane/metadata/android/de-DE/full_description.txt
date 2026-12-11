@@ -1,55 +1,23 @@
-Restoid ist eine moderne, datenschutzfreundliche Backup-Lösung für Android, angetrieben von der robusten Open-Source-Engine restic. Schützen Sie Ihre Apps, Daten, Kontakte, Anruflisten, Fotos und Dokumente mit Verschlüsselung auf Unternehmensniveau und blitzschneller, speichersparender Deduplizierung.
+Restoid is a free, open-source backup app for Android built on restic. Backups are encrypted, deduplicated, and stored in a standard restic repository that you can open on any computer with the restic CLI.
 
-Egal, ob du Fotos auf einem Heim-NAS sichern, verschlüsselte Snapshots in der Cloud speichern oder vollständige App-Daten auf einem gerooteten Gerät bewahren möchtest: Restoid gibt dir die volle Kontrolle – ganz ohne Tracker, Werbung oder proprietäre Bindung.
+What you can back up
+• Apps (root): APK, app data, external data, OBB and media, plus permissions and SSAID.
+• Per-app exclusions: skip chosen files and folders inside an app, such as a messenger's media cache, while keeping its databases and settings.
+• Any folder on your device, such as photos, documents or downloads.
+• Contacts, call logs, SMS and MMS, and calendars.
+• Health Connect (Android 16+), Android settings and Wi-Fi networks (root or Shizuku).
 
-Root- und Shizuku-Zugriff sind optional: Sichern Sie benutzerdefinierte Ordner, Fotos, Dokumente, Kontakte und Anruflisten ohne diese. Root ist nur für private App-Daten erforderlich; Root oder Shizuku wird für Health Connect (Android 16+), Android-Einstellungen und WLAN-Netzwerke benötigt.
+Root is only needed for app data. Files, contacts, call logs, messages and calendars work without root or Shizuku.
 
-Hauptfunktionen:
+Where backups go
+• Internal storage, SD card or USB drive
+• SFTP, REST server and S3-compatible storage (MinIO, Garage, Backblaze B2, Cloudflare R2, Wasabi)
+• Google Drive, OneDrive, Dropbox, WebDAV, Nextcloud and dozens more through built-in rclone
 
-Blitzschnell & dedupliziert
-• Inhaltsdefinierte Deduplizierung: Es werden nur eindeutige, geänderte Blöcke hochgeladen, wodurch nachfolgende Backups blitzschnell und drastisch effizienter als herkömmliche tar.gz-Archive sind.
-• Speichersparend: Mehrere Snapshots teilen sich gemeinsame Daten, wodurch der Speicherbedarf minimal bleibt.
+How it works
+• Only changed data is uploaded, and snapshots share storage.
+• Presets and schedules run backups automatically, optionally only while charging or on unmetered networks.
+• Restore everything, or just one app's data, one folder or your messages.
+• Retention policies and repository checks keep the repository healthy.
 
-Zero-Knowledge-Verschlüsselung
-• Sicherheit auf Unternehmensniveau: Alle Snapshots werden mit restic unter Verwendung modernster Kryptografie verschlüsselt.
-• Deine Passwörter und Verschlüsselungsschlüssel verbleiben vollständig unter deiner Kontrolle.
-
-Flexible Speicher-Backends
-• Lokaler Speicher: Speichere auf internem Speicher, SD-Karte oder USB-OTG-Laufwerken.
-• Native Network Backends: Direkte Unterstützung für SFTP (SSH-Key & Passwort), REST-Server und Amazon S3-kompatiblen Objektspeicher (Garage, MinIO, Wasabi, Cloudflare R2, Backblaze B2).
-• Cloud- & Zusatz-Backends über Rclone: Verbindung zu Dutzenden Speicheranbietern und Protokollen (wie Google Drive, OneDrive, Dropbox, WebDAV, Nextcloud, pCloud u.v.m.) durch integrierte Rclone-Unterstützung per Import oder Einfügen einer rclone.conf.
-
-Vollständiges App- & Daten-Backup (Root erforderlich)
-• Sichere installierte Benutzeranwendungen selektiv.
-• Detaillierte Steuerung: Wählen Sie, ob APKs, App-Daten, gerätegeschützte Daten, externe Dateien oder OBB-Caches einbezogen werden sollen, und schließen Sie bestimmte Pfade innerhalb von App-Daten (wie große Caches oder erneut herunterladbare Medien) aus, während Kern-Datenbanken und -Einstellungen erhalten bleiben.
-
-Benutzerdefinierte Dateien & Medien
-• Sichere persönliche Ordner: DCIM, Dokumente, Downloads oder ein beliebiges Verzeichnis auf deinem Gerät.
-
-Kontakte & Anruflisten
-• Sichern und wiederherstellen Sie Ihre Kontakte (einschließlich Gruppen und Fotos) sowie Anruflisten ohne Root-Anforderung; Backups können manuell oder nach automatisierten Zeitplänen ausgeführt werden.
-
-Health Connect (Root oder Shizuku, Android 16+)
-• Verlustfreies Backup und Live-Wiederherstellung von Health Connect-Daten ohne Neustart oder Cloud-Speicheranbieter.
-
-Android-Einstellungen & WLAN-Netzwerke (Root oder Shizuku)
-• Sichern und Wiederherstellen von kategorisierten Android-Einstellungen und gespeicherten WLAN-Netzwerken.
-
-Automatisierte Zeitpläne im Hintergrund
-• Konfiguriere wiederkehrende Zeitpläne (täglich, wöchentlich oder benutzerdefinierte Intervalle).
-• Intelligente Auslöser: Führe Backups nur beim Laden, in unlimitierten WLAN-Netzwerken oder bei erfüllten Akkubedingungen aus.
-
-Gezielte & sichere Wiederherstellung
-• Stelle ganze Apps oder bestimmte Teile wieder her (z. B. Daten wiederherstellen ohne Überschreiben der installierten APK), benutzerdefinierte Verzeichnisse, Kontakte, Anruflisten, Android-Einstellungen, WLAN-Netzwerke und Health Connect.
-• Der Downgrade-Schutz verhindert das versehentliche Wiederherstellen älterer Versionen über neuere.
-
-Keine Anbieterbindung
-• Standard-restic-Format: Repositories verwenden das native Open-Source-restic-Format. Du kannst deine Daten jederzeit auf jedem PC (Linux, macOS, Windows) mit dem offiziellen restic-CLI zugreifen, untersuchen, einbinden oder wiederherstellen – selbst ohne dein Smartphone.
-
-Wartung & Repository-Integrität
-• Halte dein Repository kompakt durch automatisierte Snapshot-Aufbewahrungsrichtlinien (Bereinigung alter Backups nach Tag, Woche, Monat).
-• Führe Integritätsprüfungen des Repositories durch und lösche veraltete Sperren mit einem Tipp.
-
-Moderne Material 3 Expressive UI
-• Entwickelt mit modernen Jetpack Compose und Material 3 Expressive Design, mit dynamischen Themes, flüssigen Animationen und Edge-to-Edge-Layout.
-• 100 % kostenlos und Open Source (GPLv3), ganz ohne Analytik, Telemetrie oder Tracking von Drittanbietern.
+No ads, analytics or tracking. Licensed under GPLv3.

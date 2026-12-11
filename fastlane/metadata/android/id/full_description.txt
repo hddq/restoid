@@ -1,55 +1,23 @@
-Restoid adalah solusi pencadangan modern yang berfokus pada privasi untuk Android yang didukung oleh mesin restic sumber terbuka yang tangguh. Jaga keamanan aplikasi, data, kontak, riwayat panggilan, foto, dan dokumen Anda dengan enkripsi kelas enterprise dan deduplikasi yang sangat cepat serta menghemat ruang.
+Restoid is a free, open-source backup app for Android built on restic. Backups are encrypted, deduplicated, and stored in a standard restic repository that you can open on any computer with the restic CLI.
 
-Baik Anda ingin mencadangkan foto ke NAS rumah, menyimpan snapshot terenkripsi di cloud, atau melestarikan data aplikasi lengkap di perangkat yang telah di-root, Restoid memberi Anda kendali penuh tanpa pelacak, iklan, atau penguncian kepemilikan.
+What you can back up
+• Apps (root): APK, app data, external data, OBB and media, plus permissions and SSAID.
+• Per-app exclusions: skip chosen files and folders inside an app, such as a messenger's media cache, while keeping its databases and settings.
+• Any folder on your device, such as photos, documents or downloads.
+• Contacts, call logs, SMS and MMS, and calendars.
+• Health Connect (Android 16+), Android settings and Wi-Fi networks (root or Shizuku).
 
-Akses root dan Shizuku bersifat opsional: cadangkan folder kustom, foto, dokumen, kontak, dan riwayat panggilan tanpa keduanya. Root hanya diperlukan untuk data aplikasi pribadi; Root atau Shizuku diperlukan untuk Health Connect (Android 16+), setelan Android, dan jaringan Wi-Fi.
+Root is only needed for app data. Files, contacts, call logs, messages and calendars work without root or Shizuku.
 
-Fitur Utama:
+Where backups go
+• Internal storage, SD card or USB drive
+• SFTP, REST server and S3-compatible storage (MinIO, Garage, Backblaze B2, Cloudflare R2, Wasabi)
+• Google Drive, OneDrive, Dropbox, WebDAV, Nextcloud and dozens more through built-in rclone
 
-Sangat Cepat & Tereduplikasi
-• Deduplikasi Berbasis Konten: Hanya blok yang diubah yang unik yang diunggah, membuat pencadangan berikutnya menjadi sangat cepat dan jauh lebih efisien daripada arsip tar.gz tradisional.
-• Hemat Ruang: Beberapa snapshot berbagi data yang sama, menjaga jejak penyimpanan tetap minimal.
+How it works
+• Only changed data is uploaded, and snapshots share storage.
+• Presets and schedules run backups automatically, optionally only while charging or on unmetered networks.
+• Restore everything, or just one app's data, one folder or your messages.
+• Retention policies and repository checks keep the repository healthy.
 
-Enkripsi Pengetahuan-Nol
-• Keamanan enterprise: Semua snapshot dienkripsi dengan restic menggunakan kriptografi mutakhir.
-• Sandi dan kunci enkripsi Anda tetap sepenuhnya berada di bawah kendali Anda.
-
-Backend Penyimpanan yang Fleksibel
-• Penyimpanan Lokal: Simpan ke memori internal, kartu SD, atau drive USB OTG.
-• Backend Jaringan Asli: Dukungan langsung untuk SFTP (kunci & kata sandi SSH), server REST, and penyimpanan objek yang kompatibel dengan Amazon S3 (Garage, MinIO, Wasabi, Cloudflare R2, Backblaze B2).
-• Cloud & Backend Ekstra melalui Rclone: Sambungkan ke puluhan penyedia penyimpanan dan protokol (seperti Google Drive, OneDrive, Dropbox, WebDAV, Nextcloud, pCloud, dan lainnya) dengan dukungan rclone bawaan dengan mengimpor atau menempelkan rclone.conf.
-
-Pencadangan Aplikasi & Data Penuh (Membutuhkan Root)
-• Pilih secara selektif aplikasi pengguna yang diinstal.
-• Kontrol mendetail: Pilih apakah akan menyertakan APK, data aplikasi, data yang dilindungi perangkat, file eksternal, atau tembolok OBB, dan kecualikan jalur tertentu di dalam data aplikasi (seperti tembolok besar atau media yang dapat diunduh ulang) sekaligus mempertahankan database dan pengaturan inti.
-
-File & Media Kustom
-• Cadangkan folder pribadi: DCIM, Dokumen, Unduhan, atau direktori apa pun di perangkat Anda.
-
-Kontak & Riwayat Panggilan
-• Cadangkan dan pulihkan kontak Anda (termasuk grup dan foto) serta riwayat panggilan tanpa memerlukan root; cadangan dapat berjalan secara manual atau sesuai jadwal otomatis.
-
-Health Connect (Root atau Shizuku, Android 16+)
-• Pencadangan nirhilang dan pemulihan langsung data Health Connect tanpa melakukan reboot atau mengandalkan penyedia penyimpanan awan.
-
-Setelan Android & Jaringan Wi-Fi (Root atau Shizuku)
-• Cadangkan dan pulihkan setelan Android terkategori serta jaringan Wi-Fi yang disimpan.
-
-Jadwal Latar Belakang Otomatis
-• Konfigurasikan jadwal berulang (harian, mingguan, atau interval kustom).
-• Batasan pemicu cerdas: Jalankan hanya saat mengisi daya, menggunakan Wi-Fi nirbatas, atau saat ketentuan baterai terpenuhi.
-
-Pemulihan Bedah & Aman
-• Pulihkan seluruh aplikasi atau bagian tertentu (mis. memulihkan data tanpa menimpa APK yang terpasang), direktori kustom, kontak, riwayat panggilan, setelan Android, jaringan Wi-Fi, dan Health Connect.
-• Perlindungan penurunan versi mencegah pemulihan versi lama yang tidak disengaja di atas versi yang lebih baru.
-
-Tanpa Penguncian Vendor
-• Format restic standar: Repositori menggunakan format restic asli sumber terbuka. Anda selalu dapat mengakses, memeriksa, memasang, atau memulihkan data Anda di PC apa pun (Linux, macOS, Windows) menggunakan CLI restic resmi—bahkan tanpa ponsel Anda.
-
-Pemeliharaan & Kesehatan Repositori
-• Jaga repositori Anda tetap ringkas dengan kebijakan retensi snapshot otomatis (pangkas cadangan lama berdasarkan hari, minggu, bulan).
-• Jalankan pemeriksaan integritas repositori dan hapus kunci kedaluwarsa dengan satu ketukan.
-
-UI Ekspresif Material 3 Modern
-• Dibangun dengan Jetpack Compose modern dan desain Ekspresif Material 3, menampilkan tema dinamis, animasi halus, dan tata letak *edge-to-edge*.
-• 100% Gratis dan Sumber Terbuka (GPLv3), tanpa analitik, telemetri, atau pelacakan pihak ketiga.
+No ads, analytics or tracking. Licensed under GPLv3.

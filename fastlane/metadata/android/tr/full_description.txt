@@ -1,55 +1,23 @@
-Restoid, güçlü ve açık kaynaklı restic motoruyla güçlendirilmiş, Android için modern ve gizlilik odaklı bir yedekleme çözümüdür. Kurumsal düzeyde şifreleme ve ultra hızlı, yerden tasarruf sağlayan veri tekilleştirme ile uygulamalarınızı, verilerinizi, rehberinizi, arama geçmişinizi, fotoğraflarınızı ve belgelerinizi güvende tutun.
+Restoid is a free, open-source backup app for Android built on restic. Backups are encrypted, deduplicated, and stored in a standard restic repository that you can open on any computer with the restic CLI.
 
-İster fotoğraflarınızı evdeki bir NAS'a yedeklemek, ister bulutta şifrelenmiş anlık görüntüler saklamak veya root'lu bir cihazda tam uygulama verilerini korumak isteyin; Restoid, izleyiciler, reklamlar veya mülkî kısıtlamalar olmadan size tam kontrol sağlar.
+What you can back up
+• Apps (root): APK, app data, external data, OBB and media, plus permissions and SSAID.
+• Per-app exclusions: skip chosen files and folders inside an app, such as a messenger's media cache, while keeping its databases and settings.
+• Any folder on your device, such as photos, documents or downloads.
+• Contacts, call logs, SMS and MMS, and calendars.
+• Health Connect (Android 16+), Android settings and Wi-Fi networks (root or Shizuku).
 
-Root ve Shizuku erişimi isteğe bağlıdır: özel klasörleri, fotoğrafları, belgeleri, kişileri ve arama kayıtlarını bunlar olmadan yedekleyin. Root yalnızca özel uygulama verileri için gereklidir; Health Connect (Android 16+), Android ayarları ve Wi-Fi ağları için Root veya Shizuku gereklidir.
+Root is only needed for app data. Files, contacts, call logs, messages and calendars work without root or Shizuku.
 
-Önemli Özellikler:
+Where backups go
+• Internal storage, SD card or USB drive
+• SFTP, REST server and S3-compatible storage (MinIO, Garage, Backblaze B2, Cloudflare R2, Wasabi)
+• Google Drive, OneDrive, Dropbox, WebDAV, Nextcloud and dozens more through built-in rclone
 
-Işık Hızında ve Tekilleştirilmiş
-• İçerik Tanımlı Tekilleştirme (Deduplication): Yalnızca benzersiz değiştirilen bloklar yüklenir; bu sayede sonraki yedeklemeler ışık hızında gerçekleşir ve geleneksel tar.gz arşivlerine göre çok daha verimli olur.
-• Alandan Tasarruf: Birden fazla anlık görüntü ortak verileri paylaşarak depolama alanını minimumda tutar.
+How it works
+• Only changed data is uploaded, and snapshots share storage.
+• Presets and schedules run backups automatically, optionally only while charging or on unmetered networks.
+• Restore everything, or just one app's data, one folder or your messages.
+• Retention policies and repository checks keep the repository healthy.
 
-Sıfır Bilgi Şifreleme
-• Kurumsal güvenlik: Tüm anlık görüntüler, son teknoloji ürünü kriptografi kullanılarak restic ile şifrelenir.
-• Parolalarınız ve şifreleme anahtarlarınız tamamen sizin kontrolünüzde kalır.
-
-Esnek Depolama Altyapıları
-• Yerel Depolama: Dahili belleğe, SD karta veya USB OTG sürücülerine kaydedin.
-• Yerel Ağ Altyapıları: SFTP (SSH anahtarı ve parola), REST sunucusu ve Amazon S3 uyumlu nesne depolama (Garage, MinIO, Wasabi, Cloudflare R2, Backblaze B2) için doğrudan destek.
-• Rclone ile Bulut ve Ek Altyapılar: Yerleşik rclone desteği sayesinde, bir rclone.conf dosyası içe aktararak veya yapıştırarak onlarca depolama sağlayıcısına ve protokole (Google Drive, OneDrive, Dropbox, WebDAV, Nextcloud, pCloud ve dahası) bağlanın.
-
-Tam Uygulama ve Veri Yedekleme (Root Gerekir)
-• Yüklenen kullanıcı uygulamalarını seçici olarak yedekleyin.
-• Ayrıntılı kontrol: Çekirdek veritabanlarını ve ayarları korurken; APK'ları, uygulama verilerini, cihaz korumalı verileri, harici dosyaları veya OBB önbelleklerini dahil edip etmemeyi seçin ve uygulama verilerindeki belirli yolları (büyük önbellekler veya yeniden indirilebilir medya gibi) hariç tutun.
-
-Özel Dosyalar ve Medya
-• Kişisel klasörlerinizi yedekleyin: DCIM, Belgeler, İndirilenler veya cihazınızdaki herhangi bir dizin.
-
-Rehber ve Arama Geçmişi
-• Root gerektirmeden rehberinizi (gruplar ve fotoğraflar dahil) ve arama geçmişinizi yedekleyin ve geri yükleyin; yedeklemeler manuel olarak veya otomatik zamanlamalarla çalıştırılabilir.
-
-Health Connect (Root veya Shizuku, Android 16+)
-• Yeniden başlatmaya veya bulut depolama sağlayıcılarına güvenmeye gerek kalmadan Health Connect verilerinin kayıpsız yedeği ve canlı olarak geri yüklenmesi.
-
-Android Ayarları ve Wi-Fi Ağları (Root veya Shizuku)
-• Kategorize edilmiş Android ayarlarını ve kayıtlı Wi-Fi ağlarını yedekleyin ve geri yükleyin.
-
-Otomatik Arka Plan Zamanlamaları
-• Yinelenen zamanlamaları yapılandırın (günlük, haftalık veya özel aralıklar).
-• Akıllı tetikleyici kısıtlamaları: Yalnızca şarj olurken, tarifesiz Wi-Fi ağındayken veya pil koşulları karşılandığında çalıştırın.
-
-Hassas ve Güvenli Geri Yükleme
-• Tüm uygulamaları veya belirli parçaları geri yükleyin (örn. yüklü APK'nın üzerine yazmadan verileri geri yükleme), özel dizinler, kişiler, arama kayıtları, Android ayarları, Wi-Fi ağları ve Health Connect.
-• Sürüm düşürme koruması, daha eski sürümlerin daha yeni sürümlerin üzerine yanlışlıkla geri yüklenmesini engeller.
-
-Sıfır Satıcı Bağımlılığı
-• Standart restic formatı: Depolar, yerel ve açık kaynaklı restic formatını kullanır. Resmi restic CLI'yi kullanarak telefonunuz olmadan bile verilerinize herhangi bir PC'de (Linux, macOS, Windows) her zaman erişebilir, inceleyebilir, bağlayabilir veya verilerinizi geri yükleyebilirsiniz.
-
-Bakım ve Depo Sağlığı
-• Otomatik anlık görüntü saklama politikalarıyla deponuzu derli toplu tutun (eski yedekleri gün, hafta, ay bazında temizleyin).
-• Tek dokunuşla depo bütünlüğü kontrollerini çalıştırın ve eski kilitleri temizleyin.
-
-Modern Material 3 Expressive Arayüzü
-• Dinamik tema oluşturma, akıcı animasyonlar ve uçtan uca düzen özellikleriyle modern Jetpack Compose ve Material 3 Expressive tasarımıyla üretilmiştir.
-• Sıfır analiz, telemetri veya üçüncü taraf takibi ile %100 Ücretsiz ve Açık Kaynak (GPLv3).
+No ads, analytics or tracking. Licensed under GPLv3.

@@ -285,7 +285,7 @@
     <string name="run_tasks_backup_subtitle">Wybrano %1$d aplikacji - %2$s</string>
     <string name="run_tasks_backup_subtitle_all_apps">%1$s – %2$s</string>
     <string name="run_tasks_forget_snapshots">Zapomnij migawki</string>
-    <string name="run_tasks_forget_subtitle">Zachowaj ostatnie %1$d, dzienne %2$d, tygodniowe %3$d, miesięczne %4$d</string>
+    <string name="run_tasks_forget_subtitle">Zachowaj ostatnie %1$d, dzienne %2$d, tygodniowe %3$d, miesięczne %4$d, roczne %5$d</string>
     <string name="forget_section_retention_policy">Zasady retencji</string>
     <string name="forget_section_hosts">Hosty</string>
     <string name="forget_section_grouping">Grupowanie</string>
@@ -431,6 +431,7 @@
     <string name="maintenance_keep_daily">Zachowaj dzienne</string>
     <string name="maintenance_keep_weekly">Zachowaj tygodniowe</string>
     <string name="maintenance_keep_monthly">Zachowaj miesięczne</string>
+    <string name="maintenance_keep_yearly">Zachowaj roczne</string>
     <string name="maintenance_read_all_data">Odczytaj wszystkie dane</string>
     <plurals name="snapshot_backed_up_apps_count">
         <item quantity="one">Zabezpieczona aplikacja (%1$d)</item>
@@ -1163,6 +1164,7 @@
     <string name="dialog_delete_tag_message_with_snapshots">Zapisane konfiguracje używające tej etykiety będą miały ją usuniętą, a etykieta zostanie usunięta ze wszystkich istniejących migawek.</string>
     <string name="dialog_delete_tag_remove_from_snapshots">Usuń również z istniejących migawek</string>
     <string name="cd_edit_snapshot_tags">Edytuj etykiety migawki</string>
+    <string name="tag_partial_selected_count">Wybrano %1$d z %2$d</string>
     <string name="restic_failure_update_tags">Nie udało się zaktualizować etykiet migawki</string>
     <string name="tag_name_label">Nazwa etykiety</string>
     <string name="tag_preview_placeholder">Podgląd etykiety</string>

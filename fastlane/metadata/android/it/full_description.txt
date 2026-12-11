@@ -1,55 +1,23 @@
-Restoid è una soluzione di backup moderna e incentrata sulla privacy per Android, basata sul robusto motore open-source restic. Tieni al sicuro app, dati, contatti, registri chiamate, foto e documenti con la crittografia di livello aziendale e una deduplica fulminea e a risparmio di spazio.
+Restoid is a free, open-source backup app for Android built on restic. Backups are encrypted, deduplicated, and stored in a standard restic repository that you can open on any computer with the restic CLI.
 
-Che tu voglia eseguire il backup delle foto su un NAS domestico, archiviare snapshot crittografati nel cloud o preservare i dati completi delle app su un dispositivo con root, Restoid ti offre il controllo completo senza tracker, annunci o vincoli proprietari.
+What you can back up
+• Apps (root): APK, app data, external data, OBB and media, plus permissions and SSAID.
+• Per-app exclusions: skip chosen files and folders inside an app, such as a messenger's media cache, while keeping its databases and settings.
+• Any folder on your device, such as photos, documents or downloads.
+• Contacts, call logs, SMS and MMS, and calendars.
+• Health Connect (Android 16+), Android settings and Wi-Fi networks (root or Shizuku).
 
-I permessi di root e Shizuku sono facoltativi: esegui il backup di cartelle personalizzate, foto, documenti, contatti e registro chiamate senza di essi. I permessi di root sono necessari solo per i dati privati delle app; root o Shizuku sono necessari per Health Connect (Android 16+), le impostazioni Android e le reti Wi-Fi.
+Root is only needed for app data. Files, contacts, call logs, messages and calendars work without root or Shizuku.
 
-Funzionalità principali:
+Where backups go
+• Internal storage, SD card or USB drive
+• SFTP, REST server and S3-compatible storage (MinIO, Garage, Backblaze B2, Cloudflare R2, Wasabi)
+• Google Drive, OneDrive, Dropbox, WebDAV, Nextcloud and dozens more through built-in rclone
 
-Estremamente veloce e con deduplica
-• Deduplica definita dai contenuti: vengono caricati solo i blocchi unici modificati, rendendo i backup successivi estremamente veloci e drasticamente più efficienti rispetto ai tradizionali archivi tar.gz.
-• Risparmio di spazio: più snapshot condividono dati comuni, mantenendo lo spazio di archiviazione minimo.
+How it works
+• Only changed data is uploaded, and snapshots share storage.
+• Presets and schedules run backups automatically, optionally only while charging or on unmetered networks.
+• Restore everything, or just one app's data, one folder or your messages.
+• Retention policies and repository checks keep the repository healthy.
 
-Crittografia zero-knowledge
-• Sicurezza di livello aziendale: tutti gli snapshot vengono crittografati con restic utilizzando crittografia all'avanguardia.
-• Password e chiavi di crittografia rimangono interamente sotto il tuo controllo.
-
-Backend di archiviazione flessibili
-• Memoria locale: salva su memoria interna, scheda SD o unità USB OTG.
-• Backend di rete nativi: supporto diretto per SFTP (chiave SSH e password), server REST e storage a oggetti compatibile con Amazon S3 (Garage, MinIO, Wasabi, Cloudflare R2, Backblaze B2).
-• Backend cloud e aggiuntivi tramite Rclone: collegati a decine di provider di storage e protocolli (come Google Drive, OneDrive, Dropbox, WebDAV, Nextcloud, pCloud e altri) grazie al supporto integrato di rclone importando o incollando un file rclone.conf.
-
-Backup completo di app e dati (richiesti permessi di root)
-• Esegui selettivamente il backup delle applicazioni utente installate.
-• Controllo granulare: scegli se includere APK, dati delle app, dati protetti del dispositivo, file esterni o cache OBB, ed escludi percorsi specifici all'interno dei dati delle app (come cache di grandi dimensioni o file multimediali riscaricabili) preservando database e impostazioni principali.
-
-File e file multimediali personalizzati
-• Esegui il backup delle cartelle personali: DCIM, Documenti, Download o qualsiasi directory sul tuo dispositivo.
-
-Contatti e registri chiamate
-• Esegui il backup e il ripristino di contatti (inclusi gruppi e foto) e registri chiamate senza richiedere i permessi di root; i backup possono essere eseguiti manualmente o secondo pianificazioni automatiche.
-
-Health Connect (Root o Shizuku, Android 16+)
-• Backup senza perdita di dati e ripristino in tempo reale dei dati di Health Connect senza riavviare o dipendere da provider di cloud storage.
-
-Impostazioni Android e reti Wi-Fi (Root o Shizuku)
-• Esegui il backup e il ripristino di impostazioni Android categorizzate e reti Wi-Fi salvate.
-
-Pianificazioni automatiche in background
-• Configura pianificazioni ricorrenti (giornaliere, settimanali o a intervalli personalizzati).
-• Vincoli di attivazione intelligenti: esegui solo durante la ricarica, su Wi-Fi non a consumo o quando vengono soddisfatte le condizioni della batteria.
-
-Ripristino chirurgico e sicuro
-• Ripristina intere app o parti specifiche (ad es. restore data without overwriting the installed APK), custom directories, contacts, call logs, Android settings, Wi-Fi networks, and Health Connect.
-• La protezione dai downgrade impedisce il ripristino accidentale di versioni meno recenti su quelle più recenti.
-
-Zero vincoli con il produttore
-• Formato restic standard: i repository utilizzano il formato restic nativo e open-source. Puoi sempre accedere, ispezionare, montare o ripristinare i tuoi dati su qualsiasi PC (Linux, macOS, Windows) utilizzando la CLI ufficiale di restic, anche senza il tuo telefono.
-
-Manutenzione e integrità del repository
-• Mantieni il repository compatto con criteri di conservazione automatica degli snapshot (rimuovi i vecchi backup per giorno, settimana, mese).
-• Esegui controlli di integrità del repository e cancella i blocchi obsoleti con un solo tocco.
-
-Moderna interfaccia utente Material 3 Expressive
-• Realizzato con i moderni Jetpack Compose e design Material 3 Expressive, con temi dinamici, animazioni fluide e layout edge-to-edge.
-• 100% gratuito e open-source (GPLv3), senza alcun tipo di analisi, telemetria o tracciamento di terze parti.
+No ads, analytics or tracking. Licensed under GPLv3.
