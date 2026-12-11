@@ -91,8 +91,8 @@ android {
         // Bump by 1 for every release tag, stable or pre-release (e.g. v0.9.0-beta.1 -> 29, v0.9.0 -> 30).
         // Per-ABI APK version code: 10 * base + abiCode. Keep this as a literal: F-Droid's checkupdates
         // regex-parses it and cannot resolve variables.
-        versionCode = 39
-        versionName = "1.0.0-beta.5"
+        versionCode = 40
+        versionName = "1.0.0"
         val baseVersionCode = checkNotNull(versionCode)
         val fastlaneChangelogsDir = layout.projectDirectory.dir("../fastlane/metadata/android/en-US/changelogs")
         val currentChangelogText = providers.fileContents(

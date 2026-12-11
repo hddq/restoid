@@ -1,0 +1,7 @@
+* Shizuku support & new backups: SMS/MMS, Health Connect, Android settings & Wi-Fi
+* Standalone flavor with built-in GitHub updater
+* Per-app SSAID, install source, exclusions & custom restore folders
+* Edit snapshot tags, multi-select snapshots, app search/filters & repo editing
+* Keep-yearly forget, faster large snapshots & Material 3 Expressive polish
+* If you use a custom F-Droid repo for Restoid, please migrate to https://fdroid.hddq.org/repo
+* Full changelog on GitHub Releases
