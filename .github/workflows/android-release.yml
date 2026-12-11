@@ -245,6 +245,7 @@ jobs:
           set -euo pipefail
           RELEASE_BODY_FILE="$RUNNER_TEMP/release-body.md"
           CHANGELOG_FILE="fastlane/metadata/android/en-US/changelogs/${CHANGELOG_VERSION_CODE}.txt"
+          FULL_CHANGELOG_FILE="assets/full-changelogs/${TAG}.md"
 
           # Always compare against the newest stable release *below* this version, so
           # v0.9.0-beta.1, v0.9.0-beta.2 and v0.9.0 all diff against e.g. v0.8.1.
@@ -270,6 +271,13 @@ jobs:
               echo "## Highlights"
               echo ""
               cat "$CHANGELOG_FILE"
+              printf '\n\n'
+            fi
+            if [ -s "$FULL_CHANGELOG_FILE" ]; then
+              echo "Using full changelog: $FULL_CHANGELOG_FILE" >&2
+              echo "## Full Changelog"
+              echo ""
+              cat "$FULL_CHANGELOG_FILE"
               printf '\n\n'
             fi
             if [ -n "$GENERATED_NOTES" ]; then
