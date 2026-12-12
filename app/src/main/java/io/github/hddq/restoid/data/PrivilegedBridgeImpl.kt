@@ -519,6 +519,25 @@ class PrivilegedBridgeImpl : IPrivilegedBridge.Stub() {
         }
     }
 
+    override fun allowRestrictedSettings(userId: Int, packageName: String): String {
+        val sanitized = packageName.trim()
+        if (sanitized.isEmpty() || sanitized.any { it.isWhitespace() }) {
+            return errorJson("Invalid package name")
+        }
+        return try {
+            val proc = runProcess(
+                listOf("cmd", "appops", "set", "--user", userId.toString(), sanitized, "ACCESS_RESTRICTED_SETTINGS", "allow")
+            )
+            if (proc.exitCode != 0) {
+                return errorJson((proc.stderr.ifBlank { proc.stdout }).trim().ifEmpty { "exit code ${proc.exitCode}" })
+            }
+            JSONObject().apply { put("ok", true) }.toString()
+        } catch (t: Throwable) {
+            Log.e(TAG, "allowRestrictedSettings failed", t)
+            errorJson(t.message ?: t.javaClass.simpleName)
+        }
+    }
+
     @Suppress("DEPRECATION")
     private fun exportWifiViaService(): Pair<List<WifiNetworkEntry>, Int>? {
         return runCatching {

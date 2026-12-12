@@ -3,6 +3,8 @@
 package io.github.hddq.restoid.ui.shared
 
 import android.Manifest
+import android.content.Intent
+import android.net.Uri
 import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -144,10 +146,12 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.core.content.ContextCompat
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -170,6 +174,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import io.github.hddq.restoid.LocalAppBarActions
 import io.github.hddq.restoid.R
 import io.github.hddq.restoid.data.ForgetDryRunResult
+import io.github.hddq.restoid.data.RestrictedSettingsManager
 import io.github.hddq.restoid.data.SnapshotInfo
 import io.github.hddq.restoid.ui.components.AppSearchBar
 import io.github.hddq.restoid.ui.components.ExpressiveEmptyState
@@ -2924,7 +2929,68 @@ fun rememberPermissionsState(
         if (granted) onGranted() else onDenied()
     }
 
-    return granted to { launcher.launch(arrayOf(*permissions)) }
+    val restrictedSettingsGate = rememberRestrictedSettingsGate()
+    return granted to {
+        val toRequest = arrayOf(*permissions)
+        restrictedSettingsGate(toRequest) { launcher.launch(toRequest) }
+    }
+}
+
+/**
+ * Wraps a permission request that includes READ_SMS. When Android blocks it because the app was
+ * sideloaded, allows restricted settings through Root/Shizuku, or explains how to allow them
+ * manually and requests again once the user returns.
+ */
+@Composable
+fun rememberRestrictedSettingsGate(): (permissions: Array<String>, request: () -> Unit) -> Unit {
+    val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val scope = rememberCoroutineScope()
+    val manager = remember(context) { RestrictedSettingsManager(context.applicationContext) }
+    var dialogRequest by remember { mutableStateOf<(() -> Unit)?>(null) }
+    var awaitingReturn by remember { mutableStateOf<(() -> Unit)?>(null) }
+
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                val request = awaitingReturn ?: return@LifecycleEventObserver
+                awaitingReturn = null
+                if (!manager.isBlocked()) request()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    dialogRequest?.let { request ->
+        AlertDialog(
+            onDismissRequest = { dialogRequest = null },
+            title = { Text(stringResource(R.string.restricted_settings_dialog_title)) },
+            text = { Text(stringResource(R.string.restricted_settings_dialog_message)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    dialogRequest = null
+                    awaitingReturn = request
+                    context.startActivity(
+                        Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${context.packageName}"))
+                    )
+                }) { Text(stringResource(R.string.restricted_settings_dialog_open_app_info)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { dialogRequest = null }) { Text(stringResource(R.string.action_cancel)) }
+            }
+        )
+    }
+
+    return { permissions, request ->
+        if (Manifest.permission.READ_SMS !in permissions || !manager.isBlocked()) {
+            request()
+        } else {
+            scope.launch {
+                if (manager.allowWithPrivilegedAccess()) request() else dialogRequest = request
+            }
+        }
+    }
 }
 
 @Composable
@@ -2957,9 +3023,10 @@ fun rememberPermissionsMap(
         onResult(updated)
     }
 
+    val restrictedSettingsGate = rememberRestrictedSettingsGate()
     return statuses to { toRequest ->
         if (toRequest.isNotEmpty()) {
-            launcher.launch(toRequest)
+            restrictedSettingsGate(toRequest) { launcher.launch(toRequest) }
         } else {
             val updated = checkAll()
             statuses = updated
