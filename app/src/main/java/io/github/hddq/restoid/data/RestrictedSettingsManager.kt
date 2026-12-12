@@ -4,6 +4,8 @@ import android.content.Context
 import android.content.pm.PackageInstaller
 import android.os.Build
 import io.github.hddq.restoid.util.DeviceUtils
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /**
  * Android 13+ blocks restricted permissions such as READ_SMS for apps installed from a local or
@@ -24,9 +26,8 @@ class RestrictedSettingsManager(
     }
 
     /** Allows restricted settings through Root/Shizuku. Returns false when unavailable or failed. */
-    suspend fun allowWithPrivilegedAccess(): Boolean {
-        if (!bridgeClient.isAvailable()) return false
-        return runCatching {
+    suspend fun allowWithPrivilegedAccess(): Boolean = withContext(Dispatchers.IO) {
+        bridgeClient.isAvailable() && runCatching {
             bridgeClient.withBridge {
                 SmsRoleManager.parseBridgeOk(it.allowRestrictedSettings(DeviceUtils.currentUserId(), context.packageName))
             }

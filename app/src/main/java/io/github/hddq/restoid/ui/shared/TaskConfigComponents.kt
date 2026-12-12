@@ -2938,8 +2938,9 @@ fun rememberPermissionsState(
 
 /**
  * Wraps a permission request that includes READ_SMS. When Android blocks it because the app was
- * sideloaded, allows restricted settings through Root/Shizuku, or explains how to allow them
- * manually and requests again once the user returns.
+ * sideloaded, allows restricted settings through Root/Shizuku. Otherwise requests normally so
+ * Android shows its "Restricted setting" dialog (which unlocks "Allow restricted settings" in
+ * App info), and if READ_SMS is still denied afterwards explains how to allow it manually.
  */
 @Composable
 fun rememberRestrictedSettingsGate(): (permissions: Array<String>, request: () -> Unit) -> Unit {
@@ -2949,10 +2950,17 @@ fun rememberRestrictedSettingsGate(): (permissions: Array<String>, request: () -
     val manager = remember(context) { RestrictedSettingsManager(context.applicationContext) }
     var dialogRequest by remember { mutableStateOf<(() -> Unit)?>(null) }
     var awaitingReturn by remember { mutableStateOf<(() -> Unit)?>(null) }
+    var checkAfterRequest by remember { mutableStateOf<(() -> Unit)?>(null) }
 
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
+                checkAfterRequest?.let { request ->
+                    checkAfterRequest = null
+                    val smsGranted = ContextCompat.checkSelfPermission(context, Manifest.permission.READ_SMS) ==
+                        PackageManager.PERMISSION_GRANTED
+                    if (!smsGranted) dialogRequest = request
+                }
                 val request = awaitingReturn ?: return@LifecycleEventObserver
                 awaitingReturn = null
                 request()
@@ -2987,7 +2995,8 @@ fun rememberRestrictedSettingsGate(): (permissions: Array<String>, request: () -
             request()
         } else {
             scope.launch {
-                if (manager.allowWithPrivilegedAccess()) request() else dialogRequest = request
+                if (!manager.allowWithPrivilegedAccess()) checkAfterRequest = request
+                request()
             }
         }
     }

@@ -35,6 +35,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import android.widget.Toast
 import io.github.hddq.restoid.R
+import io.github.hddq.restoid.data.RestrictedSettingsManager
 import io.github.hddq.restoid.ui.shared.rememberRestrictedSettingsGate
 import io.github.hddq.restoid.ui.screens.settings.*
 import io.github.hddq.restoid.ui.settings.SettingsViewModel
@@ -208,7 +209,10 @@ fun SettingsScreen(
                         val hadRationaleBefore = activity != null && permissions.any { permission ->
                             ActivityCompat.shouldShowRequestPermissionRationale(activity, permission)
                         }
-                        pendingDeviceDataPermissionCheck = permissions to hadRationaleBefore
+                        // Restricted SMS denials are explained by the restricted settings gate instead of opening App info.
+                        val gatedBySmsRestriction = Manifest.permission.READ_SMS in permissions &&
+                            RestrictedSettingsManager(context).isRestrictedInstall()
+                        pendingDeviceDataPermissionCheck = if (gatedBySmsRestriction) null else permissions to hadRationaleBefore
                         deviceDataPermissionLauncher.launch(permissions)
                     }
                 },
