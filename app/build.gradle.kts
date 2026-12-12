@@ -103,6 +103,7 @@ android {
             ).asText
         ).orElse("").get().trim()
         buildConfigField("int", "BASE_VERSION_CODE", baseVersionCode.toString())
+        buildConfigField("String", "RELEASE_VERSION_NAME", "\"${checkNotNull(versionName)}\"")
         buildConfigField("String", "APP_CHANGELOG", "\"${escapeBuildConfigString(currentChangelogText)}\"")
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"

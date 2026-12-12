@@ -1166,6 +1166,7 @@
     <string name="action_clear_filters">Clear filters</string>
     <string name="changelog_dialog_title">What\'s new in v%1$s</string>
     <string name="action_got_it">Got it</string>
+    <string name="action_full_changelog">Full changelog</string>
 
     <!-- App Updates (standalone flavor) -->
     <string name="updates_section_title">Updates</string>
