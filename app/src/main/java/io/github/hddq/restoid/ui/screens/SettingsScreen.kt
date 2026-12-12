@@ -35,6 +35,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import android.widget.Toast
 import io.github.hddq.restoid.R
+import io.github.hddq.restoid.ui.shared.rememberRestrictedSettingsGate
 import io.github.hddq.restoid.ui.screens.settings.*
 import io.github.hddq.restoid.ui.settings.SettingsViewModel
 import io.github.hddq.restoid.updater.AppUpdateManager
@@ -89,6 +90,7 @@ fun SettingsScreen(
         onResult = { viewModel.updateLocalNetworkPermissionStatus() }
     )
 
+    val restrictedSettingsGate = rememberRestrictedSettingsGate()
     var pendingDeviceDataPermissionCheck by remember { mutableStateOf<Pair<Array<String>, Boolean>?>(null) }
     val activity = context as? Activity
     val deviceDataPermissionLauncher = rememberLauncherForActivityResult(
@@ -202,11 +204,13 @@ fun SettingsScreen(
                 notificationPermissionLauncher = { notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS) },
                 localNetworkPermissionLauncher = { localNetworkPermissionLauncher.launch("android.permission.ACCESS_LOCAL_NETWORK") },
                 onRequestDeviceDataPermissions = { permissions ->
-                    val hadRationaleBefore = activity != null && permissions.any { permission ->
-                        ActivityCompat.shouldShowRequestPermissionRationale(activity, permission)
+                    restrictedSettingsGate(permissions) { gateHandlesDenial ->
+                        val hadRationaleBefore = activity != null && permissions.any { permission ->
+                            ActivityCompat.shouldShowRequestPermissionRationale(activity, permission)
+                        }
+                        pendingDeviceDataPermissionCheck = if (gateHandlesDenial) null else permissions to hadRationaleBefore
+                        deviceDataPermissionLauncher.launch(permissions)
                     }
-                    pendingDeviceDataPermissionCheck = permissions to hadRationaleBefore
-                    deviceDataPermissionLauncher.launch(permissions)
                 },
                 onOpenSettings = {
                     val intent = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {

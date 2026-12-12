@@ -117,6 +117,9 @@
     <string name="device_data_messages_include_mms_subtitle">SMS &amp; MMS</string>
     <string name="device_data_messages_sms_only_subtitle">SMS only</string>
     <string name="device_data_sms_permission_required">SMS permission required</string>
+    <string name="restricted_settings_dialog_title">Allow restricted settings</string>
+    <string name="restricted_settings_dialog_message">Android blocks SMS access for apps installed outside an app store. In App info, tap ⋮ in the top corner, choose Allow restricted settings, then come back to Restoid.</string>
+    <string name="restricted_settings_dialog_open_app_info">Open App info</string>
     <string name="device_data_permissions_required">Permissions required</string>
     <string name="device_data_not_in_snapshot">Not included in this snapshot</string>
     <string name="device_data_none_selected">No items selected</string>

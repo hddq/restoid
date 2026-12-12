@@ -8,4 +8,5 @@ interface IPrivilegedBridge {
     String importWifiNetworks(String payloadJson);
     String setSmsWriteAccess(int userId, String packageName, boolean allowed);
     void cancelCurrentOperation();
+    String allowRestrictedSettings(int userId, String packageName);
 }

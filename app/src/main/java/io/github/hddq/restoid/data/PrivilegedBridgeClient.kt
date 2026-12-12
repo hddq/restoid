@@ -41,6 +41,7 @@ class PrivilegedShizukuService : IPrivilegedBridge.Stub() {
     override fun importWifiNetworks(payloadJson: String): String = delegate.importWifiNetworks(payloadJson)
     override fun setSmsWriteAccess(userId: Int, packageName: String, allowed: Boolean): String = delegate.setSmsWriteAccess(userId, packageName, allowed)
     override fun cancelCurrentOperation() = delegate.cancelCurrentOperation()
+    override fun allowRestrictedSettings(userId: Int, packageName: String): String = delegate.allowRestrictedSettings(userId, packageName)
 }
 
 interface PrivilegedBridgeClient {
