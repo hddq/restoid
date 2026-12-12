@@ -17,9 +17,11 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import io.github.hddq.restoid.R
@@ -42,9 +44,11 @@ internal fun parseChangelogItems(rawChangelog: String): List<String> =
 fun ChangelogDialog(
     versionName: String,
     items: List<String>,
+    fullChangelogUrl: String,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val uriHandler = LocalUriHandler.current
     AlertDialog(
         onDismissRequest = onDismiss,
         modifier = modifier,
@@ -87,6 +91,17 @@ fun ChangelogDialog(
         confirmButton = {
             Button(onClick = onDismiss, shapes = ButtonDefaults.shapes()) {
                 Text(text = stringResource(R.string.action_got_it))
+            }
+        },
+        dismissButton = {
+            TextButton(
+                onClick = {
+                    runCatching { uriHandler.openUri(fullChangelogUrl) }
+                    onDismiss()
+                },
+                shapes = ButtonDefaults.shapes()
+            ) {
+                Text(text = stringResource(R.string.action_full_changelog))
             }
         }
     )

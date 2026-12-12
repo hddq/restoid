@@ -472,6 +472,7 @@ class MainActivity : FragmentActivity() {
                         ChangelogDialog(
                             versionName = BuildConfig.VERSION_NAME,
                             items = changelogItems,
+                            fullChangelogUrl = "https://github.com/hddq/restoid/releases/tag/v${BuildConfig.RELEASE_VERSION_NAME}",
                             onDismiss = {
                                 app.preferencesRepository.saveLastSeenChangelogVersionCode(BuildConfig.BASE_VERSION_CODE)
                                 showChangelogDialog = false
