@@ -104,7 +104,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import coil.compose.rememberAsyncImagePainter
 import io.github.hddq.restoid.R
@@ -810,6 +813,7 @@ fun RestoreCustomDirectoriesConfigScreen(
                         RestoreCustomDirListItem(
                             path = path,
                             savedIsDirectory = uiState.customDirectoryMetadata[path]?.isDirectory,
+                            size = uiState.customDirectoryMetadata[path]?.size,
                             destinationParent = uiState.customDirectoryDestinations[path],
                             isSelected = isSelected,
                             onClick = {
@@ -1545,26 +1549,32 @@ private fun RestoreAppListItem(
         supportingContent = {
             Column {
                 val versionColor = if (detail.isDowngrade) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
-                val versionText = if (detail.isInstalled) {
-                    stringResource(
-                        R.string.restore_backup_version_with_installed,
-                        detail.versionName ?: stringResource(R.string.not_available),
-                        app.versionName
-                    )
-                } else {
-                    stringResource(
-                        R.string.restore_backup_version_only,
-                        detail.versionName ?: stringResource(R.string.not_available)
+                val backupVersion = detail.versionName ?: stringResource(R.string.not_available)
+                val versionText = when {
+                    !detail.isInstalled -> backupVersion
+                    detail.versionCode != app.versionCode ->
+                        stringResource(R.string.restore_version_change, app.versionName, backupVersion)
+                    else -> null
+                }
+                val restoreSize = restoreSizeBytes(detail, restoreTypes)
+                val sizeText = if (restoreSize > 0L) Formatter.formatShortFileSize(context, restoreSize) else null
+
+                if (sizeText != null || versionText != null) {
+                    Text(
+                        text = buildAnnotatedString {
+                            sizeText?.let { append(it) }
+                            if (sizeText != null && versionText != null) append(" • ")
+                            versionText?.let {
+                                withStyle(SpanStyle(color = if (isEnabled) versionColor else versionColor.copy(alpha = 0.38f))) {
+                                    append(it)
+                                }
+                            }
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
-
-                Text(
-                    text = versionText,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = if (isEnabled) versionColor else versionColor.copy(alpha = 0.38f),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
                 Text(
                     text = buildRestoreTypesSummary(restoreTypes, context),
                     style = MaterialTheme.typography.bodySmall,
@@ -1738,6 +1748,19 @@ private fun RestoreTypesBottomSheet(
     }
 }
 
+private fun restoreSizeBytes(detail: BackupDetail, restoreTypes: RestoreTypes): Long {
+    val sizes = detail.detailedSizes
+    if (sizes.isEmpty()) return detail.backupSize ?: 0L
+    return buildList {
+        if (restoreTypes.apk) add("apk")
+        if (restoreTypes.data) add("data")
+        if (restoreTypes.deviceProtectedData) add("user_de")
+        if (restoreTypes.externalData) add("external_data")
+        if (restoreTypes.obb) add("obb")
+        if (restoreTypes.media) add("media")
+    }.sumOf { sizes[it] ?: 0L }
+}
+
 private fun buildRestoreTypesSummary(restoreTypes: RestoreTypes, context: android.content.Context): String {
     val types = buildList {
         if (restoreTypes.apk) add(context.getString(R.string.backup_type_apk))
@@ -1892,6 +1915,7 @@ private fun buildSelectedCustomDestinationsSummary(
 private fun RestoreCustomDirListItem(
     path: String,
     savedIsDirectory: Boolean?,
+    size: Long?,
     destinationParent: String?,
     isSelected: Boolean,
     onClick: () -> Unit,
@@ -1900,7 +1924,7 @@ private fun RestoreCustomDirListItem(
     modifier: Modifier = Modifier
 ) {
     savedIsDirectory?.let { isDirectory ->
-        RestoreCustomDirListItemContent(path, isDirectory, destinationParent, isSelected, onClick, onToggle, shapes, modifier)
+        RestoreCustomDirListItemContent(path, isDirectory, size, destinationParent, isSelected, onClick, onToggle, shapes, modifier)
         return
     }
     val initialIsDir = io.github.hddq.restoid.util.StorageUtils.isDirectoryFast(path)
@@ -1914,7 +1938,7 @@ private fun RestoreCustomDirListItem(
             }
         }
     }
-    RestoreCustomDirListItemContent(path, isDirectory, destinationParent, isSelected, onClick, onToggle, shapes, modifier)
+    RestoreCustomDirListItemContent(path, isDirectory, size, destinationParent, isSelected, onClick, onToggle, shapes, modifier)
 }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -1922,6 +1946,7 @@ private fun RestoreCustomDirListItem(
 private fun RestoreCustomDirListItemContent(
     path: String,
     isDirectory: Boolean,
+    size: Long?,
     destinationParent: String?,
     isSelected: Boolean,
     onClick: () -> Unit,
@@ -1944,12 +1969,21 @@ private fun RestoreCustomDirListItemContent(
         },
         supportingContent = {
             Column {
-                Text(
-                    text = path,
-                    style = MaterialTheme.typography.bodySmall,
-                    maxLines = 1,
-                    overflow = TextOverflow.StartEllipsis
-                )
+                Row {
+                    if (size != null && size > 0L) {
+                        Text(
+                            text = Formatter.formatShortFileSize(LocalContext.current, size) + " • ",
+                            style = MaterialTheme.typography.bodySmall,
+                            maxLines = 1
+                        )
+                    }
+                    Text(
+                        text = path,
+                        style = MaterialTheme.typography.bodySmall,
+                        maxLines = 1,
+                        overflow = TextOverflow.StartEllipsis
+                    )
+                }
                 if (destinationParent != null) {
                     Text(
                         text = stringResource(
