@@ -470,9 +470,12 @@ fun AddEditPresetScreen(
 
     val (deviceDataPermissions, requestDeviceDataPermissions) = rememberPermissionsMap(
         Manifest.permission.READ_CONTACTS,
+        Manifest.permission.WRITE_CONTACTS,
         Manifest.permission.READ_CALL_LOG,
+        Manifest.permission.WRITE_CALL_LOG,
         Manifest.permission.READ_SMS,
-        Manifest.permission.READ_CALENDAR
+        Manifest.permission.READ_CALENDAR,
+        Manifest.permission.WRITE_CALENDAR
     )
     val hasReadContactsPermission = deviceDataPermissions[Manifest.permission.READ_CONTACTS] == true
     val hasReadCallLogPermission = deviceDataPermissions[Manifest.permission.READ_CALL_LOG] == true
@@ -667,19 +670,19 @@ fun AddEditPresetScreen(
                             viewModel.setDeviceDataBackupEnabled(enabled)
                             if (enabled) {
                                 val missing = buildList {
-                                    if (editor.contactsBackupEnabled && !hasReadContactsPermission) {
-                                        add(Manifest.permission.READ_CONTACTS)
+                                    if (editor.contactsBackupEnabled) {
+                                        addAll(listOf(Manifest.permission.READ_CONTACTS, Manifest.permission.WRITE_CONTACTS))
                                     }
-                                    if (editor.callLogsBackupEnabled && !hasReadCallLogPermission) {
-                                        add(Manifest.permission.READ_CALL_LOG)
+                                    if (editor.callLogsBackupEnabled) {
+                                        addAll(listOf(Manifest.permission.READ_CALL_LOG, Manifest.permission.WRITE_CALL_LOG))
                                     }
                                     if (editor.messagesBackupEnabled && !hasReadSmsPermission) {
                                         add(Manifest.permission.READ_SMS)
                                     }
-                                    if (editor.calendarBackupEnabled && !hasReadCalendarPermission) {
-                                        add(Manifest.permission.READ_CALENDAR)
+                                    if (editor.calendarBackupEnabled) {
+                                        addAll(listOf(Manifest.permission.READ_CALENDAR, Manifest.permission.WRITE_CALENDAR))
                                     }
-                                }
+                                }.filter { deviceDataPermissions[it] != true }
                                 if (missing.isNotEmpty()) {
                                     requestDeviceDataPermissions(missing.toTypedArray())
                                 }
