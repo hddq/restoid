@@ -653,7 +653,7 @@ class RestoreViewModel(
                         firstInstallTime = 0L
                     )
 
-                    BackupDetail(finalAppInfo, items, appMeta.versionName, appMeta.versionCode, appMeta.size, isDowngrade, isInstalled)
+                    BackupDetail(finalAppInfo, items, appMeta.versionName, appMeta.versionCode, appMeta.size, isDowngrade, isInstalled, appMeta.detailedSizes)
                 }
             }
         }
