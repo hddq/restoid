@@ -91,9 +91,12 @@ fun RunTasksScreen(
 
     val (deviceDataPermissions, requestDeviceDataPermissions) = rememberPermissionsMap(
         Manifest.permission.READ_CONTACTS,
+        Manifest.permission.WRITE_CONTACTS,
         Manifest.permission.READ_CALL_LOG,
+        Manifest.permission.WRITE_CALL_LOG,
         Manifest.permission.READ_SMS,
-        Manifest.permission.READ_CALENDAR
+        Manifest.permission.READ_CALENDAR,
+        Manifest.permission.WRITE_CALENDAR
     )
     val hasReadContactsPermission = deviceDataPermissions[Manifest.permission.READ_CONTACTS] == true
     val hasReadCallLogPermission = deviceDataPermissions[Manifest.permission.READ_CALL_LOG] == true
@@ -156,19 +159,19 @@ fun RunTasksScreen(
             viewModel.setDeviceDataBackupEnabled(enabled)
             if (enabled) {
                 val missing = buildList {
-                    if (uiState.editor.contactsBackupEnabled && !hasReadContactsPermission) {
+                    if (uiState.editor.contactsBackupEnabled) {
                         addAll(listOf(Manifest.permission.READ_CONTACTS, Manifest.permission.WRITE_CONTACTS))
                     }
-                    if (uiState.editor.callLogsBackupEnabled && !hasReadCallLogPermission) {
+                    if (uiState.editor.callLogsBackupEnabled) {
                         addAll(listOf(Manifest.permission.READ_CALL_LOG, Manifest.permission.WRITE_CALL_LOG))
                     }
                     if (uiState.editor.messagesBackupEnabled && !hasReadSmsPermission) {
                         add(Manifest.permission.READ_SMS)
                     }
-                    if (uiState.editor.calendarBackupEnabled && !hasReadCalendarPermission) {
+                    if (uiState.editor.calendarBackupEnabled) {
                         addAll(listOf(Manifest.permission.READ_CALENDAR, Manifest.permission.WRITE_CALENDAR))
                     }
-                }
+                }.filter { deviceDataPermissions[it] != true }
                 if (missing.isNotEmpty()) {
                     requestDeviceDataPermissions(missing.toTypedArray())
                 }
