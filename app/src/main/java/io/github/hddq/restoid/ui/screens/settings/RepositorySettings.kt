@@ -127,7 +127,7 @@ internal fun RepositorySettingsContent(
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-fun RepositorySettings(viewModel: SettingsViewModel) {
+fun RepositorySettings(viewModel: SettingsViewModel, onOpenShell: (String) -> Unit) {
     val resticState by viewModel.resticState.collectAsStateWithLifecycle()
     val repositories by viewModel.repositories.collectAsStateWithLifecycle()
     val selectedRepository by viewModel.selectedRepository.collectAsStateWithLifecycle()
@@ -145,7 +145,8 @@ fun RepositorySettings(viewModel: SettingsViewModel) {
                 isSelected = isSelected,
                 shapes = shapes,
                 onSelected = onSelected,
-                viewModel = viewModel
+                viewModel = viewModel,
+                onOpenShell = onOpenShell
             )
         }
     )

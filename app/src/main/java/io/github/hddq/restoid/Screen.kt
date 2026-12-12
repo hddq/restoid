@@ -12,4 +12,5 @@ sealed class Screen(val route: String, val titleRes: Int) {
     object Licenses : Screen("licenses", R.string.screen_licenses)
     object OperationProgress : Screen("operation_progress", R.string.screen_operation_progress)
     object OperationLogs : Screen("operation_logs", R.string.screen_operation_logs)
+    object Shell : Screen("shell", R.string.screen_shell)
 }
