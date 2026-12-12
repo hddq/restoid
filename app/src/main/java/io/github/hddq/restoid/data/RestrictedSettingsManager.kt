@@ -25,8 +25,8 @@ class RestrictedSettingsManager(
         if (mode == AppOpsManager.MODE_ALLOWED) return false
         val source = runCatching {
             context.packageManager.getInstallSourceInfo(context.packageName).packageSource
-        }.getOrDefault(PackageInstaller.PACKAGE_SOURCE_UNSPECIFIED)
-        return source != PackageInstaller.PACKAGE_SOURCE_UNSPECIFIED && source != PackageInstaller.PACKAGE_SOURCE_STORE
+        }.getOrNull()
+        return source == PackageInstaller.PACKAGE_SOURCE_LOCAL_FILE || source == PackageInstaller.PACKAGE_SOURCE_DOWNLOADED_FILE
     }
 
     /** Allows restricted settings through Root/Shizuku. Returns false when unavailable or failed. */
