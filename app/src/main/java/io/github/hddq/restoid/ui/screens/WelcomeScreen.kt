@@ -71,6 +71,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.hddq.restoid.R
+import io.github.hddq.restoid.ui.shared.rememberRestrictedSettingsGate
 import io.github.hddq.restoid.data.LocalNetworkPermissionState
 import io.github.hddq.restoid.data.LocalRepository
 import io.github.hddq.restoid.data.ResticState
@@ -120,6 +121,7 @@ fun WelcomeScreen(
 
     var showRepoFolderPicker by remember { mutableStateOf(false) }
     var pendingNotificationRationaleBefore by remember { mutableStateOf<Boolean?>(null) }
+    val restrictedSettingsGate = rememberRestrictedSettingsGate()
     var pendingDeviceDataPermissionCheck by remember { mutableStateOf<Pair<Array<String>, Boolean>?>(null) }
 
     BackHandler(enabled = pagerState.currentPage > 0) {
@@ -371,11 +373,13 @@ fun WelcomeScreen(
                         localNetworkPermissionLauncher.launch("android.permission.ACCESS_LOCAL_NETWORK")
                     },
                     onRequestDeviceDataPermissions = { permissions ->
-                        val hadRationaleBefore = activity != null && permissions.any { permission ->
-                            ActivityCompat.shouldShowRequestPermissionRationale(activity, permission)
+                        restrictedSettingsGate(permissions) {
+                            val hadRationaleBefore = activity != null && permissions.any { permission ->
+                                ActivityCompat.shouldShowRequestPermissionRationale(activity, permission)
+                            }
+                            pendingDeviceDataPermissionCheck = permissions to hadRationaleBefore
+                            deviceDataPermissionLauncher.launch(permissions)
                         }
-                        pendingDeviceDataPermissionCheck = permissions to hadRationaleBefore
-                        deviceDataPermissionLauncher.launch(permissions)
                     }
                 )
                 else -> WelcomeRepositoryStep(

@@ -2955,7 +2955,7 @@ fun rememberRestrictedSettingsGate(): (permissions: Array<String>, request: () -
             if (event == Lifecycle.Event.ON_RESUME) {
                 val request = awaitingReturn ?: return@LifecycleEventObserver
                 awaitingReturn = null
-                if (!manager.isBlocked()) request()
+                request()
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -2983,7 +2983,7 @@ fun rememberRestrictedSettingsGate(): (permissions: Array<String>, request: () -
     }
 
     return { permissions, request ->
-        if (Manifest.permission.READ_SMS !in permissions || !manager.isBlocked()) {
+        if (Manifest.permission.READ_SMS !in permissions || !manager.isRestrictedInstall()) {
             request()
         } else {
             scope.launch {
