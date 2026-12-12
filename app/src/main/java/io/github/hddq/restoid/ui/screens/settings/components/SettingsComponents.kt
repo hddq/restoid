@@ -21,6 +21,7 @@ import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.LockReset
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.Restore
+import androidx.compose.material.icons.outlined.Terminal
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -258,6 +259,7 @@ fun SelectableRepositoryRow(
     shapes: ListItemShapes,
     onSelected: () -> Unit,
     viewModel: SettingsViewModel,
+    onOpenShell: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
     var showMenu by remember { mutableStateOf(false) }
@@ -519,6 +521,19 @@ fun SelectableRepositoryRow(
                     },
                     onClick = {
                         showChangePasswordDialog = true
+                        showMenu = false
+                    }
+                )
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.action_open_shell)) },
+                    leadingIcon = {
+                        Icon(
+                            imageVector = Icons.Outlined.Terminal,
+                            contentDescription = null
+                        )
+                    },
+                    onClick = {
+                        onOpenShell(repoKey)
                         showMenu = false
                     }
                 )

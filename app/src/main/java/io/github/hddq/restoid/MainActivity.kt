@@ -3,6 +3,7 @@ package io.github.hddq.restoid
 import android.content.BroadcastReceiver
 import android.content.Intent
 import android.content.IntentFilter
+import android.net.Uri
 import android.os.Bundle
 import android.os.SystemClock
 import androidx.activity.BackEventCompat
@@ -151,6 +152,8 @@ import io.github.hddq.restoid.ui.screens.HomeScreen
 import io.github.hddq.restoid.ui.screens.HomeTopBarActions
 import io.github.hddq.restoid.ui.screens.LicensesScreen
 import io.github.hddq.restoid.ui.screens.OperationLogsScreen
+import io.github.hddq.restoid.ui.shell.ShellScreen
+import io.github.hddq.restoid.ui.shell.ShellViewModel
 import io.github.hddq.restoid.ui.screens.OperationProgressScreen
 import io.github.hddq.restoid.ui.screens.RestoreScreen
 import io.github.hddq.restoid.ui.screens.SettingsScreen
@@ -902,6 +905,11 @@ class MainActivity : FragmentActivity() {
                                                                 navController.navigate(Screen.Licenses.route)
                                                             }
                                                         },
+                                                        onOpenShell = { repoKey ->
+                                                            navigateFromTab(Screen.Settings) {
+                                                                navController.navigate("${Screen.Shell.route}/${Uri.encode(repoKey)}")
+                                                            }
+                                                        },
                                                         contentPadding = contentPadding
                                                     )
                                                 }
@@ -1293,6 +1301,22 @@ class MainActivity : FragmentActivity() {
                                         onNavigateUp = { navController.navigateUp() },
                                         contentPadding = contentPadding
                                     )
+                                }
+                            }
+                            composable("${Screen.Shell.route}/{repoKey}") { backStackEntry ->
+                                val repoKey = backStackEntry.arguments?.getString("repoKey").orEmpty()
+                                val viewModel: ShellViewModel = viewModel(
+                                    factory = viewModelFactory {
+                                        initializer { ShellViewModel(app, app.repositoriesRepository, app.resticBinaryManager, repoKey) }
+                                    }
+                                )
+                                DestinationScaffold(
+                                    titleRes = R.string.screen_shell,
+                                    isTopLevel = false,
+                                    isExiting = transition.targetState == EnterExitState.PostExit,
+                                    onBack = { this@MainActivity.onBackPressedDispatcher.onBackPressed() }
+                                ) { contentPadding ->
+                                    ShellScreen(viewModel = viewModel, contentPadding = contentPadding)
                                 }
                             }
                             composable(Screen.OperationProgress.route) {

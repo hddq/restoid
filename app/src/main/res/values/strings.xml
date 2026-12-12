@@ -658,6 +658,13 @@
     <string name="action_save_password">Save Password</string>
     <string name="action_save_passwords">Save Passwords</string>
     <string name="action_change_password">Change password</string>
+    <string name="action_open_shell">Open shell</string>
+    <string name="screen_shell">Shell</string>
+    <string name="shell_command_label">Command</string>
+    <string name="shell_run">Run</string>
+    <string name="shell_exit_code">Exit code %1$d</string>
+    <string name="shell_intro">Simple shell with restic and rclone set up for this repository. Interactive commands and prompts are not supported. Toggle word wrap from the top bar.</string>
+    <string name="shell_word_wrap">Word wrap</string>
     <string name="restic_binary">Restic Binary</string>
     <string name="rclone_binary">Rclone Binary</string>
     <string name="restic_checking_status">Checking status…</string>

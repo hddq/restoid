@@ -47,6 +47,7 @@ fun SettingsScreen(
     viewModel: SettingsViewModel, // Passed directly
     updateManager: AppUpdateManager,
     onNavigateToLicenses: () -> Unit,
+    onOpenShell: (String) -> Unit,
     modifier: Modifier = Modifier,
     contentPadding: PaddingValues = PaddingValues(0.dp)
 ) {
@@ -221,7 +222,7 @@ fun SettingsScreen(
             )
         }
         item { DependencySettings(viewModel = viewModel) }
-        item { RepositorySettings(viewModel = viewModel) }
+        item { RepositorySettings(viewModel = viewModel, onOpenShell = onOpenShell) }
         item { OptionsSettings(viewModel = viewModel) }
         if (updateManager.isSupported) {
             item { AppUpdateProvider.UpdateSettingsSection(updateManager = updateManager) }
