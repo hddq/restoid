@@ -71,7 +71,6 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.hddq.restoid.R
-import io.github.hddq.restoid.data.RestrictedSettingsManager
 import io.github.hddq.restoid.ui.shared.rememberRestrictedSettingsGate
 import io.github.hddq.restoid.data.LocalNetworkPermissionState
 import io.github.hddq.restoid.data.LocalRepository
@@ -374,14 +373,11 @@ fun WelcomeScreen(
                         localNetworkPermissionLauncher.launch("android.permission.ACCESS_LOCAL_NETWORK")
                     },
                     onRequestDeviceDataPermissions = { permissions ->
-                        restrictedSettingsGate(permissions) {
+                        restrictedSettingsGate(permissions) { gateHandlesDenial ->
                             val hadRationaleBefore = activity != null && permissions.any { permission ->
                                 ActivityCompat.shouldShowRequestPermissionRationale(activity, permission)
                             }
-                            // Restricted SMS denials are explained by the restricted settings gate instead of opening App info.
-                            val gatedBySmsRestriction = Manifest.permission.READ_SMS in permissions &&
-                                RestrictedSettingsManager(context).isRestrictedInstall()
-                            pendingDeviceDataPermissionCheck = if (gatedBySmsRestriction) null else permissions to hadRationaleBefore
+                            pendingDeviceDataPermissionCheck = if (gateHandlesDenial) null else permissions to hadRationaleBefore
                             deviceDataPermissionLauncher.launch(permissions)
                         }
                     }

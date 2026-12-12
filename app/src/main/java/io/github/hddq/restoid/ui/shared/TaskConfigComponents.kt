@@ -2943,14 +2943,14 @@ fun rememberPermissionsState(
  * App info), and if READ_SMS is still denied afterwards explains how to allow it manually.
  */
 @Composable
-fun rememberRestrictedSettingsGate(): (permissions: Array<String>, request: () -> Unit) -> Unit {
+fun rememberRestrictedSettingsGate(): (permissions: Array<String>, request: (gateHandlesDenial: Boolean) -> Unit) -> Unit {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val scope = rememberCoroutineScope()
     val manager = remember(context) { RestrictedSettingsManager(context.applicationContext) }
-    var dialogRequest by remember { mutableStateOf<(() -> Unit)?>(null) }
-    var awaitingReturn by remember { mutableStateOf<(() -> Unit)?>(null) }
-    var checkAfterRequest by remember { mutableStateOf<(() -> Unit)?>(null) }
+    var dialogRequest by remember { mutableStateOf<((Boolean) -> Unit)?>(null) }
+    var awaitingReturn by remember { mutableStateOf<((Boolean) -> Unit)?>(null) }
+    var checkAfterRequest by remember { mutableStateOf<((Boolean) -> Unit)?>(null) }
 
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
@@ -2963,7 +2963,7 @@ fun rememberRestrictedSettingsGate(): (permissions: Array<String>, request: () -
                 }
                 val request = awaitingReturn ?: return@LifecycleEventObserver
                 awaitingReturn = null
-                request()
+                request(false)
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -2992,11 +2992,12 @@ fun rememberRestrictedSettingsGate(): (permissions: Array<String>, request: () -
 
     return { permissions, request ->
         if (Manifest.permission.READ_SMS !in permissions || !manager.isRestrictedInstall()) {
-            request()
+            request(false)
         } else {
             scope.launch {
-                if (!manager.allowWithPrivilegedAccess()) checkAfterRequest = request
-                request()
+                val gateHandlesDenial = !manager.allowWithPrivilegedAccess()
+                if (gateHandlesDenial) checkAfterRequest = request
+                request(gateHandlesDenial)
             }
         }
     }
