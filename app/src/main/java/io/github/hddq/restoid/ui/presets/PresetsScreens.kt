@@ -668,16 +668,16 @@ fun AddEditPresetScreen(
                             if (enabled) {
                                 val missing = buildList {
                                     if (editor.contactsBackupEnabled && !hasReadContactsPermission) {
-                                        add(Manifest.permission.READ_CONTACTS)
+                                        addAll(listOf(Manifest.permission.READ_CONTACTS, Manifest.permission.WRITE_CONTACTS))
                                     }
                                     if (editor.callLogsBackupEnabled && !hasReadCallLogPermission) {
-                                        add(Manifest.permission.READ_CALL_LOG)
+                                        addAll(listOf(Manifest.permission.READ_CALL_LOG, Manifest.permission.WRITE_CALL_LOG))
                                     }
                                     if (editor.messagesBackupEnabled && !hasReadSmsPermission) {
                                         add(Manifest.permission.READ_SMS)
                                     }
                                     if (editor.calendarBackupEnabled && !hasReadCalendarPermission) {
-                                        add(Manifest.permission.READ_CALENDAR)
+                                        addAll(listOf(Manifest.permission.READ_CALENDAR, Manifest.permission.WRITE_CALENDAR))
                                     }
                                 }
                                 if (missing.isNotEmpty()) {
