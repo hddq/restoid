@@ -17,6 +17,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import java.util.concurrent.Executor
 
 /** Persistent shell with `restic` and `rclone` preconfigured for one repository. */
 class ShellViewModel(
@@ -40,7 +41,8 @@ class ShellViewModel(
         _isRunning.value = true
         append("$ $command")
         viewModelScope.launch(Dispatchers.IO) {
-            val output = object : CallbackList<String>() {
+            // Deliver lines on this thread so they land before the exit code.
+            val output = object : CallbackList<String>(Executor { it.run() }) {
                 override fun onAddElement(line: String) = append(line)
             }
             runCatching {
@@ -60,7 +62,7 @@ class ShellViewModel(
     private fun activeShell(): Shell = shell?.takeIf { it.isAlive }
         ?: Shell.Builder.create().setFlags(Shell.FLAG_MOUNT_MASTER).build().also {
             shell = it
-            shellPid = it.newJob().add(setupScript(), "echo \$\$").exec().out.lastOrNull()?.trim()
+            shellPid = it.newJob().add(setupScript(), "echo \$\$").to(ArrayList()).exec().out.lastOrNull()?.trim()
         }
 
     private fun setupScript(): String = buildString {
