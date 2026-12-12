@@ -97,7 +97,7 @@ fun ChangelogDialog(
             TextButton(
                 onClick = {
                     runCatching { uriHandler.openUri(fullChangelogUrl) }
-                    onDismiss()
+                        .onSuccess { onDismiss() }
                 },
                 shapes = ButtonDefaults.shapes()
             ) {
