@@ -764,6 +764,7 @@
     <string name="restore_failure_ssaid_batch">Failed to restore SSAIDs: %1$s</string>
     <string name="restore_stage_processing_custom_directories">Processing Custom Directories…</string>
     <string name="restore_failure_custom_directory">Failed to restore custom directory %1$s</string>
+    <string name="restore_failure_custom_directory_selinux">Failed to restore SELinux labels for %1$s</string>
     <string name="restore_stage_processing_device_data">Processing Device Data</string>
     <string name="restore_stage_processing_template_device_data">[%1$d/%2$d] Processing Device Data</string>
     <string name="restore_failure_contacts">Failed to restore %1$d contacts.</string>

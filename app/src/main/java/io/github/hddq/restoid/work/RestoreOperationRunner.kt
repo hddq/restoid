@@ -644,6 +644,8 @@ class RestoreOperationRunner(
                                 )
                                 val relabelResult = Shell.cmd(relabelCommand).exec()
                                 if (!relabelResult.isSuccess) {
+                                    processSuccess = false
+                                    failureDetails.add(context.getString(R.string.restore_failure_custom_directory_selinux, path))
                                     Log.w("RestoreOperationRunner", "Failed to restore SELinux labels for custom path $targetPath")
                                 }
                             }
