@@ -220,7 +220,7 @@ class BackupOperationRunner(
 
                 apkDirSymlinks.forEach { (relativeLinkPath, targetDir) ->
                     val linkFile = File(root, relativeLinkPath)
-                    linkFile.parentFile?.mkdirs()
+                    createReadableStagingParents(root, linkFile.parentFile)
                     android.system.Os.symlink(targetDir, linkFile.absolutePath)
                 }
 
@@ -867,6 +867,20 @@ class BackupOperationRunner(
             android.os.Environment.isExternalStorageManager()
         } else {
             true
+        }
+    }
+
+    private fun createReadableStagingParents(stagingRoot: File, dir: File?) {
+        if (dir == null) return
+        dir.mkdirs()
+        val rootPrefix = "${stagingRoot.absolutePath.trimEnd('/')}/"
+        var current: File? = dir
+        while (current != null && current.absolutePath.startsWith(rootPrefix)) {
+            try {
+                android.system.Os.chmod(current.absolutePath, 0x1ed) // 0755
+            } catch (_: Exception) {
+            }
+            current = current.parentFile
         }
     }
 

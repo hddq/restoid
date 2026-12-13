@@ -8,7 +8,10 @@ import io.github.hddq.restoid.model.AppInfo
 import io.github.hddq.restoid.ui.shared.SnapshotPathItemType
 import io.github.hddq.restoid.ui.shared.indexSnapshotPathsByPackage
 import io.github.hddq.restoid.work.BackupTypeSelection
+import io.github.hddq.restoid.work.RestoredApkFile
 import io.github.hddq.restoid.work.generateFilePathsForApp
+import io.github.hddq.restoid.work.parseRestoredApkStatOutput
+import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -205,6 +208,28 @@ class ApkSnapshotPathsTest {
                 "/data/user/0/com.example.app"
             ),
             paths
+        )
+    }
+
+    @Test
+    fun `parseRestoredApkStatOutput parses sizes and paths including spaces deterministically`() {
+        val parsed = parseRestoredApkStatOutput(
+            listOf(
+                "2048 /tmp/restore/apks/com.example.app/split config.apk",
+                "1048576 /tmp/restore/apks/com.example.app/base.apk",
+                "",
+                "invalid line",
+                "-5 /tmp/restore/apks/com.example.app/bad.apk",
+                "1024 "
+            )
+        )
+
+        assertEquals(
+            listOf(
+                RestoredApkFile(File("/tmp/restore/apks/com.example.app/base.apk"), 1048576L),
+                RestoredApkFile(File("/tmp/restore/apks/com.example.app/split config.apk"), 2048L)
+            ),
+            parsed
         )
     }
 }
