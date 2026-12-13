@@ -15,6 +15,10 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.rememberUpdatedState
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.map
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -48,16 +52,12 @@ fun SettingsScreen(
     updateManager: AppUpdateManager,
     onNavigateToLicenses: () -> Unit,
     onOpenShell: (String) -> Unit,
+    onOpenRepositoryForm: () -> Unit,
     modifier: Modifier = Modifier,
     contentPadding: PaddingValues = PaddingValues(0.dp)
 ) {
-    val addRepoUiState by viewModel.addRepoUiState.collectAsStateWithLifecycle()
-    val hasStorageAccess by viewModel.hasStorageAccess.collectAsStateWithLifecycle()
     val showMetadataWarning by viewModel.showMetadataWarning.collectAsStateWithLifecycle()
     val metadataRestoreSuccess by viewModel.metadataRestoreSuccess.collectAsStateWithLifecycle()
-    val showRcloneConfigDialog by viewModel.showRcloneConfigDialog.collectAsStateWithLifecycle()
-    val hasRcloneConfig by viewModel.hasRcloneConfig.collectAsStateWithLifecycle()
-    val rcloneRemotes by viewModel.rcloneRemotes.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
 
@@ -79,7 +79,6 @@ fun SettingsScreen(
         }
     }
 
-    var showRepoFolderPicker by remember { mutableStateOf(false) }
 
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission(),
@@ -131,61 +130,12 @@ fun SettingsScreen(
         )
     }
 
-    if (addRepoUiState.showDialog) {
-        RepositoryFormSheet(
-            uiState = addRepoUiState,
-            hasRcloneConfig = hasRcloneConfig,
-            rcloneRemotes = rcloneRemotes,
-            onConfigureRclone = { viewModel.onShowRcloneConfigDialog() },
-            onDismiss = { viewModel.onNewRepoDialogDismiss() },
-            onBackendTypeChange = { viewModel.onNewRepoBackendTypeChanged(it) },
-            onPathChange = { viewModel.onNewRepoPathChanged(it) },
-            onSftpHostChange = { viewModel.onNewRepoSftpHostChanged(it) },
-            onSftpPortChange = { viewModel.onNewRepoSftpPortChanged(it) },
-            onSftpUsernameChange = { viewModel.onNewRepoSftpUsernameChanged(it) },
-            onSftpPathChange = { viewModel.onNewRepoSftpPathChanged(it) },
-            onPasswordChange = { viewModel.onNewRepoPasswordChanged(it) },
-            onSftpPasswordChange = { viewModel.onNewRepoSftpPasswordChanged(it) },
-            onSftpKeyChange = { viewModel.onNewRepoSftpKeyChanged(it) },
-            onSftpKeyImportError = { viewModel.onNewRepoSftpKeyImportError(it) },
-            onSftpKeyPassphraseChange = { viewModel.onNewRepoSftpKeyPassphraseChanged(it) },
-            onSftpAuthMethodChange = { viewModel.onNewRepoSftpAuthMethodChanged(it) },
-            onS3AccessKeyIdChange = { viewModel.onNewRepoS3AccessKeyIdChanged(it) },
-            onS3SecretAccessKeyChange = { viewModel.onNewRepoS3SecretAccessKeyChanged(it) },
-            onRestUsernameChange = { viewModel.onNewRepoRestUsernameChanged(it) },
-            onRestPasswordChange = { viewModel.onNewRepoRestPasswordChanged(it) },
-            onEnvironmentVariablesChange = { viewModel.onNewRepoEnvironmentVariablesChanged(it) },
-            onSavePasswordChange = { viewModel.onSavePasswordChanged(it) },
-            onConfirm = { viewModel.saveRepository() },
-            onSelectPath = { showRepoFolderPicker = true },
-            hasStorageAccess = hasStorageAccess
-        )
-    }
-
-    if (showRepoFolderPicker) {
-        io.github.hddq.restoid.ui.components.FolderPickerSheet(
-            initialPath = addRepoUiState.path.takeIf { it.isNotBlank() },
-            onSelectPath = { path ->
-                showRepoFolderPicker = false
-                viewModel.onNewRepoPathChanged(path)
-            },
-            onDismissRequest = { showRepoFolderPicker = false }
-        )
-    }
-
-    addRepoUiState.sftpServerTrustInfo?.let { trustInfo ->
-        SftpServerTrustDialog(
-            trustInfo = trustInfo,
-            onConfirm = { viewModel.onSftpTrustDialogConfirm() },
-            onDismiss = { viewModel.onSftpTrustDialogDismiss() }
-        )
-    }
-
-    if (showRcloneConfigDialog) {
-        io.github.hddq.restoid.ui.screens.settings.dialogs.RcloneConfigDialog(
-            viewModel = viewModel,
-            onDismiss = { viewModel.onDismissRcloneConfigDialog() }
-        )
+    // Open the form only when it changes from closed to open. Reacting to the current value would
+    // reopen it when this screen reappears during the form's predictive back gesture.
+    val currentOnOpenRepositoryForm by rememberUpdatedState(onOpenRepositoryForm)
+    LaunchedEffect(viewModel) {
+        viewModel.addRepoUiState.map { it.showDialog }.distinctUntilChanged().drop(1)
+            .collect { if (it) currentOnOpenRepositoryForm() }
     }
 
     LazyColumn(

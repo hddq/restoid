@@ -157,6 +157,7 @@ import io.github.hddq.restoid.ui.shell.ShellViewModel
 import io.github.hddq.restoid.ui.screens.OperationProgressScreen
 import io.github.hddq.restoid.ui.screens.RestoreScreen
 import io.github.hddq.restoid.ui.screens.SettingsScreen
+import io.github.hddq.restoid.ui.screens.settings.RepositoryFormScreen
 import io.github.hddq.restoid.ui.screens.SnapshotDetailsScreen
 import io.github.hddq.restoid.ui.shared.taskConfigRoutes
 import io.github.hddq.restoid.ui.screens.WelcomeScreen
@@ -669,6 +670,9 @@ class MainActivity : FragmentActivity() {
                             )
                             WelcomeScreen(
                                 viewModel = vm,
+                                onOpenRepositoryForm = {
+                                    navController.navigate(Screen.RepositoryForm.route) { launchSingleTop = true }
+                                },
                                 onFinish = {
                                     app.preferencesRepository.saveOnboardingCompleted(true)
                                     app.preferencesRepository.saveLastSeenChangelogVersionCode(BuildConfig.BASE_VERSION_CODE)
@@ -909,6 +913,9 @@ class MainActivity : FragmentActivity() {
                                                             navigateFromTab(Screen.Settings) {
                                                                 navController.navigate("${Screen.Shell.route}/${Uri.encode(repoKey)}")
                                                             }
+                                                        },
+                                                        onOpenRepositoryForm = {
+                                                            navController.navigate(Screen.RepositoryForm.route) { launchSingleTop = true }
                                                         },
                                                         contentPadding = contentPadding
                                                     )
@@ -1288,6 +1295,30 @@ class MainActivity : FragmentActivity() {
                                             contentPadding = contentPadding
                                         )
                                     }
+                                }
+                            }
+                            composable(Screen.RepositoryForm.route) { backStackEntry ->
+                                // Share the form state with the Settings or Welcome screen that opened it.
+                                val parentEntry = remember(backStackEntry) { navController.previousBackStackEntry ?: backStackEntry }
+                                val vm: SettingsViewModel = viewModel(
+                                    viewModelStoreOwner = parentEntry,
+                                    factory = app.settingsViewModelFactory()
+                                )
+                                val isEditing = remember(backStackEntry) { vm.addRepoUiState.value.isEditing }
+                                DestinationScaffold(
+                                    titleRes = if (isEditing) R.string.dialog_edit_repository_title else R.string.dialog_add_repository_title,
+                                    isTopLevel = false,
+                                    isExiting = transition.targetState == EnterExitState.PostExit,
+                                    onBack = { this@MainActivity.onBackPressedDispatcher.onBackPressed() }
+                                ) {
+                                    RepositoryFormScreen(
+                                        viewModel = vm,
+                                        onNavigateBack = {
+                                            if (navController.currentDestination?.route == Screen.RepositoryForm.route) {
+                                                navController.navigateUp()
+                                            }
+                                        }
+                                    )
                                 }
                             }
                             composable(Screen.Licenses.route) {

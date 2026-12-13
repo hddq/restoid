@@ -58,7 +58,15 @@ Column(modifier = Modifier.fillMaxWidth()) {
 - Render screen/hero `Icon`s directly—never wrap them in decorative rounded-square `*Container` boxes.
 - Use `titleLargeEmphasized` for sheet titles and `titleSmallEmphasized` for card/section titles.
 
-## 2. Two-Step `ModalBottomSheet` Pattern
+## 2. Screen vs. Bottom Sheet
+
+If the content *is* the user's goal, make it a screen; if it only *helps* finish the screen behind it, make it a sheet.
+
+- **Sheet:** pickers and option toggles that feed the parent screen (types, hosts, destination, preset/tag pickers), read-only guides, a single action with context (ADB intent, permissions).
+- **Screen** when any is true: creates/edits an entity (repository, schedule, preset); a real form (more than ~3–4 inputs, keyboard text fields, validation, async work like connection tests); losing input would hurt (sheets dismiss on swipe/scrim with no confirmation); needs its own sub-navigation, stacked dialogs, or top-bar actions (Delete, Run now); reachable on its own (deep link, notification).
+- Reference screen form: `AddEditScheduleScreen` in `ui/schedules/SchedulesScreens.kt`.
+
+## 3. Two-Step `ModalBottomSheet` Pattern
 
 Every `ModalBottomSheet` must use the **two-step partially-expanded behavior** by default (opens half-screen, swipes up to full-screen, and settles back to half-screen instead of dismissing on downward overscroll), unless explicitly requested otherwise:
 
@@ -130,7 +138,7 @@ private fun SheetState.offsetOrZero(): Float =
     runCatching { requireOffset() }.getOrDefault(0f).coerceAtLeast(0f)
 ```
 
-## 3. Spatial Spring Motion & Expressive Components (1.5.0)
+## 4. Spatial Spring Motion & Expressive Components (1.5.0)
 
 Always use `val motionScheme = MaterialTheme.motionScheme`—prefer spatial springs over abrupt snaps or `tween`:
 
