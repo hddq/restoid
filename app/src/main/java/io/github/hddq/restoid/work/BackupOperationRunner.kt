@@ -19,6 +19,7 @@ import io.github.hddq.restoid.data.RepositoriesRepository
 import io.github.hddq.restoid.data.RepositoryBackendType
 import io.github.hddq.restoid.data.ResticBinaryManager
 import io.github.hddq.restoid.data.ResticRepository
+import io.github.hddq.restoid.data.SnapshotInfo
 import io.github.hddq.restoid.data.SpecialPermissionsManager
 import io.github.hddq.restoid.data.SsaidManager
 import io.github.hddq.restoid.data.WifiNetworksBackupRepository
@@ -285,6 +286,18 @@ class BackupOperationRunner(
             val excludeFlags = buildResticExcludeFlags(effectiveExcludePatterns)
 
             val deviceHostname = preferencesRepository.getDeviceHostname()
+            val parentSnapshotId = resticRepository.getSnapshots(
+                currentRepoPath,
+                currentPassword,
+                repositoryEnvironment,
+                repositoryResticOptions
+            ).getOrNull()?.let { snapshots ->
+                val absoluteTargets = effectivePathsToBackup.map { path ->
+                    stagingRoot?.takeUnless { path.startsWith("/") }?.let { File(it, path).path } ?: File(path).path
+                }
+                selectParentSnapshot(snapshots, deviceHostname, absoluteTargets)
+            }
+            val parentFlag = parentSnapshotId?.let { " --parent ${shellQuote(it)}" }.orEmpty()
 
             val command = buildString {
                 stagingRoot?.let { root ->
@@ -297,7 +310,7 @@ class BackupOperationRunner(
                         password = password,
                         cacheDir = resticCacheDir(context.cacheDir),
                         subcommand = "backup --files-from-raw ${shellQuote(fileList.absolutePath)}" +
-                            " --host ${shellQuote(deviceHostname)} --json --verbose=2 $tagFlags",
+                            " --host ${shellQuote(deviceHostname)} --json --verbose=2 $tagFlags$parentFlag",
                         environmentVariables = repositoryEnvironment,
                         resticOptions = repositoryResticOptions
                     )
@@ -867,6 +880,28 @@ data class ExclusionConflict(
     val conflictingPath: String,
     val appPath: String
 )
+
+/**
+ * restic's default parent needs a snapshot containing every current target, so adding a single
+ * target forces a full re-read. Pick the backup snapshot sharing the most targets instead (newest on
+ * ties), which equals restic's choice whenever restic would find one.
+ */
+internal fun selectParentSnapshot(
+    snapshots: List<SnapshotInfo>,
+    hostname: String,
+    targets: List<String>
+): String? {
+    val targetSet = targets.toSet()
+    return snapshots
+        .filter { it.hostname == hostname && "restoid" in it.tags && "backup" in it.tags }
+        .map { it to it.paths.count(targetSet::contains) }
+        .filter { (_, overlap) -> overlap > 0 }
+        .maxWithOrNull(
+            compareBy<Pair<SnapshotInfo, Int>> { it.second }
+                .thenBy { runCatching { java.time.OffsetDateTime.parse(it.first.time).toInstant() }.getOrNull() }
+        )
+        ?.first?.id
+}
 
 internal fun filterActiveAppExclusions(
     excludedPaths: List<String>,
