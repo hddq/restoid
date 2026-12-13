@@ -3,6 +3,7 @@ package io.github.hddq.restoid.ui.settings
 import android.Manifest
 import android.content.pm.PackageManager
 import android.os.PowerManager
+import android.util.Log
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -144,6 +145,11 @@ class SettingsViewModel(
     private val _rcloneRemotes = MutableStateFlow<List<String>>(repositoriesRepository.getRcloneRemotes())
     val rcloneRemotes = _rcloneRemotes.asStateFlow()
 
+    private val _rcloneRemoteTypes = MutableStateFlow(readRcloneRemoteTypes(_rcloneRemotes.value))
+    val rcloneRemoteTypes = _rcloneRemoteTypes.asStateFlow()
+
+    private val rcloneConfigurator = RcloneConfigurator(resticBinaryManager, repositoriesRepository.getRcloneConfigFile())
+
     private val _hasRcloneConfig = MutableStateFlow<Boolean>(repositoriesRepository.hasRcloneConfig())
     val hasRcloneConfig = _hasRcloneConfig.asStateFlow()
 
@@ -157,7 +163,19 @@ class SettingsViewModel(
 
     fun refreshRcloneState() {
         _rcloneRemotes.value = repositoriesRepository.getRcloneRemotes()
+        _rcloneRemoteTypes.value = readRcloneRemoteTypes(_rcloneRemotes.value)
         _hasRcloneConfig.value = repositoriesRepository.hasRcloneConfig()
+    }
+
+    private fun readRcloneRemoteTypes(remotes: List<String>): Map<String, String> =
+        remotes.mapNotNull { remote -> repositoriesRepository.getRcloneRemoteType(remote)?.let { remote to it } }.toMap()
+
+    fun deleteRcloneRemote(remote: String) {
+        viewModelScope.launch {
+            runCatching { rcloneConfigurator.delete(remote) }
+                .onFailure { Log.e("SettingsViewModel", "Failed to delete rclone remote", it) }
+            refreshRcloneState()
+        }
     }
 
     fun getRcloneConfigContent(): String? = repositoriesRepository.getRcloneConfigContent()
@@ -433,6 +451,13 @@ class SettingsViewModel(
     fun onNewRepoPathChanged(path: String) {
         pendingSftpTrustRequest = null
         _addRepoUiState.update { it.copy(path = path, sftpServerTrustInfo = null, state = AddRepositoryState.Idle) }
+    }
+
+    /** Points the rclone repository path at [remote], keeping the path after the remote. */
+    fun onNewRepoRcloneRemoteSelected(remote: String) {
+        val pathWithoutPrefix = _addRepoUiState.value.path.removePrefix("rclone:")
+        val pathSuffix = if (pathWithoutPrefix.contains(":")) pathWithoutPrefix.substringAfter(":") else pathWithoutPrefix
+        onNewRepoPathChanged("$remote:$pathSuffix")
     }
 
     fun onNewRepoPasswordChanged(password: String) {

@@ -49,6 +49,7 @@ import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.CloudDone
 import androidx.compose.material.icons.outlined.CloudOff
+import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.Key
 import androidx.compose.material.icons.outlined.Password
@@ -57,6 +58,8 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ButtonGroup
 import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.AssistChip
+import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
@@ -99,7 +102,6 @@ import io.github.hddq.restoid.ui.components.FolderPickerSheet
 import io.github.hddq.restoid.ui.components.PasswordTextField
 import io.github.hddq.restoid.ui.components.SshPrivateKeyField
 import io.github.hddq.restoid.ui.components.expressiveListItemColors
-import io.github.hddq.restoid.ui.screens.settings.dialogs.RcloneConfigDialog
 import io.github.hddq.restoid.ui.settings.AddRepoUiState
 import io.github.hddq.restoid.ui.settings.SettingsViewModel
 import io.github.hddq.restoid.ui.settings.SftpAuthMethod
@@ -109,14 +111,15 @@ import kotlinx.coroutines.flow.filter
 @Composable
 fun RepositoryFormScreen(
     viewModel: SettingsViewModel,
-    onNavigateBack: () -> Unit
+    onNavigateBack: () -> Unit,
+    onOpenRcloneRemotes: () -> Unit,
+    onNewRcloneRemote: () -> Unit
 ) {
     val liveState by viewModel.addRepoUiState.collectAsStateWithLifecycle()
     // Keep showing the last open form while the screen animates out after the ViewModel resets it.
     val uiState by remember(viewModel) { viewModel.addRepoUiState.filter { it.showDialog } }
         .collectAsStateWithLifecycle(initialValue = liveState)
     val hasStorageAccess by viewModel.hasStorageAccess.collectAsStateWithLifecycle()
-    val showRcloneConfigDialog by viewModel.showRcloneConfigDialog.collectAsStateWithLifecycle()
     val hasRcloneConfig by viewModel.hasRcloneConfig.collectAsStateWithLifecycle()
     val rcloneRemotes by viewModel.rcloneRemotes.collectAsStateWithLifecycle()
     var showFolderPicker by remember { mutableStateOf(false) }
@@ -134,7 +137,9 @@ fun RepositoryFormScreen(
         uiState = uiState,
         hasRcloneConfig = hasRcloneConfig,
         rcloneRemotes = rcloneRemotes,
-        onConfigureRclone = viewModel::onShowRcloneConfigDialog,
+        onConfigureRclone = onOpenRcloneRemotes,
+        onNewRcloneRemote = onNewRcloneRemote,
+        onSelectRcloneRemote = viewModel::onNewRepoRcloneRemoteSelected,
         onBackendTypeChange = viewModel::onNewRepoBackendTypeChanged,
         onPathChange = viewModel::onNewRepoPathChanged,
         onSftpHostChange = viewModel::onNewRepoSftpHostChanged,
@@ -176,13 +181,6 @@ fun RepositoryFormScreen(
             onDismiss = viewModel::onSftpTrustDialogDismiss
         )
     }
-
-    if (showRcloneConfigDialog) {
-        RcloneConfigDialog(
-            viewModel = viewModel,
-            onDismiss = viewModel::onDismissRcloneConfigDialog
-        )
-    }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -213,6 +211,8 @@ internal fun RepositoryFormContent(
     hasRcloneConfig: Boolean = false,
     rcloneRemotes: List<String> = emptyList(),
     onConfigureRclone: () -> Unit = {},
+    onNewRcloneRemote: () -> Unit = {},
+    onSelectRcloneRemote: (String) -> Unit = {},
     hasStorageAccess: Boolean = true
 ) {
     val isBusy = uiState.state is AddRepositoryState.Initializing
@@ -476,22 +476,13 @@ internal fun RepositoryFormContent(
                                         enabled = !isBusy
                                     )
 
-                                    if (hasRcloneConfig && rcloneRemotes.isNotEmpty()) {
-                                        RcloneRemotesChipRow(
-                                            rcloneRemotes = rcloneRemotes,
-                                            currentPath = uiState.path,
-                                            enabled = !isBusy,
-                                            onSelectRemote = { remote ->
-                                                val pathWithoutPrefix = uiState.path.removePrefix("rclone:")
-                                                val pathSuffix = if (pathWithoutPrefix.contains(":")) {
-                                                    pathWithoutPrefix.substringAfter(":")
-                                                } else {
-                                                    pathWithoutPrefix
-                                                }
-                                                onPathChange("$remote:$pathSuffix")
-                                            }
-                                        )
-                                    }
+                                    RcloneRemotesChipRow(
+                                        rcloneRemotes = rcloneRemotes,
+                                        currentPath = uiState.path,
+                                        enabled = !isBusy,
+                                        onSelectRemote = onSelectRcloneRemote,
+                                        onNewRemote = onNewRcloneRemote
+                                    )
                                 }
                             }
                         }
@@ -1047,7 +1038,8 @@ private fun RcloneRemotesChipRow(
     rcloneRemotes: List<String>,
     currentPath: String,
     enabled: Boolean,
-    onSelectRemote: (String) -> Unit
+    onSelectRemote: (String) -> Unit,
+    onNewRemote: () -> Unit
 ) {
     val selectedRemote = remember(currentPath) {
         val normalized = currentPath.trim().removePrefix("rclone:")
@@ -1068,5 +1060,12 @@ private fun RcloneRemotesChipRow(
                 onClick = { onSelectRemote(remote) }
             )
         }
+        AssistChip(
+            onClick = onNewRemote,
+            enabled = enabled,
+            label = { Text(stringResource(R.string.rclone_remote_new)) },
+            leadingIcon = { Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(AssistChipDefaults.IconSize)) },
+            shape = RoundedCornerShape(16.dp)
+        )
     }
 }
