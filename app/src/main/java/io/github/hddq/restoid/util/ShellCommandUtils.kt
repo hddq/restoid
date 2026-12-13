@@ -126,3 +126,71 @@ fun buildCustomDirectoryRestoreCommand(sourcePath: String, targetPath: String): 
         "cp -a $quotedSourceContents $quotedTargetDir"
 }
 
+fun isExternalStoragePath(path: String): Boolean {
+    val normalized = path.trimEnd('/')
+    return normalized == "/sdcard" || normalized.startsWith("/sdcard/") ||
+        normalized == "/storage" || normalized.startsWith("/storage/") ||
+        normalized == "/mnt/media_rw" || normalized.startsWith("/mnt/media_rw/")
+}
+
+fun isSelinuxXattrError(messages: List<String>): Boolean {
+    return messages.any { message ->
+        message.contains("security.selinux", ignoreCase = true) ||
+            message.contains("xattr", ignoreCase = true)
+    }
+}
+
+fun buildCustomSelinuxRestoreCommand(
+    sourcePath: String,
+    targetPath: String,
+    isDirectory: Boolean,
+    stagingDefaultContext: String?,
+    useSnapshotContexts: Boolean
+): String {
+    val cleanSourcePath = sourcePath.trimEnd('/').ifEmpty { "/" }
+    val cleanTargetPath = targetPath.trimEnd('/').ifEmpty { "/" }
+    val quotedSource = shellQuote(cleanSourcePath)
+    val quotedTarget = shellQuote(cleanTargetPath)
+
+    if (!useSnapshotContexts) {
+        return if (isDirectory) {
+            "restorecon -RF $quotedTarget"
+        } else {
+            "restorecon -F $quotedTarget"
+        }
+    }
+
+    val quotedDefaultContext = shellQuote(stagingDefaultContext.orEmpty())
+    if (!isDirectory) {
+        return "ctx=\$(stat -c \"%C\" $quotedSource 2>/dev/null); " +
+            "if [ -n \"\$ctx\" ] && [ \"\$ctx\" != \"?\" ] && [ \"\$ctx\" != $quotedDefaultContext ]; then " +
+            "chcon -h \"\$ctx\" $quotedTarget || restorecon -F $quotedTarget; " +
+            "else " +
+            "restorecon -F $quotedTarget; " +
+            "fi"
+    }
+
+    val relabelScript = buildString {
+        append("src_base=\"\$1\"; dst_base=\"\$2\"; default_ctx=\"\$3\"; shift 3; ")
+        append("rc=0; ")
+        append("for rel do ")
+        append("if [ \"\$rel\" = \".\" ]; then ")
+        append("src=\"\$src_base\"; dst=\"\$dst_base\"; ")
+        append("else ")
+        append("clean_rel=\"\${rel#./}\"; ")
+        append("src=\"\$src_base/\$clean_rel\"; ")
+        append("if [ \"\$dst_base\" = \"/\" ]; then dst=\"/\$clean_rel\"; else dst=\"\$dst_base/\$clean_rel\"; fi; ")
+        append("fi; ")
+        append("ctx=\$(stat -c \"%C\" \"\$src\" 2>/dev/null); ")
+        append("if [ -n \"\$ctx\" ] && [ \"\$ctx\" != \"?\" ] && [ \"\$ctx\" != \"\$default_ctx\" ]; then ")
+        append("chcon -h \"\$ctx\" \"\$dst\" 2>/dev/null || restorecon -F \"\$dst\" 2>/dev/null || rc=1; ")
+        append("else ")
+        append("restorecon -F \"\$dst\" 2>/dev/null || rc=1; ")
+        append("fi; ")
+        append("done; ")
+        append("exit \$rc")
+    }
+
+    return "(cd $quotedSource && find . -exec sh -c '$relabelScript' sh $quotedSource $quotedTarget $quotedDefaultContext {} +)"
+}
+
