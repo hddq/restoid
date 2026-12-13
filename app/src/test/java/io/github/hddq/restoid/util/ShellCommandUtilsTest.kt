@@ -285,4 +285,145 @@ class ShellCommandUtilsTest {
             tempDir.deleteRecursively()
         }
     }
+
+    @Test
+    fun isExternalStoragePath_classifiesStorageAndSystemPaths() {
+        assertTrue(isExternalStoragePath("/sdcard"))
+        assertTrue(isExternalStoragePath("/sdcard/Download"))
+        assertTrue(isExternalStoragePath("/storage/emulated/0/Documents"))
+        assertTrue(isExternalStoragePath("/mnt/media_rw/ABCD-1234/Photos"))
+
+        assertFalse(isExternalStoragePath("/data/adb"))
+        assertFalse(isExternalStoragePath("/data/local/tmp"))
+        assertFalse(isExternalStoragePath("/sdcard_backup"))
+    }
+
+    @Test
+    fun isSelinuxXattrError_detectsXattrAndSelinuxMessagesOnly() {
+        assertTrue(isSelinuxXattrError(listOf("xattr.LSet /data/adb/file security.selinux: invalid argument")))
+        assertTrue(isSelinuxXattrError(listOf("lsetxattr failed: operation not permitted")))
+        assertFalse(isSelinuxXattrError(listOf("wrong password or no key found")))
+        assertFalse(isSelinuxXattrError(emptyList()))
+    }
+
+    @Test
+    fun buildCustomSelinuxRestoreCommand_usesRestoreconWhenSnapshotContextsDisabled() {
+        assertEquals(
+            "restorecon -RF '/data/adb'",
+            buildCustomSelinuxRestoreCommand(
+                sourcePath = "/cache/staged/data/adb",
+                targetPath = "/data/adb/",
+                isDirectory = true,
+                stagingDefaultContext = "u:object_r:app_data_file:s0:c1,c2",
+                useSnapshotContexts = false
+            )
+        )
+        assertEquals(
+            "restorecon -F '/data/local/tmp/tool'",
+            buildCustomSelinuxRestoreCommand(
+                sourcePath = "/cache/staged/data/local/tmp/tool",
+                targetPath = "/data/local/tmp/tool",
+                isDirectory = false,
+                stagingDefaultContext = "u:object_r:app_data_file:s0:c1,c2",
+                useSnapshotContexts = false
+            )
+        )
+    }
+
+    @Test
+    fun buildCustomSelinuxRestoreCommand_appliesSnapshotContextsAndFallsBackToRestorecon() {
+        val tempDir = Files.createTempDirectory("selinux_restore_test").toFile()
+        try {
+            val binDir = File(tempDir, "bin").apply { mkdirs() }
+            val logFile = File(tempDir, "calls.log")
+
+            val srcDir = File(tempDir, "src").apply { mkdirs() }
+            val srcCustom = File(srcDir, "custom bin").apply { writeText("a") }
+            val srcDefault = File(srcDir, "inherited.txt").apply { writeText("b") }
+            val srcFailChcon = File(srcDir, "invalid_ctx.txt").apply { writeText("c") }
+
+            val dstDir = File(tempDir, "dst").apply { mkdirs() }
+            val dstCustom = File(dstDir, "custom bin").apply { writeText("a") }
+            val dstDefault = File(dstDir, "inherited.txt").apply { writeText("b") }
+            val dstFailChcon = File(dstDir, "invalid_ctx.txt").apply { writeText("c") }
+
+            val defaultCtx = "u:object_r:app_data_file:s0:c100,c256"
+
+            File(binDir, "stat").apply {
+                writeText(
+                    """
+                    #!/bin/sh
+                    target="${'$'}3"
+                    case "${'$'}target" in
+                      "${srcDir.absolutePath}") echo "u:object_r:adb_data_file:s0" ;;
+                      "${srcCustom.absolutePath}") echo "u:object_r:system_file:s0" ;;
+                      "${srcDefault.absolutePath}") echo "$defaultCtx" ;;
+                      "${srcFailChcon.absolutePath}") echo "u:object_r:vendor_unknown_file:s0" ;;
+                      *) echo "?" ;;
+                    esac
+                    """.trimIndent()
+                )
+                setExecutable(true)
+            }
+            File(binDir, "chcon").apply {
+                writeText(
+                    """
+                    #!/bin/sh
+                    echo "chcon ${'$'}1 ${'$'}2 ${'$'}3" >> "${logFile.absolutePath}"
+                    if [ "${'$'}2" = "u:object_r:vendor_unknown_file:s0" ]; then
+                      exit 1
+                    fi
+                    exit 0
+                    """.trimIndent()
+                )
+                setExecutable(true)
+            }
+            File(binDir, "restorecon").apply {
+                writeText(
+                    """
+                    #!/bin/sh
+                    echo "restorecon ${'$'}1 ${'$'}2" >> "${logFile.absolutePath}"
+                    exit 0
+                    """.trimIndent()
+                )
+                setExecutable(true)
+            }
+
+            val dirCmd = buildCustomSelinuxRestoreCommand(
+                sourcePath = srcDir.absolutePath,
+                targetPath = dstDir.absolutePath,
+                isDirectory = true,
+                stagingDefaultContext = defaultCtx,
+                useSnapshotContexts = true
+            )
+            val pb = ProcessBuilder("/bin/sh", "-c", dirCmd)
+            pb.environment()["PATH"] = "${binDir.absolutePath}:${System.getenv("PATH") ?: "/usr/bin:/bin"}"
+            val exitCode = pb.start().waitFor()
+            assertEquals(0, exitCode)
+
+            val calls = logFile.readLines().toSet()
+            assertTrue(calls.contains("chcon -h u:object_r:adb_data_file:s0 ${dstDir.absolutePath}"))
+            assertTrue(calls.contains("chcon -h u:object_r:system_file:s0 ${dstCustom.absolutePath}"))
+            assertTrue(calls.contains("restorecon -F ${dstDefault.absolutePath}"))
+            assertTrue(calls.contains("chcon -h u:object_r:vendor_unknown_file:s0 ${dstFailChcon.absolutePath}"))
+            assertTrue(calls.contains("restorecon -F ${dstFailChcon.absolutePath}"))
+            assertFalse(calls.any { it.contains(defaultCtx) })
+
+            // Single-file case
+            logFile.writeText("")
+            val fileCmd = buildCustomSelinuxRestoreCommand(
+                sourcePath = srcCustom.absolutePath,
+                targetPath = dstCustom.absolutePath,
+                isDirectory = false,
+                stagingDefaultContext = defaultCtx,
+                useSnapshotContexts = true
+            )
+            val filePb = ProcessBuilder("/bin/sh", "-c", fileCmd)
+            filePb.environment()["PATH"] = "${binDir.absolutePath}:${System.getenv("PATH") ?: "/usr/bin:/bin"}"
+            assertEquals(0, filePb.start().waitFor())
+            assertEquals(listOf("chcon -h u:object_r:system_file:s0 ${dstCustom.absolutePath}"), logFile.readLines())
+        } finally {
+            tempDir.deleteRecursively()
+        }
+    }
 }
