@@ -3,7 +3,6 @@
 package io.github.hddq.restoid.ui.screens.settings
 
 import androidx.activity.compose.BackHandler
-import androidx.activity.compose.LocalActivity
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.SizeTransform
@@ -75,7 +74,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.ToggleButton
 import androidx.compose.material3.ToggleButtonDefaults
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -131,14 +129,6 @@ fun RepositoryFormScreen(
 
     // Only block back while saving; otherwise let navigation handle it so predictive back animates.
     BackHandler(enabled = isBusy) {}
-
-    // Reset the form when the screen is popped (not on configuration changes).
-    val activity = LocalActivity.current
-    DisposableEffect(viewModel) {
-        onDispose {
-            if (activity?.isChangingConfigurations != true) viewModel.onNewRepoDialogDismiss()
-        }
-    }
 
     RepositoryFormContent(
         uiState = uiState,

@@ -1305,6 +1305,15 @@ class MainActivity : FragmentActivity() {
                                     factory = app.settingsViewModelFactory()
                                 )
                                 val isEditing = remember(backStackEntry) { vm.addRepoUiState.value.isEditing }
+                                // Reset the draft only when the entry is popped. Leaving composition alone
+                                // (app lock, configuration change) must keep it.
+                                DisposableEffect(backStackEntry) {
+                                    onDispose {
+                                        if (navController.currentBackStack.value.none { it.id == backStackEntry.id }) {
+                                            vm.onNewRepoDialogDismiss()
+                                        }
+                                    }
+                                }
                                 DestinationScaffold(
                                     titleRes = if (isEditing) R.string.dialog_edit_repository_title else R.string.dialog_add_repository_title,
                                     isTopLevel = false,
