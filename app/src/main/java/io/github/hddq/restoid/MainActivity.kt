@@ -1298,8 +1298,13 @@ class MainActivity : FragmentActivity() {
                                 }
                             }
                             composable(Screen.RepositoryForm.route) { backStackEntry ->
-                                // Share the form state with the Settings or Welcome screen that opened it.
-                                val parentEntry = remember(backStackEntry) { navController.previousBackStackEntry ?: backStackEntry }
+                                // The form is opened from either Welcome or the top-level Settings tab, never both.
+                                // Resolve the owner by route; previousBackStackEntry is relative to the current top
+                                // (e.g. a notification screen during predictive back), not to this entry.
+                                val parentEntry = remember(backStackEntry) {
+                                    runCatching { navController.getBackStackEntry(TOP_LEVEL_ROUTE) }
+                                        .getOrElse { navController.getBackStackEntry(Screen.Welcome.route) }
+                                }
                                 val vm: SettingsViewModel = viewModel(
                                     viewModelStoreOwner = parentEntry,
                                     factory = app.settingsViewModelFactory()

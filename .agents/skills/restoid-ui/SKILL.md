@@ -65,7 +65,7 @@ If the content *is* the user's goal, make it a screen; if it only *helps* finish
 - **Sheet:** pickers and option toggles that feed the parent screen (types, hosts, destination, preset/tag pickers), read-only guides, a single action with context (ADB intent, permissions).
 - **Screen** when any is true: creates/edits an entity (repository, schedule, preset); a real form (more than ~3–4 inputs, keyboard text fields, validation, async work like connection tests); losing input would hurt (sheets dismiss on swipe/scrim with no confirmation); needs its own sub-navigation, stacked dialogs, or top-bar actions (Delete, Run now); reachable on its own (deep link, notification).
 - Reference screen form: `AddEditScheduleScreen` in `ui/schedules/SchedulesScreens.kt`.
-- **Leaving composition is not closing a screen.** App lock removes the whole NavHost from composition (and config changes recreate it) while the back stack stays. Never reset or clear state in a screen's `onDispose`; reset it on an explicit user action, or in the route's `onDispose` only when its entry is gone from `navController.currentBackStack`.
+- **Leaving composition is not closing a screen.** App lock removes the whole NavHost from composition (and config changes recreate it) while the back stack stays. Never reset or clear state in a screen's `onDispose`; reset it on an explicit user action, or in the route's `onDispose` only when its entry is gone from `navController.currentBackStack`. Likewise, resolve shared ViewModel owners by route (`getBackStackEntry(...)`), never via `previousBackStackEntry`/`currentDestination`, which describe the current top, not this entry.
 
 ## 3. Two-Step `ModalBottomSheet` Pattern
 
