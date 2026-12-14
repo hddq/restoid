@@ -118,12 +118,15 @@ class RcloneConfigurator(
             .start()
         val stdout = StringBuilder()
         val stderr = StringBuilder()
+        // destroy() closes the streams under the readers; that read error only means rclone is gone.
         val readers = listOf(
-            thread { process.inputStream.bufferedReader().forEachLine { stdout.appendLine(it) } },
+            thread { runCatching { process.inputStream.bufferedReader().forEachLine { stdout.appendLine(it) } } },
             thread {
-                process.errorStream.bufferedReader().forEachLine {
-                    stderr.appendLine(it)
-                    onStderrLine(it)
+                runCatching {
+                    process.errorStream.bufferedReader().forEachLine {
+                        stderr.appendLine(it)
+                        onStderrLine(it)
+                    }
                 }
             }
         )

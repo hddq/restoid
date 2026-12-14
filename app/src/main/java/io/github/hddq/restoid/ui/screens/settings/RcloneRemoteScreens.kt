@@ -76,6 +76,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.hddq.restoid.LocalAppBarActions
@@ -373,7 +374,7 @@ private fun NewRemoteContent(state: RcloneWizardUiState, viewModel: RcloneWizard
                         } else {
                             null
                         },
-                        content = { Text(provider.description) }
+                        content = { Text(provider.description, maxLines = 2, overflow = TextOverflow.Ellipsis) }
                     )
                 }
             }
@@ -392,12 +393,20 @@ private fun QuestionContent(
     val showTextField = !isBool && !option.exclusive
     val examples = if (isBool) emptyList() else option.examples
     val itemCount = (if (isBool || showTextField) 1 else 0) + examples.size
+    // rclone help starts with a one-line summary; show it as the title instead of the internal option name.
+    val title = option.help.substringBefore("\n").trim().ifEmpty { option.name }
+    val details = option.help.substringAfter("\n", "").trim()
 
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(text = option.name, style = MaterialTheme.typography.titleLargeEmphasized)
-        if (option.help.isNotEmpty()) {
+        Text(
+            text = option.name,
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        if (!isBool) Text(text = title, style = MaterialTheme.typography.titleLargeEmphasized)
+        if (details.isNotEmpty()) {
             Text(
-                text = option.help,
+                text = details,
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -424,7 +433,7 @@ private fun QuestionContent(
                             }
                         )
                     },
-                    content = { Text(option.name) }
+                    content = { Text(title, style = MaterialTheme.typography.titleMediumEmphasized) }
                 )
             }
             if (showTextField) {
