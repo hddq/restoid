@@ -14,8 +14,8 @@ jobs:
     timeout-minutes: 45
     env:
       JAVA_VERSION: "21"
-      ANDROID_USER_HOME: ${{ runner.temp }}/android
-      ANDROID_AVD_HOME: ${{ runner.temp }}/android/avd
+      ANDROID_USER_HOME: /tmp/restoid-android
+      ANDROID_AVD_HOME: /tmp/restoid-android/avd
 
     steps:
       - name: Checkout repository
