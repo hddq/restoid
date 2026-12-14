@@ -175,9 +175,6 @@ internal class StandaloneAppUpdateManager(
 
     override fun dismissUpdateDialog(rememberDismissedVersion: Boolean) {
         val current = _state.value
-        if (current is UpdateCheckState.Downloading || current is UpdateCheckState.Verifying) {
-            cancelDownload()
-        }
         if (rememberDismissedVersion) {
             val tag = when (current) {
                 is UpdateCheckState.UpdateAvailable -> current.update.tagName
@@ -223,6 +220,7 @@ internal class StandaloneAppUpdateManager(
                     _state.value = UpdateCheckState.Error(
                         context.getString(R.string.updates_error_verification_failed)
                     )
+                    _showDialog.value = true
                     return@launch
                 }
 
@@ -237,6 +235,7 @@ internal class StandaloneAppUpdateManager(
                     _state.value = UpdateCheckState.Error(
                         context.getString(R.string.updates_error_verification_failed)
                     )
+                    _showDialog.value = true
                     return@launch
                 }
 
@@ -246,6 +245,8 @@ internal class StandaloneAppUpdateManager(
                 )
                 if (context.packageManager.canRequestPackageInstalls()) {
                     launchInstaller(context)
+                } else {
+                    _showDialog.value = true
                 }
             } catch (e: CancellationException) {
                 destination.delete()
@@ -257,6 +258,7 @@ internal class StandaloneAppUpdateManager(
                 _state.value = UpdateCheckState.Error(
                     context.getString(R.string.updates_error_download_failed, detail)
                 )
+                _showDialog.value = true
             }
         }
     }
