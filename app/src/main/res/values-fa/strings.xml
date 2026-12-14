@@ -72,8 +72,7 @@
     <string name="restore_install_source">Restore Install Source</string>
     <string name="apps_to_restore_title">برنامه‌های قابل بازیابی</string>
     <string name="no_app_data_found_in_snapshot">داده‌ای از برنامه در این اسنپ‌شات یافت نشد.</string>
-    <string name="restore_backup_version_with_installed">نسخه پشتیبان: %1$s -&gt; نسخه نصب‌شده: %2$s</string>
-    <string name="restore_backup_version_only">پشتیبان‌گیری: %1$s</string>
+    <string name="restore_version_change">%1$s → %2$s</string>
     <string name="restore_destination_original">Original location</string>
     <string name="restore_destination_original_bulk_desc">Restore each item to its original path</string>
     <string name="restore_destination_custom">Custom folder</string>
@@ -110,6 +109,9 @@
     <string name="device_data_messages_include_mms_subtitle">SMS &amp; MMS</string>
     <string name="device_data_messages_sms_only_subtitle">SMS only</string>
     <string name="device_data_sms_permission_required">SMS permission required</string>
+    <string name="restricted_settings_dialog_title">Allow restricted settings</string>
+    <string name="restricted_settings_dialog_message">Android blocks SMS access for apps installed outside an app store. In App info, tap ⋮ in the top corner, choose Allow restricted settings, then come back to Restoid.</string>
+    <string name="restricted_settings_dialog_open_app_info">Open App info</string>
     <string name="device_data_permissions_required">Permissions required</string>
     <string name="device_data_not_in_snapshot">Not included in this snapshot</string>
     <string name="device_data_none_selected">No items selected</string>
@@ -623,6 +625,13 @@
     <string name="action_save_password">ذخیره گذرواژه</string>
     <string name="action_save_passwords">ذخیره گذرواژه‌ها</string>
     <string name="action_change_password">تغییر گذرواژه</string>
+    <string name="action_open_shell">Open shell</string>
+    <string name="screen_shell">Shell</string>
+    <string name="shell_command_label">Command</string>
+    <string name="shell_run">Run</string>
+    <string name="shell_exit_code">Exit code %1$d</string>
+    <string name="shell_intro">Simple shell with restic and rclone set up for this repository. Interactive commands and prompts are not supported. Toggle word wrap from the top bar.</string>
+    <string name="shell_word_wrap">Word wrap</string>
     <string name="restic_binary">فایل اجرایی Restic</string>
     <string name="rclone_binary">Rclone Binary</string>
     <string name="restic_checking_status">در حال بررسی وضعیت…</string>
@@ -717,6 +726,7 @@
     <string name="restore_failure_ssaid_batch">Failed to restore SSAIDs: %1$s</string>
     <string name="restore_stage_processing_custom_directories">در حال پردازش دایرکتوری‌های سفارشی…</string>
     <string name="restore_failure_custom_directory">بازیابی دایرکتوری سفارشی ناموفق بود %1$s</string>
+    <string name="restore_failure_custom_directory_selinux">Failed to restore SELinux labels for %1$s</string>
     <string name="restore_stage_processing_device_data">Processing Device Data</string>
     <string name="restore_stage_processing_template_device_data">[%1$d/%2$d] Processing Device Data</string>
     <string name="restore_failure_contacts">Failed to restore %1$d contacts.</string>
@@ -1097,6 +1107,7 @@
     <string name="action_clear_filters">Clear filters</string>
     <string name="changelog_dialog_title">What\'s new in v%1$s</string>
     <string name="action_got_it">Got it</string>
+    <string name="action_full_changelog">Full changelog</string>
     <!-- App Updates (standalone flavor) -->
     <string name="updates_section_title">Updates</string>
     <string name="updates_check_now">Check for updates</string>

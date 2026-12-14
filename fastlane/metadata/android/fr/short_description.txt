@@ -1,1 +1,1 @@
-Sauvegarde Android tout-en-un chiffrée et dédupliquée propulsée par restic.
+Sauvegarde de données Android tout-en-un chiffrée et dédupliquée propulsée par restic.

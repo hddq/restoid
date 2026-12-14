@@ -71,8 +71,7 @@
     <string name="restore_install_source">Przywróć źródło instalacji</string>
     <string name="apps_to_restore_title">Aplikacje do przywrócenia</string>
     <string name="no_app_data_found_in_snapshot">Nie znaleziono danych aplikacji w tej migawce.</string>
-    <string name="restore_backup_version_with_installed">Backup: %1$s -&gt; Zainstalowano: %2$s</string>
-    <string name="restore_backup_version_only">Backup: %1$s</string>
+    <string name="restore_version_change">%1$s → %2$s</string>
     <string name="restore_destination_original">Oryginalna lokalizacja</string>
     <string name="restore_destination_original_bulk_desc">Przywróć każdy element do jego oryginalnej ścieżki</string>
     <string name="restore_destination_custom">Folder niestandardowy</string>
@@ -111,6 +110,9 @@
     <string name="device_data_messages_include_mms_subtitle">SMS &amp; MMS</string>
     <string name="device_data_messages_sms_only_subtitle">Tylko SMS</string>
     <string name="device_data_sms_permission_required">Wymagane uprawnienie do SMS</string>
+    <string name="restricted_settings_dialog_title">Zezwól na ograniczone ustawienia</string>
+    <string name="restricted_settings_dialog_message">System Android blokuje dostęp do wiadomości SMS aplikacjom zainstalowanym spoza sklepu z aplikacjami. W Informacjach o aplikacji stuknij ikonę ⋮ w prawym górnym rogu, wybierz opcję Zezwól na ograniczone ustawienia, a następnie wróć do aplikacji Restoid.</string>
+    <string name="restricted_settings_dialog_open_app_info">Otwórz Informacje o aplikacji</string>
     <string name="device_data_permissions_required">Wymagane uprawnienia</string>
     <string name="device_data_not_in_snapshot">Nie uwzględniono w tej migawce</string>
     <string name="device_data_none_selected">Nie wybrano żadnych elementów</string>
@@ -682,6 +684,13 @@
     <string name="action_save_password">Zapisz hasło</string>
     <string name="action_save_passwords">Zapisz hasła</string>
     <string name="action_change_password">Zmień hasło</string>
+    <string name="action_open_shell">Otwórz powłokę</string>
+    <string name="screen_shell">Powłoka</string>
+    <string name="shell_command_label">Polecenie</string>
+    <string name="shell_run">Uruchom</string>
+    <string name="shell_exit_code">Kod wyjścia %1$d</string>
+    <string name="shell_intro">Prosta powłoka z skonfigurowanymi programami restic i rclone dla tego repozytorium. Polecenia interaktywne i monity nie są obsługiwane. Przełącz zawijanie wierszy na górnym pasku.</string>
+    <string name="shell_word_wrap">Zawijanie wierszy</string>
     <string name="restic_binary">Plik wykonywalny Restic</string>
     <string name="rclone_binary">Plik wykonywalny Rclone</string>
     <string name="restic_checking_status">Sprawdzanie statusu…</string>
@@ -778,6 +787,7 @@
     <string name="restore_failure_ssaid_batch">Nie udało się przywrócić SSAID: %1$s</string>
     <string name="restore_stage_processing_custom_directories">Przetwarzanie katalogów niestandardowych…</string>
     <string name="restore_failure_custom_directory">Nie udało się przywrócić katalogu niestandardowego %1$s</string>
+    <string name="restore_failure_custom_directory_selinux">Nie udało się przywrócić etykiet SELinux dla %1$s</string>
     <string name="restore_stage_processing_device_data">Przetwarzanie danych urządzenia</string>
     <string name="restore_stage_processing_template_device_data">[%1$d/%2$d] Przetwarzanie danych urządzenia</string>
     <string name="restore_failure_contacts">Nie udało się przywrócić %1$d kontaktów.</string>
@@ -1180,6 +1190,7 @@
     <string name="action_clear_filters">Wyczyść filtry</string>
     <string name="changelog_dialog_title">Co nowego w v%1$s</string>
     <string name="action_got_it">Rozumiem</string>
+    <string name="action_full_changelog">Pełna lista zmian</string>
     <!-- App Updates (standalone flavor) -->
     <string name="updates_section_title">Aktualizacje</string>
     <string name="updates_check_now">Sprawdź aktualizacje</string>

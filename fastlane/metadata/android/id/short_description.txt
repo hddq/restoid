@@ -1,1 +1,1 @@
-Cadangan data Android terenkripsi dan terdeduplikasi all-in-one yang didukung oleh restic.
+Cadangan data Android terenkripsi dan terdeduplikasi serbaguna yang didukung oleh restic.

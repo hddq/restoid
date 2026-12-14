@@ -1,23 +1,23 @@
 Restoid to darmowa, otwartoźródłowa aplikacja do backupu dla systemu Android, oparta na restic. Kopie zapasowe są szyfrowane, deduplikowane i przechowywane w standardowym repozytorium restic, które można otworzyć na dowolnym komputerze za pomocą interfejsu CLI restic.
 
-Co można archiwizować
-• Aplikacje (root): APK, dane aplikacji, dane zewnętrzne, OBB i media, a także uprawnienia i SSAID.
+Co możesz zabezpieczyć
+• Aplikacje (root): APK, dane aplikacji, dane zewnętrzne, OBB i multimedia oraz uprawnienia i SSAID.
 • Wykluczenia dla poszczególnych aplikacji: pomijanie wybranych plików i folderów wewnątrz aplikacji, takich jak pamięć podręczna multimediów komunikatora, przy jednoczesnym zachowaniu jej baz danych i ustawień.
-• Dowolny folder na urządzeniu, taki jak zdjęcia, dokumenty czy pobrane pliki.
-• Kontakty, rejestr połączeń, SMS-y i MMS-y oraz kalendarze.
-• Health Connect (Android 16+), ustawienia systemu Android i sieci Wi-Fi (root lub Shizuku).
+• Dowolny folder na urządzeniu, np. zdjęcia, dokumenty czy pobrane pliki.
+• Kontakty, rejestr połączeń, wiadomości SMS i MMS oraz kalendarze.
+• Health Connect (Android 16+), ustawienia systemu Android oraz sieci Wi-Fi (wymagany root lub Shizuku).
 
 Root jest wymagany tylko dla danych aplikacji. Pliki, kontakty, rejestr połączeń, wiadomości i kalendarze działają bez roota i Shizuku.
 
 Gdzie trafiają kopie zapasowe
 • Pamięć wewnętrzna, karta SD lub dysk USB
-• SFTP, serwer REST i pamięć masowa kompatybilna z S3 (MinIO, Garage, Backblaze B2, Cloudflare R2, Wasabi)
-• Dysk Google, OneDrive, Dropbox, WebDAV, Nextcloud i dziesiątki innych dzięki wbudowanemu narzędziu rclone
+• SFTP, serwer REST i pamięć zgodna z S3 (MinIO, Garage, Backblaze B2, Cloudflare R2, Wasabi)
+• Google Drive, OneDrive, Dropbox, WebDAV, Nextcloud i dziesiątki innych dzięki wbudowanemu rclone
 
 Jak to działa
-• Przesyłane są tylko zmienione dane, a migawki współdzielą przestrzeń dyskową.
-• Presety i harmonogramy uruchamiają kopie zapasowe automatycznie, opcjonalnie tylko podczas ładowania lub w sieciach nieliczonych.
-• Przywróć wszystko lub tylko dane jednej aplikacji, jeden folder albo wiadomości.
+• Przesyłane są tylko zmienione dane, a migawki dzielą przestrzeń dyskową.
+• Presety i harmonogramy wykonują kopie zapasowe automatycznie, opcjonalnie tylko podczas ładowania lub w sieciach nielimitowanych.
+• Przywróć wszystko lub tylko dane jednej aplikacji, jeden folder bądź swoje wiadomości.
 • Zasady retencji i sprawdzanie repozytorium dbają o jego dobrą kondycję.
 
 Brak reklam, analityki i śledzenia. Na licencji GPLv3.

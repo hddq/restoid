@@ -1,1 +1,1 @@
-restic destekli, şifrelenmiş, tekilleştirilmiş hepsi bir arada Android veri yedekleme uygulaması.
+restic gücünü kullanan, her şey bir arada şifrelenmiş ve tekilleştirilmiş Android veri yedekleme aracı.
