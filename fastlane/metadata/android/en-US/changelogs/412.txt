@@ -1,0 +1,6 @@
+* Built-in per-repository Restic & Rclone shell
+* Show app and custom folder sizes on the restore screen
+* Faster incremental backups when adding apps or backup types
+* Full-screen add/edit repository form & link to full release notes in the changelog dialog
+* Fix APK restores failing after a clean flash or across different app UIDs
+* Restore SELinux contexts for custom directories, fix tall bottom sheets & Android 13+ restricted SMS permissions
