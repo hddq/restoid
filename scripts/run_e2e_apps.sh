@@ -30,7 +30,7 @@ teardown_root_bridge() {
   if [[ "$ROOT_BRIDGE_MOUNTED" == "1" && -n "$ROOT_BRIDGE_MOUNT_PATH" ]]; then
     timeout 10 adb shell "umount '$ROOT_BRIDGE_MOUNT_PATH'" >/dev/null 2>&1 || true
   fi
-  timeout 10 adb shell 'pkill -f "[e]2e-su --e2e-server" >/dev/null 2>&1 || true; rm -f /data/local/tmp/e2e-su' >/dev/null 2>&1 || true
+  timeout 10 adb shell 'pkill -x e2e-su >/dev/null 2>&1 || true; rm -f /data/local/tmp/e2e-su' >/dev/null 2>&1 || true
   ROOT_BRIDGE_INSTALLED=0
   ROOT_BRIDGE_MOUNTED=0
   ROOT_BRIDGE_MOUNT_PATH=""
@@ -147,7 +147,7 @@ setup_root_bridge() {
     set -eu
     chmod 0755 /data/local/tmp/e2e-su
     chcon u:object_r:system_file:s0 /data/local/tmp/e2e-su
-    pkill -f '[e]2e-su --e2e-server' >/dev/null 2>&1 || true
+    pkill -x e2e-su >/dev/null 2>&1 || true
     setsid /data/local/tmp/e2e-su --e2e-server </dev/null >/dev/null 2>&1 &
     sleep 1
     mount --bind /data/local/tmp/e2e-su '$ROOT_BRIDGE_MOUNT_PATH'
