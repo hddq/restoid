@@ -187,7 +187,7 @@ fun RepositoryFormScreen(
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun RepositoryFormContent(
+internal fun RepositoryFormContent(
     uiState: AddRepoUiState,
     onBackendTypeChange: (RepositoryBackendType) -> Unit,
     onPathChange: (String) -> Unit,

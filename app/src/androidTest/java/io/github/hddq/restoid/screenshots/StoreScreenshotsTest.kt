@@ -55,9 +55,9 @@ import io.github.hddq.restoid.ui.screens.HomeTopBarActions
 import io.github.hddq.restoid.ui.screens.SnapshotDetailsContent
 import io.github.hddq.restoid.ui.screens.SnapshotDetailsTopBarActions
 import io.github.hddq.restoid.ui.screens.settings.AboutSettings
-import io.github.hddq.restoid.ui.screens.settings.RepositoryFormSheet
 import io.github.hddq.restoid.ui.screens.settings.DependencySettingsContent
 import io.github.hddq.restoid.ui.screens.settings.OptionsSettingsContent
+import io.github.hddq.restoid.ui.screens.settings.RepositoryFormContent
 import io.github.hddq.restoid.ui.screens.settings.RepositorySettingsContent
 import io.github.hddq.restoid.ui.screens.settings.SystemSettingsCard
 import io.github.hddq.restoid.ui.shared.AppSortOrder
@@ -366,22 +366,47 @@ class StoreScreenshotsTest {
         setScreenshotContent {
             SettingsScreenshotContent(
                 resticState = resticState,
-                rcloneState = rcloneState,
-                showAddRepositoryDialog = false
+                rcloneState = rcloneState
             )
         }
         saveScreenshot("8.png")
     }
 
     @Test
-    fun capture9_addRepositoryDialog() {
-        val (resticState, rcloneState) = ScreenshotFixtures.bundledBinaryStates(targetContext)
+    fun capture9_addRepository() {
         setScreenshotContent {
-            SettingsScreenshotContent(
-                resticState = resticState,
-                rcloneState = rcloneState,
-                showAddRepositoryDialog = true
-            )
+            DestinationScaffold(
+                titleRes = R.string.dialog_add_repository_title,
+                isTopLevel = false,
+                onBack = {}
+            ) {
+                RepositoryFormContent(
+                    uiState = ScreenshotFixtures.addRepoDialogState(),
+                    hasRcloneConfig = true,
+                    rcloneRemotes = listOf("nextcloud", "b2"),
+                    onBackendTypeChange = {},
+                    onPathChange = {},
+                    onSftpHostChange = {},
+                    onSftpPortChange = {},
+                    onSftpUsernameChange = {},
+                    onSftpPathChange = {},
+                    onPasswordChange = {},
+                    onSftpPasswordChange = {},
+                    onSftpKeyChange = {},
+                    onSftpKeyImportError = {},
+                    onSftpKeyPassphraseChange = {},
+                    onSftpAuthMethodChange = {},
+                    onS3AccessKeyIdChange = {},
+                    onS3SecretAccessKeyChange = {},
+                    onRestUsernameChange = {},
+                    onRestPasswordChange = {},
+                    onEnvironmentVariablesChange = {},
+                    onSavePasswordChange = {},
+                    onConfirm = {},
+                    onSelectPath = {},
+                    hasStorageAccess = true
+                )
+            }
         }
         composeRule.waitForIdle()
         composeRule.onNodeWithText(enUsTargetContext.getString(R.string.repo_backend_local)).performClick()
@@ -391,8 +416,7 @@ class StoreScreenshotsTest {
     @Composable
     private fun SettingsScreenshotContent(
         resticState: ResticState,
-        rcloneState: ResticState,
-        showAddRepositoryDialog: Boolean
+        rcloneState: ResticState
     ) {
         TopLevelScreenshotHost(
             selectedScreen = Screen.Settings,
@@ -439,36 +463,6 @@ class StoreScreenshotsTest {
                 item {
                     AboutSettings(onNavigateToLicenses = {})
                 }
-            }
-
-            if (showAddRepositoryDialog) {
-                RepositoryFormSheet(
-                    uiState = ScreenshotFixtures.addRepoDialogState(),
-                    hasRcloneConfig = true,
-                    rcloneRemotes = listOf("nextcloud", "b2"),
-                    onDismiss = {},
-                    onBackendTypeChange = {},
-                    onPathChange = {},
-                    onSftpHostChange = {},
-                    onSftpPortChange = {},
-                    onSftpUsernameChange = {},
-                    onSftpPathChange = {},
-                    onPasswordChange = {},
-                    onSftpPasswordChange = {},
-                    onSftpKeyChange = {},
-                    onSftpKeyImportError = {},
-                    onSftpKeyPassphraseChange = {},
-                    onSftpAuthMethodChange = {},
-                    onS3AccessKeyIdChange = {},
-                    onS3SecretAccessKeyChange = {},
-                    onRestUsernameChange = {},
-                    onRestPasswordChange = {},
-                    onEnvironmentVariablesChange = {},
-                    onSavePasswordChange = {},
-                    onConfirm = {},
-                    onSelectPath = {},
-                    hasStorageAccess = true
-                )
             }
         }
     }
