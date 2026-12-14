@@ -153,11 +153,18 @@ setup_root_bridge() {
     mount --bind /data/local/tmp/e2e-su '$ROOT_BRIDGE_MOUNT_PATH'
   "
   ROOT_BRIDGE_MOUNTED=1
-  local enforce_mode uid_out
+  local enforce_mode app_path uid_out
   enforce_mode="$(adb shell getenforce | tr -d '\r\n')"
-  uid_out="$(adb shell "run-as $RESTOID_PKG sh -c 'echo id | su'" | tr -d '\r\n')"
-  echo "==> SELinux=$enforce_mode | app su -> $uid_out"
+  app_path="$(adb shell "run-as $RESTOID_PKG sh -c 'echo \$PATH'" | tr -d '\r\n')"
+  echo "==> SELinux=$enforce_mode | mount=$ROOT_BRIDGE_MOUNT_PATH | app PATH=$app_path"
+  adb shell "ls -ldZ /system/xbin '$ROOT_BRIDGE_MOUNT_PATH' /data/local/tmp/e2e-su" || true
+  uid_out="$(adb shell "run-as $RESTOID_PKG sh -c 'echo id | su'" 2>&1 | tr -d '\r\n' || true)"
+  echo "==> app su -> $uid_out"
   if [[ "$uid_out" != *"uid=0(root)"* ]]; then
+    echo "==> Trying direct path '$ROOT_BRIDGE_MOUNT_PATH' from app..."
+    adb shell "run-as $RESTOID_PKG sh -c 'echo id | $ROOT_BRIDGE_MOUNT_PATH'" 2>&1 || true
+    echo "==> Recent AVC denials:"
+    adb shell "dmesg | grep -i avc | tail -n 15" 2>&1 || true
     echo "Error: app could not obtain root via e2e-su-bridge" >&2
     exit 1
   fi
