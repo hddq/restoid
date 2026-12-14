@@ -902,7 +902,7 @@ private fun backendLabelRes(backend: RepositoryBackendType): Int = when (backend
     RepositoryBackendType.SFTP -> R.string.repo_backend_sftp
     RepositoryBackendType.REST -> R.string.repo_backend_rest
     RepositoryBackendType.S3 -> R.string.repo_backend_s3
-    RepositoryBackendType.RCLONE -> R.string.repo_backend_rclone
+    RepositoryBackendType.RCLONE -> R.string.repo_backend_other_rclone
 }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)

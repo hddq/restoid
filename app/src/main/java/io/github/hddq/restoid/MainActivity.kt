@@ -1402,15 +1402,14 @@ class MainActivity : FragmentActivity() {
                                     isTopLevel = false,
                                     isExiting = transition.targetState == EnterExitState.PostExit,
                                     onBack = { this@MainActivity.onBackPressedDispatcher.onBackPressed() }
-                                ) { contentPadding ->
+                                ) {
                                     RcloneConfigEditorScreen(
                                         viewModel = vm,
                                         onNavigateBack = {
                                             if (navController.currentBackStackEntry?.id == backStackEntry.id) {
                                                 navController.popBackStack()
                                             }
-                                        },
-                                        contentPadding = contentPadding
+                                        }
                                     )
                                 }
                             }

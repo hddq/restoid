@@ -537,8 +537,7 @@ private fun ConnectionTestContent(state: RcloneWizardUiState) {
 @Composable
 fun RcloneConfigEditorScreen(
     viewModel: SettingsViewModel,
-    onNavigateBack: () -> Unit,
-    contentPadding: PaddingValues
+    onNavigateBack: () -> Unit
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -608,7 +607,7 @@ fun RcloneConfigEditorScreen(
                 .fillMaxWidth()
                 .background(MaterialTheme.colorScheme.background)
                 .windowInsetsPadding(WindowInsets.navigationBars.exclude(WindowInsets.ime))
-                .padding(bottom = 12.dp + contentPadding.calculateBottomPadding())
+                .padding(top = 8.dp, bottom = 12.dp)
         ) {
             Button(
                 onClick = {

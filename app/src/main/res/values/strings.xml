@@ -515,6 +515,7 @@
     <string name="repo_backend_rest">HTTP REST server</string>
     <string name="repo_backend_s3" translatable="false">Amazon S3 / MinIO</string>
     <string name="repo_backend_rclone" translatable="false">Rclone</string>
+    <string name="repo_backend_other_rclone">Other (via rclone)</string>
     <string name="repo_hint_rclone" translatable="false">remote:path/to/repo</string>
     <string name="rclone_missing_config_title">No rclone.conf found</string>
     <string name="rclone_config_title">Rclone Configuration</string>
