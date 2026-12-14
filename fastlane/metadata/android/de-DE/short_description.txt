@@ -1,1 +1,1 @@
-Verschlüsseltes, dedupliziertes All-in-One-Android-Daten-Backup powered by restic.
+Verschlüsselte, deduplizierte All-in-One-Datensicherung für Android, unterstützt von restic.

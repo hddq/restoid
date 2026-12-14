@@ -1,1 +1,1 @@
-Sveobuhvatna šifrirana i deduplicirana sigurnosna kopija podataka za Android koju pokreće restic.
+Sve-u-jednom šifrirano, deduplicirano sigurnosno kopiranje podataka na Androidu koje pokreće restic.
