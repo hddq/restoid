@@ -19,6 +19,7 @@ WORKDIR="$(mktemp -d)"
 EMU_PID=""
 EMU_LOG_FILE=""
 ROOT_BRIDGE_INSTALLED=0
+ROOT_BRIDGE_MOUNTED=0
 ROOT_BRIDGE_MOUNT_PATH=""
 
 teardown_root_bridge() {
@@ -26,11 +27,12 @@ teardown_root_bridge() {
     return 0
   fi
   echo "==> Cleaning up e2e-su-bridge on device..."
-  if [[ -n "$ROOT_BRIDGE_MOUNT_PATH" ]]; then
+  if [[ "$ROOT_BRIDGE_MOUNTED" == "1" && -n "$ROOT_BRIDGE_MOUNT_PATH" ]]; then
     timeout 10 adb shell "umount '$ROOT_BRIDGE_MOUNT_PATH'" >/dev/null 2>&1 || true
   fi
   timeout 10 adb shell 'pkill -f "[e]2e-su --e2e-server" >/dev/null 2>&1 || true; rm -f /data/local/tmp/e2e-su' >/dev/null 2>&1 || true
   ROOT_BRIDGE_INSTALLED=0
+  ROOT_BRIDGE_MOUNTED=0
   ROOT_BRIDGE_MOUNT_PATH=""
 }
 
@@ -116,6 +118,7 @@ stop_emulator() {
     EMU_PID=""
   fi
   ROOT_BRIDGE_INSTALLED=0
+  ROOT_BRIDGE_MOUNTED=0
   ROOT_BRIDGE_MOUNT_PATH=""
 }
 
@@ -147,9 +150,9 @@ setup_root_bridge() {
     pkill -f '[e]2e-su --e2e-server' >/dev/null 2>&1 || true
     setsid /data/local/tmp/e2e-su --e2e-server </dev/null >/dev/null 2>&1 &
     sleep 1
-    umount '$ROOT_BRIDGE_MOUNT_PATH' >/dev/null 2>&1 || true
     mount --bind /data/local/tmp/e2e-su '$ROOT_BRIDGE_MOUNT_PATH'
   "
+  ROOT_BRIDGE_MOUNTED=1
   local enforce_mode uid_out
   enforce_mode="$(adb shell getenforce | tr -d '\r\n')"
   uid_out="$(adb shell "run-as $RESTOID_PKG sh -c 'echo id | su'" | tr -d '\r\n')"
