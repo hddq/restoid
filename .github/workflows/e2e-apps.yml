@@ -100,7 +100,9 @@ jobs:
             :app:assembleStandardDebug \
             :app:assembleStandardDebugAndroidTest \
             :e2e-fixture:assembleDebug
-          CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build \
+          GOOS=android GOARCH=amd64 CGO_ENABLED=1 \
+            CC="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/x86_64-linux-android29-clang" \
+            go build -ldflags="-s -w" \
             -o "$RUNNER_TEMP/e2e-su-bridge" \
             ./scripts/e2e-su-bridge/main.go
 
