@@ -185,7 +185,7 @@ func runClient(addr string) int {
 	for {
 		stream, data, err := readFrame(conn)
 		if err != nil {
-			return 0
+			return 1
 		}
 		switch stream {
 		case streamStdout:
@@ -193,10 +193,10 @@ func runClient(addr string) int {
 		case streamStderr:
 			_, _ = os.Stderr.Write(data)
 		case streamExit:
-			if len(data) > 0 {
+			if len(data) == 1 {
 				return int(data[0])
 			}
-			return 0
+			return 1
 		}
 	}
 }

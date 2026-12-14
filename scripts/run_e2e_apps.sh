@@ -17,11 +17,31 @@ DEVICE_REPO_PATH="/storage/emulated/0/restoid-e2e-repo"
 
 WORKDIR="$(mktemp -d)"
 EMU_PID=""
+EMU_LOG_FILE=""
+ROOT_BRIDGE_INSTALLED=0
+ROOT_BRIDGE_MOUNT_PATH=""
+
+teardown_root_bridge() {
+  if [[ "$ROOT_BRIDGE_INSTALLED" != "1" ]]; then
+    return 0
+  fi
+  echo "==> Cleaning up e2e-su-bridge on device..."
+  if [[ -n "$ROOT_BRIDGE_MOUNT_PATH" ]]; then
+    timeout 10 adb shell "umount '$ROOT_BRIDGE_MOUNT_PATH'" >/dev/null 2>&1 || true
+  fi
+  timeout 10 adb shell 'pkill -f "[e]2e-su --e2e-server" >/dev/null 2>&1 || true; rm -f /data/local/tmp/e2e-su' >/dev/null 2>&1 || true
+  ROOT_BRIDGE_INSTALLED=0
+  ROOT_BRIDGE_MOUNT_PATH=""
+}
 
 cleanup() {
-  if [[ -n "$EMU_PID" ]] && kill -0 "$EMU_PID" 2>/dev/null; then
-    adb emu kill >/dev/null 2>&1 || true
-    kill "$EMU_PID" >/dev/null 2>&1 || true
+  if [[ -n "$EMU_PID" ]]; then
+    if kill -0 "$EMU_PID" 2>/dev/null; then
+      adb emu kill >/dev/null 2>&1 || true
+      kill "$EMU_PID" >/dev/null 2>&1 || true
+    fi
+  elif [[ "$ROOT_BRIDGE_INSTALLED" == "1" ]]; then
+    teardown_root_bridge
   fi
   rm -rf "$WORKDIR"
 }
@@ -40,16 +60,26 @@ require_file "$FIXTURE_APK"
 
 wait_for_boot() {
   echo "==> Waiting for Android boot..."
-  adb wait-for-device
   local deadline=$((SECONDS + 240))
   while (( SECONDS < deadline )); do
-    local boot_done
-    boot_done="$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r\n' || true)"
-    if [[ "$boot_done" == "1" ]] \
-      && adb shell pm path android >/dev/null 2>&1 \
-      && adb shell '[ -d /storage/emulated/0/Android ]' >/dev/null 2>&1; then
-      echo "==> Device booted."
-      return 0
+    if [[ -n "$EMU_PID" ]] && ! kill -0 "$EMU_PID" 2>/dev/null; then
+      echo "Error: emulator process exited before completing boot" >&2
+      if [[ -n "$EMU_LOG_FILE" && -f "$EMU_LOG_FILE" ]]; then
+        tail -n 50 "$EMU_LOG_FILE" >&2 || true
+      fi
+      return 1
+    fi
+    local state
+    state="$(timeout 10 adb get-state 2>/dev/null | tr -d '\r\n' || true)"
+    if [[ "$state" == "device" ]]; then
+      local boot_done
+      boot_done="$(timeout 10 adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r\n' || true)"
+      if [[ "$boot_done" == "1" ]] \
+        && timeout 10 adb shell pm path android >/dev/null 2>&1 \
+        && timeout 10 adb shell '[ -d /storage/emulated/0/Android ]' >/dev/null 2>&1; then
+        echo "==> Device booted."
+        return 0
+      fi
     fi
     sleep 2
   done
@@ -59,7 +89,7 @@ wait_for_boot() {
 
 start_emulator() {
   local extra_flags=("$@")
-  local log_file="$WORKDIR/emulator-${SECONDS}.log"
+  EMU_LOG_FILE="$WORKDIR/emulator-${SECONDS}.log"
   echo "==> Starting AVD '$AVD_NAME' (${extra_flags[*]:-normal})..."
   "$ANDROID_HOME/emulator/emulator" \
     -avd "$AVD_NAME" \
@@ -68,7 +98,7 @@ start_emulator() {
     -gpu swiftshader_indirect \
     -cores 4 -memory 4096 \
     -no-snapshot \
-    >"$log_file" 2>&1 &
+    >"$EMU_LOG_FILE" 2>&1 &
   EMU_PID=$!
   wait_for_boot
 }
@@ -85,6 +115,8 @@ stop_emulator() {
     wait "$EMU_PID" 2>/dev/null || true
     EMU_PID=""
   fi
+  ROOT_BRIDGE_INSTALLED=0
+  ROOT_BRIDGE_MOUNT_PATH=""
 }
 
 setup_root_bridge() {
@@ -94,24 +126,30 @@ setup_root_bridge() {
   require_file "$E2E_SU_BIN"
   echo "==> Installing e2e-su-bridge via adb root (SELinux stays Enforcing)..."
   adb root
-  adb wait-for-device
+  timeout 30 adb wait-for-device
+  ROOT_BRIDGE_MOUNT_PATH="$(adb shell '
+    if [ -e /system/xbin/su ]; then
+      echo /system/xbin/su
+    elif [ -e /system/bin/su ]; then
+      echo /system/bin/su
+    fi
+  ' | tr -d '\r\n')"
+  if [[ -z "$ROOT_BRIDGE_MOUNT_PATH" ]]; then
+    echo "Error: No su path found to bind-mount" >&2
+    exit 1
+  fi
+  ROOT_BRIDGE_INSTALLED=1
   adb push "$E2E_SU_BIN" /data/local/tmp/e2e-su >/dev/null
-  adb shell '
+  adb shell "
     set -eu
     chmod 0755 /data/local/tmp/e2e-su
     chcon u:object_r:system_file:s0 /data/local/tmp/e2e-su
-    pkill -f "[e]2e-su --e2e-server" >/dev/null 2>&1 || true
+    pkill -f '[e]2e-su --e2e-server' >/dev/null 2>&1 || true
     setsid /data/local/tmp/e2e-su --e2e-server </dev/null >/dev/null 2>&1 &
     sleep 1
-    if [ -e /system/xbin/su ]; then
-      mount --bind /data/local/tmp/e2e-su /system/xbin/su
-    elif [ -e /system/bin/su ]; then
-      mount --bind /data/local/tmp/e2e-su /system/bin/su
-    else
-      echo "No su path found to bind-mount" >&2
-      exit 1
-    fi
-  '
+    umount '$ROOT_BRIDGE_MOUNT_PATH' >/dev/null 2>&1 || true
+    mount --bind /data/local/tmp/e2e-su '$ROOT_BRIDGE_MOUNT_PATH'
+  "
   local enforce_mode uid_out
   enforce_mode="$(adb shell getenforce | tr -d '\r\n')"
   uid_out="$(adb shell "run-as $RESTOID_PKG sh -c 'echo id | su'" | tr -d '\r\n')"
