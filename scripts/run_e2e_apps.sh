@@ -131,14 +131,14 @@ setup_root_bridge() {
   adb root
   timeout 30 adb wait-for-device
   ROOT_BRIDGE_MOUNT_PATH="$(adb shell '
-    if [ -e /system/xbin/su ]; then
-      echo /system/xbin/su
+    if [ -d /system/xbin ]; then
+      echo /system/xbin
     elif [ -e /system/bin/su ]; then
       echo /system/bin/su
     fi
   ' | tr -d '\r\n')"
   if [[ -z "$ROOT_BRIDGE_MOUNT_PATH" ]]; then
-    echo "Error: No su path found to bind-mount" >&2
+    echo "Error: No su mount path found" >&2
     exit 1
   fi
   ROOT_BRIDGE_INSTALLED=1
@@ -150,21 +150,23 @@ setup_root_bridge() {
     pkill -x e2e-su >/dev/null 2>&1 || true
     setsid /data/local/tmp/e2e-su --e2e-server </dev/null >/dev/null 2>&1 &
     sleep 1
-    mount --bind /data/local/tmp/e2e-su '$ROOT_BRIDGE_MOUNT_PATH'
+    if [ '$ROOT_BRIDGE_MOUNT_PATH' = '/system/xbin' ]; then
+      # /system/xbin is 0750 root:shell on AOSP userdebug, so mount a 0755 tmpfs there for app UIDs.
+      mount -t tmpfs -o mode=0755 tmpfs /system/xbin
+      chcon u:object_r:system_file:s0 /system/xbin
+      cp /data/local/tmp/e2e-su /system/xbin/su
+      chmod 0755 /system/xbin/su
+      chcon u:object_r:system_file:s0 /system/xbin/su
+    else
+      mount --bind /data/local/tmp/e2e-su '$ROOT_BRIDGE_MOUNT_PATH'
+    fi
   "
   ROOT_BRIDGE_MOUNTED=1
-  local enforce_mode app_path uid_out
+  local enforce_mode uid_out
   enforce_mode="$(adb shell getenforce | tr -d '\r\n')"
-  app_path="$(adb shell "run-as $RESTOID_PKG sh -c 'echo \$PATH'" | tr -d '\r\n')"
-  echo "==> SELinux=$enforce_mode | mount=$ROOT_BRIDGE_MOUNT_PATH | app PATH=$app_path"
-  adb shell "ls -ldZ /system/xbin '$ROOT_BRIDGE_MOUNT_PATH' /data/local/tmp/e2e-su" || true
   uid_out="$(adb shell "run-as $RESTOID_PKG sh -c 'echo id | su'" 2>&1 | tr -d '\r\n' || true)"
-  echo "==> app su -> $uid_out"
+  echo "==> SELinux=$enforce_mode | app su -> $uid_out"
   if [[ "$uid_out" != *"uid=0(root)"* ]]; then
-    echo "==> Trying direct path '$ROOT_BRIDGE_MOUNT_PATH' from app..."
-    adb shell "run-as $RESTOID_PKG sh -c 'echo id | $ROOT_BRIDGE_MOUNT_PATH'" 2>&1 || true
-    echo "==> Recent AVC denials:"
-    adb shell "dmesg | grep -i avc | tail -n 15" 2>&1 || true
     echo "Error: app could not obtain root via e2e-su-bridge" >&2
     exit 1
   fi
