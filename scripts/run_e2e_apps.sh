@@ -30,7 +30,7 @@ teardown_root_bridge() {
   if [[ "$ROOT_BRIDGE_MOUNTED" == "1" && -n "$ROOT_BRIDGE_MOUNT_PATH" ]]; then
     timeout 10 adb shell "umount '$ROOT_BRIDGE_MOUNT_PATH'" >/dev/null 2>&1 || true
   fi
-  timeout 10 adb shell 'pkill -f "[e]2e-su --e2e-server" >/dev/null 2>&1 || true; rm -f /data/local/tmp/e2e-su' >/dev/null 2>&1 || true
+  timeout 10 adb shell 'pkill -x e2e-su >/dev/null 2>&1 || true; rm -f /data/local/tmp/e2e-su' >/dev/null 2>&1 || true
   ROOT_BRIDGE_INSTALLED=0
   ROOT_BRIDGE_MOUNTED=0
   ROOT_BRIDGE_MOUNT_PATH=""
@@ -131,14 +131,14 @@ setup_root_bridge() {
   adb root
   timeout 30 adb wait-for-device
   ROOT_BRIDGE_MOUNT_PATH="$(adb shell '
-    if [ -e /system/xbin/su ]; then
-      echo /system/xbin/su
+    if [ -d /system/xbin ]; then
+      echo /system/xbin
     elif [ -e /system/bin/su ]; then
       echo /system/bin/su
     fi
   ' | tr -d '\r\n')"
   if [[ -z "$ROOT_BRIDGE_MOUNT_PATH" ]]; then
-    echo "Error: No su path found to bind-mount" >&2
+    echo "Error: No su mount path found" >&2
     exit 1
   fi
   ROOT_BRIDGE_INSTALLED=1
@@ -147,15 +147,24 @@ setup_root_bridge() {
     set -eu
     chmod 0755 /data/local/tmp/e2e-su
     chcon u:object_r:system_file:s0 /data/local/tmp/e2e-su
-    pkill -f '[e]2e-su --e2e-server' >/dev/null 2>&1 || true
+    pkill -x e2e-su >/dev/null 2>&1 || true
     setsid /data/local/tmp/e2e-su --e2e-server </dev/null >/dev/null 2>&1 &
     sleep 1
-    mount --bind /data/local/tmp/e2e-su '$ROOT_BRIDGE_MOUNT_PATH'
+    if [ '$ROOT_BRIDGE_MOUNT_PATH' = '/system/xbin' ]; then
+      # /system/xbin is 0750 root:shell on AOSP userdebug, so mount a 0755 tmpfs there for app UIDs.
+      mount -t tmpfs -o mode=0755 tmpfs /system/xbin
+      chcon u:object_r:system_file:s0 /system/xbin
+      cp /data/local/tmp/e2e-su /system/xbin/su
+      chmod 0755 /system/xbin/su
+      chcon u:object_r:system_file:s0 /system/xbin/su
+    else
+      mount --bind /data/local/tmp/e2e-su '$ROOT_BRIDGE_MOUNT_PATH'
+    fi
   "
   ROOT_BRIDGE_MOUNTED=1
   local enforce_mode uid_out
   enforce_mode="$(adb shell getenforce | tr -d '\r\n')"
-  uid_out="$(adb shell "run-as $RESTOID_PKG sh -c 'echo id | su'" | tr -d '\r\n')"
+  uid_out="$(adb shell "run-as $RESTOID_PKG sh -c 'echo id | su'" 2>&1 | tr -d '\r\n' || true)"
   echo "==> SELinux=$enforce_mode | app su -> $uid_out"
   if [[ "$uid_out" != *"uid=0(root)"* ]]; then
     echo "Error: app could not obtain root via e2e-su-bridge" >&2
@@ -246,16 +255,18 @@ else
   adb shell "rm -rf $DEVICE_REPO_PATH"
 fi
 
-echo "==> Pushing restic repository and installing fresh Restoid on VM #2..."
+echo "==> Installing fresh Restoid and pushing restic repository on VM #2..."
+adb install -r "$RESTOID_APK"
+adb install -r "$RESTOID_TEST_APK"
+
+setup_root_bridge
+
+chmod -R u+rwX "$WORKDIR/repo"
 adb push "$WORKDIR/repo" "$DEVICE_REPO_PATH" >/dev/null
 adb shell "[ -f $DEVICE_REPO_PATH/config ]" || {
   echo "Error: expected $DEVICE_REPO_PATH/config after adb push" >&2
   exit 1
 }
-adb install -r "$RESTOID_APK"
-adb install -r "$RESTOID_TEST_APK"
-
-setup_root_bridge
 
 run_instrumentation stage2_cleanFlashRestore \
   -e manifest_b64 "$MANIFEST_B64" \
