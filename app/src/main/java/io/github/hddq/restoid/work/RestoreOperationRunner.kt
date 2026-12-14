@@ -1074,15 +1074,20 @@ class RestoreOperationRunner(
                     }
                 }
 
-                val relabelCommand = if (isPrivateAppData && destinationContext != null) {
-                    "chcon -h -R ${shellQuote(destinationContext)} ${shellQuote(destination)}"
-                } else {
-                    "restorecon -RF ${shellQuote(destination)}"
-                }
-                val relabelResult = Shell.cmd(relabelCommand).exec()
-                if (!relabelResult.isSuccess) {
-                    allSucceeded = false
-                    Log.w("RestoreOperationRunner", "Failed to relabel restored path $destination")
+                val isFuseExternal = !isPrivateAppData &&
+                    Shell.cmd("stat -c '%C' ${shellQuote(destination)}").exec()
+                        .out.firstOrNull()?.trim()?.split(':')?.getOrNull(2) == "fuse"
+                if (!isFuseExternal) {
+                    val relabelCommand = if (isPrivateAppData && destinationContext != null) {
+                        "chcon -h -R ${shellQuote(destinationContext)} ${shellQuote(destination)}"
+                    } else {
+                        "restorecon -RF ${shellQuote(destination)}"
+                    }
+                    val relabelResult = Shell.cmd(relabelCommand).exec()
+                    if (!relabelResult.isSuccess) {
+                        allSucceeded = false
+                        Log.w("RestoreOperationRunner", "Failed to relabel restored path $destination")
+                    }
                 }
             }
         }
