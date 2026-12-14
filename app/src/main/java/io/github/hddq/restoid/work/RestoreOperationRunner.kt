@@ -414,7 +414,7 @@ class RestoreOperationRunner(
                             ApkSnapshotPaths.isApkSnapshotPath(it, packageName)
                         }
                         val restoredContentDir = originalApkPath?.let { File(tempRestoreDir, it.drop(1)) }
-                        val apkFiles = restoredContentDir?.walk()?.filter { it.isFile && it.extension == "apk" }?.toList() ?: emptyList()
+                        val apkFiles = restoredContentDir?.let(::findRestoredApkFiles) ?: emptyList()
 
                         if (apkFiles.isNotEmpty()) {
                             val targetUserId = DeviceUtils.currentUserId()
@@ -432,8 +432,9 @@ class RestoreOperationRunner(
 
                             if (sessionId != null) {
                                 var allWritesSucceeded = true
-                                apkFiles.forEachIndexed { splitIndex, apkFile ->
-                                    val writeCmd = "pm install-write -S ${apkFile.length()} $sessionId ${shellQuote("${splitIndex}_${apkFile.name}")} ${shellQuote(apkFile.absolutePath)}"
+                                apkFiles.forEachIndexed { splitIndex, restoredApk ->
+                                    val apkFile = restoredApk.file
+                                    val writeCmd = "pm install-write -S ${restoredApk.sizeBytes} $sessionId ${shellQuote("${splitIndex}_${apkFile.name}")} ${shellQuote(apkFile.absolutePath)}"
                                     if (!Shell.cmd(writeCmd).exec().isSuccess) {
                                         allWritesSucceeded = false
                                         return@forEachIndexed
@@ -1088,6 +1089,21 @@ class RestoreOperationRunner(
         return allSucceeded
     }
 
+    private fun findRestoredApkFiles(restoredContentDir: File): List<RestoredApkFile> {
+        val dirPath = shellQuote(restoredContentDir.absolutePath)
+        val findResult = Shell.cmd(
+            "if [ -e $dirPath ]; then find $dirPath -type f -name '*.apk' -exec stat -c '%s %n' '{}' '+'; fi"
+        ).exec()
+        if (!findResult.isSuccess) {
+            Log.w(
+                "RestoreOperationRunner",
+                "Failed to scan restored APKs in ${restoredContentDir.absolutePath}: ${findResult.err.joinToString(" ")}"
+            )
+            return emptyList()
+        }
+        return parseRestoredApkStatOutput(findResult.out)
+    }
+
     private fun findRestoredProfilePackageDir(
         tempRestoreDir: File,
         rootRelativePath: String,
@@ -1199,6 +1215,23 @@ class RestoreOperationRunner(
             String.format(Locale.US, "%02d:%02d", minutes, secs)
         }
     }
+}
+
+internal data class RestoredApkFile(
+    val file: File,
+    val sizeBytes: Long
+)
+
+internal fun parseRestoredApkStatOutput(lines: List<String>): List<RestoredApkFile> {
+    return lines.mapNotNull { rawLine ->
+        val line = rawLine.trimEnd('\r', '\n')
+        val spaceIndex = line.indexOf(' ')
+        if (spaceIndex <= 0 || spaceIndex == line.lastIndex) return@mapNotNull null
+        val size = line.substring(0, spaceIndex).toLongOrNull() ?: return@mapNotNull null
+        val path = line.substring(spaceIndex + 1)
+        if (size < 0L || path.isBlank()) return@mapNotNull null
+        RestoredApkFile(file = File(path), sizeBytes = size)
+    }.sortedBy { it.file.absolutePath }
 }
 
 internal fun buildInstallCreateCommands(
