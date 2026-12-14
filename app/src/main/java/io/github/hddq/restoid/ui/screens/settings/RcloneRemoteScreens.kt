@@ -66,8 +66,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.hddq.restoid.R
@@ -75,6 +73,7 @@ import io.github.hddq.restoid.data.RcloneConfigurator
 import io.github.hddq.restoid.ui.components.ExpressiveCardGroup
 import io.github.hddq.restoid.ui.components.ExpressiveEmptyState
 import io.github.hddq.restoid.ui.components.ExpressiveSectionHeader
+import io.github.hddq.restoid.ui.components.PasswordTextField
 import io.github.hddq.restoid.ui.components.expressiveListItemColors
 import io.github.hddq.restoid.ui.screens.settings.dialogs.RcloneConfigDialog
 import io.github.hddq.restoid.ui.settings.RcloneWizardUiState
@@ -395,25 +394,35 @@ private fun QuestionContent(
                 )
             }
             if (showTextField) {
-                val hidden = option.isPassword || option.isSensitive
                 SegmentedListItem(
                     shapes = ListItemDefaults.segmentedShapes(index = 0, count = itemCount),
                     colors = expressiveListItemColors()
                 ) {
-                    OutlinedTextField(
-                        value = answer,
-                        onValueChange = onAnswerChange,
-                        label = { Text(option.name) },
-                        supportingText = if (option.isPassword && option.value.isNotEmpty()) {
-                            { Text(stringResource(R.string.rclone_remote_password_keep)) }
-                        } else {
-                            null
-                        },
-                        visualTransformation = if (hidden) PasswordVisualTransformation() else VisualTransformation.None,
-                        singleLine = true,
-                        enabled = enabled,
-                        modifier = Modifier.fillMaxWidth()
-                    )
+                    val supportingText: (@Composable () -> Unit)? = if (option.isPassword && option.value.isNotEmpty()) {
+                        { Text(stringResource(R.string.rclone_remote_password_keep)) }
+                    } else {
+                        null
+                    }
+                    if (option.isSecret) {
+                        PasswordTextField(
+                            value = answer,
+                            onValueChange = onAnswerChange,
+                            label = option.name,
+                            supportingText = supportingText,
+                            enabled = enabled,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    } else {
+                        OutlinedTextField(
+                            value = answer,
+                            onValueChange = onAnswerChange,
+                            label = { Text(option.name) },
+                            supportingText = supportingText,
+                            singleLine = true,
+                            enabled = enabled,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
                 }
             }
             val offset = itemCount - examples.size

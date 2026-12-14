@@ -27,10 +27,12 @@ class RcloneConfigurator(
         val value: String,
         val required: Boolean,
         val isPassword: Boolean,
-        val isSensitive: Boolean,
         val exclusive: Boolean,
         val examples: List<Example>
-    )
+    ) {
+        // rclone also flags hosts, users and IDs as "Sensitive" (log redaction), so mask only real secrets.
+        val isSecret: Boolean get() = isPassword || (SECRET_NAME_REGEX.containsMatchIn(name) && !name.startsWith("public"))
+    }
 
     /** One rclone question; [option] is null once configuration is complete. */
     data class Step(val state: String, val option: Option?, val error: String?)
@@ -89,7 +91,6 @@ class RcloneConfigurator(
             value = json.optString("ValueStr"),
             required = json.optBoolean("Required"),
             isPassword = json.optBoolean("IsPassword"),
-            isSensitive = json.optBoolean("Sensitive"),
             exclusive = json.optBoolean("Exclusive") && examples.isNotEmpty(),
             examples = examples
         )
@@ -132,6 +133,7 @@ class RcloneConfigurator(
     }
 
     private companion object {
+        val SECRET_NAME_REGEX = Regex("""secret|token|pass|2fa|credentials|sas_url|(^|_)key(_base64)?$""")
         val AUTH_URL_REGEX = Regex("""go to the following link: (\S+)""")
         val LOG_PREFIX_REGEX = Regex("""^\d{4}/\d{2}/\d{2} \d{2}:\d{2}:\d{2} \w+\s*: """)
     }

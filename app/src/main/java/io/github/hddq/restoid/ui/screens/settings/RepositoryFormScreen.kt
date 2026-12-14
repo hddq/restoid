@@ -58,8 +58,6 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ButtonGroup
 import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.AssistChip
-import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
@@ -86,6 +84,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -980,10 +979,12 @@ private fun ExpressiveSelectableChip(
     selected: Boolean,
     enabled: Boolean,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    icon: ImageVector? = null
 ) {
     val colorScheme = MaterialTheme.colorScheme
     val motionScheme = MaterialTheme.motionScheme
+    val leadingIcon = if (selected) Icons.Filled.Check else icon
 
     FilterChip(
         selected = selected,
@@ -999,16 +1000,14 @@ private fun ExpressiveSelectableChip(
                 overflow = TextOverflow.Ellipsis
             )
         },
-        leadingIcon = if (selected) {
+        leadingIcon = leadingIcon?.let { vector ->
             {
                 Icon(
-                    imageVector = Icons.Filled.Check,
+                    imageVector = vector,
                     contentDescription = null,
                     modifier = Modifier.size(FilterChipDefaults.IconSize)
                 )
             }
-        } else {
-            null
         },
         shapes = FilterChipDefaults.shapes(
             shape = RoundedCornerShape(16.dp),
@@ -1060,12 +1059,12 @@ private fun RcloneRemotesChipRow(
                 onClick = { onSelectRemote(remote) }
             )
         }
-        AssistChip(
-            onClick = onNewRemote,
+        ExpressiveSelectableChip(
+            label = stringResource(R.string.rclone_remote_new),
+            selected = false,
             enabled = enabled,
-            label = { Text(stringResource(R.string.rclone_remote_new)) },
-            leadingIcon = { Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(AssistChipDefaults.IconSize)) },
-            shape = RoundedCornerShape(16.dp)
+            onClick = onNewRemote,
+            icon = Icons.Outlined.Add
         )
     }
 }
