@@ -14,6 +14,8 @@ jobs:
     timeout-minutes: 45
     env:
       JAVA_VERSION: "21"
+      ANDROID_USER_HOME: ${{ runner.temp }}/android
+      ANDROID_AVD_HOME: ${{ runner.temp }}/android/avd
 
     steps:
       - name: Checkout repository
@@ -80,11 +82,13 @@ jobs:
       - name: Create AVD
         run: |
           set -euo pipefail
+          mkdir -p "$ANDROID_AVD_HOME"
           echo "no" | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd \
             --force \
             --name restoid_e2e \
             --package "${{ steps.emulator.outputs.image }}" \
             --device pixel_8
+          "$ANDROID_HOME/emulator/emulator" -list-avds
 
       - name: Set up Gradle cache
         uses: gradle/actions/setup-gradle@v6
