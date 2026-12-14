@@ -255,16 +255,18 @@ else
   adb shell "rm -rf $DEVICE_REPO_PATH"
 fi
 
-echo "==> Pushing restic repository and installing fresh Restoid on VM #2..."
+echo "==> Installing fresh Restoid and pushing restic repository on VM #2..."
+adb install -r "$RESTOID_APK"
+adb install -r "$RESTOID_TEST_APK"
+
+setup_root_bridge
+
+chmod -R u+rwX "$WORKDIR/repo"
 adb push "$WORKDIR/repo" "$DEVICE_REPO_PATH" >/dev/null
 adb shell "[ -f $DEVICE_REPO_PATH/config ]" || {
   echo "Error: expected $DEVICE_REPO_PATH/config after adb push" >&2
   exit 1
 }
-adb install -r "$RESTOID_APK"
-adb install -r "$RESTOID_TEST_APK"
-
-setup_root_bridge
 
 run_instrumentation stage2_cleanFlashRestore \
   -e manifest_b64 "$MANIFEST_B64" \
