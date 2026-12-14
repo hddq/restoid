@@ -139,9 +139,6 @@ class SettingsViewModel(
     private val _changePasswordState = MutableStateFlow(ChangePasswordState.Idle)
     val changePasswordState = _changePasswordState.asStateFlow()
 
-    private val _showRcloneConfigDialog = MutableStateFlow(false)
-    val showRcloneConfigDialog = _showRcloneConfigDialog.asStateFlow()
-
     private val _rcloneRemotes = MutableStateFlow<List<String>>(repositoriesRepository.getRcloneRemotes())
     val rcloneRemotes = _rcloneRemotes.asStateFlow()
 
@@ -152,14 +149,6 @@ class SettingsViewModel(
 
     private val _hasRcloneConfig = MutableStateFlow<Boolean>(repositoriesRepository.hasRcloneConfig())
     val hasRcloneConfig = _hasRcloneConfig.asStateFlow()
-
-    fun onShowRcloneConfigDialog() {
-        _showRcloneConfigDialog.value = true
-    }
-
-    fun onDismissRcloneConfigDialog() {
-        _showRcloneConfigDialog.value = false
-    }
 
     fun refreshRcloneState() {
         _rcloneRemotes.value = repositoriesRepository.getRcloneRemotes()

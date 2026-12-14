@@ -534,6 +534,7 @@
     <string name="rclone_no_remotes_warning">No remotes detected in rclone.conf. Make sure it contains valid [remote_name] sections.</string>
     <string name="rclone_remotes_title">Rclone remotes</string>
     <string name="rclone_remotes_empty">No remotes yet</string>
+    <string name="rclone_remotes_section">Remotes</string>
     <string name="rclone_remote_add">Add remote</string>
     <string name="rclone_remote_new">New remote</string>
     <string name="rclone_remote_name">Remote name</string>
@@ -548,7 +549,10 @@
     <string name="rclone_remote_testing">Testing connection to %1$s…</string>
     <string name="rclone_remote_test_failed">Couldn\'t connect to %1$s</string>
     <string name="rclone_config_file_section">Config file</string>
-    <string name="rclone_config_paste_import">Paste or import rclone.conf</string>
+    <string name="rclone_config_edit">Edit rclone.conf</string>
+    <string name="rclone_config_edit_subtitle">Edit as text or import a file</string>
+    <string name="rclone_config_delete_title">Delete rclone.conf?</string>
+    <string name="rclone_config_delete_message">All remotes will be removed. Repositories that use them will stop working.</string>
     <string name="action_next">Next</string>
     <string name="action_back">Back</string>
 

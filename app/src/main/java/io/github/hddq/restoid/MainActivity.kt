@@ -160,6 +160,7 @@ import io.github.hddq.restoid.ui.shell.ShellViewModel
 import io.github.hddq.restoid.ui.screens.OperationProgressScreen
 import io.github.hddq.restoid.ui.screens.RestoreScreen
 import io.github.hddq.restoid.ui.screens.SettingsScreen
+import io.github.hddq.restoid.ui.screens.settings.RcloneConfigEditorScreen
 import io.github.hddq.restoid.ui.screens.settings.RcloneRemoteWizardScreen
 import io.github.hddq.restoid.ui.screens.settings.RcloneRemotesScreen
 import io.github.hddq.restoid.ui.screens.settings.RepositoryFormScreen
@@ -1380,6 +1381,33 @@ class MainActivity : FragmentActivity() {
                                         onEditRemote = { remote ->
                                             navController.navigate(rcloneWizardRoute(remote = remote, selectInForm = false)) {
                                                 launchSingleTop = true
+                                            }
+                                        },
+                                        onEditConfigFile = {
+                                            navController.navigate(Screen.RcloneConfigEditor.route) { launchSingleTop = true }
+                                        },
+                                        contentPadding = contentPadding
+                                    )
+                                }
+                            }
+                            composable(Screen.RcloneConfigEditor.route) { backStackEntry ->
+                                val parentEntry = remember(backStackEntry) { navController.settingsViewModelOwner() }
+                                val vm: SettingsViewModel = viewModel(
+                                    viewModelStoreOwner = parentEntry,
+                                    factory = app.settingsViewModelFactory()
+                                )
+                                DestinationScaffold(
+                                    titleRes = R.string.rclone_config_edit,
+                                    titleOverride = "rclone.conf",
+                                    isTopLevel = false,
+                                    isExiting = transition.targetState == EnterExitState.PostExit,
+                                    onBack = { this@MainActivity.onBackPressedDispatcher.onBackPressed() }
+                                ) { contentPadding ->
+                                    RcloneConfigEditorScreen(
+                                        viewModel = vm,
+                                        onNavigateBack = {
+                                            if (navController.currentBackStackEntry?.id == backStackEntry.id) {
+                                                navController.popBackStack()
                                             }
                                         },
                                         contentPadding = contentPadding

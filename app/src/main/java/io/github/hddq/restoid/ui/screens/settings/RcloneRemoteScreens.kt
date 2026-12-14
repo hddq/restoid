@@ -2,13 +2,17 @@
 
 package io.github.hddq.restoid.ui.screens.settings
 
+import android.widget.Toast
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -32,9 +36,11 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.outlined.Cloud
 import androidx.compose.material.icons.outlined.CloudOff
-import androidx.compose.material.icons.outlined.ContentPaste
+import androidx.compose.material.icons.outlined.ChevronRight
+import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.ErrorOutline
+import androidx.compose.material.icons.outlined.FileOpen
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -55,19 +61,24 @@ import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import io.github.hddq.restoid.LocalAppBarActions
 import io.github.hddq.restoid.R
 import io.github.hddq.restoid.data.RcloneConfigurator
 import io.github.hddq.restoid.ui.components.ExpressiveCardGroup
@@ -75,20 +86,22 @@ import io.github.hddq.restoid.ui.components.ExpressiveEmptyState
 import io.github.hddq.restoid.ui.components.ExpressiveSectionHeader
 import io.github.hddq.restoid.ui.components.PasswordTextField
 import io.github.hddq.restoid.ui.components.expressiveListItemColors
-import io.github.hddq.restoid.ui.screens.settings.dialogs.RcloneConfigDialog
 import io.github.hddq.restoid.ui.settings.RcloneWizardUiState
 import io.github.hddq.restoid.ui.settings.RcloneWizardViewModel
 import io.github.hddq.restoid.ui.settings.SettingsViewModel
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 @Composable
 fun RcloneRemotesScreen(
     viewModel: SettingsViewModel,
     onEditRemote: (String) -> Unit,
+    onEditConfigFile: () -> Unit,
     contentPadding: PaddingValues
 ) {
     val remotes by viewModel.rcloneRemotes.collectAsStateWithLifecycle()
     val remoteTypes by viewModel.rcloneRemoteTypes.collectAsStateWithLifecycle()
-    val showConfigDialog by viewModel.showRcloneConfigDialog.collectAsStateWithLifecycle()
     var remoteToDelete by rememberSaveable { mutableStateOf<String?>(null) }
 
     Column(
@@ -108,22 +121,25 @@ fun RcloneRemotesScreen(
                     .padding(vertical = 32.dp)
             )
         } else {
-            ExpressiveCardGroup {
-                remotes.forEachIndexed { index, remote ->
-                    SegmentedListItem(
-                        onClick = { onEditRemote(remote) },
-                        shapes = ListItemDefaults.segmentedShapes(index = index, count = remotes.size),
-                        verticalAlignment = Alignment.CenterVertically,
-                        colors = expressiveListItemColors(),
-                        leadingContent = { Icon(Icons.Outlined.Cloud, contentDescription = null) },
-                        supportingContent = remoteTypes[remote]?.let { type -> { Text(type) } },
-                        trailingContent = {
-                            IconButton(onClick = { remoteToDelete = remote }, shapes = IconButtonDefaults.shapes()) {
-                                Icon(Icons.Outlined.DeleteOutline, contentDescription = stringResource(R.string.action_delete))
-                            }
-                        },
-                        content = { Text(remote) }
-                    )
+            Column(modifier = Modifier.fillMaxWidth()) {
+                ExpressiveSectionHeader(title = stringResource(R.string.rclone_remotes_section))
+                ExpressiveCardGroup {
+                    remotes.forEachIndexed { index, remote ->
+                        SegmentedListItem(
+                            onClick = { onEditRemote(remote) },
+                            shapes = ListItemDefaults.segmentedShapes(index = index, count = remotes.size),
+                            verticalAlignment = Alignment.CenterVertically,
+                            colors = expressiveListItemColors(),
+                            leadingContent = { Icon(Icons.Outlined.Cloud, contentDescription = null) },
+                            supportingContent = remoteTypes[remote]?.let { type -> { Text(type) } },
+                            trailingContent = {
+                                IconButton(onClick = { remoteToDelete = remote }, shapes = IconButtonDefaults.shapes()) {
+                                    Icon(Icons.Outlined.DeleteOutline, contentDescription = stringResource(R.string.action_delete))
+                                }
+                            },
+                            content = { Text(remote) }
+                        )
+                    }
                 }
             }
         }
@@ -132,19 +148,17 @@ fun RcloneRemotesScreen(
             ExpressiveSectionHeader(title = stringResource(R.string.rclone_config_file_section))
             ExpressiveCardGroup {
                 SegmentedListItem(
-                    onClick = viewModel::onShowRcloneConfigDialog,
+                    onClick = onEditConfigFile,
                     shapes = ListItemDefaults.segmentedShapes(index = 0, count = 1),
                     verticalAlignment = Alignment.CenterVertically,
                     colors = expressiveListItemColors(),
-                    leadingContent = { Icon(Icons.Outlined.ContentPaste, contentDescription = null) },
-                    content = { Text(stringResource(R.string.rclone_config_paste_import)) }
+                    leadingContent = { Icon(Icons.Outlined.Description, contentDescription = null) },
+                    supportingContent = { Text(stringResource(R.string.rclone_config_edit_subtitle)) },
+                    trailingContent = { Icon(Icons.Outlined.ChevronRight, contentDescription = null) },
+                    content = { Text(stringResource(R.string.rclone_config_edit)) }
                 )
             }
         }
-    }
-
-    if (showConfigDialog) {
-        RcloneConfigDialog(viewModel = viewModel, onDismiss = viewModel::onDismissRcloneConfigDialog)
     }
 
     remoteToDelete?.let { remote ->
@@ -515,6 +529,128 @@ private fun ConnectionTestContent(state: RcloneWizardUiState) {
             colors = expressiveListItemColors(),
             leadingContent = { LoadingIndicator(modifier = Modifier.size(24.dp)) },
             content = { Text(stringResource(R.string.rclone_remote_testing, state.remoteName)) }
+        )
+    }
+}
+
+/** Full-screen text editor for rclone.conf, with import and delete in the top bar. */
+@Composable
+fun RcloneConfigEditorScreen(
+    viewModel: SettingsViewModel,
+    onNavigateBack: () -> Unit,
+    contentPadding: PaddingValues
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val appBarActions = LocalAppBarActions.current
+    val hasConfig by viewModel.hasRcloneConfig.collectAsStateWithLifecycle()
+    val savedText = remember { viewModel.getRcloneConfigContent().orEmpty() }
+    var configText by rememberSaveable { mutableStateOf(savedText) }
+    var showDeleteDialog by rememberSaveable { mutableStateOf(false) }
+
+    val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            val text = runCatching {
+                withContext(Dispatchers.IO) { context.contentResolver.openInputStream(uri)?.use { it.reader().readText() } }
+            }.getOrNull()
+            if (text != null) {
+                configText = text
+            } else {
+                Toast.makeText(context, R.string.rclone_config_import_error, Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
+    DisposableEffect(hasConfig) {
+        appBarActions.value = {
+            IconButton(onClick = { importLauncher.launch("*/*") }, shapes = IconButtonDefaults.shapes()) {
+                Icon(Icons.Outlined.FileOpen, contentDescription = stringResource(R.string.rclone_config_import_file))
+            }
+            if (hasConfig) {
+                IconButton(onClick = { showDeleteDialog = true }, shapes = IconButtonDefaults.shapes()) {
+                    Icon(
+                        Icons.Outlined.DeleteOutline,
+                        contentDescription = stringResource(R.string.rclone_config_delete),
+                        tint = MaterialTheme.colorScheme.error
+                    )
+                }
+            }
+        }
+        onDispose { appBarActions.value = null }
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .imePadding()
+            .padding(horizontal = 16.dp)
+    ) {
+        ExpressiveCardGroup(modifier = Modifier.weight(1f).padding(top = 8.dp, bottom = 12.dp)) {
+            SegmentedListItem(
+                shapes = ListItemDefaults.segmentedShapes(index = 0, count = 1),
+                colors = expressiveListItemColors(),
+                modifier = Modifier.weight(1f)
+            ) {
+                OutlinedTextField(
+                    value = configText,
+                    onValueChange = { configText = it },
+                    placeholder = { Text(stringResource(R.string.rclone_config_paste_placeholder)) },
+                    textStyle = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
+        }
+
+        val buttonHeight = ButtonDefaults.MediumContainerHeight
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(MaterialTheme.colorScheme.background)
+                .windowInsetsPadding(WindowInsets.navigationBars.exclude(WindowInsets.ime))
+                .padding(bottom = 12.dp + contentPadding.calculateBottomPadding())
+        ) {
+            Button(
+                onClick = {
+                    if (viewModel.saveRcloneConfig(configText.trim()).isSuccess) {
+                        Toast.makeText(context, R.string.rclone_config_saved_success, Toast.LENGTH_SHORT).show()
+                        onNavigateBack()
+                    } else {
+                        Toast.makeText(context, R.string.rclone_config_saved_error, Toast.LENGTH_SHORT).show()
+                    }
+                },
+                enabled = configText.isNotBlank() && configText != savedText,
+                shapes = ButtonDefaults.shapesFor(buttonHeight),
+                contentPadding = ButtonDefaults.contentPaddingFor(buttonHeight),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = buttonHeight)
+            ) { Text(stringResource(R.string.action_save), style = ButtonDefaults.textStyleFor(buttonHeight)) }
+        }
+    }
+
+    if (showDeleteDialog) {
+        AlertDialog(
+            onDismissRequest = { showDeleteDialog = false },
+            title = { Text(stringResource(R.string.rclone_config_delete_title)) },
+            text = { Text(stringResource(R.string.rclone_config_delete_message)) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showDeleteDialog = false
+                        viewModel.deleteRcloneConfig()
+                        Toast.makeText(context, R.string.rclone_config_deleted, Toast.LENGTH_SHORT).show()
+                        onNavigateBack()
+                    },
+                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                    shapes = ButtonDefaults.shapes()
+                ) { Text(stringResource(R.string.action_delete)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDeleteDialog = false }, shapes = ButtonDefaults.shapes()) {
+                    Text(stringResource(R.string.action_cancel))
+                }
+            }
         )
     }
 }
