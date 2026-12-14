@@ -80,9 +80,7 @@ class RcloneWizardViewModel(
                 state.answer.isEmpty() -> option.value
                 else -> configurator.obscure(state.answer)
             }
-            val nextStep = configurator.answer(state.remoteName, step.state, result) { url ->
-                _uiState.update { it.copy(authUrl = url) }
-            }
+            val nextStep = configurator.answer(state.remoteName, step.state, result, ::onAuthUrl)
             showStep(nextStep, answered = state.answer)
         }
     }
@@ -116,7 +114,15 @@ class RcloneWizardViewModel(
     private suspend fun showStep(step: RcloneConfigurator.Step, answered: String? = null) {
         val option = step.option
         if (option == null) {
-            testConnection()
+            when {
+                step.error == null -> testConnection()
+                // rclone reports an error with no question; an empty answer continues to the next one.
+                step.state.isNotEmpty() -> {
+                    val next = configurator.answer(_uiState.value.remoteName, step.state, "", ::onAuthUrl)
+                    showStep(next.copy(error = next.error ?: step.error), answered)
+                }
+                else -> _uiState.update { it.copy(testError = step.error) }
+            }
             return
         }
         _uiState.update {
@@ -133,6 +139,8 @@ class RcloneWizardViewModel(
             }
         }
     }
+
+    private fun onAuthUrl(url: String) = _uiState.update { it.copy(authUrl = url) }
 
     private suspend fun testConnection() {
         _uiState.update { it.copy(isTesting = true) }

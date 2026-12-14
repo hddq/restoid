@@ -118,7 +118,7 @@ class RcloneConfigurator(
             .start()
         val stdout = StringBuilder()
         val stderr = StringBuilder()
-        // destroy() closes the streams under the readers; that read error only means rclone is gone.
+        // On cancel, destroy() closes the streams under the readers; that read error only means rclone is gone.
         val readers = listOf(
             thread { runCatching { process.inputStream.bufferedReader().forEachLine { stdout.appendLine(it) } } },
             thread {
@@ -131,11 +131,13 @@ class RcloneConfigurator(
             }
         )
         // Cancelling interrupts waitFor and kills rclone, e.g. while it waits for an OAuth redirect.
+        // On normal exit the readers must drain first: destroy() closes the pipes and would cut the output.
         val exitCode = try {
             process.outputStream.bufferedWriter().use { writer -> stdin?.let(writer::write) }
             runInterruptible { process.waitFor() }
-        } finally {
+        } catch (e: Throwable) {
             process.destroy()
+            throw e
         }
         readers.forEach { it.join() }
         if (exitCode != 0) {

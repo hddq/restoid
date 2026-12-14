@@ -555,13 +555,16 @@ fun RcloneConfigEditorScreen(
     val savedText = remember { viewModel.getRcloneConfigContent().orEmpty() }
     var configText by rememberSaveable { mutableStateOf(savedText) }
     var showDeleteDialog by rememberSaveable { mutableStateOf(false) }
+    var isImporting by remember { mutableStateOf(false) }
 
     val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
+        isImporting = true
         scope.launch {
             val text = runCatching {
                 withContext(Dispatchers.IO) { context.contentResolver.openInputStream(uri)?.use { it.reader().readText() } }
             }.getOrNull()
+            isImporting = false
             if (text != null) {
                 configText = text
             } else {
@@ -570,9 +573,9 @@ fun RcloneConfigEditorScreen(
         }
     }
 
-    DisposableEffect(hasConfig) {
+    DisposableEffect(hasConfig, isImporting) {
         appBarActions.value = {
-            IconButton(onClick = { importLauncher.launch("*/*") }, shapes = IconButtonDefaults.shapes()) {
+            IconButton(onClick = { importLauncher.launch("*/*") }, enabled = !isImporting, shapes = IconButtonDefaults.shapes()) {
                 Icon(Icons.Outlined.FileOpen, contentDescription = stringResource(R.string.rclone_config_import_file))
             }
             if (hasConfig) {
@@ -627,7 +630,7 @@ fun RcloneConfigEditorScreen(
                         Toast.makeText(context, R.string.rclone_config_saved_error, Toast.LENGTH_SHORT).show()
                     }
                 },
-                enabled = configText.isNotBlank() && configText != savedText,
+                enabled = !isImporting && configText.isNotBlank() && configText != savedText,
                 shapes = ButtonDefaults.shapesFor(buttonHeight),
                 contentPadding = ButtonDefaults.contentPaddingFor(buttonHeight),
                 modifier = Modifier
