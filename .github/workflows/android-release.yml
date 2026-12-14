@@ -76,8 +76,12 @@ jobs:
     needs: validate-version
     uses: ./.github/workflows/reproducibility.yml
 
+  e2e-apps:
+    needs: validate-version
+    uses: ./.github/workflows/e2e-apps.yml
+
   build-and-release:
-    needs: [validate-version, check-reproducibility]
+    needs: [validate-version, check-reproducibility, e2e-apps]
     runs-on: ubuntu-latest
     env:
       JAVA_VERSION: "21"

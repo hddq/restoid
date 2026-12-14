@@ -1,0 +1,107 @@
+name: E2E App Backup & Restore
+
+on:
+  workflow_dispatch:
+  workflow_call:
+
+concurrency:
+  group: e2e-apps-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'workflow_dispatch' }}
+
+jobs:
+  e2e-apps:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      JAVA_VERSION: "21"
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          submodules: recursive
+
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Set up JDK
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: ${{ env.JAVA_VERSION }}
+
+      - name: Set up Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: '.go-version'
+          cache-dependency-path: |
+            restic/go.sum
+            rclone/go.sum
+            ssh-bridge/go.sum
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v4
+
+      - name: Resolve targetSdk emulator system image
+        id: emulator
+        run: |
+          set -euo pipefail
+          TARGET_SDK=$(sed -n -E 's/^[[:space:]]*targetSdk[[:space:]]*=[[:space:]]*([0-9]+).*/\1/p' app/build.gradle.kts | head -n 1)
+          if [[ -z "$TARGET_SDK" ]]; then
+            echo "Error: targetSdk not found in app/build.gradle.kts" >&2
+            exit 1
+          fi
+          IMAGE=$("$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --list 2>/dev/null \
+            | awk '{print $1}' \
+            | grep -E "^system-images;android-${TARGET_SDK}(\.[0-9]+)?;(google_apis|google_apis_ps16k);x86_64$" \
+            | sort -t';' -k2,2V -k3,3r \
+            | tail -n 1 || true)
+          if [[ -z "$IMAGE" ]]; then
+            echo "Error: No x86_64 Google APIs system image found for targetSdk=${TARGET_SDK}" >&2
+            exit 1
+          fi
+          echo "Resolved emulator image: $IMAGE"
+          echo "image=$IMAGE" >> "$GITHUB_OUTPUT"
+
+      - name: Install Android NDK and emulator image
+        run: |
+          set -euo pipefail
+          NDK_VER=$(sed -n -E 's/.*ndkVersion = "(.*)".*/\1/p' app/build.gradle.kts | tr -d ' ')
+          echo "y" | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install \
+            "ndk;$NDK_VER" \
+            "emulator" \
+            "platform-tools" \
+            "${{ steps.emulator.outputs.image }}"
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/$NDK_VER" >> "$GITHUB_ENV"
+
+      - name: Create AVD
+        run: |
+          set -euo pipefail
+          echo "no" | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd \
+            --force \
+            --name restoid_e2e \
+            --package "${{ steps.emulator.outputs.image }}" \
+            --device pixel_8
+
+      - name: Set up Gradle cache
+        uses: gradle/actions/setup-gradle@v6
+
+      - name: Build Restoid debug, androidTest, fixture APK, and e2e-su-bridge
+        run: |
+          set -euo pipefail
+          ./gradlew --no-daemon -PincludeE2eFixture=true \
+            :app:assembleStandardDebug \
+            :app:assembleStandardDebugAndroidTest \
+            :e2e-fixture:assembleDebug
+          CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build \
+            -o "$RUNNER_TEMP/e2e-su-bridge" \
+            ./scripts/e2e-su-bridge/main.go
+
+      - name: Run two-VM app backup & restore E2E suite
+        env:
+          AVD_NAME: restoid_e2e
+          E2E_SU_BIN: ${{ runner.temp }}/e2e-su-bridge
+        run: bash scripts/run_e2e_apps.sh

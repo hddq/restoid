@@ -22,3 +22,6 @@ dependencyResolutionManagement {
 
 rootProject.name = "Restoid"
 include(":app")
+if (providers.gradleProperty("includeE2eFixture").map { it.toBoolean() }.getOrElse(false)) {
+    include(":e2e-fixture")
+}

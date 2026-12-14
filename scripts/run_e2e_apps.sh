@@ -1,0 +1,281 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+RESTOID_APK="${RESTOID_APK:-$ROOT_DIR/app/build/outputs/apk/standard/debug/app-standard-x86_64-debug.apk}"
+RESTOID_TEST_APK="${RESTOID_TEST_APK:-$ROOT_DIR/app/build/outputs/apk/androidTest/standard/debug/app-standard-debug-androidTest.apk}"
+FIXTURE_APK="${FIXTURE_APK:-$ROOT_DIR/e2e-fixture/build/outputs/apk/debug/e2e-fixture-debug.apk}"
+E2E_SU_BIN="${E2E_SU_BIN:-}"
+AVD_NAME="${AVD_NAME:-}"
+SKIP_REBOOT="${SKIP_REBOOT:-0}"
+EXPECTED_INSTALLER="${EXPECTED_INSTALLER:-com.android.shell}"
+
+RESTOID_PKG="io.github.hddq.restoid.debug"
+RESTOID_TEST_PKG="io.github.hddq.restoid.debug.test"
+FIXTURE_PKG="io.github.hddq.restoid.e2efixture"
+DEVICE_REPO_PATH="/storage/emulated/0/restoid-e2e-repo"
+
+WORKDIR="$(mktemp -d)"
+EMU_PID=""
+EMU_LOG_FILE=""
+ROOT_BRIDGE_INSTALLED=0
+ROOT_BRIDGE_MOUNTED=0
+ROOT_BRIDGE_MOUNT_PATH=""
+
+teardown_root_bridge() {
+  if [[ "$ROOT_BRIDGE_INSTALLED" != "1" ]]; then
+    return 0
+  fi
+  echo "==> Cleaning up e2e-su-bridge on device..."
+  if [[ "$ROOT_BRIDGE_MOUNTED" == "1" && -n "$ROOT_BRIDGE_MOUNT_PATH" ]]; then
+    timeout 10 adb shell "umount '$ROOT_BRIDGE_MOUNT_PATH'" >/dev/null 2>&1 || true
+  fi
+  timeout 10 adb shell 'pkill -f "[e]2e-su --e2e-server" >/dev/null 2>&1 || true; rm -f /data/local/tmp/e2e-su' >/dev/null 2>&1 || true
+  ROOT_BRIDGE_INSTALLED=0
+  ROOT_BRIDGE_MOUNTED=0
+  ROOT_BRIDGE_MOUNT_PATH=""
+}
+
+cleanup() {
+  if [[ -n "$EMU_PID" ]]; then
+    if kill -0 "$EMU_PID" 2>/dev/null; then
+      adb emu kill >/dev/null 2>&1 || true
+      kill "$EMU_PID" >/dev/null 2>&1 || true
+    fi
+  elif [[ "$ROOT_BRIDGE_INSTALLED" == "1" ]]; then
+    teardown_root_bridge
+  fi
+  rm -rf "$WORKDIR"
+}
+trap cleanup EXIT
+
+require_file() {
+  if [[ ! -f "$1" ]]; then
+    echo "Error: required file not found: $1" >&2
+    exit 1
+  fi
+}
+
+require_file "$RESTOID_APK"
+require_file "$RESTOID_TEST_APK"
+require_file "$FIXTURE_APK"
+
+wait_for_boot() {
+  echo "==> Waiting for Android boot..."
+  local deadline=$((SECONDS + 240))
+  while (( SECONDS < deadline )); do
+    if [[ -n "$EMU_PID" ]] && ! kill -0 "$EMU_PID" 2>/dev/null; then
+      echo "Error: emulator process exited before completing boot" >&2
+      if [[ -n "$EMU_LOG_FILE" && -f "$EMU_LOG_FILE" ]]; then
+        tail -n 50 "$EMU_LOG_FILE" >&2 || true
+      fi
+      return 1
+    fi
+    local state
+    state="$(timeout 10 adb get-state 2>/dev/null | tr -d '\r\n' || true)"
+    if [[ "$state" == "device" ]]; then
+      local boot_done
+      boot_done="$(timeout 10 adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r\n' || true)"
+      if [[ "$boot_done" == "1" ]] \
+        && timeout 10 adb shell pm path android >/dev/null 2>&1 \
+        && timeout 10 adb shell '[ -d /storage/emulated/0/Android ]' >/dev/null 2>&1; then
+        echo "==> Device booted."
+        return 0
+      fi
+    fi
+    sleep 2
+  done
+  echo "Error: timed out waiting for Android boot" >&2
+  return 1
+}
+
+start_emulator() {
+  local extra_flags=("$@")
+  EMU_LOG_FILE="$WORKDIR/emulator-${SECONDS}.log"
+  echo "==> Starting AVD '$AVD_NAME' (${extra_flags[*]:-normal})..."
+  "$ANDROID_HOME/emulator/emulator" \
+    -avd "$AVD_NAME" \
+    "${extra_flags[@]}" \
+    -no-window -no-audio -no-boot-anim \
+    -gpu swiftshader_indirect \
+    -cores 4 -memory 4096 \
+    -no-snapshot \
+    >"$EMU_LOG_FILE" 2>&1 &
+  EMU_PID=$!
+  wait_for_boot
+}
+
+stop_emulator() {
+  echo "==> Stopping AVD '$AVD_NAME'..."
+  adb emu kill >/dev/null 2>&1 || true
+  if [[ -n "$EMU_PID" ]]; then
+    local deadline=$((SECONDS + 60))
+    while kill -0 "$EMU_PID" 2>/dev/null && (( SECONDS < deadline )); do
+      sleep 1
+    done
+    kill -9 "$EMU_PID" >/dev/null 2>&1 || true
+    wait "$EMU_PID" 2>/dev/null || true
+    EMU_PID=""
+  fi
+  ROOT_BRIDGE_INSTALLED=0
+  ROOT_BRIDGE_MOUNTED=0
+  ROOT_BRIDGE_MOUNT_PATH=""
+}
+
+setup_root_bridge() {
+  if [[ -z "$E2E_SU_BIN" ]]; then
+    return 0
+  fi
+  require_file "$E2E_SU_BIN"
+  echo "==> Installing e2e-su-bridge via adb root (SELinux stays Enforcing)..."
+  adb root
+  timeout 30 adb wait-for-device
+  ROOT_BRIDGE_MOUNT_PATH="$(adb shell '
+    if [ -e /system/xbin/su ]; then
+      echo /system/xbin/su
+    elif [ -e /system/bin/su ]; then
+      echo /system/bin/su
+    fi
+  ' | tr -d '\r\n')"
+  if [[ -z "$ROOT_BRIDGE_MOUNT_PATH" ]]; then
+    echo "Error: No su path found to bind-mount" >&2
+    exit 1
+  fi
+  ROOT_BRIDGE_INSTALLED=1
+  adb push "$E2E_SU_BIN" /data/local/tmp/e2e-su >/dev/null
+  adb shell "
+    set -eu
+    chmod 0755 /data/local/tmp/e2e-su
+    chcon u:object_r:system_file:s0 /data/local/tmp/e2e-su
+    pkill -f '[e]2e-su --e2e-server' >/dev/null 2>&1 || true
+    setsid /data/local/tmp/e2e-su --e2e-server </dev/null >/dev/null 2>&1 &
+    sleep 1
+    mount --bind /data/local/tmp/e2e-su '$ROOT_BRIDGE_MOUNT_PATH'
+  "
+  ROOT_BRIDGE_MOUNTED=1
+  local enforce_mode uid_out
+  enforce_mode="$(adb shell getenforce | tr -d '\r\n')"
+  uid_out="$(adb shell "run-as $RESTOID_PKG sh -c 'echo id | su'" | tr -d '\r\n')"
+  echo "==> SELinux=$enforce_mode | app su -> $uid_out"
+  if [[ "$uid_out" != *"uid=0(root)"* ]]; then
+    echo "Error: app could not obtain root via e2e-su-bridge" >&2
+    exit 1
+  fi
+}
+
+run_instrumentation() {
+  local test_method="$1"
+  shift
+  echo "==> Running AppBackupRestoreE2eTest#$test_method..."
+  local out_file="$WORKDIR/inst-${test_method}.log"
+  adb shell am instrument -w -r \
+    -e e2e true \
+    -e repo_path "$DEVICE_REPO_PATH" \
+    "$@" \
+    -e class "io.github.hddq.restoid.e2e.AppBackupRestoreE2eTest#$test_method" \
+    "$RESTOID_TEST_PKG/androidx.test.runner.AndroidJUnitRunner" \
+    | tee "$out_file"
+  if grep -q "FAILURES!!!" "$out_file" || ! grep -q "OK (1 test)" "$out_file"; then
+    echo "Error: instrumentation test $test_method failed" >&2
+    exit 1
+  fi
+}
+
+broadcast_fixture() {
+  local action="$1"
+  shift
+  adb shell am broadcast \
+    -a "$action" \
+    -n "$FIXTURE_PKG/.E2eCommandReceiver" \
+    -f 0x01000020 \
+    "$@"
+}
+
+# ── Stage 1: VM #1 — Seed, Backup, Snapshot Contract & In-place Restore ──────
+if [[ -n "$AVD_NAME" ]]; then
+  start_emulator -wipe-data
+else
+  wait_for_boot
+fi
+
+echo "==> Installing Restoid debug, androidTest, and fixture APKs on VM #1..."
+adb install -r "$RESTOID_APK"
+adb install -r "$RESTOID_TEST_APK"
+adb uninstall "$FIXTURE_PKG" >/dev/null 2>&1 || true
+adb install -r -i "$EXPECTED_INSTALLER" "$FIXTURE_APK"
+
+setup_root_bridge
+
+echo "==> Configuring runtime permissions, special access, and accessibility on fixture app..."
+adb shell "pm grant --user 0 $FIXTURE_PKG android.permission.READ_CONTACTS"
+adb shell "pm grant --user 0 $FIXTURE_PKG android.permission.POST_NOTIFICATIONS" || true
+adb shell "cmd appops set --user 0 $FIXTURE_PKG MANAGE_EXTERNAL_STORAGE allow"
+adb shell "cmd appops set --user 0 $FIXTURE_PKG GET_USAGE_STATS allow"
+adb shell "dumpsys deviceidle whitelist +$FIXTURE_PKG"
+adb shell "settings put --user 0 secure enabled_accessibility_services $FIXTURE_PKG/$FIXTURE_PKG.E2eAccessibilityService"
+adb shell "settings put --user 0 secure accessibility_enabled 1"
+
+echo "==> Seeding fixture app data..."
+SEED_OUT="$(broadcast_fixture "$FIXTURE_PKG.ACTION_SEED")"
+echo "$SEED_OUT"
+if [[ "$SEED_OUT" != *"result=-1"* ]]; then
+  echo "Error: ACTION_SEED failed" >&2
+  exit 1
+fi
+MANIFEST_B64="$(printf '%s\n' "$SEED_OUT" | sed -n 's/.*data="\([^"]*\)".*/\1/p' | tail -n 1)"
+if [[ -z "$MANIFEST_B64" ]]; then
+  echo "Error: failed to parse manifest_b64 from ACTION_SEED output" >&2
+  exit 1
+fi
+
+run_instrumentation stage1_backupAndInPlaceRestore \
+  -e manifest_b64 "$MANIFEST_B64"
+
+echo "==> Pulling restic repository from VM #1..."
+adb pull "$DEVICE_REPO_PATH" "$WORKDIR/repo" >/dev/null
+
+# ── Stage 2: Fresh Wiped VM #2 — Clean-Flash Full Restore ────────────────────
+if [[ -n "$AVD_NAME" ]]; then
+  stop_emulator
+  start_emulator -wipe-data
+else
+  echo "==> Simulating clean install on physical device (uninstalling fixture + Restoid)..."
+  adb uninstall "$FIXTURE_PKG"
+  adb uninstall "$RESTOID_PKG"
+  adb uninstall "$RESTOID_TEST_PKG" >/dev/null 2>&1 || true
+  adb shell "rm -rf $DEVICE_REPO_PATH"
+fi
+
+echo "==> Pushing restic repository and installing fresh Restoid on VM #2..."
+adb push "$WORKDIR/repo" "$DEVICE_REPO_PATH" >/dev/null
+adb shell "[ -f $DEVICE_REPO_PATH/config ]" || {
+  echo "Error: expected $DEVICE_REPO_PATH/config after adb push" >&2
+  exit 1
+}
+adb install -r "$RESTOID_APK"
+adb install -r "$RESTOID_TEST_APK"
+
+setup_root_bridge
+
+run_instrumentation stage2_cleanFlashRestore \
+  -e manifest_b64 "$MANIFEST_B64" \
+  -e expected_installer "$EXPECTED_INSTALLER"
+
+# ── Stage 3: Reboot VM #2 & Verify Restored SSAID ────────────────────────────
+if [[ "$SKIP_REBOOT" != "1" ]]; then
+  echo "==> Rebooting VM #2 to verify restored SSAID..."
+  adb reboot
+  wait_for_boot
+  VERIFY_OUT="$(broadcast_fixture "$FIXTURE_PKG.ACTION_VERIFY" \
+    --es manifest_b64 "$MANIFEST_B64" \
+    --ez check_ssaid true)"
+  echo "$VERIFY_OUT"
+  if [[ "$VERIFY_OUT" != *"result=-1"* ]] || [[ "$VERIFY_OUT" != *'data="OK"'* ]]; then
+    echo "Error: Post-reboot SSAID verification failed" >&2
+    exit 1
+  fi
+else
+  echo "==> SKIP_REBOOT=1; skipping post-reboot SSAID verification."
+fi
+
+echo "==> All app backup & restore E2E checks passed!"
