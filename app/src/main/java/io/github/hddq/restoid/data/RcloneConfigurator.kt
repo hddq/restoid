@@ -69,6 +69,16 @@ class RcloneConfigurator(
         run(listOf("config", "delete", name))
     }
 
+    /** Lists the remote's top level once, failing fast, to check that the saved config can connect. */
+    suspend fun test(name: String) {
+        run(
+            listOf(
+                "lsf", "$name:", "--max-depth=1", "--retries=1", "--low-level-retries=1",
+                "--contimeout=15s", "--timeout=30s"
+            )
+        )
+    }
+
     private fun parseStep(output: String): Step {
         val json = JSONObject(output)
         return Step(

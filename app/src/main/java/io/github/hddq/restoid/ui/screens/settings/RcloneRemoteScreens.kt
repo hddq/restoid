@@ -189,7 +189,7 @@ fun RcloneRemoteWizardScreen(
     }
     // Back while rclone runs cancels it (and its OAuth server); otherwise it returns to the previous question.
     BackHandler(enabled = state.isBusy, onBack = viewModel::cancel)
-    BackHandler(enabled = !state.isBusy && state.steps.size > 1, onBack = viewModel::back)
+    BackHandler(enabled = !state.isBusy && state.testError == null && state.steps.size > 1, onBack = viewModel::back)
 
     Column(
         modifier = Modifier
@@ -208,15 +208,16 @@ fun RcloneRemoteWizardScreen(
             state.authUrl?.let { url -> AuthWaitingCard(onOpenBrowser = { runCatching { uriHandler.openUri(url) } }) }
 
             AnimatedContent(
-                targetState = state.steps.lastOrNull(),
+                targetState = if (state.isTesting || state.testError != null) ConnectionTestPage else state.steps.lastOrNull(),
                 transitionSpec = {
                     (fadeIn(motionScheme.fastEffectsSpec()) togetherWith fadeOut(motionScheme.fastEffectsSpec()))
                         .using(SizeTransform(clip = false, sizeAnimationSpec = { _, _ -> motionScheme.defaultSpatialSpec() }))
                 },
                 label = "rcloneWizardStep"
-            ) { step ->
-                val option = step?.option
+            ) { page ->
+                val option = (page as? RcloneConfigurator.Step)?.option
                 when {
+                    page == ConnectionTestPage -> ConnectionTestContent(state)
                     option != null -> QuestionContent(
                         option = option,
                         answer = state.answer,
@@ -243,6 +244,25 @@ fun RcloneRemoteWizardScreen(
                 .padding(top = 8.dp, bottom = 12.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
+            if (state.testError != null) {
+                FilledTonalButton(
+                    onClick = viewModel::editAfterFailedTest,
+                    shapes = ButtonDefaults.shapesFor(buttonHeight),
+                    contentPadding = ButtonDefaults.contentPaddingFor(buttonHeight),
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = buttonHeight)
+                ) { Text(stringResource(R.string.action_edit), style = ButtonDefaults.textStyleFor(buttonHeight)) }
+                Button(
+                    onClick = viewModel::finish,
+                    shapes = ButtonDefaults.shapesFor(buttonHeight),
+                    contentPadding = ButtonDefaults.contentPaddingFor(buttonHeight),
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = buttonHeight)
+                ) { Text(stringResource(R.string.action_done), style = ButtonDefaults.textStyleFor(buttonHeight)) }
+                return@Row
+            }
             if (state.steps.size > 1) {
                 FilledTonalButton(
                     onClick = viewModel::back,
@@ -473,4 +493,28 @@ private fun AuthWaitingCard(onOpenBrowser: () -> Unit) {
         },
         content = { Text(stringResource(R.string.rclone_remote_auth_waiting)) }
     )
+}
+
+private object ConnectionTestPage
+
+@Composable
+private fun ConnectionTestContent(state: RcloneWizardUiState) {
+    val testError = state.testError
+    if (testError != null) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(
+                text = stringResource(R.string.rclone_remote_test_failed, state.remoteName),
+                style = MaterialTheme.typography.titleLargeEmphasized
+            )
+            ErrorCard(testError)
+        }
+    } else {
+        SegmentedListItem(
+            shapes = ListItemDefaults.segmentedShapes(index = 0, count = 1),
+            verticalAlignment = Alignment.CenterVertically,
+            colors = expressiveListItemColors(),
+            leadingContent = { LoadingIndicator(modifier = Modifier.size(24.dp)) },
+            content = { Text(stringResource(R.string.rclone_remote_testing, state.remoteName)) }
+        )
+    }
 }

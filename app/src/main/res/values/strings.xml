@@ -545,6 +545,8 @@
     <string name="rclone_remote_password_keep">Leave empty to keep the current value</string>
     <string name="rclone_remote_auth_waiting">Finish signing in in your browser, then return to Restoid.</string>
     <string name="rclone_remote_auth_open_browser">Open browser</string>
+    <string name="rclone_remote_testing">Testing connection to %1$s…</string>
+    <string name="rclone_remote_test_failed">Couldn\'t connect to %1$s</string>
     <string name="rclone_config_file_section">Config file</string>
     <string name="rclone_config_paste_import">Paste or import rclone.conf</string>
     <string name="action_next">Next</string>

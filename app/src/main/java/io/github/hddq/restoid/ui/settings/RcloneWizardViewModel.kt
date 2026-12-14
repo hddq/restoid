@@ -23,6 +23,9 @@ data class RcloneWizardUiState(
     val isBusy: Boolean = false,
     val authUrl: String? = null,
     val error: String? = null,
+    val isTesting: Boolean = false,
+    /** Set when the saved remote failed its connection test. */
+    val testError: String? = null,
     val isFinished: Boolean = false
 ) {
     val currentOption: RcloneConfigurator.Option? get() = steps.lastOrNull()?.option
@@ -100,11 +103,24 @@ class RcloneWizardViewModel(
         job?.cancel()
     }
 
-    private fun showStep(step: RcloneConfigurator.Step, answered: String? = null) {
+    /** Re-runs the questions for the saved remote after a failed connection test. */
+    fun editAfterFailedTest() {
+        _uiState.update {
+            it.copy(isNewRemote = false, steps = emptyList(), previousAnswers = emptyList(), testError = null)
+        }
+        launchRclone { showStep(configurator.edit(_uiState.value.remoteName)) }
+    }
+
+    fun finish() = _uiState.update { it.copy(isFinished = true) }
+
+    private suspend fun showStep(step: RcloneConfigurator.Step, answered: String? = null) {
         val option = step.option
+        if (option == null) {
+            testConnection()
+            return
+        }
         _uiState.update {
             when {
-                option == null -> it.copy(isFinished = true)
                 // rclone re-asks the same state when it rejects an answer; replace instead of stacking it.
                 it.steps.lastOrNull()?.state == step.state ->
                     it.copy(steps = it.steps.dropLast(1) + step, error = step.error)
@@ -118,6 +134,19 @@ class RcloneWizardViewModel(
         }
     }
 
+    private suspend fun testConnection() {
+        _uiState.update { it.copy(isTesting = true) }
+        val error = try {
+            configurator.test(_uiState.value.remoteName)
+            null
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            e.message ?: e.toString()
+        }
+        _uiState.update { if (error == null) it.copy(isFinished = true) else it.copy(testError = error) }
+    }
+
     private fun launchRclone(block: suspend () -> Unit) {
         job = viewModelScope.launch {
             _uiState.update { it.copy(isBusy = true, error = null) }
@@ -128,7 +157,7 @@ class RcloneWizardViewModel(
             } catch (e: Exception) {
                 _uiState.update { it.copy(error = e.message ?: e.toString()) }
             } finally {
-                _uiState.update { it.copy(isBusy = false, authUrl = null) }
+                _uiState.update { it.copy(isBusy = false, isTesting = false, authUrl = null) }
             }
         }
     }
