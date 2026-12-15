@@ -147,6 +147,7 @@ internal object GitHubReleaseClient {
             versionName = release.tagName.removePrefix("v").removePrefix("V"),
             isPrerelease = release.prerelease,
             highlights = extractHighlights(release.body.orEmpty()),
+            fullChangelog = extractFullChangelog(release.body.orEmpty()),
             apkName = apkAsset.name,
             apkUrl = apkAsset.browserDownloadUrl,
             apkSizeBytes = apkAsset.size,
@@ -192,12 +193,36 @@ internal object GitHubReleaseClient {
         } else {
             lines.takeWhile { line ->
                 val trimmed = line.trim()
-                !trimmed.startsWith("<details", ignoreCase = true) &&
+                !trimmed.equals("## Full Changelog", ignoreCase = true) &&
+                    !trimmed.startsWith("<details", ignoreCase = true) &&
                     !trimmed.startsWith("### Which APK", ignoreCase = true) &&
                     trimmed != "---"
             }
         }
         return parseChangelogItems(sectionLines.joinToString("\n"))
+    }
+
+    internal fun extractFullChangelog(releaseBody: String): String {
+        if (releaseBody.isBlank()) return ""
+        val lines = releaseBody.replace("\r\n", "\n").replace("\r", "\n").lines()
+        val fullChangelogHeaderIndex = lines.indexOfFirst {
+            it.trim().equals("## Full Changelog", ignoreCase = true)
+        }
+        if (fullChangelogHeaderIndex < 0) return ""
+
+        return lines.drop(fullChangelogHeaderIndex + 1)
+            .takeWhile { line ->
+                val trimmed = line.trim()
+                !trimmed.startsWith("## ") &&
+                    !trimmed.startsWith("<details", ignoreCase = true) &&
+                    !trimmed.startsWith("### Which APK", ignoreCase = true)
+            }
+            .dropLastWhile { line ->
+                val trimmed = line.trim()
+                trimmed.isEmpty() || trimmed == "---"
+            }
+            .joinToString("\n")
+            .trim()
     }
 
     internal fun parseSha256Sums(content: String): Map<String, String> {

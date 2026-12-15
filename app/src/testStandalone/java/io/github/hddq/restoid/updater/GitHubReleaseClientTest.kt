@@ -128,6 +128,117 @@ class GitHubReleaseClientTest {
     }
 
     @Test
+    fun extractFullChangelog_extractsSectionAndStopsBeforeDetailsAndFooter() {
+        val body = """
+            ## Highlights
+
+            - Short highlight
+
+            ## Full Changelog
+
+            ### New Features & Improvements
+
+            - **Per-repository shell** – Run `restic` directly.
+
+            ### Bug Fixes
+
+            - **Fixed restore** – Works across UIDs.
+
+            <details>
+            <summary>What's Changed</summary>
+
+            * feat: something by @user
+
+            </details>
+
+            ---
+
+            ### Which APK should I download?
+
+            - standalone: ...
+        """.trimIndent()
+
+        val full = GitHubReleaseClient.extractFullChangelog(body)
+        assertEquals(
+            """
+            ### New Features & Improvements
+
+            - **Per-repository shell** – Run `restic` directly.
+
+            ### Bug Fixes
+
+            - **Fixed restore** – Works across UIDs.
+            """.trimIndent(),
+            full
+        )
+    }
+
+    @Test
+    fun extractFullChangelog_returnsEmptyWhenSectionMissing() {
+        val body = """
+            ## Highlights
+
+            - Only highlights here
+        """.trimIndent()
+
+        assertEquals("", GitHubReleaseClient.extractFullChangelog(body))
+    }
+
+    @Test
+    fun extractHighlights_doesNotDuplicateFullChangelogWhenHighlightsMissing() {
+        val body = """
+            ## Full Changelog
+
+            - First change
+
+            <details>
+            <summary>What's Changed</summary>
+            </details>
+        """.trimIndent()
+
+        assertEquals(emptyList<String>(), GitHubReleaseClient.extractHighlights(body))
+        assertEquals("- First change", GitHubReleaseClient.extractFullChangelog(body))
+    }
+
+    @Test
+    fun extractFullChangelog_preservesInternalHorizontalRuleAndStripsFooterRule() {
+        val body = """
+            ## Full Changelog
+
+            ### Features
+
+            - First change
+
+            ---
+
+            ### Bug Fixes
+
+            - Second change
+
+            ---
+
+            ### Which APK should I download?
+
+            - standalone: ...
+        """.trimIndent()
+
+        assertEquals(
+            """
+            ### Features
+
+            - First change
+
+            ---
+
+            ### Bug Fixes
+
+            - Second change
+            """.trimIndent(),
+            GitHubReleaseClient.extractFullChangelog(body)
+        )
+    }
+
+    @Test
     fun parseSha256Sums_parsesStandardFormat() {
         val hash1 = "a".repeat(64)
         val hash2 = "b".repeat(64)

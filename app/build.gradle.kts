@@ -94,6 +94,7 @@ android {
         versionCode = 41
         versionName = "1.1.0"
         val baseVersionCode = checkNotNull(versionCode)
+        val releaseVersionName = checkNotNull(versionName)
         val fastlaneChangelogsDir = layout.projectDirectory.dir("../fastlane/metadata/android/en-US/changelogs")
         val currentChangelogText = providers.fileContents(
             fastlaneChangelogsDir.file("${baseVersionCode * 10 + 2}.txt")
@@ -102,9 +103,13 @@ android {
                 fastlaneChangelogsDir.file("$baseVersionCode.txt")
             ).asText
         ).orElse("").get().trim()
+        val fullChangelogText = providers.fileContents(
+            layout.projectDirectory.file("../assets/full-changelogs/v$releaseVersionName.md")
+        ).asText.orElse("").get().trim()
         buildConfigField("int", "BASE_VERSION_CODE", baseVersionCode.toString())
-        buildConfigField("String", "RELEASE_VERSION_NAME", "\"${checkNotNull(versionName)}\"")
+        buildConfigField("String", "RELEASE_VERSION_NAME", "\"$releaseVersionName\"")
         buildConfigField("String", "APP_CHANGELOG", "\"${escapeBuildConfigString(currentChangelogText)}\"")
+        buildConfigField("String", "APP_FULL_CHANGELOG", "\"${escapeBuildConfigString(fullChangelogText)}\"")
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 

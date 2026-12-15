@@ -465,10 +465,11 @@ class MainActivity : FragmentActivity() {
                     }
 
                     val changelogItems = remember { parseChangelogItems(BuildConfig.APP_CHANGELOG) }
+                    val fullChangelog = BuildConfig.APP_FULL_CHANGELOG
                     var showChangelogDialog by remember {
                         mutableStateOf(
                             startDestination == TOP_LEVEL_ROUTE &&
-                                changelogItems.isNotEmpty() &&
+                                (changelogItems.isNotEmpty() || fullChangelog.isNotBlank()) &&
                                 app.preferencesRepository.loadLastSeenChangelogVersionCode() != BuildConfig.BASE_VERSION_CODE
                         )
                     }
@@ -476,6 +477,7 @@ class MainActivity : FragmentActivity() {
                         ChangelogDialog(
                             versionName = BuildConfig.VERSION_NAME,
                             items = changelogItems,
+                            fullChangelog = fullChangelog,
                             fullChangelogUrl = "https://github.com/hddq/restoid/releases/tag/v${BuildConfig.RELEASE_VERSION_NAME}",
                             onDismiss = {
                                 app.preferencesRepository.saveLastSeenChangelogVersionCode(BuildConfig.BASE_VERSION_CODE)
