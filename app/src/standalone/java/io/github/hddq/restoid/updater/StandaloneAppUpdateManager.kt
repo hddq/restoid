@@ -69,15 +69,18 @@ internal class StandaloneAppUpdateManager(
     override fun checkForUpdates(manual: Boolean) {
         val current = _state.value
         if (!manual && !isAutoCheckDue()) {
-            val pendingTag = when (current) {
-                is UpdateCheckState.UpdateAvailable -> current.update.tagName
+            val pendingUpdate = when (current) {
+                is UpdateCheckState.UpdateAvailable -> current.update
                 is UpdateCheckState.ReadyToInstall ->
-                    current.update.tagName.takeIf { File(current.apkFilePath).exists() }
+                    current.update.takeIf { File(current.apkFilePath).exists() }
                 else -> null
             }
-            if (_autoCheckEnabled.value && pendingTag != null) {
+            if (_autoCheckEnabled.value &&
+                pendingUpdate != null &&
+                (!pendingUpdate.isPrerelease || _includePrereleases.value)
+            ) {
                 val dismissedTag = preferencesRepository.loadDismissedUpdateTag()
-                if (dismissedTag != pendingTag) {
+                if (dismissedTag != pendingUpdate.tagName) {
                     _showDialog.value = true
                 }
             }
