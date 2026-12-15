@@ -226,4 +226,95 @@ class SsaidManagerTest {
         assertFalse(legacyRestoreTypes.ssaid)
         assertEquals(legacyRestoreTypes, legacyRestoreTypes.toSelection().toUiModel())
     }
+
+    @Test
+    fun abxCodec_roundTripsSsaidXmlAndPreservesMultiRoot() {
+        val multiRootXml = """
+            <?xml version='1.0' encoding='UTF-8' standalone='yes' ?>
+            <settings version="-1">
+              <setting id="0" name="userkey" value="AABBCCDDEEFF00112233445566778899AABBCCDDEEFF00112233445566778899" package="android" defaultSysSet="false" tag="null" />
+              <setting id="1" name="10123" value="1a2b3c4d5e6f7081" package="com.example.one" defaultValue="1a2b3c4d5e6f7081" defaultSysSet="true" />
+            </settings>
+            <namespaceHashes />
+        """.trimIndent()
+
+        val abxBytes = AbxXmlCodec.xmlToAbx(multiRootXml)
+        assertTrue(SsaidXmlCodec.isAbxBinaryXml(abxBytes))
+
+        val decodedXml = AbxXmlCodec.abxToXml(abxBytes)
+        assertTrue(decodedXml.contains("<namespaceHashes />"))
+        assertEquals(mapOf("com.example.one" to "1a2b3c4d5e6f7081"), SsaidXmlCodec.parseSsaidMap(decodedXml))
+
+        val patchedXml = SsaidXmlCodec.patchSsaidXml(
+            xml = decodedXml,
+            targets = mapOf("com.example.two" to SsaidPatchTarget(uid = 10456, ssaid = "fedcba9876543210"))
+        )
+        val reparsed = SsaidXmlCodec.parseSsaidMap(AbxXmlCodec.abxToXml(AbxXmlCodec.xmlToAbx(patchedXml)))
+        assertEquals("1a2b3c4d5e6f7081", reparsed["com.example.one"])
+        assertEquals("fedcba9876543210", reparsed["com.example.two"])
+    }
+
+    @Test
+    fun abxCodec_decodesTypedAttributesFromAospBinaryFormat() {
+        val baos = java.io.ByteArrayOutputStream()
+        val out = java.io.DataOutputStream(baos)
+        fun writeUtf(s: String) {
+            val bytes = s.toByteArray(Charsets.UTF_8)
+            out.writeShort(bytes.size)
+            out.write(bytes)
+        }
+        fun writeNewIntern(s: String) {
+            out.writeShort(0xFFFF)
+            writeUtf(s)
+        }
+
+        out.write(byteArrayOf(0x41, 0x42, 0x58, 0x00)) // "ABX\0"
+        out.writeByte(0x10) // START_DOCUMENT | TYPE_NULL
+        out.writeByte(0x32) // START_TAG | TYPE_STRING_INTERNED
+        writeNewIntern("settings") // intern 0
+        out.writeByte(0x6F) // ATTRIBUTE | TYPE_INT
+        writeNewIntern("version") // intern 1
+        out.writeInt(-1)
+        out.writeByte(0x32) // START_TAG | TYPE_STRING_INTERNED
+        writeNewIntern("setting") // intern 2
+        out.writeByte(0x6F) // ATTRIBUTE | TYPE_INT
+        writeNewIntern("id") // intern 3
+        out.writeInt(7)
+        out.writeByte(0x2F) // ATTRIBUTE | TYPE_STRING
+        writeNewIntern("name") // intern 4
+        writeUtf("10123")
+        out.writeByte(0x9F) // ATTRIBUTE | TYPE_LONG_HEX
+        writeNewIntern("value") // intern 5
+        out.writeLong(0x1a2b3c4d5e6f7081L)
+        out.writeByte(0x3F) // ATTRIBUTE | TYPE_STRING_INTERNED
+        writeNewIntern("package") // intern 6
+        writeNewIntern("com.example.typed") // intern 7
+        out.writeByte(0xCF) // ATTRIBUTE | TYPE_BOOLEAN_TRUE
+        writeNewIntern("defaultSysSet") // intern 8
+        out.writeByte(0xDF) // ATTRIBUTE | TYPE_BOOLEAN_FALSE
+        writeNewIntern("flagFalse") // intern 9
+        out.writeByte(0x4F) // ATTRIBUTE | TYPE_BYTES_HEX
+        writeNewIntern("hex") // intern 10
+        out.writeShort(2)
+        out.write(byteArrayOf(0x0A, 0xFF.toByte()))
+        out.writeByte(0x5F) // ATTRIBUTE | TYPE_BYTES_BASE64
+        writeNewIntern("b64") // intern 11
+        out.writeShort(3)
+        out.write(byteArrayOf('a'.code.toByte(), 'b'.code.toByte(), 'c'.code.toByte()))
+        out.writeByte(0x33) // END_TAG | TYPE_STRING_INTERNED
+        out.writeShort(2) // "setting"
+        out.writeByte(0x33) // END_TAG | TYPE_STRING_INTERNED
+        out.writeShort(0) // "settings"
+        out.writeByte(0x11) // END_DOCUMENT | TYPE_NULL
+        out.flush()
+
+        val xml = AbxXmlCodec.abxToXml(baos.toByteArray())
+        assertEquals(mapOf("com.example.typed" to "1a2b3c4d5e6f7081"), SsaidXmlCodec.parseSsaidMap(xml))
+        assertTrue(xml.contains("""version="-1""""))
+        assertTrue(xml.contains("""id="7""""))
+        assertTrue(xml.contains("""defaultSysSet="true""""))
+        assertTrue(xml.contains("""flagFalse="false""""))
+        assertTrue(xml.contains("""hex="0AFF""""))
+        assertTrue(xml.contains("""b64="YWJj""""))
+    }
 }
