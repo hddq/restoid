@@ -8,6 +8,7 @@ data class UpdateInfo(
     val versionName: String,
     val isPrerelease: Boolean,
     val highlights: List<String>,
+    val fullChangelog: String = "",
     val apkName: String,
     val apkUrl: String,
     val apkSizeBytes: Long,

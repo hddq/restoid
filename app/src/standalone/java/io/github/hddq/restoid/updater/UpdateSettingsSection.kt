@@ -65,6 +65,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.hddq.restoid.BuildConfig
 import io.github.hddq.restoid.R
+import io.github.hddq.restoid.ui.components.ChangelogContent
 import io.github.hddq.restoid.ui.components.ExpressiveCardGroup
 import io.github.hddq.restoid.ui.components.ExpressiveSectionHeader
 import io.github.hddq.restoid.ui.components.expressiveListItemColors
@@ -328,32 +329,6 @@ internal fun UpdateDialogHostContent(
                     }
                 }
 
-                if (update.highlights.isNotEmpty()) {
-                    Column(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        update.highlights.forEach { item ->
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                verticalAlignment = Alignment.Top
-                            ) {
-                                Text(
-                                    text = "•",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.primary
-                                )
-                                Text(
-                                    text = item,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                        }
-                    }
-                }
-
                 when (val current = state) {
                     is UpdateCheckState.Downloading -> {
                         val hasTotal = current.totalBytes > 0L
@@ -400,6 +375,11 @@ internal fun UpdateDialogHostContent(
 
                     else -> Unit
                 }
+
+                ChangelogContent(
+                    highlights = update.highlights,
+                    fullChangelog = update.fullChangelog
+                )
             }
 
             val ctaHeight = ButtonDefaults.MediumContainerHeight
@@ -423,7 +403,15 @@ internal fun UpdateDialogHostContent(
                         shapes = ButtonDefaults.shapes(),
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Text(text = stringResource(R.string.action_full_changelog))
+                        Text(
+                            text = stringResource(
+                                if (update.fullChangelog.isNotBlank()) {
+                                    R.string.action_view_on_github
+                                } else {
+                                    R.string.action_full_changelog
+                                }
+                            )
+                        )
                     }
                 }
                 if (isInProgress) {
