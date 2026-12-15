@@ -7,7 +7,7 @@ buildscript {
         // Pin R8 9.6.1 to fix non-deterministic R8 output in R8 9.5.29 (AGP 9.5.3)
         // that broke F-Droid reproducibility.
         // Remove this override after upgrading AGP to a version bundling R8 9.6.1+.
-        classpath("com.android.tools:r8:9.6.1")
+        classpath("com.android.tools:r8:9.6.2")
     }
 }
 
