@@ -952,7 +952,7 @@ class ResticRepository(
                 resticPath = resticPath,
                 repoPath = repoPath,
                 password = password,
-                cacheDir = resticCacheDir(context.cacheDir),
+                cacheDir = resticCacheDir(context.noBackupFilesDir),
                 subcommand = "backup ${shellQuote(repositoryId)} --host ${shellQuote(deviceHostname)} --json $tagFlags",
                 environmentVariables = environmentVariables,
                 resticOptions = resticOptions
