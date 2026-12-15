@@ -159,8 +159,9 @@ class BackupOperationRunner(
             )
             throwIfCancelled()
 
+            val stagingBaseDir = prepareCleanStagingBaseDir(context)
             val backupWarnings = mutableListOf<String>()
-            deviceDataStagingDirs = request.deviceData.enabledTypes().map { File(context.cacheDir, it.relativeStagingPath) }
+            deviceDataStagingDirs = request.deviceData.enabledTypes().map { File(stagingBaseDir, it.relativeStagingPath) }
             val (pathsToBackup, excludePatterns, metadata) = prepareBackupData(
                 selectedApps,
                 request.backupTypes,
@@ -169,10 +170,11 @@ class BackupOperationRunner(
                 request.customDirectories,
                 request.excludedCustomDirectories,
                 request.deviceData,
+                stagingBaseDir,
                 shouldStop,
                 backupWarnings
             )
-            restoidMetadataFile = File(context.cacheDir, "restoid.json")
+            restoidMetadataFile = File(stagingBaseDir, "restoid.json")
             val json = Json { prettyPrint = true }
             restoidMetadataFile.writeText(json.encodeToString(metadata))
             pathsToBackup.add(0, restoidMetadataFile.absolutePath)
@@ -213,7 +215,7 @@ class BackupOperationRunner(
             val needsMediaRwStaging = !Shell.getShell().isRoot && pathsToBackup.any { mediaRwRegex.matches(it) }
             val needsApkStaging = apkSourceToRelativePath.isNotEmpty()
             val effectivePathsToBackup = if (needsMediaRwStaging || needsApkStaging) {
-                val root = File(context.cacheDir, ApkSnapshotPaths.STAGING_DIR_NAME)
+                val root = File(stagingBaseDir, ApkSnapshotPaths.STAGING_DIR_NAME)
                 Shell.cmd("rm -rf ${shellQuote(root.absolutePath)}").exec()
                 root.mkdirs()
                 stagingRoot = root
@@ -258,7 +260,7 @@ class BackupOperationRunner(
                 pathsToBackup.distinct()
             }
 
-            fileList = File.createTempFile("restic-files-", ".raw", context.cacheDir)
+            fileList = File.createTempFile("restic-files-", ".raw", stagingBaseDir)
             fileList.writeText(
                 effectivePathsToBackup.distinct().joinToString(separator = "\u0000", postfix = "\u0000")
             )
@@ -447,10 +449,8 @@ class BackupOperationRunner(
             }
             fileList?.delete()
             restoidMetadataFile?.delete()
-            stagingRoot?.let { root ->
-                Shell.cmd("rm -rf ${shellQuote(root.absolutePath)}").exec()
-            }
-            deviceDataStagingDirs.forEach { it.deleteRecursively() }
+            stagingRoot?.let(::removeStagingDir)
+            deviceDataStagingDirs.forEach(::removeStagingDir)
         }
 
         val finalProgress = progressState.copy(
@@ -484,6 +484,7 @@ class BackupOperationRunner(
         customDirectories: List<String>,
         excludedCustomDirectories: List<String>,
         deviceData: DeviceDataBackupSelection,
+        stagingBaseDir: File,
         shouldStop: () -> Boolean,
         warnings: MutableList<String> = mutableListOf()
     ): Triple<MutableList<String>, List<String>, RestoidMetadata> {
@@ -620,7 +621,7 @@ class BackupOperationRunner(
         var deviceDataMetadata: DeviceDataMetadata? = null
         for (type in deviceData.enabledTypes()) {
             throwIfCancelled()
-            val outputDir = File(context.cacheDir, type.relativeStagingPath)
+            val outputDir = File(stagingBaseDir, type.relativeStagingPath)
             val current = deviceDataMetadata ?: DeviceDataMetadata()
             deviceDataMetadata = when (type) {
                 DeviceDataType.CONTACTS -> contactsBackupRepository.exportContacts(
@@ -1016,4 +1017,24 @@ internal suspend fun resolveBackupTargetApps(
     } else {
         getAppInfoForPackages(request.selectedPackageNames)
     }
+}
+
+internal fun removeStagingDir(dir: File): Boolean {
+    val path = shellQuote(dir.absolutePath)
+    val result = Shell.cmd(
+        "if [ -d $path ] && [ ! -L $path ]; then find $path -type d -exec chmod u+rwx '{}' ';' 2>/dev/null; fi; " +
+            "if [ -e $path ] || [ -L $path ]; then rm -rf $path; fi"
+    ).exec()
+    val removed = result.isSuccess && !dir.exists()
+    if (!removed) {
+        Log.w("StagingCleanup", "Failed to remove staging directory: ${dir.absolutePath}")
+    }
+    return removed
+}
+
+internal fun prepareCleanStagingBaseDir(context: Context): File {
+    val stagingBaseDir = File(context.noBackupFilesDir, "staging")
+    removeStagingDir(stagingBaseDir)
+    stagingBaseDir.mkdirs()
+    return stagingBaseDir
 }
