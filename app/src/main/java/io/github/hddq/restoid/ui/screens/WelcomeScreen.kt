@@ -68,6 +68,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.app.ActivityCompat
 import androidx.lifecycle.Lifecycle
@@ -588,7 +589,7 @@ private fun WelcomeBottomBar(
             modifier = Modifier
                 .fillMaxWidth()
                 .navigationBarsPadding()
-                .padding(horizontal = 20.dp, vertical = 16.dp),
+                .padding(horizontal = 16.dp, vertical = 16.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Row(
@@ -630,23 +631,25 @@ private fun WelcomeBottomBar(
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 if (currentPage > 0) {
-                    TextButton(
+                    FilledTonalButton(
                         onClick = onBack,
                         shapes = buttonShapes,
                         contentPadding = buttonPadding,
-                        modifier = Modifier.heightIn(min = buttonHeight)
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(min = buttonHeight)
                     ) {
                         Text(
                             text = stringResource(R.string.welcome_action_back),
-                            style = buttonTextStyle
+                            style = buttonTextStyle,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
-                } else {
-                    Spacer(modifier = Modifier.width(1.dp))
                 }
 
                 if (isLastPage) {
@@ -655,23 +658,31 @@ private fun WelcomeBottomBar(
                             onClick = onFinish,
                             shapes = buttonShapes,
                             contentPadding = buttonPadding,
-                            modifier = Modifier.heightIn(min = buttonHeight)
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = buttonHeight)
                         ) {
                             Text(
                                 text = stringResource(R.string.welcome_action_finish),
-                                style = buttonTextStyle
+                                style = buttonTextStyle,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
                     } else {
-                        TextButton(
+                        FilledTonalButton(
                             onClick = onFinish,
                             shapes = buttonShapes,
                             contentPadding = buttonPadding,
-                            modifier = Modifier.heightIn(min = buttonHeight)
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = buttonHeight)
                         ) {
                             Text(
                                 text = stringResource(R.string.welcome_action_skip),
-                                style = buttonTextStyle
+                                style = buttonTextStyle,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
                     }
@@ -680,11 +691,15 @@ private fun WelcomeBottomBar(
                         onClick = onNext,
                         shapes = buttonShapes,
                         contentPadding = buttonPadding,
-                        modifier = Modifier.heightIn(min = buttonHeight)
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(min = buttonHeight)
                     ) {
                         Text(
                             text = stringResource(R.string.welcome_action_next),
-                            style = buttonTextStyle
+                            style = buttonTextStyle,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 }
