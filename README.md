@@ -64,6 +64,12 @@ Restoid is a free, open-source backup app for Android built on restic. Backups a
 * No lock-in: browse, `restic mount` or restore your snapshots on Linux, macOS or Windows without your phone.
 * No ads, analytics or tracking.
 
+## ⚠️ Limitations
+
+* **Android Keystore**: Apps that encrypt their local data using the hardware-backed Android Keystore cannot be restored across a clean flash or to a new device. This is a platform limitation of every Android backup app and cannot be worked around.
+  * **Banking and similar security-focused apps** will simply require you to log in again after a restore.
+  * **Encrypted messengers** (such as Signal and similar apps) should be configured to create local backups/database exports in their own app settings; you can then include that backup folder in Restoid's **Files** backup.
+
 ## 🤝 How to Contribute
 
 If you find a bug, have a feature request, or want to help clean up the code, please:
