@@ -351,7 +351,7 @@ object SsaidXmlCodec {
 
 /**
  * Root-backed reader and atomic batch writer for `/data/system/users/<userId>/settings_ssaid.xml`.
- * Supports both plain XML (Android 10-11) and Android Binary XML (ABX, Android 12+) via `abx2xml`/`xml2abx`.
+ * Supports both plain XML (Android 10-11) and Android Binary XML (ABX, Android 12+) via [AbxXmlCodec].
  */
 class SsaidManager(private val context: Context) {
 
@@ -424,41 +424,17 @@ class SsaidManager(private val context: Context) {
 
             val patchedXml = SsaidXmlCodec.patchSsaidXml(readResult.xml, resolved.patchTargets)
 
-            val patchedPlainFile = File(tempDir, "settings_ssaid_patched.xml")
-            patchedPlainFile.writeText(patchedXml, Charsets.UTF_8)
-
             val stagedLocalFile = if (readResult.isAbx) {
-                val abxFile = File(tempDir, "settings_ssaid_patched.abx")
-                val convertResult = Shell.cmd(
-                    "xml2abx ${shellQuote(patchedPlainFile.absolutePath)} ${shellQuote(abxFile.absolutePath)}"
-                ).exec()
-                if (!convertResult.isSuccess) {
+                val abxBytes = AbxXmlCodec.xmlToAbx(patchedXml)
+                if (!SsaidXmlCodec.isAbxBinaryXml(abxBytes)) {
                     return SsaidRestoreResult(
                         failuresByPackage = failures,
-                        globalError = formatShellFailure("xml2abx failed", convertResult)
+                        globalError = "ABX encoding produced an invalid header"
                     )
                 }
-                val chownLocal = Shell.cmd(
-                    "chown ${Process.myUid()}:${Process.myUid()} ${shellQuote(abxFile.absolutePath)} && chmod 600 ${shellQuote(abxFile.absolutePath)}"
-                ).exec()
-                if (!chownLocal.isSuccess || !abxFile.exists() || abxFile.length() < 4L) {
-                    return SsaidRestoreResult(
-                        failuresByPackage = failures,
-                        globalError = "xml2abx produced an empty or unreadable file"
-                    )
-                }
-                val header = abxFile.inputStream().use { stream ->
-                    ByteArray(4).also { stream.read(it) }
-                }
-                if (!SsaidXmlCodec.isAbxBinaryXml(header)) {
-                    return SsaidRestoreResult(
-                        failuresByPackage = failures,
-                        globalError = "xml2abx output did not have valid ABX header"
-                    )
-                }
-                abxFile
+                File(tempDir, "settings_ssaid_patched.abx").apply { writeBytes(abxBytes) }
             } else {
-                patchedPlainFile
+                File(tempDir, "settings_ssaid_patched.xml").apply { writeText(patchedXml, Charsets.UTF_8) }
             }
 
             val copyCmd = "cp ${shellQuote(stagedLocalFile.absolutePath)} ${shellQuote(targetTmpPath)}"
@@ -531,23 +507,12 @@ class SsaidManager(private val context: Context) {
                 throw IllegalStateException(formatShellFailure("Failed to read $targetPath", copyResult))
             }
 
-            val header = ByteArray(4)
-            val bytesRead = rawCopy.inputStream().use { it.read(header) }
-            val isAbx = bytesRead == 4 && SsaidXmlCodec.isAbxBinaryXml(header)
-
+            val rawBytes = rawCopy.readBytes()
+            val isAbx = SsaidXmlCodec.isAbxBinaryXml(rawBytes)
             val xmlText = if (isAbx) {
-                val plainCopy = File(tempDir, "settings_ssaid.xml")
-                val decodeResult = Shell.cmd(
-                    "abx2xml ${shellQuote(rawCopy.absolutePath)} ${shellQuote(plainCopy.absolutePath)} && " +
-                        "chown $myUid:$myUid ${shellQuote(plainCopy.absolutePath)} && " +
-                        "chmod 600 ${shellQuote(plainCopy.absolutePath)}"
-                ).exec()
-                if (!decodeResult.isSuccess || !plainCopy.exists()) {
-                    throw IllegalStateException(formatShellFailure("abx2xml failed for $targetPath", decodeResult))
-                }
-                plainCopy.readText(Charsets.UTF_8)
+                AbxXmlCodec.abxToXml(rawBytes)
             } else {
-                rawCopy.readText(Charsets.UTF_8)
+                rawBytes.toString(Charsets.UTF_8)
             }
 
             return ReadSsaidFileResult(
