@@ -65,7 +65,7 @@ class ResticExecutor(
                     resticPath = resticPath,
                     repoPath = repoPath,
                     password = password,
-                    cacheDir = resticCacheDir(context.cacheDir),
+                    cacheDir = resticCacheDir(context.noBackupFilesDir),
                     subcommand = command,
                     environmentVariables = environmentVariables,
                     resticOptions = resticOptions

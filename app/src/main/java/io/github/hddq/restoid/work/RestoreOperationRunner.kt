@@ -261,7 +261,7 @@ class RestoreOperationRunner(
                         resticPath = resticPath,
                         repoPath = selectedRepoPath,
                         password = password,
-                        cacheDir = resticCacheDir(context.cacheDir),
+                        cacheDir = resticCacheDir(context.noBackupFilesDir),
                         subcommand = "restore ${shellQuote(currentSnapshot.id)} --target ${shellQuote(tempRestoreDir.absolutePath)}" +
                             "$xattrFlag $includes --json",
                         environmentVariables = commandEnvironment,

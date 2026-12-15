@@ -310,7 +310,7 @@ class BackupOperationRunner(
                         resticPath = resticPath,
                         repoPath = currentRepoPath,
                         password = password,
-                        cacheDir = resticCacheDir(context.cacheDir),
+                        cacheDir = resticCacheDir(context.noBackupFilesDir),
                         subcommand = "backup --files-from-raw ${shellQuote(fileList.absolutePath)}" +
                             " --host ${shellQuote(deviceHostname)} --json --verbose=2 $tagFlags$parentFlag",
                         environmentVariables = repositoryEnvironment,

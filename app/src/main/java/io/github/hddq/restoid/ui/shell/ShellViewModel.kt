@@ -70,7 +70,7 @@ class ShellViewModel(
             putAll(repositoriesRepository.getExecutionEnvironmentVariables(repoKey))
             repositoriesRepository.getRepositoryByKey(repoKey)?.let { put("RESTIC_REPOSITORY", it.path) }
             repositoriesRepository.getRepositoryPassword(repoKey)?.let { put("RESTIC_PASSWORD", it.trim()) }
-            put("RESTIC_CACHE_DIR", resticCacheDir(context.cacheDir))
+            put("RESTIC_CACHE_DIR", resticCacheDir(context.noBackupFilesDir))
             repositoriesRepository.getRcloneConfigFile().takeIf { it.exists() }
                 ?.let { put("RCLONE_CONFIG", it.absolutePath) }
         }.filterKeys(::isValidEnvironmentVariableName)

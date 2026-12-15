@@ -44,8 +44,8 @@ fun buildResticOptionFlags(options: Map<String, String>): String {
 }
 
 /** Root and non-root shells use separate restic caches so cache file ownership never conflicts. */
-fun resticCacheDir(appCacheDir: File): String {
-    return File(appCacheDir, if (Shell.getShell().isRoot) "restic" else "restic-user").absolutePath
+fun resticCacheDir(baseDir: File): String {
+    return File(baseDir, if (Shell.getShell().isRoot) "restic" else "restic-user").absolutePath
 }
 
 /**
