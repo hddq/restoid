@@ -128,8 +128,21 @@ setup_root_bridge() {
   fi
   require_file "$E2E_SU_BIN"
   echo "==> Installing e2e-su-bridge via adb root (SELinux stays Enforcing)..."
-  adb root
-  timeout 30 adb wait-for-device
+  local attempt adb_uid=""
+  for attempt in 1 2 3 4 5; do
+    adb root >/dev/null 2>&1 || true
+    sleep 2
+    timeout 30 adb wait-for-device || true
+    adb_uid="$(timeout 10 adb shell id -u 2>/dev/null | tr -d '\r\n' || true)"
+    if [[ "$adb_uid" == "0" ]]; then
+      break
+    fi
+    echo "==> adb root attempt $attempt did not settle as uid=0 (got '$adb_uid'); retrying..."
+  done
+  if [[ "$adb_uid" != "0" ]]; then
+    echo "Error: adbd did not switch to root (uid='$adb_uid')" >&2
+    exit 1
+  fi
   ROOT_BRIDGE_MOUNT_PATH="$(adb shell '
     if [ -d /system/xbin ]; then
       echo /system/xbin
