@@ -1,0 +1,6 @@
+* Full release notes are now shown in What's New and update dialogs
+* More reliable standalone update checks and persistent update prompts
+* Donate via GitHub Sponsors or Liberapay from About
+* More reliable SSAID backup and restore
+* Fixed backup and restore failures caused by Android cleaning temporary cache files
+* Fixed restores to external storage failing during SELinux relabeling
