@@ -3,6 +3,8 @@ All-in-one encrypted, deduplicated Android data backup powered by [`restic`](htt
 
 [![F-Droid Downloads](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2Fkitswas%2Ffdroid-metrics-dashboard%2Frefs%2Fheads%2Fmain%2Fprocessed%2Ftotal%2Fio.github.hddq.restoid.json&query=%24.total_downloads&logo=fdroid&label=F-Droid%20downloads)](https://f-droid.org/packages/io.github.hddq.restoid)
 [![GitHub Downloads](https://img.shields.io/github/downloads/hddq/restoid/total?logo=github&label=GitHub%20downloads)](https://github.com/hddq/restoid/releases)
+[![GitHub Sponsors](https://img.shields.io/github/sponsors/hddq?logo=githubsponsors&label=Sponsor)](https://github.com/sponsors/hddq)
+[![Liberapay](https://img.shields.io/liberapay/patrons/hddq.svg?logo=liberapay)](https://liberapay.com/hddq/)
 
 Restoid is a free, open-source backup app for Android built on restic. Backups are encrypted, deduplicated, and stored in a standard restic repository that you can open on any computer with the `restic` CLI.
 
@@ -84,6 +86,13 @@ All contributions are welcome!
 Translations are managed on [Crowdin](https://crowdin.com/project/restoid) and synced to this repository automatically.
 
 <a href="https://crowdin.com/project/restoid"><img src="https://badges.crowdin.net/restoid/localized.svg" alt="Translation status"></a>
+
+## ❤️ Support
+
+Restoid is free and open-source with no ads or tracking. If you find it useful and want to support its development, you can donate via:
+
+* [GitHub Sponsors](https://github.com/sponsors/hddq)
+* [Liberapay](https://liberapay.com/hddq/)
 
 ## 📜 License
 
