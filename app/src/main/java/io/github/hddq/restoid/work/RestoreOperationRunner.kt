@@ -171,7 +171,7 @@ class RestoreOperationRunner(
             val password = repositoriesRepository.getRepositoryPassword(request.repositoryKey)
                 ?: throw IllegalStateException(context.getString(R.string.restore_error_password_not_found))
 
-            val stagingBaseDir = File(context.noBackupFilesDir, "staging").apply { mkdirs() }
+            val stagingBaseDir = prepareCleanStagingBaseDir(context)
             tempRestoreDir = File(stagingBaseDir, "restic-restore-${System.currentTimeMillis()}").also { it.mkdirs() }
 
             val isRoot = Shell.getShell().isRoot
@@ -820,7 +820,7 @@ class RestoreOperationRunner(
             )
             onProgress(progressState)
 
-            tempRestoreDir.let { dir -> Shell.cmd("rm -rf ${shellQuote(dir.absolutePath)}").exec() }
+            removeStagingDir(tempRestoreDir)
             progressState = progressState.copy(stagePercentage = 1f, overallPercentage = 1f)
             onProgress(progressState)
             throwIfCancelled()
@@ -894,7 +894,7 @@ class RestoreOperationRunner(
             if (operationLockAcquired) {
                 operationLockManager.release()
             }
-            tempRestoreDir?.let { dir -> Shell.cmd("rm -rf ${shellQuote(dir.absolutePath)}").exec() }
+            tempRestoreDir?.let(::removeStagingDir)
         }
 
         return finalResult

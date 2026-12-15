@@ -159,7 +159,7 @@ class BackupOperationRunner(
             )
             throwIfCancelled()
 
-            val stagingBaseDir = File(context.noBackupFilesDir, "staging").apply { mkdirs() }
+            val stagingBaseDir = prepareCleanStagingBaseDir(context)
             val backupWarnings = mutableListOf<String>()
             deviceDataStagingDirs = request.deviceData.enabledTypes().map { File(stagingBaseDir, it.relativeStagingPath) }
             val (pathsToBackup, excludePatterns, metadata) = prepareBackupData(
@@ -449,10 +449,8 @@ class BackupOperationRunner(
             }
             fileList?.delete()
             restoidMetadataFile?.delete()
-            stagingRoot?.let { root ->
-                Shell.cmd("rm -rf ${shellQuote(root.absolutePath)}").exec()
-            }
-            deviceDataStagingDirs.forEach { it.deleteRecursively() }
+            stagingRoot?.let(::removeStagingDir)
+            deviceDataStagingDirs.forEach(::removeStagingDir)
         }
 
         val finalProgress = progressState.copy(
@@ -1019,4 +1017,23 @@ internal suspend fun resolveBackupTargetApps(
     } else {
         getAppInfoForPackages(request.selectedPackageNames)
     }
+}
+
+internal fun removeStagingDir(dir: File): Boolean {
+    val path = shellQuote(dir.absolutePath)
+    val result = Shell.cmd(
+        "if [ -e $path ] || [ -L $path ]; then chmod -R u+rwX $path 2>/dev/null; rm -rf $path; fi"
+    ).exec()
+    val removed = result.isSuccess && !dir.exists()
+    if (!removed) {
+        Log.w("StagingCleanup", "Failed to remove staging directory: ${dir.absolutePath}")
+    }
+    return removed
+}
+
+internal fun prepareCleanStagingBaseDir(context: Context): File {
+    val stagingBaseDir = File(context.noBackupFilesDir, "staging")
+    removeStagingDir(stagingBaseDir)
+    stagingBaseDir.mkdirs()
+    return stagingBaseDir
 }
