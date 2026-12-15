@@ -117,6 +117,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import androidx.navigation.NavBackStackEntry
+import androidx.navigation.NavController
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -127,6 +129,7 @@ import androidx.navigation.navArgument
 import androidx.window.core.layout.WindowSizeClass
 import kotlinx.coroutines.launch
 import io.github.hddq.restoid.data.NotificationRepository
+import io.github.hddq.restoid.data.RcloneConfigurator
 import io.github.hddq.restoid.ui.components.AppSortMenuButton
 import io.github.hddq.restoid.ui.components.RestoreAppFilterMenuButton
 import io.github.hddq.restoid.ui.components.ChangelogDialog
@@ -157,10 +160,14 @@ import io.github.hddq.restoid.ui.shell.ShellViewModel
 import io.github.hddq.restoid.ui.screens.OperationProgressScreen
 import io.github.hddq.restoid.ui.screens.RestoreScreen
 import io.github.hddq.restoid.ui.screens.SettingsScreen
+import io.github.hddq.restoid.ui.screens.settings.RcloneConfigEditorScreen
+import io.github.hddq.restoid.ui.screens.settings.RcloneRemoteWizardScreen
+import io.github.hddq.restoid.ui.screens.settings.RcloneRemotesScreen
 import io.github.hddq.restoid.ui.screens.settings.RepositoryFormScreen
 import io.github.hddq.restoid.ui.screens.SnapshotDetailsScreen
 import io.github.hddq.restoid.ui.shared.taskConfigRoutes
 import io.github.hddq.restoid.ui.screens.WelcomeScreen
+import io.github.hddq.restoid.ui.settings.RcloneWizardViewModel
 import io.github.hddq.restoid.ui.settings.SettingsViewModel
 import io.github.hddq.restoid.ui.theme.RestoidTheme
 import io.github.hddq.restoid.updater.AppUpdateManager
@@ -179,6 +186,13 @@ class MainActivity : FragmentActivity() {
         const val STATE_OPEN_APP_UPDATE = "state_open_app_update"
         const val APP_UNLOCK_BACKGROUND_TIMEOUT_MS = 60_000L
     }
+
+    // The repository form and its rclone screens are opened from either Welcome or the top-level Settings tab,
+    // never both. Resolve the owner by route; previousBackStackEntry is relative to the current top
+    // (e.g. a notification screen during predictive back), not to the asking entry.
+    private fun NavController.settingsViewModelOwner(): NavBackStackEntry =
+        runCatching { getBackStackEntry(TOP_LEVEL_ROUTE) }
+            .getOrElse { getBackStackEntry(Screen.Welcome.route) }
 
     private var isAppUnlocked by mutableStateOf(false)
     private var isContentInitialized = false
@@ -1300,13 +1314,7 @@ class MainActivity : FragmentActivity() {
                                 }
                             }
                             composable(Screen.RepositoryForm.route) { backStackEntry ->
-                                // The form is opened from either Welcome or the top-level Settings tab, never both.
-                                // Resolve the owner by route; previousBackStackEntry is relative to the current top
-                                // (e.g. a notification screen during predictive back), not to this entry.
-                                val parentEntry = remember(backStackEntry) {
-                                    runCatching { navController.getBackStackEntry(TOP_LEVEL_ROUTE) }
-                                        .getOrElse { navController.getBackStackEntry(Screen.Welcome.route) }
-                                }
+                                val parentEntry = remember(backStackEntry) { navController.settingsViewModelOwner() }
                                 val vm: SettingsViewModel = viewModel(
                                     viewModelStoreOwner = parentEntry,
                                     factory = app.settingsViewModelFactory()
@@ -1332,6 +1340,122 @@ class MainActivity : FragmentActivity() {
                                         onNavigateBack = {
                                             if (navController.currentDestination?.route == Screen.RepositoryForm.route) {
                                                 navController.navigateUp()
+                                            }
+                                        },
+                                        onOpenRcloneRemotes = {
+                                            navController.navigate(Screen.RcloneRemotes.route) { launchSingleTop = true }
+                                        },
+                                        onNewRcloneRemote = {
+                                            navController.navigate(rcloneWizardRoute(remote = null, selectInForm = true)) {
+                                                launchSingleTop = true
+                                            }
+                                        }
+                                    )
+                                }
+                            }
+                            composable(Screen.RcloneRemotes.route) { backStackEntry ->
+                                val parentEntry = remember(backStackEntry) { navController.settingsViewModelOwner() }
+                                val vm: SettingsViewModel = viewModel(
+                                    viewModelStoreOwner = parentEntry,
+                                    factory = app.settingsViewModelFactory()
+                                )
+                                DestinationScaffold(
+                                    titleRes = R.string.rclone_remotes_title,
+                                    isTopLevel = false,
+                                    isExiting = transition.targetState == EnterExitState.PostExit,
+                                    onBack = { this@MainActivity.onBackPressedDispatcher.onBackPressed() },
+                                    floatingActionButton = {
+                                        ExtendedFloatingActionButton(
+                                            onClick = {
+                                                navController.navigate(rcloneWizardRoute(remote = null, selectInForm = false)) {
+                                                    launchSingleTop = true
+                                                }
+                                            },
+                                            icon = { Icon(Icons.Outlined.Add, contentDescription = null) },
+                                            text = { Text(stringResource(R.string.rclone_remote_add)) }
+                                        )
+                                    }
+                                ) { contentPadding ->
+                                    RcloneRemotesScreen(
+                                        viewModel = vm,
+                                        onEditRemote = { remote ->
+                                            navController.navigate(rcloneWizardRoute(remote = remote, selectInForm = false)) {
+                                                launchSingleTop = true
+                                            }
+                                        },
+                                        onEditConfigFile = {
+                                            navController.navigate(Screen.RcloneConfigEditor.route) { launchSingleTop = true }
+                                        },
+                                        contentPadding = contentPadding
+                                    )
+                                }
+                            }
+                            composable(Screen.RcloneConfigEditor.route) { backStackEntry ->
+                                val parentEntry = remember(backStackEntry) { navController.settingsViewModelOwner() }
+                                val vm: SettingsViewModel = viewModel(
+                                    viewModelStoreOwner = parentEntry,
+                                    factory = app.settingsViewModelFactory()
+                                )
+                                DestinationScaffold(
+                                    titleRes = R.string.rclone_config_edit,
+                                    titleOverride = "rclone.conf",
+                                    isTopLevel = false,
+                                    isExiting = transition.targetState == EnterExitState.PostExit,
+                                    onBack = { this@MainActivity.onBackPressedDispatcher.onBackPressed() }
+                                ) {
+                                    RcloneConfigEditorScreen(
+                                        viewModel = vm,
+                                        onNavigateBack = {
+                                            if (navController.currentBackStackEntry?.id == backStackEntry.id) {
+                                                navController.popBackStack()
+                                            }
+                                        }
+                                    )
+                                }
+                            }
+                            composable(
+                                route = "${Screen.RcloneRemoteWizard.route}?remote={remote}&select={select}",
+                                arguments = listOf(
+                                    navArgument("remote") { type = NavType.StringType; nullable = true; defaultValue = null },
+                                    navArgument("select") { type = NavType.BoolType; defaultValue = false }
+                                )
+                            ) { backStackEntry ->
+                                val remote = backStackEntry.arguments?.getString("remote")
+                                val selectInForm = backStackEntry.arguments?.getBoolean("select") == true
+                                val parentEntry = remember(backStackEntry) { navController.settingsViewModelOwner() }
+                                val settingsVm: SettingsViewModel = viewModel(
+                                    viewModelStoreOwner = parentEntry,
+                                    factory = app.settingsViewModelFactory()
+                                )
+                                val wizardVm: RcloneWizardViewModel = viewModel(
+                                    factory = viewModelFactory {
+                                        initializer {
+                                            RcloneWizardViewModel(
+                                                configurator = RcloneConfigurator(
+                                                    app.resticBinaryManager,
+                                                    app.repositoriesRepository.getRcloneConfigFile()
+                                                ),
+                                                existingRemote = remote,
+                                                takenNames = settingsVm.rcloneRemotes.value.toSet()
+                                            )
+                                        }
+                                    }
+                                )
+                                // rclone writes rclone.conf even for an abandoned wizard, so always re-read it.
+                                DisposableEffect(backStackEntry) { onDispose { settingsVm.refreshRcloneState() } }
+                                DestinationScaffold(
+                                    titleRes = R.string.rclone_remote_new,
+                                    titleOverride = remote,
+                                    isTopLevel = false,
+                                    isExiting = transition.targetState == EnterExitState.PostExit,
+                                    onBack = { this@MainActivity.onBackPressedDispatcher.onBackPressed() }
+                                ) {
+                                    RcloneRemoteWizardScreen(
+                                        viewModel = wizardVm,
+                                        onFinished = { name ->
+                                            if (selectInForm) settingsVm.onNewRepoRcloneRemoteSelected(name)
+                                            if (navController.currentBackStackEntry?.id == backStackEntry.id) {
+                                                navController.popBackStack()
                                             }
                                         }
                                     )
@@ -1799,6 +1923,9 @@ internal fun DestinationScaffold(
         }
     }
 }
+
+private fun rcloneWizardRoute(remote: String?, selectInForm: Boolean): String =
+    "${Screen.RcloneRemoteWizard.route}?select=$selectInForm" + remote?.let { "&remote=${Uri.encode(it)}" }.orEmpty()
 
 private fun Modifier.blockPointerInput(blocked: Boolean): Modifier =
     pointerInput(blocked) {

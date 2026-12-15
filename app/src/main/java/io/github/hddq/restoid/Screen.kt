@@ -14,4 +14,7 @@ sealed class Screen(val route: String, val titleRes: Int) {
     object OperationLogs : Screen("operation_logs", R.string.screen_operation_logs)
     object Shell : Screen("shell", R.string.screen_shell)
     object RepositoryForm : Screen("repository_form", R.string.dialog_add_repository_title)
+    object RcloneRemotes : Screen("rclone_remotes", R.string.rclone_remotes_title)
+    object RcloneRemoteWizard : Screen("rclone_remote_wizard", R.string.rclone_remote_new)
+    object RcloneConfigEditor : Screen("rclone_config_editor", R.string.rclone_config_edit)
 }
