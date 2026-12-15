@@ -67,9 +67,26 @@ internal class StandaloneAppUpdateManager(
     }
 
     override fun checkForUpdates(manual: Boolean) {
-        if (!manual && !isAutoCheckDue()) return
-
         val current = _state.value
+        if (!manual && !isAutoCheckDue()) {
+            val pendingUpdate = when (current) {
+                is UpdateCheckState.UpdateAvailable -> current.update
+                is UpdateCheckState.ReadyToInstall ->
+                    current.update.takeIf { File(current.apkFilePath).exists() }
+                else -> null
+            }
+            if (_autoCheckEnabled.value &&
+                pendingUpdate != null &&
+                (!pendingUpdate.isPrerelease || _includePrereleases.value)
+            ) {
+                val dismissedTag = preferencesRepository.loadDismissedUpdateTag()
+                if (dismissedTag != pendingUpdate.tagName) {
+                    _showDialog.value = true
+                }
+            }
+            return
+        }
+
         if (isActiveDownloadOrInstall(current)) {
             if (manual) _showDialog.value = true
             return
@@ -121,6 +138,7 @@ internal class StandaloneAppUpdateManager(
 
     override suspend fun checkForUpdatesInBackgroundIfDue() {
         if (!isAutoCheckDue()) return
+        if (!canPostUpdateNotification()) return
         if (isActiveDownloadOrInstall(_state.value)) return
 
         val result = withTimeoutOrNull(BACKGROUND_CHECK_TIMEOUT_MS) {
@@ -346,7 +364,7 @@ internal class StandaloneAppUpdateManager(
         notificationManager.createNotificationChannel(channel)
     }
 
-    private fun showUpdateAvailableNotification(update: UpdateInfo): Boolean {
+    private fun canPostUpdateNotification(): Boolean {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
             ActivityCompat.checkSelfPermission(
                 context,
@@ -355,6 +373,16 @@ internal class StandaloneAppUpdateManager(
         ) {
             return false
         }
+        val notificationManagerCompat = NotificationManagerCompat.from(context)
+        if (!notificationManagerCompat.areNotificationsEnabled()) return false
+        val notificationManager =
+            context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        val channel = notificationManager.getNotificationChannel(UPDATE_CHANNEL_ID)
+        return channel == null || channel.importance != NotificationManager.IMPORTANCE_NONE
+    }
+
+    private fun showUpdateAvailableNotification(update: UpdateInfo): Boolean {
+        if (!canPostUpdateNotification()) return false
 
         val intent = Intent(context, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
@@ -381,7 +409,7 @@ internal class StandaloneAppUpdateManager(
     }
 
     private companion object {
-        const val AUTO_CHECK_INTERVAL_MS = 24L * 60L * 60L * 1000L
+        const val AUTO_CHECK_INTERVAL_MS = 12L * 60L * 60L * 1000L
         const val BACKGROUND_CHECK_TIMEOUT_MS = 12_000L
         const val UPDATES_CACHE_DIR = "updates"
         const val APK_MIME_TYPE = "application/vnd.android.package-archive"
