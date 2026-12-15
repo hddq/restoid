@@ -159,8 +159,9 @@ class BackupOperationRunner(
             )
             throwIfCancelled()
 
+            val stagingBaseDir = File(context.noBackupFilesDir, "staging").apply { mkdirs() }
             val backupWarnings = mutableListOf<String>()
-            deviceDataStagingDirs = request.deviceData.enabledTypes().map { File(context.cacheDir, it.relativeStagingPath) }
+            deviceDataStagingDirs = request.deviceData.enabledTypes().map { File(stagingBaseDir, it.relativeStagingPath) }
             val (pathsToBackup, excludePatterns, metadata) = prepareBackupData(
                 selectedApps,
                 request.backupTypes,
@@ -169,10 +170,11 @@ class BackupOperationRunner(
                 request.customDirectories,
                 request.excludedCustomDirectories,
                 request.deviceData,
+                stagingBaseDir,
                 shouldStop,
                 backupWarnings
             )
-            restoidMetadataFile = File(context.cacheDir, "restoid.json")
+            restoidMetadataFile = File(stagingBaseDir, "restoid.json")
             val json = Json { prettyPrint = true }
             restoidMetadataFile.writeText(json.encodeToString(metadata))
             pathsToBackup.add(0, restoidMetadataFile.absolutePath)
@@ -213,7 +215,7 @@ class BackupOperationRunner(
             val needsMediaRwStaging = !Shell.getShell().isRoot && pathsToBackup.any { mediaRwRegex.matches(it) }
             val needsApkStaging = apkSourceToRelativePath.isNotEmpty()
             val effectivePathsToBackup = if (needsMediaRwStaging || needsApkStaging) {
-                val root = File(context.cacheDir, ApkSnapshotPaths.STAGING_DIR_NAME)
+                val root = File(stagingBaseDir, ApkSnapshotPaths.STAGING_DIR_NAME)
                 Shell.cmd("rm -rf ${shellQuote(root.absolutePath)}").exec()
                 root.mkdirs()
                 stagingRoot = root
@@ -258,7 +260,7 @@ class BackupOperationRunner(
                 pathsToBackup.distinct()
             }
 
-            fileList = File.createTempFile("restic-files-", ".raw", context.cacheDir)
+            fileList = File.createTempFile("restic-files-", ".raw", stagingBaseDir)
             fileList.writeText(
                 effectivePathsToBackup.distinct().joinToString(separator = "\u0000", postfix = "\u0000")
             )
@@ -484,6 +486,7 @@ class BackupOperationRunner(
         customDirectories: List<String>,
         excludedCustomDirectories: List<String>,
         deviceData: DeviceDataBackupSelection,
+        stagingBaseDir: File,
         shouldStop: () -> Boolean,
         warnings: MutableList<String> = mutableListOf()
     ): Triple<MutableList<String>, List<String>, RestoidMetadata> {
@@ -620,7 +623,7 @@ class BackupOperationRunner(
         var deviceDataMetadata: DeviceDataMetadata? = null
         for (type in deviceData.enabledTypes()) {
             throwIfCancelled()
-            val outputDir = File(context.cacheDir, type.relativeStagingPath)
+            val outputDir = File(stagingBaseDir, type.relativeStagingPath)
             val current = deviceDataMetadata ?: DeviceDataMetadata()
             deviceDataMetadata = when (type) {
                 DeviceDataType.CONTACTS -> contactsBackupRepository.exportContacts(

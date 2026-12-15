@@ -171,7 +171,8 @@ class RestoreOperationRunner(
             val password = repositoriesRepository.getRepositoryPassword(request.repositoryKey)
                 ?: throw IllegalStateException(context.getString(R.string.restore_error_password_not_found))
 
-            tempRestoreDir = File(context.cacheDir, "restic-restore-${System.currentTimeMillis()}").also { it.mkdirs() }
+            val stagingBaseDir = File(context.noBackupFilesDir, "staging").apply { mkdirs() }
+            tempRestoreDir = File(stagingBaseDir, "restic-restore-${System.currentTimeMillis()}").also { it.mkdirs() }
 
             val isRoot = Shell.getShell().isRoot
             val customTargetPaths = request.selectedCustomDirectories.associateWith { path ->
@@ -242,7 +243,7 @@ class RestoreOperationRunner(
             if (pathsToRestore.isNotEmpty()) {
                 val commandEnvironment = linkedMapOf(
                     "HOME" to context.filesDir.absolutePath,
-                    "TMPDIR" to context.cacheDir.absolutePath
+                    "TMPDIR" to stagingBaseDir.absolutePath
                 ).apply {
                     putAll(repositoriesRepository.getExecutionEnvironmentVariables(request.repositoryKey))
                 }
