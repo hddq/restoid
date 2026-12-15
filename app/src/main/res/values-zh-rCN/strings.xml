@@ -553,6 +553,7 @@
     <string name="open_source_licenses">开源许可证</string>
     <string name="translate">翻译</string>
     <string name="issues_and_feedback">问题与反馈</string>
+    <string name="donate">Donate</string>
     <string name="notifications_enabled">通知已启用</string>
     <string name="battery_optimization_description">禁用此选项以提高冗长后台操作的可靠性。</string>
     <string name="require_app_unlock_on_start">启动时要求应用解锁</string>
@@ -1063,8 +1064,11 @@
     <string name="home_no_matching_snapshots_title">没有符合所选标签的快照</string>
     <string name="action_clear_filters">清除筛选条件</string>
     <string name="changelog_dialog_title">v%1$s 版本更新内容</string>
+    <string name="changelog_section_highlights">Highlights</string>
+    <string name="changelog_section_full">Full changelog</string>
     <string name="action_got_it">知道了</string>
     <string name="action_full_changelog">Full changelog</string>
+    <string name="action_view_on_github">View on GitHub</string>
     <!-- App Updates (standalone flavor) -->
     <string name="updates_section_title">Updates</string>
     <string name="updates_check_now">Check for updates</string>

@@ -583,6 +583,7 @@
     <string name="open_source_licenses">Open-Source-Lizenzen</string>
     <string name="translate">Übersetzen</string>
     <string name="issues_and_feedback">Issues &amp; feedback</string>
+    <string name="donate">Donate</string>
     <string name="notifications_enabled">Benachrichtigungen aktiviert</string>
     <string name="battery_optimization_description">Deaktiviere dies, um die Zuverlässigkeit langer Hintergrundprozesse zu verbessern.</string>
     <string name="require_app_unlock_on_start">App-Entsperrung beim Start anfordern</string>
@@ -1105,8 +1106,11 @@
     <string name="home_no_matching_snapshots_title">No snapshots match the selected tags</string>
     <string name="action_clear_filters">Clear filters</string>
     <string name="changelog_dialog_title">What\'s new in v%1$s</string>
+    <string name="changelog_section_highlights">Highlights</string>
+    <string name="changelog_section_full">Full changelog</string>
     <string name="action_got_it">Got it</string>
     <string name="action_full_changelog">Full changelog</string>
+    <string name="action_view_on_github">View on GitHub</string>
     <!-- App Updates (standalone flavor) -->
     <string name="updates_section_title">Updates</string>
     <string name="updates_check_now">Check for updates</string>

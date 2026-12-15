@@ -643,6 +643,7 @@
     <string name="open_source_licenses">Licencje Open Source</string>
     <string name="translate">Tłumaczenie</string>
     <string name="issues_and_feedback">Problemy &amp; opinie</string>
+    <string name="donate">Wspomóż</string>
     <string name="notifications_enabled">Powiadomienia włączone</string>
     <string name="battery_optimization_description">Wyłącz to, żeby polepszyć niezawodność długich operacji w tle.</string>
     <string name="require_app_unlock_on_start">Wymagaj odblokowania aplikacji przy starcie</string>
@@ -1189,8 +1190,11 @@
     <string name="home_no_matching_snapshots_title">Brak migawek pasujących do wybranych etykiet</string>
     <string name="action_clear_filters">Wyczyść filtry</string>
     <string name="changelog_dialog_title">Co nowego w v%1$s</string>
+    <string name="changelog_section_highlights">Najważniejsze zmiany</string>
+    <string name="changelog_section_full">Pełna lista zmian</string>
     <string name="action_got_it">Rozumiem</string>
     <string name="action_full_changelog">Pełna lista zmian</string>
+    <string name="action_view_on_github">Wyświetl na GitHub</string>
     <!-- App Updates (standalone flavor) -->
     <string name="updates_section_title">Aktualizacje</string>
     <string name="updates_check_now">Sprawdź aktualizacje</string>
