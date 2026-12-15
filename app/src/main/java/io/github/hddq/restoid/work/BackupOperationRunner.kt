@@ -1022,7 +1022,8 @@ internal suspend fun resolveBackupTargetApps(
 internal fun removeStagingDir(dir: File): Boolean {
     val path = shellQuote(dir.absolutePath)
     val result = Shell.cmd(
-        "if [ -e $path ] || [ -L $path ]; then chmod -R u+rwX $path 2>/dev/null; rm -rf $path; fi"
+        "if [ -d $path ] && [ ! -L $path ]; then find $path -type d -exec chmod u+rwx '{}' '+' 2>/dev/null; fi; " +
+            "if [ -e $path ] || [ -L $path ]; then rm -rf $path; fi"
     ).exec()
     val removed = result.isSuccess && !dir.exists()
     if (!removed) {
