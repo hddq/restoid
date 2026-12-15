@@ -65,6 +65,8 @@ internal fun parseChangelogItems(rawChangelog: String): List<String> =
         .filter { it.isNotEmpty() }
         .toList()
 
+private val MARKDOWN_HEADING_REGEX = Regex("""^#{1,6}\s+(.+)$""")
+
 internal fun parseFullChangelogSections(rawFullChangelog: String): List<ChangelogSection> {
     if (rawFullChangelog.isBlank()) return emptyList()
     val sections = mutableListOf<ChangelogSection>()
@@ -84,9 +86,10 @@ internal fun parseFullChangelogSections(rawFullChangelog: String): List<Changelo
         .lineSequence()
         .forEach { rawLine ->
             val trimmed = rawLine.trim()
-            if (trimmed.isEmpty()) return@forEach
-            if (trimmed.startsWith("#")) {
-                val heading = trimmed.trimStart('#').trim()
+            if (trimmed.isEmpty() || trimmed == "---") return@forEach
+            val headingMatch = MARKDOWN_HEADING_REGEX.matchEntire(trimmed)
+            if (headingMatch != null) {
+                val heading = headingMatch.groupValues[1].trim()
                 if (heading.isNotEmpty()) {
                     flush()
                     currentHeading = heading
@@ -120,13 +123,32 @@ internal fun buildChangelogInlineText(
         color = codeColor,
         background = codeBackground
     )
+
+    fun AnnotatedString.Builder.appendWithInlineCode(segment: String) {
+        var i = 0
+        while (i < segment.length) {
+            if (segment[i] == '`') {
+                val end = segment.indexOf('`', i + 1)
+                if (end > i + 1) {
+                    withStyle(codeStyle) {
+                        append(segment.substring(i + 1, end))
+                    }
+                    i = end + 1
+                    continue
+                }
+            }
+            append(segment[i])
+            i++
+        }
+    }
+
     var index = 0
     while (index < text.length) {
         if (text.startsWith("**", index)) {
             val end = text.indexOf("**", index + 2)
             if (end > index + 2) {
                 withStyle(boldStyle) {
-                    append(text.substring(index + 2, end))
+                    appendWithInlineCode(text.substring(index + 2, end))
                 }
                 index = end + 2
                 continue

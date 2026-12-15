@@ -193,7 +193,8 @@ internal object GitHubReleaseClient {
         } else {
             lines.takeWhile { line ->
                 val trimmed = line.trim()
-                !trimmed.startsWith("<details", ignoreCase = true) &&
+                !trimmed.equals("## Full Changelog", ignoreCase = true) &&
+                    !trimmed.startsWith("<details", ignoreCase = true) &&
                     !trimmed.startsWith("### Which APK", ignoreCase = true) &&
                     trimmed != "---"
             }
@@ -214,8 +215,11 @@ internal object GitHubReleaseClient {
                 val trimmed = line.trim()
                 !trimmed.startsWith("## ") &&
                     !trimmed.startsWith("<details", ignoreCase = true) &&
-                    !trimmed.startsWith("### Which APK", ignoreCase = true) &&
-                    trimmed != "---"
+                    !trimmed.startsWith("### Which APK", ignoreCase = true)
+            }
+            .dropLastWhile { line ->
+                val trimmed = line.trim()
+                trimmed.isEmpty() || trimmed == "---"
             }
             .joinToString("\n")
             .trim()

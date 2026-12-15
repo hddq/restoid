@@ -72,6 +72,18 @@ class ChangelogDialogTest {
     }
 
     @Test
+    fun parseFullChangelogSections_preservesHashPrefixedItemText() {
+        val raw = """
+            - Existing change
+            #123 fixes restore
+        """.trimIndent()
+        assertEquals(
+            listOf(ChangelogSection(heading = null, items = listOf("Existing change", "#123 fixes restore"))),
+            parseFullChangelogSections(raw)
+        )
+    }
+
+    @Test
     fun buildChangelogInlineText_formatsBoldAndCodeSpans() {
         val formatted = buildChangelogInlineText(
             text = "**Shell** – Run `restic` with `--parent`",
@@ -85,5 +97,22 @@ class ChangelogDialogTest {
         assertEquals(FontWeight.SemiBold, formatted.spanStyles[0].item.fontWeight)
         assertEquals(FontFamily.Monospace, formatted.spanStyles[1].item.fontFamily)
         assertEquals(FontFamily.Monospace, formatted.spanStyles[2].item.fontFamily)
+    }
+
+    @Test
+    fun buildChangelogInlineText_formatsCodeInsideBold() {
+        val formatted = buildChangelogInlineText(
+            text = "**Run `restic` now**",
+            boldColor = Color.Black,
+            codeColor = Color.DarkGray,
+            codeBackground = Color.LightGray
+        )
+
+        assertEquals("Run restic now", formatted.text)
+        assertEquals(2, formatted.spanStyles.size)
+        assertEquals(FontWeight.SemiBold, formatted.spanStyles[0].item.fontWeight)
+        assertEquals(FontFamily.Monospace, formatted.spanStyles[1].item.fontFamily)
+        assertEquals(4, formatted.spanStyles[1].start)
+        assertEquals(10, formatted.spanStyles[1].end)
     }
 }
