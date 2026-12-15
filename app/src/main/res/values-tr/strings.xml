@@ -584,6 +584,7 @@
     <string name="open_source_licenses">Açık Kaynak Lisansları</string>
     <string name="translate">Çevir</string>
     <string name="issues_and_feedback">Issues &amp; feedback</string>
+    <string name="donate">Donate</string>
     <string name="notifications_enabled">Bildirimler etkin</string>
     <string name="battery_optimization_description">Uzun arka plan işlemlerinin güvenilirliğini artırmak için bunu devre dışı bırakın.</string>
     <string name="require_app_unlock_on_start">Başlangıçta uygulama kilidi gerektir</string>
@@ -1106,8 +1107,11 @@
     <string name="home_no_matching_snapshots_title">No snapshots match the selected tags</string>
     <string name="action_clear_filters">Clear filters</string>
     <string name="changelog_dialog_title">What\'s new in v%1$s</string>
+    <string name="changelog_section_highlights">Highlights</string>
+    <string name="changelog_section_full">Full changelog</string>
     <string name="action_got_it">Got it</string>
     <string name="action_full_changelog">Full changelog</string>
+    <string name="action_view_on_github">View on GitHub</string>
     <!-- App Updates (standalone flavor) -->
     <string name="updates_section_title">Updates</string>
     <string name="updates_check_now">Check for updates</string>

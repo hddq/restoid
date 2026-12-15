@@ -554,6 +554,7 @@
     <string name="open_source_licenses">오픈소스 라이선스</string>
     <string name="translate">번역</string>
     <string name="issues_and_feedback">Issues &amp; feedback</string>
+    <string name="donate">Donate</string>
     <string name="notifications_enabled">알림 켜짐</string>
     <string name="battery_optimization_description">오래 걸리는 백그라운드 작업의 안정성을 높이려면 이 기능을 끄세요.</string>
     <string name="require_app_unlock_on_start">시작 시 앱 잠금 해제 필요</string>
@@ -1064,8 +1065,11 @@
     <string name="home_no_matching_snapshots_title">No snapshots match the selected tags</string>
     <string name="action_clear_filters">Clear filters</string>
     <string name="changelog_dialog_title">What\'s new in v%1$s</string>
+    <string name="changelog_section_highlights">Highlights</string>
+    <string name="changelog_section_full">Full changelog</string>
     <string name="action_got_it">Got it</string>
     <string name="action_full_changelog">Full changelog</string>
+    <string name="action_view_on_github">View on GitHub</string>
     <!-- App Updates (standalone flavor) -->
     <string name="updates_section_title">Updates</string>
     <string name="updates_check_now">Check for updates</string>
