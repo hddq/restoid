@@ -141,20 +141,27 @@ class SettingsViewModel(
     private val _changePasswordState = MutableStateFlow(ChangePasswordState.Idle)
     val changePasswordState = _changePasswordState.asStateFlow()
 
-    private val _rcloneRemotes = MutableStateFlow<List<String>>(repositoriesRepository.getRcloneRemotes())
+    private val _rcloneRemotes = MutableStateFlow<List<String>>(emptyList())
     val rcloneRemotes = _rcloneRemotes.asStateFlow()
 
-    private val _rcloneRemoteTypes = MutableStateFlow(readRcloneRemoteTypes(_rcloneRemotes.value))
+    private val _rcloneRemoteTypes = MutableStateFlow<Map<String, String>>(emptyMap())
     val rcloneRemoteTypes = _rcloneRemoteTypes.asStateFlow()
 
     private val rcloneConfigurator = RcloneConfigurator(resticBinaryManager, repositoriesRepository.getRcloneConfigFile())
 
-    private val _hasRcloneConfig = MutableStateFlow<Boolean>(repositoriesRepository.hasRcloneConfig())
+    private val _hasRcloneConfig = MutableStateFlow(false)
     val hasRcloneConfig = _hasRcloneConfig.asStateFlow()
 
     fun refreshRcloneState() {
-        _rcloneRemotes.value = repositoriesRepository.getRcloneRemotes()
-        _rcloneRemoteTypes.value = readRcloneRemoteTypes(_rcloneRemotes.value)
+        viewModelScope.launch(Dispatchers.IO) {
+            refreshRcloneStateSync()
+        }
+    }
+
+    private fun refreshRcloneStateSync() {
+        val remotes = repositoriesRepository.getRcloneRemotes()
+        _rcloneRemotes.value = remotes
+        _rcloneRemoteTypes.value = readRcloneRemoteTypes(remotes)
         _hasRcloneConfig.value = repositoriesRepository.hasRcloneConfig()
     }
 
@@ -169,18 +176,20 @@ class SettingsViewModel(
         }
     }
 
-    fun getRcloneConfigContent(): String? = repositoriesRepository.getRcloneConfigContent()
-
-    fun saveRcloneConfig(content: String): Result<Unit> {
-        val result = repositoriesRepository.saveRcloneConfig(content)
-        refreshRcloneState()
-        return result
+    suspend fun getRcloneConfigContent(): String? = withContext(Dispatchers.IO) {
+        repositoriesRepository.getRcloneConfigContent()
     }
 
-    fun deleteRcloneConfig(): Boolean {
+    suspend fun saveRcloneConfig(content: String): Result<Unit> = withContext(Dispatchers.IO) {
+        val result = repositoriesRepository.saveRcloneConfig(content)
+        refreshRcloneStateSync()
+        result
+    }
+
+    suspend fun deleteRcloneConfig(): Boolean = withContext(Dispatchers.IO) {
         val result = repositoriesRepository.deleteRcloneConfig()
-        refreshRcloneState()
-        return result
+        refreshRcloneStateSync()
+        result
     }
 
     private val _requireAppUnlock = MutableStateFlow(preferencesRepository.loadRequireAppUnlock())
@@ -208,6 +217,7 @@ class SettingsViewModel(
     private var pendingInitializeInput: AddRepositoryInput? = null
 
     init {
+        refreshRcloneState()
         viewModelScope.launch {
             refreshSystemState()
         }

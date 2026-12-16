@@ -3,6 +3,7 @@ package io.github.hddq.restoid.data
 import android.content.Context
 import android.os.Build
 import android.os.Environment
+import android.os.Looper
 import android.util.Log
 import androidx.annotation.StringRes
 import com.topjohnwu.superuser.Shell
@@ -1722,7 +1723,7 @@ class RepositoriesRepository(
     fun getRcloneConfigContent(): String? {
         val file = getRcloneConfigFile()
         if (!file.exists()) return null
-        if (!file.canRead()) {
+        if (!file.canRead() && Looper.myLooper() != Looper.getMainLooper()) {
             chownRcloneConfigToApp(context.filesDir)
         }
         return runCatching { file.readText() }
@@ -1735,7 +1736,7 @@ class RepositoriesRepository(
             val file = getRcloneConfigFile()
             file.parentFile?.mkdirs()
             if (file.exists() && !file.canRead()) {
-                chownRcloneConfigToApp(context.filesDir)
+                throw java.io.IOException("rclone.conf is not readable")
             }
             val atomicFile = android.util.AtomicFile(file)
             val out = atomicFile.startWrite()

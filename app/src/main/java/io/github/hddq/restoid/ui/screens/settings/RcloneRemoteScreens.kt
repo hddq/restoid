@@ -552,10 +552,21 @@ fun RcloneConfigEditorScreen(
     val scope = rememberCoroutineScope()
     val appBarActions = LocalAppBarActions.current
     val hasConfig by viewModel.hasRcloneConfig.collectAsStateWithLifecycle()
-    val savedText = remember { viewModel.getRcloneConfigContent().orEmpty() }
-    var configText by rememberSaveable { mutableStateOf(savedText) }
+    var savedText by remember { mutableStateOf<String?>(null) }
+    var configText by rememberSaveable { mutableStateOf("") }
+    var hasLoadedInitialText by rememberSaveable { mutableStateOf(false) }
     var showDeleteDialog by rememberSaveable { mutableStateOf(false) }
     var isImporting by remember { mutableStateOf(false) }
+    var isSaving by remember { mutableStateOf(false) }
+
+    LaunchedEffect(Unit) {
+        val loaded = viewModel.getRcloneConfigContent().orEmpty()
+        savedText = loaded
+        if (!hasLoadedInitialText) {
+            configText = loaded
+            hasLoadedInitialText = true
+        }
+    }
 
     val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
@@ -623,14 +634,19 @@ fun RcloneConfigEditorScreen(
         ) {
             Button(
                 onClick = {
-                    if (viewModel.saveRcloneConfig(configText.trim()).isSuccess) {
-                        Toast.makeText(context, R.string.rclone_config_saved_success, Toast.LENGTH_SHORT).show()
-                        onNavigateBack()
-                    } else {
-                        Toast.makeText(context, R.string.rclone_config_saved_error, Toast.LENGTH_SHORT).show()
+                    isSaving = true
+                    scope.launch {
+                        val result = viewModel.saveRcloneConfig(configText.trim())
+                        isSaving = false
+                        if (result.isSuccess) {
+                            Toast.makeText(context, R.string.rclone_config_saved_success, Toast.LENGTH_SHORT).show()
+                            onNavigateBack()
+                        } else {
+                            Toast.makeText(context, R.string.rclone_config_saved_error, Toast.LENGTH_SHORT).show()
+                        }
                     }
                 },
-                enabled = !isImporting && configText.isNotBlank() && configText != savedText,
+                enabled = !isImporting && !isSaving && savedText != null && configText.isNotBlank() && configText != savedText,
                 shapes = ButtonDefaults.shapesFor(buttonHeight),
                 contentPadding = ButtonDefaults.contentPaddingFor(buttonHeight),
                 modifier = Modifier
@@ -649,9 +665,11 @@ fun RcloneConfigEditorScreen(
                 TextButton(
                     onClick = {
                         showDeleteDialog = false
-                        viewModel.deleteRcloneConfig()
-                        Toast.makeText(context, R.string.rclone_config_deleted, Toast.LENGTH_SHORT).show()
-                        onNavigateBack()
+                        scope.launch {
+                            viewModel.deleteRcloneConfig()
+                            Toast.makeText(context, R.string.rclone_config_deleted, Toast.LENGTH_SHORT).show()
+                            onNavigateBack()
+                        }
                     },
                     colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
                     shapes = ButtonDefaults.shapes()
