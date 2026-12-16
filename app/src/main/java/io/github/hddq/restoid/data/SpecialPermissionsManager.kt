@@ -5,8 +5,10 @@ import android.content.Context
 import android.os.Build
 import com.topjohnwu.superuser.Shell
 import io.github.hddq.restoid.model.AppOpPermission
+import io.github.hddq.restoid.privileged.IPrivilegedBridge
 import io.github.hddq.restoid.model.SpecialAccessMetadata
 import io.github.hddq.restoid.util.shellQuote
+import org.json.JSONObject
 
 /**
  * Pure parsing and merging helpers for Android special app access and accessibility outputs.
@@ -202,7 +204,28 @@ data class DeviceAccessSnapshot(
     val accessibilityServicesByPackage: Map<String, List<String>> = emptyMap()
 )
 
-class SpecialPermissionsManager(private val context: Context) {
+data class CommandResult(val code: Int, val out: List<String>, val err: List<String>) {
+    val isSuccess get() = code == 0
+}
+
+/** Runs a shell command as root, or as shell through Shizuku ([bridgeCommandRunner]). */
+fun interface CommandRunner {
+    fun run(command: String): CommandResult
+}
+
+val rootCommandRunner = CommandRunner { command ->
+    Shell.cmd(command).exec().let { CommandResult(it.code, it.out, it.err) }
+}
+
+fun bridgeCommandRunner(bridge: IPrivilegedBridge) = CommandRunner { command ->
+    val json = JSONObject(bridge.runCommand(command))
+    CommandResult(json.getInt("code"), json.getString("out").lines().filter { it.isNotEmpty() }, json.getString("err").lines().filter { it.isNotEmpty() })
+}
+
+class SpecialPermissionsManager(
+    private val context: Context,
+    private val commandRunner: CommandRunner = rootCommandRunner
+) {
 
     fun captureDeviceAccessSnapshot(
         userId: Int,
@@ -249,7 +272,7 @@ class SpecialPermissionsManager(private val context: Context) {
         userId: Int,
         snapshot: DeviceAccessSnapshot
     ): SpecialAccessMetadata? {
-        val result = Shell.cmd("cmd appops get --user $userId ${shellQuote(packageName)}").exec()
+        val result = commandRunner.run("cmd appops get --user $userId ${shellQuote(packageName)}")
         if (!result.isSuccess) {
             throw IllegalStateException(
                 formatShellFailure("Failed to query AppOps for $packageName (user $userId)", result)
@@ -285,14 +308,14 @@ class SpecialPermissionsManager(private val context: Context) {
         for (appOp in orderedOps) {
             val quotedOp = shellQuote(appOp.op)
             val result = if (appOp.isUidMode) {
-                val uidResult = Shell.cmd("cmd appops set --user $userId --uid $quotedPkg $quotedOp allow").exec()
+                val uidResult = commandRunner.run("cmd appops set --user $userId --uid $quotedPkg $quotedOp allow")
                 if (uidResult.isSuccess) {
                     uidResult
                 } else {
-                    Shell.cmd("cmd appops set --user $userId $quotedPkg $quotedOp allow").exec()
+                    commandRunner.run("cmd appops set --user $userId $quotedPkg $quotedOp allow")
                 }
             } else {
-                Shell.cmd("cmd appops set --user $userId $quotedPkg $quotedOp allow").exec()
+                commandRunner.run("cmd appops set --user $userId $quotedPkg $quotedOp allow")
             }
             if (!result.isSuccess) {
                 val output = (result.err + result.out).joinToString(" ").trim()
@@ -308,7 +331,7 @@ class SpecialPermissionsManager(private val context: Context) {
             failures.add("$mismatched (package mismatch)")
         }
         for (listener in validListeners) {
-            val result = Shell.cmd("cmd notification allow_listener ${shellQuote(listener)} $userId").exec()
+            val result = commandRunner.run("cmd notification allow_listener ${shellQuote(listener)} $userId")
             if (!result.isSuccess) {
                 val output = (result.err + result.out).joinToString(" ").trim()
                 failures.add(if (output.isBlank()) listener else "$listener ($output)")
@@ -316,7 +339,7 @@ class SpecialPermissionsManager(private val context: Context) {
         }
 
         if (specialAccess.notificationPolicyAccess) {
-            val result = Shell.cmd("cmd notification allow_dnd $quotedPkg $userId").exec()
+            val result = commandRunner.run("cmd notification allow_dnd $quotedPkg $userId")
             if (!result.isSuccess) {
                 val output = (result.err + result.out).joinToString(" ").trim()
                 failures.add(if (output.isBlank()) "DND access" else "DND access ($output)")
@@ -324,7 +347,7 @@ class SpecialPermissionsManager(private val context: Context) {
         }
 
         if (specialAccess.ignoringBatteryOptimizations) {
-            val result = Shell.cmd("dumpsys deviceidle whitelist +$quotedPkg").exec()
+            val result = commandRunner.run("dumpsys deviceidle whitelist +$quotedPkg")
             if (!result.isSuccess) {
                 val output = (result.err + result.out).joinToString(" ").trim()
                 failures.add(if (output.isBlank()) "Battery unrestricted" else "Battery unrestricted ($output)")
@@ -339,7 +362,7 @@ class SpecialPermissionsManager(private val context: Context) {
             failures.add("$mismatched (package mismatch)")
         }
         for (adminComponent in validAdmins) {
-            val result = Shell.cmd("dpm set-active-admin --user $userId ${shellQuote(adminComponent)}").exec()
+            val result = commandRunner.run("dpm set-active-admin --user $userId ${shellQuote(adminComponent)}")
             if (!result.isSuccess) {
                 val output = (result.err + result.out).joinToString(" ").trim()
                 failures.add(if (output.isBlank()) adminComponent else "$adminComponent ($output)")
@@ -370,10 +393,10 @@ class SpecialPermissionsManager(private val context: Context) {
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             // Unblock sideloaded accessibility services on Android 13+ when supported by the ROM.
-            Shell.cmd("cmd appops set --user $userId ${shellQuote(packageName)} ACCESS_RESTRICTED_SETTINGS allow").exec()
+            commandRunner.run("cmd appops set --user $userId ${shellQuote(packageName)} ACCESS_RESTRICTED_SETTINGS allow")
         }
 
-        val currentResult = Shell.cmd("settings get --user $userId secure $SETTING_ACCESSIBILITY_SERVICES").exec()
+        val currentResult = commandRunner.run("settings get --user $userId secure $SETTING_ACCESSIBILITY_SERVICES")
         if (!currentResult.isSuccess) {
             val output = (currentResult.err + currentResult.out).joinToString(" ").trim()
             failures.add(if (output.isBlank()) SETTING_ACCESSIBILITY_SERVICES else "$SETTING_ACCESSIBILITY_SERVICES ($output)")
@@ -384,16 +407,16 @@ class SpecialPermissionsManager(private val context: Context) {
         val merged = SpecialPermissionsParser.mergeColonSeparatedComponents(currentRaw, validServices)
         if (merged.isEmpty()) return failures
 
-        val putServicesResult = Shell.cmd(
+        val putServicesResult = commandRunner.run(
             "settings put --user $userId secure $SETTING_ACCESSIBILITY_SERVICES ${shellQuote(merged)}"
-        ).exec()
+        )
         if (!putServicesResult.isSuccess) {
             val output = (putServicesResult.err + putServicesResult.out).joinToString(" ").trim()
             failures.add(if (output.isBlank()) "enabled_accessibility_services" else "enabled_accessibility_services ($output)")
             return failures
         }
 
-        val enableResult = Shell.cmd("settings put --user $userId secure accessibility_enabled 1").exec()
+        val enableResult = commandRunner.run("settings put --user $userId secure accessibility_enabled 1")
         if (!enableResult.isSuccess) {
             val output = (enableResult.err + enableResult.out).joinToString(" ").trim()
             failures.add(if (output.isBlank()) "accessibility_enabled" else "accessibility_enabled ($output)")
@@ -430,7 +453,7 @@ class SpecialPermissionsManager(private val context: Context) {
     }
 
     private fun queryColonSetting(userId: Int, key: String): List<String> {
-        val result = Shell.cmd("settings get --user $userId secure $key").exec()
+        val result = commandRunner.run("settings get --user $userId secure $key")
         if (!result.isSuccess) {
             throw IllegalStateException(
                 formatShellFailure("Failed to query secure setting '$key' for user $userId", result)
@@ -440,7 +463,7 @@ class SpecialPermissionsManager(private val context: Context) {
     }
 
     private fun queryUserDeviceIdleWhitelist(): Set<String> {
-        val result = Shell.cmd("dumpsys deviceidle whitelist").exec()
+        val result = commandRunner.run("dumpsys deviceidle whitelist")
         if (!result.isSuccess) {
             throw IllegalStateException(
                 formatShellFailure("Failed to query battery optimization whitelist", result)
@@ -449,7 +472,7 @@ class SpecialPermissionsManager(private val context: Context) {
         return SpecialPermissionsParser.parseDeviceIdleWhitelist(result.out)
     }
 
-    private fun formatShellFailure(prefix: String, result: Shell.Result): String {
+    private fun formatShellFailure(prefix: String, result: CommandResult): String {
         val output = (result.err + result.out).joinToString(" ").trim()
         return if (output.isBlank()) {
             "$prefix (exit code ${result.code})"

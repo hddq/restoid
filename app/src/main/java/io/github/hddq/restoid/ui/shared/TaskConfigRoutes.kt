@@ -42,7 +42,6 @@ interface TaskConfigEditorOwner {
 /** Registers the `$prefix/<config>` sub-routes shared by the Presets and RunTasks flows. */
 internal fun NavGraphBuilder.taskConfigRoutes(
     prefix: String,
-    requireRootForApps: Boolean,
     navController: NavController,
     homeUiState: () -> HomeUiState,
     onBack: () -> Unit,
@@ -69,8 +68,7 @@ internal fun NavGraphBuilder.taskConfigRoutes(
         name = "backup_config",
         titleRes = R.string.topbar_backup_config,
         actions = { vm, editor ->
-            val hasRoot by vm.hasRoot.collectAsStateWithLifecycle()
-            if ((hasRoot || !requireRootForApps) && !editor.isLoadingApps && editor.apps.isNotEmpty()) {
+            if (!editor.isLoadingApps && editor.apps.isNotEmpty()) {
                 val controller = vm.editorController
                 BackupConfigTopBarActions(
                     filter = editor.appFilter,
@@ -83,35 +81,32 @@ internal fun NavGraphBuilder.taskConfigRoutes(
             }
         }
     ) { vm, editor, _, contentPadding ->
+        val shizukuAccessState by vm.shizukuAccessState.collectAsStateWithLifecycle()
         val hasRoot by vm.hasRoot.collectAsStateWithLifecycle()
-        if (requireRootForApps && !hasRoot) {
-            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Text(stringResource(R.string.root_access_denied))
-            }
-        } else {
-            val controller = vm.editorController
-            BackupConfigScreen(
-                isLoadingApps = editor.isLoadingApps,
-                apps = editor.apps,
-                appBackupTypes = editor.appBackupTypes,
-                backupTypes = editor.backupTypes,
-                onRefreshApps = controller::refreshAppsList,
-                onToggleAllApps = controller::toggleAllApps,
-                onToggleAppSelection = controller::toggleAppSelection,
-                onSetSelectedAppsBackupTypes = controller::setSelectedAppsBackupTypes,
-                onSetAppBackupTypes = controller::setAppBackupTypes,
-                contentPadding = contentPadding,
-                selectAllApps = editor.selectAllApps,
-                onSetSelectAllApps = controller::setSelectAllApps,
-                appExcludedPaths = editor.appExcludedPaths,
-                onAddAppExcludedPath = controller::addAppExcludedPath,
-                onToggleAppExcludedPath = controller::toggleAppExcludedPath,
-                onRemoveAppExcludedPath = controller::removeAppExcludedPath,
-                appFilter = editor.appFilter,
-                onToggleSelectionFilter = controller::toggleAppSelectionFilter,
-                onToggleCustomSettingsOnly = controller::toggleCustomSettingsFilter
-            )
-        }
+        val controller = vm.editorController
+        BackupConfigScreen(
+            isLoadingApps = editor.isLoadingApps,
+            apps = editor.apps,
+            appBackupTypes = editor.appBackupTypes,
+            backupTypes = editor.backupTypes,
+            onRefreshApps = controller::refreshAppsList,
+            onToggleAllApps = controller::toggleAllApps,
+            onToggleAppSelection = controller::toggleAppSelection,
+            onSetSelectedAppsBackupTypes = controller::setSelectedAppsBackupTypes,
+            onSetAppBackupTypes = controller::setAppBackupTypes,
+            contentPadding = contentPadding,
+            selectAllApps = editor.selectAllApps,
+            onSetSelectAllApps = controller::setSelectAllApps,
+            appExcludedPaths = editor.appExcludedPaths,
+            onAddAppExcludedPath = controller::addAppExcludedPath,
+            onToggleAppExcludedPath = controller::toggleAppExcludedPath,
+            onRemoveAppExcludedPath = controller::removeAppExcludedPath,
+            appFilter = editor.appFilter,
+            onToggleSelectionFilter = controller::toggleAppSelectionFilter,
+            onToggleCustomSettingsOnly = controller::toggleCustomSettingsFilter,
+            hasRoot = hasRoot,
+            hasShizuku = shizukuAccessState == ShizukuAccessState.Granted
+        )
     }
 
     configRoute("custom_directories_config", R.string.title_custom_directories) { vm, editor, _, contentPadding ->

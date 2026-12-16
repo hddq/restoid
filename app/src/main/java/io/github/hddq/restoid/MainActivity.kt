@@ -1019,7 +1019,6 @@ class MainActivity : FragmentActivity() {
                                 }
                                 taskConfigRoutes(
                                     prefix = "presets",
-                                    requireRootForApps = false,
                                     navController = navController,
                                     homeUiState = { homeUiState },
                                     onBack = { this@MainActivity.onBackPressedDispatcher.onBackPressed() }
@@ -1146,7 +1145,6 @@ class MainActivity : FragmentActivity() {
                                 }
                                 taskConfigRoutes(
                                     prefix = "run_tasks",
-                                    requireRootForApps = true,
                                     navController = navController,
                                     homeUiState = { homeUiState },
                                     onBack = { this@MainActivity.onBackPressedDispatcher.onBackPressed() }

@@ -2,6 +2,7 @@ package io.github.hddq.restoid.work
 
 import android.content.Context
 import android.os.Build
+import android.os.ParcelFileDescriptor
 import android.os.SystemClock
 import android.util.Log
 import com.topjohnwu.superuser.CallbackList
@@ -10,11 +11,14 @@ import io.github.hddq.restoid.R
 import io.github.hddq.restoid.data.AndroidSettingsBackupRepository
 import io.github.hddq.restoid.data.CalendarBackupRepository
 import io.github.hddq.restoid.data.CallLogsBackupRepository
+import io.github.hddq.restoid.data.CommandRunner
 import io.github.hddq.restoid.data.ContactsBackupRepository
+import io.github.hddq.restoid.data.DefaultPrivilegedBridgeClient
 import io.github.hddq.restoid.data.HealthConnectBackupRepository
 import io.github.hddq.restoid.data.MessagesBackupRepository
 import io.github.hddq.restoid.data.MetadataRepository
 import io.github.hddq.restoid.data.OperationLockManager
+import io.github.hddq.restoid.data.PrivilegedBridgeClient
 import io.github.hddq.restoid.data.RepositoriesRepository
 import io.github.hddq.restoid.data.RepositoryBackendType
 import io.github.hddq.restoid.data.ResticBinaryManager
@@ -23,6 +27,9 @@ import io.github.hddq.restoid.data.SnapshotInfo
 import io.github.hddq.restoid.data.SpecialPermissionsManager
 import io.github.hddq.restoid.data.SsaidManager
 import io.github.hddq.restoid.data.WifiNetworksBackupRepository
+import io.github.hddq.restoid.data.bridgeCommandRunner
+import io.github.hddq.restoid.data.rootCommandRunner
+import io.github.hddq.restoid.privileged.IPrivilegedBridge
 import io.github.hddq.restoid.ui.shared.OperationProgress
 import io.github.hddq.restoid.util.ApkSnapshotPaths
 import io.github.hddq.restoid.util.DeviceUtils
@@ -38,6 +45,7 @@ import io.github.hddq.restoid.util.resticCacheDir
 import io.github.hddq.restoid.util.shellQuote
 import java.io.File
 import java.util.Locale
+import org.json.JSONObject
 
 class RestoreOperationRunner(
     private val context: Context,
@@ -52,7 +60,8 @@ class RestoreOperationRunner(
     private val calendarBackupRepository: CalendarBackupRepository = CalendarBackupRepository(context),
     private val healthConnectBackupRepository: HealthConnectBackupRepository = HealthConnectBackupRepository(context),
     private val androidSettingsBackupRepository: AndroidSettingsBackupRepository = AndroidSettingsBackupRepository(context),
-    private val wifiNetworksBackupRepository: WifiNetworksBackupRepository = WifiNetworksBackupRepository(context)
+    private val wifiNetworksBackupRepository: WifiNetworksBackupRepository = WifiNetworksBackupRepository(context),
+    private val privilegedBridgeClient: PrivilegedBridgeClient = DefaultPrivilegedBridgeClient(context)
 ) {
 
     suspend fun run(
@@ -60,6 +69,29 @@ class RestoreOperationRunner(
         onProgress: (OperationProgress) -> Unit,
         shouldStop: () -> Boolean = { false }
     ): OperationRunResult {
+        if (Shell.getShell().isRoot) return runEffective(request, onProgress, shouldStop, bridge = null)
+        val hasShizuku = privilegedBridgeClient.isAvailable()
+        val hasObbAccess = DeviceUtils.hasObbAccess()
+        val effectiveRequest = request.copy(
+            restoreTypes = request.restoreTypes.withoutRoot(hasShizuku, hasObbAccess),
+            appRestoreTypes = request.appRestoreTypes.mapValues { it.value.withoutRoot(hasShizuku, hasObbAccess) }
+        )
+        val needsShizuku = (listOf(effectiveRequest.restoreTypes) + effectiveRequest.appRestoreTypes.values)
+            .any { it.apk || it.permissions || it.specialAccess || it.accessibility }
+        return if (needsShizuku) {
+            withShizukuBridge(context, privilegedBridgeClient) { bridge -> runEffective(effectiveRequest, onProgress, shouldStop, bridge) }
+        } else {
+            runEffective(effectiveRequest, onProgress, shouldStop, bridge = null)
+        }
+    }
+
+    private suspend fun runEffective(
+        request: RestoreWorkRequest,
+        onProgress: (OperationProgress) -> Unit,
+        shouldStop: () -> Boolean,
+        bridge: IPrivilegedBridge?
+    ): OperationRunResult {
+        val commandRunner = bridge?.let(::bridgeCommandRunner) ?: rootCommandRunner
         fun throwIfCancelled() {
             if (shouldStop()) {
                 throw OperationCancelledException(context.getString(R.string.operation_interrupted))
@@ -118,7 +150,9 @@ class RestoreOperationRunner(
                 throw IllegalStateException(context.getString(R.string.restore_error_no_items_selected))
             }
 
-            if (selectedAppPackages.isNotEmpty() && !Shell.getShell().isRoot) {
+            if (selectedAppPackages.isNotEmpty() && !Shell.getShell().isRoot &&
+                effectiveRestoreTypes.values.none { it.anyEnabled() }
+            ) {
                 throw IllegalStateException(context.getString(R.string.root_access_denied))
             }
 
@@ -427,42 +461,49 @@ class RestoreOperationRunner(
                                 installerPackageName = appMeta?.installerPackageName,
                                 packageSource = appMeta?.packageSource
                             )
-                            val sessionId = createInstallSession(
-                                commands = installCreateCommands,
-                                packageName = packageName
-                            )
-
-                            if (sessionId != null) {
-                                var allWritesSucceeded = true
-                                apkFiles.forEachIndexed { splitIndex, restoredApk ->
-                                    val apkFile = restoredApk.file
-                                    val writeCmd = "pm install-write -S ${restoredApk.sizeBytes} $sessionId ${shellQuote("${splitIndex}_${apkFile.name}")} ${shellQuote(apkFile.absolutePath)}"
-                                    if (!Shell.cmd(writeCmd).exec().isSuccess) {
-                                        allWritesSucceeded = false
-                                        return@forEachIndexed
-                                    }
+                            if (bridge != null) {
+                                installApksWithBridge(bridge, installCreateCommands, apkFiles.map { it.file })?.let { error ->
+                                    appProcessSuccess = false
+                                    failureDetails.add(context.getString(R.string.restore_failure_install_commit, appName, error))
                                 }
+                            } else {
+                                val sessionId = createInstallSession(
+                                    commands = installCreateCommands,
+                                    packageName = packageName
+                                )
 
-                                if (allWritesSucceeded) {
-                                    val commitResult = Shell.cmd("pm install-commit $sessionId").exec()
-                                    if (!commitResult.isSuccess || !commitResult.out.any { it.contains("Success") }) {
-                                        appProcessSuccess = false
-                                        failureDetails.add(
-                                            context.getString(
-                                                R.string.restore_failure_install_commit,
-                                                appName,
-                                                commitResult.err.joinToString(" ")
+                                if (sessionId != null) {
+                                    var allWritesSucceeded = true
+                                    apkFiles.forEachIndexed { splitIndex, restoredApk ->
+                                        val apkFile = restoredApk.file
+                                        val writeCmd = "pm install-write -S ${restoredApk.sizeBytes} $sessionId ${shellQuote("${splitIndex}_${apkFile.name}")} ${shellQuote(apkFile.absolutePath)}"
+                                        if (!Shell.cmd(writeCmd).exec().isSuccess) {
+                                            allWritesSucceeded = false
+                                            return@forEachIndexed
+                                        }
+                                    }
+
+                                    if (allWritesSucceeded) {
+                                        val commitResult = Shell.cmd("pm install-commit $sessionId").exec()
+                                        if (!commitResult.isSuccess || !commitResult.out.any { it.contains("Success") }) {
+                                            appProcessSuccess = false
+                                            failureDetails.add(
+                                                context.getString(
+                                                    R.string.restore_failure_install_commit,
+                                                    appName,
+                                                    commitResult.err.joinToString(" ")
+                                                )
                                             )
-                                        )
+                                        }
+                                    } else {
+                                        appProcessSuccess = false
+                                        failureDetails.add(context.getString(R.string.restore_failure_write_apk_splits, appName))
+                                        Shell.cmd("pm install-abandon $sessionId").exec()
                                     }
                                 } else {
                                     appProcessSuccess = false
-                                    failureDetails.add(context.getString(R.string.restore_failure_write_apk_splits, appName))
-                                    Shell.cmd("pm install-abandon $sessionId").exec()
+                                    failureDetails.add(context.getString(R.string.restore_failure_create_install_session, appName))
                                 }
-                            } else {
-                                appProcessSuccess = false
-                                failureDetails.add(context.getString(R.string.restore_failure_create_install_session, appName))
                             }
                         } else {
                             appProcessSuccess = false
@@ -500,7 +541,7 @@ class RestoreOperationRunner(
 
                     if (permissionsToRestore.isNotEmpty() || specialAccessToRestore != null || accessibilityToRestore.isNotEmpty() || ssaidToRestore != null) {
                         val specialPermissionsManager = if (specialAccessToRestore != null || accessibilityToRestore.isNotEmpty()) {
-                            SpecialPermissionsManager(context)
+                            SpecialPermissionsManager(context, commandRunner)
                         } else {
                             null
                         }
@@ -515,7 +556,7 @@ class RestoreOperationRunner(
                                 partialFailureResId = R.string.restore_failure_permissions_partial,
                                 failureDetails = failureDetails
                             ) {
-                                restoreGrantedRuntimePermissions(packageName, permissionsToRestore)
+                                restoreGrantedRuntimePermissions(commandRunner, packageName, permissionsToRestore)
                             }
                         ) {
                             appProcessSuccess = false
@@ -978,11 +1019,36 @@ class RestoreOperationRunner(
         return paths.distinct()
     }
 
+    /** Shizuku runs as shell, which cannot read our cache dir, so the APKs are handed over as file descriptors. */
+    private fun installApksWithBridge(bridge: IPrivilegedBridge, createCommands: List<String>, apkFiles: List<File>): String? {
+        val descriptors = apkFiles.map { ParcelFileDescriptor.open(it, ParcelFileDescriptor.MODE_READ_ONLY) }
+        return try {
+            val result = JSONObject(bridge.installPackage(createCommands.toTypedArray(), descriptors.toTypedArray()))
+            if (result.optBoolean("ok")) null else result.optString("error")
+        } catch (e: Exception) {
+            e.message ?: e.javaClass.simpleName
+        } finally {
+            descriptors.forEach { runCatching { it.close() } }
+        }
+    }
+
+    /** Without root we write OBBs through the ext_obb_rw group, so the owning app needs world read access to them. */
+    private fun restoreObbWithoutRoot(packageName: String, tempRestoreDir: File): Boolean {
+        val source = findRestoredExternalPackageDir(tempRestoreDir, "obb", packageName) ?: return true
+        val destination = shellQuote(obbPath(DeviceUtils.currentUserId(), packageName))
+        return Shell.cmd(
+            "mkdir -p $destination && find $destination -mindepth 1 -maxdepth 1 -exec rm -rf '{}' '+' && " +
+                "cp -r ${shellQuote(source.absolutePath)}/. $destination/ && " +
+                "find $destination -user ${android.os.Process.myUid()} -exec chmod g+rwX,o+rX '{}' '+'"
+        ).exec().isSuccess
+    }
+
     private fun moveRestoredDataAndFixPerms(
         packageName: String,
         tempRestoreDir: File,
         types: RestoreTypeSelection
     ): Boolean {
+        if (!Shell.getShell().isRoot) return !types.obb || restoreObbWithoutRoot(packageName, tempRestoreDir)
         var allSucceeded = true
 
         val currentUserId = DeviceUtils.currentUserId()
@@ -1183,13 +1249,13 @@ class RestoreOperationRunner(
         return true
     }
 
-    private fun restoreGrantedRuntimePermissions(packageName: String, permissions: List<String>): List<String> {
+    private fun restoreGrantedRuntimePermissions(commandRunner: CommandRunner, packageName: String, permissions: List<String>): List<String> {
         if (permissions.isEmpty()) return emptyList()
 
         val failures = mutableListOf<String>()
         val currentUserId = DeviceUtils.currentUserId()
         permissions.forEach { permission ->
-            val result = Shell.cmd("pm grant --user $currentUserId ${shellQuote(packageName)} ${shellQuote(permission)}").exec()
+            val result = commandRunner.run("pm grant --user $currentUserId ${shellQuote(packageName)} ${shellQuote(permission)}")
             if (!result.isSuccess) {
                 val output = (result.err + result.out).joinToString(" ").trim()
                 failures.add(if (output.isBlank()) permission else "$permission ($output)")
