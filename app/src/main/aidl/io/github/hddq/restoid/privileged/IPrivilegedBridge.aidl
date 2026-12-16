@@ -9,4 +9,6 @@ interface IPrivilegedBridge {
     String setSmsWriteAccess(int userId, String packageName, boolean allowed);
     void cancelCurrentOperation();
     String allowRestrictedSettings(int userId, String packageName);
+    String installPackage(in String[] createCommands, in ParcelFileDescriptor[] apks);
+    String runCommand(String command);
 }

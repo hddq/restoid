@@ -355,27 +355,18 @@ internal fun RunTasksContent(
                 ExpressiveCardGroup {
                     TaskRow(
                         title = context.getString(R.string.run_tasks_applications),
-                        subtitle = if (hasRoot) {
-                            buildBackupSubtitle(
-                                apps = editor.apps,
-                                appBackupTypes = editor.appBackupTypes,
-                                defaultBackupTypes = editor.backupTypes,
-                                context = context,
-                                selectAllApps = editor.selectAllApps,
-                                excludedCount = editor.excludedPackageNames.size
-                            )
-                        } else {
-                            context.getString(R.string.root_access_denied)
-                        },
+                        subtitle = buildBackupSubtitle(
+                            apps = editor.apps,
+                            appBackupTypes = editor.appBackupTypes,
+                            defaultBackupTypes = editor.backupTypes,
+                            context = context,
+                            selectAllApps = editor.selectAllApps,
+                            excludedCount = editor.excludedPackageNames.size
+                        ),
                         icon = Icons.Outlined.Apps,
                         checked = editor.backupEnabled,
-                        onCheckedChange = { enabled ->
-                            if (!enabled || hasRoot) {
-                                onSetBackupEnabled(enabled)
-                            }
-                        },
-                        onNavigate = if (hasRoot) onNavigateToBackupConfig else null,
-                        enabled = hasRoot || editor.backupEnabled,
+                        onCheckedChange = onSetBackupEnabled,
+                        onNavigate = onNavigateToBackupConfig,
                         shapes = ListItemDefaults.segmentedShapes(index = 0, count = 4)
                     )
                     TaskRow(

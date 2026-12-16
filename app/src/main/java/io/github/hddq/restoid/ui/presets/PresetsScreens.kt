@@ -613,27 +613,18 @@ fun AddEditPresetScreen(
                 ExpressiveCardGroup {
                     TaskRow(
                         title = stringResource(R.string.run_tasks_applications),
-                        subtitle = if (hasRoot) {
-                            buildBackupSubtitle(
-                                apps = editor.apps,
-                                appBackupTypes = editor.appBackupTypes,
-                                defaultBackupTypes = editor.backupTypes,
-                                context = context,
-                                selectAllApps = editor.selectAllApps,
-                                excludedCount = editor.excludedPackageNames.size
-                            )
-                        } else {
-                            stringResource(R.string.root_access_denied)
-                        },
+                        subtitle = buildBackupSubtitle(
+                            apps = editor.apps,
+                            appBackupTypes = editor.appBackupTypes,
+                            defaultBackupTypes = editor.backupTypes,
+                            context = context,
+                            selectAllApps = editor.selectAllApps,
+                            excludedCount = editor.excludedPackageNames.size
+                        ),
                         icon = Icons.Outlined.Apps,
                         checked = editor.backupEnabled,
-                        onCheckedChange = { enabled ->
-                            if (!enabled || hasRoot) {
-                                viewModel.setBackupEnabled(enabled)
-                            }
-                        },
-                        onNavigate = if (hasRoot) onNavigateToBackupConfig else null,
-                        enabled = hasRoot || editor.backupEnabled,
+                        onCheckedChange = viewModel::setBackupEnabled,
+                        onNavigate = onNavigateToBackupConfig,
                         shapes = ListItemDefaults.segmentedShapes(index = 0, count = 4)
                     )
                     TaskRow(

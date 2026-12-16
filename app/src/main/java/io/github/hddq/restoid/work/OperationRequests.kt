@@ -31,6 +31,28 @@ data class RestoreTypeSelection(
     val ssaid: Boolean = false
 )
 
+/**
+ * Types reachable without root: APKs, OBBs through the ext_obb_rw group granted with "Install unknown apps",
+ * runtime permissions through PackageManager, and special access and accessibility through Shizuku.
+ */
+fun BackupTypeSelection.withoutRoot(hasShizuku: Boolean, hasObbAccess: Boolean) = BackupTypeSelection(
+    apk = apk, data = false, deviceProtectedData = false, obb = obb && hasObbAccess, permissions = permissions,
+    specialAccess = specialAccess && hasShizuku, accessibility = accessibility && hasShizuku, ssaid = false
+)
+
+/** Without root, OBBs are copied with "Install unknown apps" access and the rest goes through Shizuku. */
+fun RestoreTypeSelection.withoutRoot(hasShizuku: Boolean, hasObbAccess: Boolean) = RestoreTypeSelection(
+    apk = apk && hasShizuku, data = false, deviceProtectedData = false, obb = obb && hasObbAccess,
+    permissions = permissions && hasShizuku, specialAccess = specialAccess && hasShizuku,
+    accessibility = accessibility && hasShizuku, ssaid = false
+)
+
+fun BackupTypeSelection.anyEnabled() =
+    apk || data || deviceProtectedData || externalData || obb || media || permissions || specialAccess || accessibility || ssaid
+
+fun RestoreTypeSelection.anyEnabled() =
+    apk || data || deviceProtectedData || externalData || obb || media || permissions || specialAccess || accessibility || ssaid
+
 @Serializable
 data class DeviceDataBackupSelection(
     val contacts: Boolean = false,

@@ -6,9 +6,11 @@ import android.net.wifi.WifiManager
 import android.os.Build
 import android.os.Bundle
 import android.os.IBinder
+import android.os.ParcelFileDescriptor
 import android.util.Log
 import dalvik.system.PathClassLoader
 import io.github.hddq.restoid.privileged.IPrivilegedBridge
+import io.github.hddq.restoid.work.createInstallSession
 import kotlinx.serialization.json.Json
 import org.json.JSONArray
 import org.json.JSONObject
@@ -536,6 +538,46 @@ class PrivilegedBridgeImpl : IPrivilegedBridge.Stub() {
             Log.e(TAG, "allowRestrictedSettings failed", t)
             errorJson(t.message ?: t.javaClass.simpleName)
         }
+    }
+
+    override fun runCommand(command: String): String {
+        val result = runProcess(listOf("sh", "-c", command))
+        return JSONObject().apply {
+            put("code", result.exitCode)
+            put("out", result.stdout)
+            put("err", result.stderr)
+        }.toString()
+    }
+
+
+    override fun installPackage(createCommands: Array<String>, apks: Array<ParcelFileDescriptor>): String {
+        val sessionId = createInstallSession(createCommands.toList(), "") { command ->
+            runProcess(listOf("sh", "-c", command)).let { (it.exitCode == 0) to it.stdout.lines() }
+        } ?: return errorJson("Failed to create install session")
+        apks.forEachIndexed { index, apk ->
+            val error = writeInstallSplit(sessionId, index, apk)
+            if (error != null) {
+                runProcess(listOf("pm", "install-abandon", sessionId))
+                return errorJson(error)
+            }
+        }
+        val commit = runProcess(listOf("pm", "install-commit", sessionId), timeoutSeconds = 300L)
+        return if (commit.exitCode == 0 && commit.stdout.contains("Success")) {
+            JSONObject().apply { put("ok", true) }.toString()
+        } else {
+            errorJson(commit.stderr.ifBlank { commit.stdout }.trim())
+        }
+    }
+
+    private fun writeInstallSplit(sessionId: String, index: Int, apk: ParcelFileDescriptor): String? = try {
+        val process = ProcessBuilder("pm", "install-write", "-S", apk.statSize.toString(), sessionId, "$index.apk", "-")
+            .redirectErrorStream(true)
+            .start()
+        process.outputStream.use { output -> ParcelFileDescriptor.AutoCloseInputStream(apk).use { it.copyTo(output) } }
+        val output = process.inputStream.bufferedReader().readText()
+        if (process.waitFor() == 0) null else output.trim().ifEmpty { "pm install-write failed" }
+    } catch (t: Throwable) {
+        t.message ?: t.javaClass.simpleName
     }
 
     @Suppress("DEPRECATION")

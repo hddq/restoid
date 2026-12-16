@@ -31,6 +31,8 @@ import io.github.hddq.restoid.work.DeviceDataBackupSelection
 import io.github.hddq.restoid.work.ExclusionConflict
 import io.github.hddq.restoid.work.RunTasksConfig
 import io.github.hddq.restoid.work.findConflictingExclusions
+import io.github.hddq.restoid.work.anyEnabled
+import io.github.hddq.restoid.work.withoutRoot
 import io.github.hddq.restoid.work.resolveExclusionPaths
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -216,6 +218,7 @@ data class TaskPermissionSnapshot(
     val hasRoot: Boolean,
     val hasShizuku: Boolean,
     val hasAllFilesAccess: Boolean,
+    val hasObbAccess: Boolean = true,
     val hasReadContacts: Boolean,
     val hasReadCallLog: Boolean,
     val hasReadSms: Boolean = true,
@@ -239,13 +242,20 @@ fun inspectTaskExecutionPermissions(
     val hasPrivilegedAccess = permissions.hasRoot || permissions.hasShizuku
     val blocked = mutableListOf<SkippedTaskItem>()
 
-    val appsBlocked = config.backupEnabled && !permissions.hasRoot
-    if (appsBlocked) {
+    val appTypes = if (config.backupEnabled) listOf(config.backupTypes) + config.appBackupTypes.values else emptyList()
+    val limitAppTypes = { types: io.github.hddq.restoid.work.BackupTypeSelection ->
+        if (permissions.hasRoot) types else types.withoutRoot(permissions.hasShizuku, permissions.hasObbAccess)
+    }
+    val filteredBackupTypes = limitAppTypes(config.backupTypes)
+    val filteredAppBackupTypes = config.appBackupTypes.mapValues { limitAppTypes(it.value) }
+    if (!permissions.hasRoot && !permissions.hasObbAccess && appTypes.any { it.obb }) {
         blocked += SkippedTaskItem(
-            itemLabel = stringFor(R.string.run_tasks_applications),
-            reason = stringFor(R.string.device_data_health_connect_root_required)
+            itemLabel = stringFor(R.string.backup_type_obb_data),
+            reason = stringFor(R.string.obb_install_access_required)
         )
     }
+    val appsBlocked = config.backupEnabled && !permissions.hasRoot &&
+        (listOf(filteredBackupTypes) + filteredAppBackupTypes.values).none { it.anyEnabled() }
 
     val customDirsBlocked = config.customDirectories.isNotEmpty() && !permissions.hasRoot && !permissions.hasAllFilesAccess
     if (customDirsBlocked) {
@@ -322,7 +332,7 @@ fun inspectTaskExecutionPermissions(
         )
     }
 
-    val filteredConfig = if (blocked.isEmpty()) {
+    val filteredConfig = if (blocked.isEmpty() && permissions.hasRoot) {
         config
     } else {
         config.copy(
@@ -330,7 +340,8 @@ fun inspectTaskExecutionPermissions(
             selectedPackageNames = if (appsBlocked) emptyList() else config.selectedPackageNames,
             selectAllApps = config.selectAllApps && !appsBlocked,
             excludedPackageNames = if (appsBlocked) emptyList() else config.excludedPackageNames,
-            appBackupTypes = if (appsBlocked) emptyMap() else config.appBackupTypes,
+            backupTypes = filteredBackupTypes,
+            appBackupTypes = if (appsBlocked) emptyMap() else filteredAppBackupTypes,
             appExcludedPaths = if (appsBlocked) emptyMap() else config.appExcludedPaths,
             customDirectories = if (customDirsBlocked) emptyList() else config.customDirectories,
             excludedCustomDirectories = if (customDirsBlocked) emptyList() else config.excludedCustomDirectories,
@@ -1558,6 +1569,7 @@ class TaskConfigEditorController(
                 hasRoot = hasRoot,
                 hasShizuku = hasShizuku,
                 hasAllFilesAccess = hasAllFilesAccess,
+                hasObbAccess = DeviceUtils.hasObbAccess(),
                 hasReadContacts = contactsBackupRepository.hasReadContactsPermission(),
                 hasReadCallLog = CallLogsBackupRepository(application).hasReadCallLogPermission(),
                 hasReadSms = MessagesBackupRepository(application).hasReadSmsPermission(),
@@ -1724,7 +1736,7 @@ class TaskConfigEditorController(
     }
 
     fun recomputeConflicts(state: TaskConfigEditorState): TaskConfigEditorState {
-        val selectedApps = if (state.backupEnabled && rootRepository.hasRoot.value) {
+        val selectedApps = if (state.backupEnabled) {
             state.apps.filter { it.isSelected }
         } else {
             emptyList()
