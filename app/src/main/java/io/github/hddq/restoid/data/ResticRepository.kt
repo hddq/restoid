@@ -8,6 +8,7 @@ import io.github.hddq.restoid.R
 import io.github.hddq.restoid.model.ResticConfig
 import io.github.hddq.restoid.util.ApkSnapshotPaths
 import io.github.hddq.restoid.util.buildResticCommand
+import io.github.hddq.restoid.util.chownRcloneConfigToApp
 import io.github.hddq.restoid.util.isValidEnvironmentVariableName
 import io.github.hddq.restoid.util.isValidResticOptionName
 import io.github.hddq.restoid.util.resticCacheDir
@@ -991,6 +992,8 @@ class ResticRepository(
             }
         } catch (e: Exception) {
             Log.e("ResticRepo", "Exception during metadata backup", e)
+        } finally {
+            chownRcloneConfigToApp(context.filesDir)
         }
     }
 

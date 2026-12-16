@@ -11,6 +11,7 @@ import io.github.hddq.restoid.model.BackupTagRules
 import io.github.hddq.restoid.util.SftpRepositorySpec
 import io.github.hddq.restoid.util.StorageUtils
 import io.github.hddq.restoid.util.buildResticCommand
+import io.github.hddq.restoid.util.chownRcloneConfigToApp
 import io.github.hddq.restoid.util.isValidResticOptionName
 import io.github.hddq.restoid.util.resticCacheDir
 import io.github.hddq.restoid.util.shellQuote
@@ -932,6 +933,7 @@ class RepositoriesRepository(
                 }
             } finally {
                 tempSftpKeyFile?.delete()
+                chownRcloneConfigToApp(context.filesDir)
             }
         }
     }
@@ -1719,13 +1721,22 @@ class RepositoriesRepository(
 
     fun getRcloneConfigContent(): String? {
         val file = getRcloneConfigFile()
-        return if (file.exists()) file.readText() else null
+        if (!file.exists()) return null
+        if (!file.canRead()) {
+            chownRcloneConfigToApp(context.filesDir)
+        }
+        return runCatching { file.readText() }
+            .onFailure { Log.w("RepositoriesRepository", "Failed to read rclone.conf", it) }
+            .getOrNull()
     }
 
     fun saveRcloneConfig(content: String): Result<Unit> {
         return runCatching {
             val file = getRcloneConfigFile()
             file.parentFile?.mkdirs()
+            if (file.exists() && !file.canRead()) {
+                chownRcloneConfigToApp(context.filesDir)
+            }
             val atomicFile = android.util.AtomicFile(file)
             val out = atomicFile.startWrite()
             try {
