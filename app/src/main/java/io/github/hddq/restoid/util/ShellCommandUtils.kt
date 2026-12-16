@@ -67,10 +67,13 @@ fun chownRcloneConfigToApp(appFilesDir: File) {
 }
 
 private fun chownDirToApp(dir: File) {
-    if (!Shell.getShell().isRoot) return
-    val uid = android.os.Process.myUid()
-    val path = shellQuote(dir.absolutePath)
-    Shell.cmd("if [ -d $path ]; then chown -hR $uid:$uid $path 2>/dev/null; fi").exec()
+    try {
+        if (!Shell.getShell().isRoot) return
+        val uid = android.os.Process.myUid()
+        val path = shellQuote(dir.absolutePath)
+        Shell.cmd("if [ -d $path ]; then chown -hR $uid:$uid $path 2>/dev/null; fi").exec()
+    } catch (_: Exception) {
+    }
 }
 
 /**

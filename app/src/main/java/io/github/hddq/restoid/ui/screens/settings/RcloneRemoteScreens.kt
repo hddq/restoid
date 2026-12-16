@@ -557,14 +557,17 @@ fun RcloneConfigEditorScreen(
     var hasLoadedInitialText by rememberSaveable { mutableStateOf(false) }
     var showDeleteDialog by rememberSaveable { mutableStateOf(false) }
     var isImporting by remember { mutableStateOf(false) }
-    var isSaving by remember { mutableStateOf(false) }
+    var isMutating by remember { mutableStateOf(false) }
+    val isBusy = isImporting || isMutating || savedText == null
 
     LaunchedEffect(Unit) {
-        val loaded = viewModel.getRcloneConfigContent().orEmpty()
-        savedText = loaded
-        if (!hasLoadedInitialText) {
-            configText = loaded
-            hasLoadedInitialText = true
+        viewModel.readRcloneConfigContent().onSuccess { content ->
+            val loaded = content.orEmpty()
+            savedText = loaded
+            if (!hasLoadedInitialText) {
+                configText = loaded
+                hasLoadedInitialText = true
+            }
         }
     }
 
@@ -584,13 +587,13 @@ fun RcloneConfigEditorScreen(
         }
     }
 
-    DisposableEffect(hasConfig, isImporting) {
+    DisposableEffect(hasConfig, isBusy) {
         appBarActions.value = {
-            IconButton(onClick = { importLauncher.launch("*/*") }, enabled = !isImporting, shapes = IconButtonDefaults.shapes()) {
+            IconButton(onClick = { importLauncher.launch("*/*") }, enabled = !isBusy, shapes = IconButtonDefaults.shapes()) {
                 Icon(Icons.Outlined.FileOpen, contentDescription = stringResource(R.string.rclone_config_import_file))
             }
             if (hasConfig) {
-                IconButton(onClick = { showDeleteDialog = true }, shapes = IconButtonDefaults.shapes()) {
+                IconButton(onClick = { showDeleteDialog = true }, enabled = !isBusy, shapes = IconButtonDefaults.shapes()) {
                     Icon(
                         Icons.Outlined.DeleteOutline,
                         contentDescription = stringResource(R.string.rclone_config_delete),
@@ -617,6 +620,7 @@ fun RcloneConfigEditorScreen(
                 OutlinedTextField(
                     value = configText,
                     onValueChange = { configText = it },
+                    enabled = !isBusy,
                     placeholder = { Text(stringResource(R.string.rclone_config_paste_placeholder)) },
                     textStyle = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
                     modifier = Modifier.fillMaxSize()
@@ -634,10 +638,10 @@ fun RcloneConfigEditorScreen(
         ) {
             Button(
                 onClick = {
-                    isSaving = true
+                    isMutating = true
                     scope.launch {
                         val result = viewModel.saveRcloneConfig(configText.trim())
-                        isSaving = false
+                        isMutating = false
                         if (result.isSuccess) {
                             Toast.makeText(context, R.string.rclone_config_saved_success, Toast.LENGTH_SHORT).show()
                             onNavigateBack()
@@ -646,7 +650,7 @@ fun RcloneConfigEditorScreen(
                         }
                     }
                 },
-                enabled = !isImporting && !isSaving && savedText != null && configText.isNotBlank() && configText != savedText,
+                enabled = !isBusy && configText.isNotBlank() && configText != savedText,
                 shapes = ButtonDefaults.shapesFor(buttonHeight),
                 contentPadding = ButtonDefaults.contentPaddingFor(buttonHeight),
                 modifier = Modifier
@@ -665,8 +669,10 @@ fun RcloneConfigEditorScreen(
                 TextButton(
                     onClick = {
                         showDeleteDialog = false
+                        isMutating = true
                         scope.launch {
                             viewModel.deleteRcloneConfig()
+                            isMutating = false
                             Toast.makeText(context, R.string.rclone_config_deleted, Toast.LENGTH_SHORT).show()
                             onNavigateBack()
                         }

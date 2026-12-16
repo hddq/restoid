@@ -1720,16 +1720,17 @@ class RepositoriesRepository(
 
     fun hasRcloneConfig(): Boolean = getRcloneConfigFile().exists()
 
-    fun getRcloneConfigContent(): String? {
+    fun readRcloneConfigContent(): Result<String?> {
         val file = getRcloneConfigFile()
-        if (!file.exists()) return null
+        if (!file.exists()) return Result.success(null)
         if (!file.canRead() && Looper.myLooper() != Looper.getMainLooper()) {
             chownRcloneConfigToApp(context.filesDir)
         }
         return runCatching { file.readText() }
             .onFailure { Log.w("RepositoriesRepository", "Failed to read rclone.conf", it) }
-            .getOrNull()
     }
+
+    fun getRcloneConfigContent(): String? = readRcloneConfigContent().getOrNull()
 
     fun saveRcloneConfig(content: String): Result<Unit> {
         return runCatching {

@@ -176,8 +176,8 @@ class SettingsViewModel(
         }
     }
 
-    suspend fun getRcloneConfigContent(): String? = withContext(Dispatchers.IO) {
-        repositoriesRepository.getRcloneConfigContent()
+    suspend fun readRcloneConfigContent(): Result<String?> = withContext(Dispatchers.IO) {
+        repositoriesRepository.readRcloneConfigContent()
     }
 
     suspend fun saveRcloneConfig(content: String): Result<Unit> = withContext(Dispatchers.IO) {
