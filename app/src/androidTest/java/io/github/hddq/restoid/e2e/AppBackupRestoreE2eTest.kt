@@ -52,7 +52,9 @@ class AppBackupRestoreE2eTest {
         val prevSelected = app.repositoriesRepository.selectedRepository.value
         app.repositoriesRepository.deleteRepository(repoPath)
         Shell.cmd("rm -rf ${shellQuote(repoPath)} && mkdir -p ${shellQuote(repoPath)}").exec()
-        val addState = addLocalRepo(app, repoPath, password)
+        val promptState = addLocalRepo(app, repoPath, password)
+        assertTrue("Expected ConfirmInitialize for empty test repo dir: $promptState", promptState is AddRepositoryState.ConfirmInitialize)
+        val addState = addLocalRepo(app, repoPath, password, confirmInitialize = true)
         assertTrue("Failed to initialize/add test repo: $addState", addState is AddRepositoryState.Success)
 
         try {
@@ -346,7 +348,8 @@ class AppBackupRestoreE2eTest {
     private suspend fun addLocalRepo(
         app: RestoidApplication,
         repoPath: String,
-        password: String
+        password: String,
+        confirmInitialize: Boolean = false
     ): AddRepositoryState = app.repositoriesRepository.addRepository(
         path = repoPath,
         backendType = RepositoryBackendType.LOCAL,
@@ -362,7 +365,8 @@ class AppBackupRestoreE2eTest {
         restUsername = "",
         restPassword = "",
         resticRepository = app.resticRepository,
-        savePassword = true
+        savePassword = true,
+        confirmInitialize = confirmInitialize
     )
 
     private fun isPackageInstalled(app: RestoidApplication, packageName: String): Boolean = try {

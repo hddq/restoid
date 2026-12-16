@@ -938,6 +938,16 @@ class RepositoriesRepository(
 
     private fun looksLikeMissingRepositoryError(errorOutput: String): Boolean {
         val lower = errorOutput.lowercase()
+        if (lower.contains("unexpected http response (401)") ||
+            lower.contains("unexpected http response (403)") ||
+            lower.contains("unauthorized") ||
+            lower.contains("forbidden") ||
+            lower.contains("wrong password") ||
+            lower.contains("permission denied") ||
+            lower.contains("connection refused")
+        ) {
+            return false
+        }
         return lower.contains("is there a repository at the following location") ||
             lower.contains("unable to open config file") ||
             lower.contains("config does not exist") ||
