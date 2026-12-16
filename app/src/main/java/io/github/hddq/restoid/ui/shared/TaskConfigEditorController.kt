@@ -1424,13 +1424,11 @@ class TaskConfigEditorController(
             } else {
                 emptySet()
             }
-            recomputeConflicts(
-                state.copy(
-                    selectAllApps = enabled,
-                    excludedPackageNames = updatedExcluded,
-                    backupEnabled = enabled || state.apps.any { it.isSelected }
-                )
+            val updated = state.copy(
+                selectAllApps = enabled,
+                excludedPackageNames = updatedExcluded
             )
+            recomputeConflicts(updated.copy(backupEnabled = updated.hasEffectiveAppBackupSelection()))
         }
     }
 
@@ -1445,21 +1443,19 @@ class TaskConfigEditorController(
             } else {
                 emptySet()
             }
-            recomputeConflicts(
-                state.copy(
-                    apps = updatedApps,
-                    excludedPackageNames = updatedExcluded,
-                    appBackupTypes = state.appBackupTypes.ensurePackage(packageName, state.backupTypes),
-                    backupEnabled = updatedApps.any { it.isSelected }
-                )
+            val updated = state.copy(
+                apps = updatedApps,
+                excludedPackageNames = updatedExcluded,
+                appBackupTypes = state.appBackupTypes.ensurePackage(packageName, state.backupTypes)
             )
+            recomputeConflicts(updated.copy(backupEnabled = updated.hasEffectiveAppBackupSelection()))
         }
     }
 
     fun toggleAllApps(targetPackageNames: Set<String>? = null) {
         mutateConfig { state ->
             val toggled = toggleBackupAppsSelectionInState(state, targetPackageNames)
-            recomputeConflicts(toggled.copy(backupEnabled = toggled.apps.any { it.isSelected }))
+            recomputeConflicts(toggled.copy(backupEnabled = toggled.hasEffectiveAppBackupSelection()))
         }
     }
 
@@ -1530,32 +1526,21 @@ class TaskConfigEditorController(
     fun toggleForgetTag(tagName: String) {
         val normalized = BackupTagRules.normalizeTagName(tagName)
         if (normalized.isEmpty()) return
-        clearForgetDryRun()
-        mutateConfig { state ->
-            val current = state.maintenance.forgetTags
+        mutateForgetConfig { maintenance ->
+            val current = maintenance.forgetTags
             val exists = current.any { it.equals(normalized, ignoreCase = true) }
             val updated = if (exists) {
                 current.filterNot { it.equals(normalized, ignoreCase = true) }
             } else {
                 current + normalized
             }
-            state.copy(maintenance = state.maintenance.copy(forgetTags = updated, forgetSnapshots = true))
+            maintenance.copy(forgetTags = updated)
         }
     }
 
-    fun setForgetGroupByHost(enabled: Boolean) {
-        clearForgetDryRun()
-        mutateConfig { state ->
-            state.copy(maintenance = state.maintenance.copy(forgetGroupByHost = enabled, forgetSnapshots = true))
-        }
-    }
+    fun setForgetGroupByHost(enabled: Boolean) = mutateForgetConfig { it.copy(forgetGroupByHost = enabled) }
 
-    fun setForgetGroupByTags(enabled: Boolean) {
-        clearForgetDryRun()
-        mutateConfig { state ->
-            state.copy(maintenance = state.maintenance.copy(forgetGroupByTags = enabled, forgetSnapshots = true))
-        }
-    }
+    fun setForgetGroupByTags(enabled: Boolean) = mutateForgetConfig { it.copy(forgetGroupByTags = enabled) }
 
     suspend fun createTag(
         repoId: String,
