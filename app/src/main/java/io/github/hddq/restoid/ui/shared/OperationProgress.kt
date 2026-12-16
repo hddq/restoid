@@ -31,6 +31,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Error
+import androidx.compose.material.icons.outlined.Stop
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -108,6 +109,7 @@ fun ProgressScreenContent(
     operationType: String, // e.g., "Backup", "Restore"
     onDone: () -> Unit,
     modifier: Modifier = Modifier,
+    onStop: (() -> Unit)? = null,
     contentPadding: PaddingValues = PaddingValues(0.dp)
 ) {
     val context = LocalContext.current
@@ -434,6 +436,34 @@ fun ProgressScreenContent(
                                     }
                                 }
                             }
+                        }
+                    }
+
+                    if (onStop != null) {
+                        Spacer(Modifier.height(24.dp))
+                        val stopButtonHeight = ButtonDefaults.MediumContainerHeight
+                        Button(
+                            onClick = onStop,
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = MaterialTheme.colorScheme.error,
+                                contentColor = MaterialTheme.colorScheme.onError
+                            ),
+                            shapes = ButtonDefaults.shapesFor(stopButtonHeight),
+                            contentPadding = ButtonDefaults.contentPaddingFor(stopButtonHeight),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = stopButtonHeight)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Stop,
+                                contentDescription = null,
+                                modifier = Modifier.size(ButtonDefaults.iconSizeFor(stopButtonHeight))
+                            )
+                            Spacer(Modifier.width(ButtonDefaults.iconSpacingFor(stopButtonHeight)))
+                            Text(
+                                text = stringResource(R.string.action_stop),
+                                style = ButtonDefaults.textStyleFor(stopButtonHeight)
+                            )
                         }
                     }
                 }
