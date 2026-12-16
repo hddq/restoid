@@ -1,0 +1,5 @@
+* Interactive rclone remote setup, OAuth sign-in, testing, and full-screen config editor
+* Confirm before initializing a new repository, preserve form state across backends, and add REST/S3 hints
+* Disable default task selections and auto-enable modules when edited
+* Background running operations on Back, add an explicit Stop button, and return Home on Done
+* Fix rclone.conf and Restic cache ownership after root runs, add low-storage hints, and polish UI copy
