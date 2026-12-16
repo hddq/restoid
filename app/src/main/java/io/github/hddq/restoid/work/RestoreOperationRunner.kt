@@ -828,7 +828,8 @@ class RestoreOperationRunner(
 
             val finalElapsedTime = (SystemClock.elapsedRealtime() - startTime) / 1000
             val summary = buildString {
-                append(context.getString(R.string.restore_summary_finished_in, formatElapsedTime(finalElapsedTime)))
+                append(context.getString(R.string.restore_summary_finished_in, formatElapsedTime(finalElapsedTime)).trimEnd())
+                append(' ')
                 append(
                     context.resources.getQuantityString(
                         R.plurals.restore_summary_processed_items,
@@ -837,6 +838,7 @@ class RestoreOperationRunner(
                     )
                 )
                 if (failures > 0) {
+                    append(' ')
                     append(
                         context.resources.getQuantityString(
                             R.plurals.restore_summary_failed_items,

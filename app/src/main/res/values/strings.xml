@@ -75,6 +75,21 @@
     <string name="restore_options_title">Restore Options</string>
     <string name="allow_downgrade">Allow Downgrade</string>
     <string name="restore_install_source">Restore Install Source</string>
+    <string name="restore_install_source_subtitle">Keep the original installer (e.g. Play Store or F-Droid) when restoring APKs</string>
+    <plurals name="restore_apps_selected_summary">
+        <item quantity="one">%1$d app selected - %2$s</item>
+        <item quantity="other">%1$d apps selected - %2$s</item>
+    </plurals>
+    <string name="restore_apps_none_selected">No apps selected</string>
+    <plurals name="restore_custom_paths_original">
+        <item quantity="one">%1$d path · Original location</item>
+        <item quantity="other">%1$d paths · Original location</item>
+    </plurals>
+    <string name="restore_custom_path_to_folder">1 path → %1$s</string>
+    <plurals name="restore_custom_paths_with_custom">
+        <item quantity="one">%1$d path (%2$d custom)</item>
+        <item quantity="other">%1$d paths (%2$d custom)</item>
+    </plurals>
     <string name="apps_to_restore_title">Apps to Restore</string>
     <string name="no_app_data_found_in_snapshot">No app data found in this snapshot.</string>
     <string name="restore_version_change">%1$s → %2$s</string>
@@ -88,8 +103,14 @@
     <string name="run_tasks_applications">Applications</string>
     <string name="run_tasks_custom_directories">Custom Files and Folders</string>
     <string name="run_tasks_custom_directories_subtitle_none">No files or folders selected</string>
-    <string name="run_tasks_custom_directories_subtitle_count">%1$d paths selected</string>
-    <string name="run_tasks_custom_directories_subtitle_with_exclusions">%1$d paths selected, %2$d excluded</string>
+    <plurals name="run_tasks_custom_directories_subtitle_count">
+        <item quantity="one">%1$d path selected</item>
+        <item quantity="other">%1$d paths selected</item>
+    </plurals>
+    <plurals name="run_tasks_custom_directories_subtitle_with_exclusions">
+        <item quantity="one">%1$d path selected, %2$d excluded</item>
+        <item quantity="other">%1$d paths selected, %2$d excluded</item>
+    </plurals>
     <string name="run_tasks_device_data">Device Data</string>
     <string name="title_device_data">Device Data</string>
     <string name="device_data_contacts">Contacts</string>
@@ -335,6 +356,7 @@
     <string name="no_schedules_configured">No schedules configured for this repository.</string>
     <string name="no_schedules_configured_hint">Create a schedule to automatically run a task preset at set intervals.</string>
     <string name="schedule_interval_label">Interval (Hours)</string>
+    <string name="schedule_interval_every">Every %1$s</string>
     <string name="schedule_last_run">Last run: %1$s (%2$s)</string>
     <string name="schedule_never_run">Never run</string>
     <string name="dialog_delete_schedule_title">Delete Schedule?</string>
@@ -344,6 +366,8 @@
     <string name="action_discard">Discard</string>
     <string name="dialog_preset_shared_tags_title">Tags already used</string>
     <string name="dialog_preset_shared_tags_message">Another backup preset uses the same tags. When forgetting snapshots, their backups are counted as one group, so snapshots from one preset can be removed to keep snapshots from the other. Add a unique tag and keep \"Group by tags\" enabled in forget settings to keep them separate.</string>
+    <string name="dialog_preset_untagged_conflict_title">No unique tags set</string>
+    <string name="dialog_preset_untagged_conflict_message">Another backup preset also has no tags. When forgetting snapshots, untagged backups are counted as one group, so snapshots from one preset can be removed to keep snapshots from the other. Add a unique tag and keep \"Group by tags\" enabled in forget settings to keep them separate.</string>
     <string name="action_continue_anyway">Continue anyway</string>
     <string name="error_with_message">Error: %1$s</string>
     <string name="error_cannot_backup_repo_to_itself">Cannot add the repository itself as a custom directory to backup.</string>
@@ -603,13 +627,13 @@
         <item quantity="other">Standard mode • %1$d recommended</item>
     </plurals>
     <string name="permissions_mode_root_title">Root access active</string>
-    <string name="permissions_mode_root_desc">Full access enabled for apps, app data, and storage.</string>
+    <string name="permissions_mode_root_desc">Full access enabled for apps, app data, system settings, and storage.</string>
     <string name="permissions_mode_shizuku_title">Shizuku access active</string>
-    <string name="permissions_mode_shizuku_desc">Shizuku access is granted for privileged features that don\'t require root.</string>
-    <string name="permissions_mode_shizuku_available_desc">Shizuku is running. Grant Shizuku access, or grant root to also back up apps and app data.</string>
+    <string name="permissions_mode_shizuku_desc">Shizuku access is granted for Wi-Fi networks, Android settings, and Health Connect without root.</string>
+    <string name="permissions_mode_shizuku_available_desc">Shizuku is running. Grant it for Wi-Fi, Android settings, and Health Connect, or grant root to also back up apps and app data.</string>
     <string name="permissions_mode_shizuku_denied_desc">Shizuku access was denied. Allow Restoid in your Shizuku app, then check again.</string>
     <string name="permissions_mode_standard_title">Standard mode (No root)</string>
-    <string name="permissions_mode_standard_desc">Folders, contacts, call logs, and calendar work without root. Grant root or start Shizuku for additional access.</string>
+    <string name="permissions_mode_standard_desc">Folders, contacts, call logs, and calendar work without root. Grant root for apps and app data, or Shizuku for Wi-Fi and system settings.</string>
     <string name="permissions_section_device_data">Device data</string>
     <string name="permissions_status_granted">Granted</string>
     <string name="permissions_status_covered_by_root">Covered by root access</string>
@@ -645,7 +669,7 @@
     <string name="donate_liberapay" translatable="false">Liberapay</string>
 
     <string name="notifications_enabled">Notifications enabled</string>
-    <string name="battery_optimization_description">Disable this to improve reliability of long background operations.</string>
+    <string name="battery_optimization_description">Allow unrestricted background battery use to improve reliability of long operations.</string>
     <string name="require_app_unlock_on_start">Require app unlock on start</string>
     <string name="allow_external_intents">Allow triggering presets via intents</string>
     <string name="intent_error_missing_preset">Missing preset_name or preset_id extra.</string>
