@@ -213,7 +213,7 @@ class PresetsViewModel(
         val sessionId = ++addEditSessionId
         _addEditState.value = AddEditPresetUiState()
         editorController.resetForNewConfig(
-            defaultBackupEnabled = hasRoot.value,
+            defaultBackupEnabled = false,
             onAppsLoaded = { loadedApps, loadedBackupTypes ->
                 if (addEditSessionId != sessionId) return@resetForNewConfig
                 val currentInitial = initialState

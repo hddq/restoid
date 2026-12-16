@@ -84,7 +84,7 @@ class PreferencesRepository(private val context: Context) {
             io.github.hddq.restoid.model.BackupTagRules.sanitizeBackupTags(rawForgetTags.split(","))
         }
         return MaintenanceConfig(
-            checkRepo = prefs.getBoolean("maintenance_checkRepo", true),
+            checkRepo = prefs.getBoolean("maintenance_checkRepo", false),
             pruneRepo = prefs.getBoolean("maintenance_pruneRepo", false),
             unlockRepo = prefs.getBoolean("maintenance_unlockRepo", false),
             readData = prefs.getBoolean("maintenance_readData", false),
@@ -107,7 +107,7 @@ class PreferencesRepository(private val context: Context) {
         prefs.edit().putBoolean("runtasks_backup_enabled", enabled).apply()
     }
 
-    fun loadRunTasksBackupEnabled(defaultValue: Boolean = true): Boolean {
+    fun loadRunTasksBackupEnabled(defaultValue: Boolean = false): Boolean {
         return prefs.getBoolean("runtasks_backup_enabled", defaultValue)
     }
 
