@@ -43,6 +43,7 @@ import io.github.hddq.restoid.util.ResticOutputParser
 import io.github.hddq.restoid.util.buildResticCommand
 import io.github.hddq.restoid.util.buildResticExcludeFlags
 import io.github.hddq.restoid.util.escapeResticPattern
+import io.github.hddq.restoid.util.chownResticCacheToApp
 import io.github.hddq.restoid.util.resticCacheDir
 import io.github.hddq.restoid.util.shellQuote
 import kotlinx.coroutines.Dispatchers
@@ -310,7 +311,7 @@ class BackupOperationRunner(
                         resticPath = resticPath,
                         repoPath = currentRepoPath,
                         password = password,
-                        cacheDir = resticCacheDir(context.noBackupFilesDir),
+                        cacheDir = resticCacheDir(context.cacheDir),
                         subcommand = "backup --files-from-raw ${shellQuote(fileList.absolutePath)}" +
                             " --host ${shellQuote(deviceHostname)} --json --verbose=2 $tagFlags$parentFlag",
                         environmentVariables = repositoryEnvironment,
@@ -442,7 +443,10 @@ class BackupOperationRunner(
             summary = context.getString(R.string.operation_interrupted)
         } catch (e: Exception) {
             isSuccess = false
-            summary = context.getString(R.string.error_fatal_with_message, e.message ?: "")
+            summary = appendLowStorageHintIfNeeded(
+                context,
+                context.getString(R.string.error_fatal_with_message, e.message ?: "")
+            )
         } finally {
             if (operationLockAcquired) {
                 operationLockManager.release()
@@ -451,6 +455,7 @@ class BackupOperationRunner(
             restoidMetadataFile?.delete()
             stagingRoot?.let(::removeStagingDir)
             deviceDataStagingDirs.forEach(::removeStagingDir)
+            chownResticCacheToApp(context.cacheDir)
         }
 
         val finalProgress = progressState.copy(
@@ -1037,4 +1042,26 @@ internal fun prepareCleanStagingBaseDir(context: Context): File {
     removeStagingDir(stagingBaseDir)
     stagingBaseDir.mkdirs()
     return stagingBaseDir
+}
+
+internal const val LOW_STORAGE_HINT_THRESHOLD_BYTES = 100L * 1024L * 1024L // 100 MiB
+
+internal fun shouldShowLowStorageHint(errorMessage: String?, availableBytes: Long?): Boolean {
+    val msg = errorMessage.orEmpty()
+    val hasNoSpaceError = msg.contains("no space left on device", ignoreCase = true) ||
+        msg.contains("ENOSPC", ignoreCase = true)
+    return hasNoSpaceError || (availableBytes != null && availableBytes < LOW_STORAGE_HINT_THRESHOLD_BYTES)
+}
+
+internal fun appendLowStorageHintIfNeeded(context: Context, errorMessage: String): String {
+    val availableBytes = runCatching {
+        android.os.StatFs(context.noBackupFilesDir.absolutePath).availableBytes
+    }.getOrNull()
+    if (!shouldShowLowStorageHint(errorMessage, availableBytes)) return errorMessage
+    val hint = if (availableBytes != null && availableBytes < LOW_STORAGE_HINT_THRESHOLD_BYTES) {
+        context.getString(R.string.error_low_storage_hint_with_space, availableBytes / (1024L * 1024L))
+    } else {
+        context.getString(R.string.error_low_storage_hint)
+    }
+    return "$errorMessage\n$hint"
 }

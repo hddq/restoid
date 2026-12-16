@@ -7,6 +7,7 @@ import io.github.hddq.restoid.R
 import io.github.hddq.restoid.util.buildResticCommand
 import io.github.hddq.restoid.util.isValidEnvironmentVariableName
 import io.github.hddq.restoid.util.isValidResticOptionName
+import io.github.hddq.restoid.util.chownResticCacheToApp
 import io.github.hddq.restoid.util.resticCacheDir
 import io.github.hddq.restoid.util.shellQuote
 import kotlinx.coroutines.Dispatchers
@@ -65,7 +66,7 @@ class ResticExecutor(
                     resticPath = resticPath,
                     repoPath = repoPath,
                     password = password,
-                    cacheDir = resticCacheDir(context.noBackupFilesDir),
+                    cacheDir = resticCacheDir(context.cacheDir),
                     subcommand = command,
                     environmentVariables = environmentVariables,
                     resticOptions = resticOptions
@@ -93,6 +94,8 @@ class ResticExecutor(
                 }
             } catch (e: Exception) {
                 Result.failure(e)
+            } finally {
+                chownResticCacheToApp(context.cacheDir)
             }
         }
     }
