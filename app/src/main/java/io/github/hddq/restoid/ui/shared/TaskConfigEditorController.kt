@@ -866,7 +866,13 @@ class TaskConfigEditorController(
         val hasSelectedAppWithType = apps.any { app ->
             app.isSelected && (appBackupTypes[app.packageName] ?: backupTypes).anyEnabled()
         }
-        return hasSelectedAppWithType || (selectAllApps && backupTypes.anyEnabled())
+        if (hasSelectedAppWithType) return true
+        if (!selectAllApps) return false
+        if (backupTypes.anyEnabled()) return true
+        val installedPackages = apps.mapTo(mutableSetOf()) { it.packageName }
+        return appBackupTypes.any { (pkg, types) ->
+            pkg !in installedPackages && pkg !in excludedPackageNames && types.anyEnabled()
+        }
     }
 
     fun setContactsBackupEnabled(enabled: Boolean) {
