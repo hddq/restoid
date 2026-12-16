@@ -850,13 +850,24 @@ class TaskConfigEditorController(
     }
 
     private fun TaskConfigEditorState.hasAnyDeviceDataEnabled(): Boolean =
-        contactsBackupEnabled ||
+        (contactsBackupEnabled && (selectAllContactAccounts || selectedContactAccountKeys.isNotEmpty())) ||
             callLogsBackupEnabled ||
             messagesBackupEnabled ||
-            calendarBackupEnabled ||
+            (calendarBackupEnabled && (selectAllCalendars || selectedCalendarKeys.isNotEmpty())) ||
             healthConnectBackupEnabled ||
             androidSettingsBackupEnabled ||
             wifiNetworksBackupEnabled
+
+    private fun MaintenanceConfig.hasValidForgetSelection(): Boolean =
+        (keepLast > 0 || keepDaily > 0 || keepWeekly > 0 || keepMonthly > 0 || keepYearly > 0) &&
+            (forgetAllHosts || forgetHosts.isNotEmpty())
+
+    private fun TaskConfigEditorState.hasEffectiveAppBackupSelection(): Boolean {
+        val hasSelectedAppWithType = apps.any { app ->
+            app.isSelected && (appBackupTypes[app.packageName] ?: backupTypes).anyEnabled()
+        }
+        return hasSelectedAppWithType || (selectAllApps && backupTypes.anyEnabled())
+    }
 
     fun setContactsBackupEnabled(enabled: Boolean) {
         mutateConfig { state ->
@@ -901,11 +912,11 @@ class TaskConfigEditorController(
             val allSelected = state.selectAllContactAccounts ||
                 (state.availableContactAccounts.isNotEmpty() && state.availableContactAccounts.all { it.selectionKey in state.selectedContactAccountKeys })
             val newSelectAll = !allSelected
-            state.copy(
+            val updated = state.copy(
                 selectAllContactAccounts = newSelectAll,
-                selectedContactAccountKeys = emptySet(),
-                deviceDataBackupEnabled = state.deviceDataBackupEnabled || state.hasAnyDeviceDataEnabled()
+                selectedContactAccountKeys = emptySet()
             )
+            updated.copy(deviceDataBackupEnabled = updated.hasAnyDeviceDataEnabled())
         }
     }
 
@@ -916,11 +927,11 @@ class TaskConfigEditorController(
             val updatedKeys = if (selectionKey in currentKeys) currentKeys - selectionKey else currentKeys + selectionKey
             val newSelectAll = allKeys.isNotEmpty() && allKeys.all { it in updatedKeys }
             val persistedKeys = if (newSelectAll) emptySet() else updatedKeys
-            state.copy(
+            val updated = state.copy(
                 selectAllContactAccounts = newSelectAll,
-                selectedContactAccountKeys = persistedKeys,
-                deviceDataBackupEnabled = state.deviceDataBackupEnabled || state.hasAnyDeviceDataEnabled()
+                selectedContactAccountKeys = persistedKeys
             )
+            updated.copy(deviceDataBackupEnabled = updated.hasAnyDeviceDataEnabled())
         }
     }
 
@@ -1011,11 +1022,11 @@ class TaskConfigEditorController(
             val allSelected = state.selectAllCalendars ||
                 (state.availableCalendars.isNotEmpty() && state.availableCalendars.all { it.selectionKey in state.selectedCalendarKeys })
             val newSelectAll = !allSelected
-            state.copy(
+            val updated = state.copy(
                 selectAllCalendars = newSelectAll,
-                selectedCalendarKeys = emptySet(),
-                deviceDataBackupEnabled = state.deviceDataBackupEnabled || state.hasAnyDeviceDataEnabled()
+                selectedCalendarKeys = emptySet()
             )
+            updated.copy(deviceDataBackupEnabled = updated.hasAnyDeviceDataEnabled())
         }
     }
 
@@ -1026,11 +1037,11 @@ class TaskConfigEditorController(
             val updatedKeys = if (selectionKey in currentKeys) currentKeys - selectionKey else currentKeys + selectionKey
             val newSelectAll = allKeys.isNotEmpty() && allKeys.all { it in updatedKeys }
             val persistedKeys = if (newSelectAll) emptySet() else updatedKeys
-            state.copy(
+            val updated = state.copy(
                 selectAllCalendars = newSelectAll,
-                selectedCalendarKeys = persistedKeys,
-                deviceDataBackupEnabled = state.deviceDataBackupEnabled || state.hasAnyDeviceDataEnabled()
+                selectedCalendarKeys = persistedKeys
             )
+            updated.copy(deviceDataBackupEnabled = updated.hasAnyDeviceDataEnabled())
         }
     }
 
@@ -1164,10 +1175,10 @@ class TaskConfigEditorController(
         }
         mutateConfig { state ->
             val current = state.appExcludedPaths[packageName].orEmpty()
-            state.copy(
-                appExcludedPaths = state.appExcludedPaths + (packageName to (current + CustomDirectory(canonicalPath, true))),
-                backupEnabled = true
+            val updated = state.copy(
+                appExcludedPaths = state.appExcludedPaths + (packageName to (current + CustomDirectory(canonicalPath, true)))
             )
+            recomputeConflicts(updated.copy(backupEnabled = updated.hasEffectiveAppBackupSelection()))
         }
     }
 
@@ -1175,13 +1186,11 @@ class TaskConfigEditorController(
         mutateConfig { state ->
             val current = state.appExcludedPaths[packageName].orEmpty()
             if (current.isEmpty()) return@mutateConfig state
-            val updated = current.map {
+            val updatedPaths = current.map {
                 if (it.uri == uriString) it.copy(isSelected = !it.isSelected) else it
             }
-            state.copy(
-                appExcludedPaths = state.appExcludedPaths + (packageName to updated),
-                backupEnabled = true
-            )
+            val updated = state.copy(appExcludedPaths = state.appExcludedPaths + (packageName to updatedPaths))
+            recomputeConflicts(updated.copy(backupEnabled = updated.hasEffectiveAppBackupSelection()))
         }
     }
 
@@ -1189,16 +1198,14 @@ class TaskConfigEditorController(
         mutateConfig { state ->
             val current = state.appExcludedPaths[packageName].orEmpty()
             if (current.isEmpty()) return@mutateConfig state
-            val updated = current.filter { it.uri != uriString }
-            val updatedMap = if (updated.isEmpty()) {
+            val updatedPaths = current.filter { it.uri != uriString }
+            val updatedMap = if (updatedPaths.isEmpty()) {
                 state.appExcludedPaths - packageName
             } else {
-                state.appExcludedPaths + (packageName to updated)
+                state.appExcludedPaths + (packageName to updatedPaths)
             }
-            state.copy(
-                appExcludedPaths = updatedMap,
-                backupEnabled = true
-            )
+            val updated = state.copy(appExcludedPaths = updatedMap)
+            recomputeConflicts(updated.copy(backupEnabled = updated.hasEffectiveAppBackupSelection()))
         }
     }
 
@@ -1207,49 +1214,41 @@ class TaskConfigEditorController(
     fun setPruneRepo(value: Boolean) = mutateConfig { it.copy(maintenance = it.maintenance.copy(pruneRepo = value)) }
     fun setCheckRepo(value: Boolean) = mutateConfig { it.copy(maintenance = it.maintenance.copy(checkRepo = value)) }
     fun setReadData(value: Boolean) = mutateConfig { it.copy(maintenance = it.maintenance.copy(readData = value, checkRepo = true)) }
-    fun setKeepLast(value: Int) {
+    private fun mutateForgetConfig(transform: (MaintenanceConfig) -> MaintenanceConfig) {
         clearForgetDryRun()
-        mutateConfig { it.copy(maintenance = it.maintenance.copy(keepLast = value, forgetSnapshots = true)) }
+        mutateConfig { state ->
+            val updated = transform(state.maintenance)
+            state.copy(maintenance = updated.copy(forgetSnapshots = updated.hasValidForgetSelection()))
+        }
     }
-    fun setKeepDaily(value: Int) {
-        clearForgetDryRun()
-        mutateConfig { it.copy(maintenance = it.maintenance.copy(keepDaily = value, forgetSnapshots = true)) }
-    }
-    fun setKeepWeekly(value: Int) {
-        clearForgetDryRun()
-        mutateConfig { it.copy(maintenance = it.maintenance.copy(keepWeekly = value, forgetSnapshots = true)) }
-    }
-    fun setKeepMonthly(value: Int) {
-        clearForgetDryRun()
-        mutateConfig { it.copy(maintenance = it.maintenance.copy(keepMonthly = value, forgetSnapshots = true)) }
-    }
-    fun setKeepYearly(value: Int) {
-        clearForgetDryRun()
-        mutateConfig { it.copy(maintenance = it.maintenance.copy(keepYearly = value, forgetSnapshots = true)) }
-    }
+    fun setKeepLast(value: Int) = mutateForgetConfig { it.copy(keepLast = value) }
+    fun setKeepDaily(value: Int) = mutateForgetConfig { it.copy(keepDaily = value) }
+    fun setKeepWeekly(value: Int) = mutateForgetConfig { it.copy(keepWeekly = value) }
+    fun setKeepMonthly(value: Int) = mutateForgetConfig { it.copy(keepMonthly = value) }
+    fun setKeepYearly(value: Int) = mutateForgetConfig { it.copy(keepYearly = value) }
 
     fun toggleAllForgetHosts() {
         clearForgetDryRun()
         forgetHostsController.toggleAll()
-        mutateConfig { it.copy(maintenance = it.maintenance.copy(forgetSnapshots = true)) }
+        mutateConfig { it.copy(maintenance = it.maintenance.copy(forgetSnapshots = it.maintenance.hasValidForgetSelection())) }
     }
 
     fun toggleForgetHost(hostname: String) {
         clearForgetDryRun()
         forgetHostsController.toggleHost(hostname)
-        mutateConfig { it.copy(maintenance = it.maintenance.copy(forgetSnapshots = true)) }
+        mutateConfig { it.copy(maintenance = it.maintenance.copy(forgetSnapshots = it.maintenance.hasValidForgetSelection())) }
     }
 
     fun addCustomForgetHost(hostname: String) {
         clearForgetDryRun()
         forgetHostsController.addCustomHost(hostname)
-        mutateConfig { it.copy(maintenance = it.maintenance.copy(forgetSnapshots = true)) }
+        mutateConfig { it.copy(maintenance = it.maintenance.copy(forgetSnapshots = it.maintenance.hasValidForgetSelection())) }
     }
 
     fun removeCustomForgetHost(hostname: String) {
         clearForgetDryRun()
         forgetHostsController.removeCustomHost(hostname)
-        mutateConfig { it.copy(maintenance = it.maintenance.copy(forgetSnapshots = true)) }
+        mutateConfig { it.copy(maintenance = it.maintenance.copy(forgetSnapshots = it.maintenance.hasValidForgetSelection())) }
     }
 
     fun refreshForgetHosts(userInitiated: Boolean = true) {
@@ -1466,12 +1465,8 @@ class TaskConfigEditorController(
 
     fun setAppBackupTypes(packageName: String, backupTypes: BackupTypes) {
         mutateConfig { state ->
-            recomputeConflicts(
-                state.copy(
-                    appBackupTypes = state.appBackupTypes + (packageName to backupTypes),
-                    backupEnabled = true
-                )
-            )
+            val updated = state.copy(appBackupTypes = state.appBackupTypes + (packageName to backupTypes))
+            recomputeConflicts(updated.copy(backupEnabled = updated.hasEffectiveAppBackupSelection()))
         }
     }
 
@@ -1480,23 +1475,28 @@ class TaskConfigEditorController(
         targetPackageNames: Set<String>? = null
     ) {
         mutateConfig { state ->
-            recomputeConflicts(
-                setSelectedBackupAppsTypesInState(state, backupTypes, targetPackageNames)
-                    .copy(backupEnabled = true)
-            )
+            val updated = setSelectedBackupAppsTypesInState(state, backupTypes, targetPackageNames)
+            recomputeConflicts(updated.copy(backupEnabled = updated.hasEffectiveAppBackupSelection()))
         }
     }
 
-    fun setBackupApk(value: Boolean) = mutateConfig { recomputeConflicts(it.copy(backupTypes = it.backupTypes.copy(apk = value), backupEnabled = true)) }
-    fun setBackupData(value: Boolean) = mutateConfig { recomputeConflicts(it.copy(backupTypes = it.backupTypes.copy(data = value), backupEnabled = true)) }
-    fun setBackupDeviceProtectedData(value: Boolean) = mutateConfig { recomputeConflicts(it.copy(backupTypes = it.backupTypes.copy(deviceProtectedData = value), backupEnabled = true)) }
-    fun setBackupExternalData(value: Boolean) = mutateConfig { recomputeConflicts(it.copy(backupTypes = it.backupTypes.copy(externalData = value), backupEnabled = true)) }
-    fun setBackupObb(value: Boolean) = mutateConfig { recomputeConflicts(it.copy(backupTypes = it.backupTypes.copy(obb = value), backupEnabled = true)) }
-    fun setBackupMedia(value: Boolean) = mutateConfig { recomputeConflicts(it.copy(backupTypes = it.backupTypes.copy(media = value), backupEnabled = true)) }
-    fun setBackupPermissions(value: Boolean) = mutateConfig { recomputeConflicts(it.copy(backupTypes = it.backupTypes.copy(permissions = value), backupEnabled = true)) }
-    fun setBackupSpecialAccess(value: Boolean) = mutateConfig { recomputeConflicts(it.copy(backupTypes = it.backupTypes.copy(specialAccess = value), backupEnabled = true)) }
-    fun setBackupAccessibility(value: Boolean) = mutateConfig { recomputeConflicts(it.copy(backupTypes = it.backupTypes.copy(accessibility = value), backupEnabled = true)) }
-    fun setBackupSsaid(value: Boolean) = mutateConfig { recomputeConflicts(it.copy(backupTypes = it.backupTypes.copy(ssaid = value), backupEnabled = true)) }
+    private fun mutateDefaultBackupTypes(transform: (BackupTypes) -> BackupTypes) {
+        mutateConfig { state ->
+            val updated = state.copy(backupTypes = transform(state.backupTypes))
+            recomputeConflicts(updated.copy(backupEnabled = updated.hasEffectiveAppBackupSelection()))
+        }
+    }
+
+    fun setBackupApk(value: Boolean) = mutateDefaultBackupTypes { it.copy(apk = value) }
+    fun setBackupData(value: Boolean) = mutateDefaultBackupTypes { it.copy(data = value) }
+    fun setBackupDeviceProtectedData(value: Boolean) = mutateDefaultBackupTypes { it.copy(deviceProtectedData = value) }
+    fun setBackupExternalData(value: Boolean) = mutateDefaultBackupTypes { it.copy(externalData = value) }
+    fun setBackupObb(value: Boolean) = mutateDefaultBackupTypes { it.copy(obb = value) }
+    fun setBackupMedia(value: Boolean) = mutateDefaultBackupTypes { it.copy(media = value) }
+    fun setBackupPermissions(value: Boolean) = mutateDefaultBackupTypes { it.copy(permissions = value) }
+    fun setBackupSpecialAccess(value: Boolean) = mutateDefaultBackupTypes { it.copy(specialAccess = value) }
+    fun setBackupAccessibility(value: Boolean) = mutateDefaultBackupTypes { it.copy(accessibility = value) }
+    fun setBackupSsaid(value: Boolean) = mutateDefaultBackupTypes { it.copy(ssaid = value) }
 
     private var loadTagsJob: Job? = null
 
