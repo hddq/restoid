@@ -738,7 +738,7 @@ class RepositoriesRepository(
                 resticPath = resticPath,
                 repoPath = resolvedPath,
                 password = password,
-                cacheDir = resticCacheDir(context.noBackupFilesDir),
+                cacheDir = resticCacheDir(context.cacheDir),
                 subcommand = subcommand,
                 environmentVariables = addRepositoryEnvironment,
                 resticOptions = executionResticOptions,

@@ -33,6 +33,7 @@ import io.github.hddq.restoid.util.buildCustomSelinuxRestoreCommand
 import io.github.hddq.restoid.util.buildResticCommand
 import io.github.hddq.restoid.util.isExternalStoragePath
 import io.github.hddq.restoid.util.isSelinuxXattrError
+import io.github.hddq.restoid.util.chownResticCacheToApp
 import io.github.hddq.restoid.util.resticCacheDir
 import io.github.hddq.restoid.util.shellQuote
 import java.io.File
@@ -261,7 +262,7 @@ class RestoreOperationRunner(
                         resticPath = resticPath,
                         repoPath = selectedRepoPath,
                         password = password,
-                        cacheDir = resticCacheDir(context.noBackupFilesDir),
+                        cacheDir = resticCacheDir(context.cacheDir),
                         subcommand = "restore ${shellQuote(currentSnapshot.id)} --target ${shellQuote(tempRestoreDir.absolutePath)}" +
                             "$xattrFlag $includes --json",
                         environmentVariables = commandEnvironment,
@@ -877,7 +878,10 @@ class RestoreOperationRunner(
             )
             OperationRunResult(success = false, progress = finalProgress)
         } catch (e: Exception) {
-            val errorMessage = context.getString(R.string.error_fatal_with_message, e.message ?: "")
+            val errorMessage = appendLowStorageHintIfNeeded(
+                context,
+                context.getString(R.string.error_fatal_with_message, e.message ?: "")
+            )
             val errorSummary = if (ssaidRestoredCount > 0) {
                 errorMessage + context.getString(R.string.restore_summary_ssaid_reboot_required)
             } else {
@@ -895,6 +899,7 @@ class RestoreOperationRunner(
                 operationLockManager.release()
             }
             tempRestoreDir?.let(::removeStagingDir)
+            chownResticCacheToApp(context.cacheDir)
         }
 
         return finalResult

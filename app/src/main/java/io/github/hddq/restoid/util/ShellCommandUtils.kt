@@ -44,8 +44,21 @@ fun buildResticOptionFlags(options: Map<String, String>): String {
 }
 
 /** Root and non-root shells use separate restic caches so cache file ownership never conflicts. */
-fun resticCacheDir(baseDir: File): String {
-    return File(baseDir, if (Shell.getShell().isRoot) "restic" else "restic-user").absolutePath
+fun resticCacheDir(appCacheDir: File): String {
+    return File(appCacheDir, if (Shell.getShell().isRoot) "restic" else "restic-user").absolutePath
+}
+
+/**
+ * Reassigns root-created restic cache files back to the app UID so Android's UID and
+ * cache project quotas stay consistent (preventing negative "User data" and a disabled
+ * "Clear storage" button in Android App Info).
+ */
+fun chownResticCacheToApp(appCacheDir: File) {
+    if (!Shell.getShell().isRoot) return
+    val cacheDir = File(appCacheDir, "restic")
+    val uid = android.os.Process.myUid()
+    val path = shellQuote(cacheDir.absolutePath)
+    Shell.cmd("if [ -d $path ]; then chown -hR $uid:$uid $path 2>/dev/null; fi").exec()
 }
 
 /**
