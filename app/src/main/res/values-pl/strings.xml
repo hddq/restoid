@@ -69,6 +69,27 @@
     <string name="restore_options_title">Opcje przywracania</string>
     <string name="allow_downgrade">Zezwól na starszą wersję (downgrade)</string>
     <string name="restore_install_source">Przywróć źródło instalacji</string>
+    <string name="restore_install_source_subtitle">Zachowaj oryginalny instalator (np. Sklep Play lub F-Droid) podczas przywracania pakietów APK</string>
+    <plurals name="restore_apps_selected_summary">
+        <item quantity="one">Wybrano %1$d aplikację - %2$s</item>
+        <item quantity="few">Wybrano %1$d aplikacje - %2$s</item>
+        <item quantity="many">Wybrano %1$d aplikacji - %2$s</item>
+        <item quantity="other">Wybrano %1$d aplikacji - %2$s</item>
+    </plurals>
+    <string name="restore_apps_none_selected">Nie wybrano aplikacji</string>
+    <plurals name="restore_custom_paths_original">
+        <item quantity="one">%1$d ścieżka · Oryginalna lokalizacja</item>
+        <item quantity="few">%1$d ścieżki · Oryginalna lokalizacja</item>
+        <item quantity="many">%1$d ścieżek · Oryginalna lokalizacja</item>
+        <item quantity="other">%1$d ścieżek · Oryginalna lokalizacja</item>
+    </plurals>
+    <string name="restore_custom_path_to_folder">1 ścieżka → %1$s</string>
+    <plurals name="restore_custom_paths_with_custom">
+        <item quantity="one">%1$d ścieżka (%2$d własna)</item>
+        <item quantity="few">%1$d ścieżki (%2$d własne)</item>
+        <item quantity="many">%1$d ścieżek (%2$d własnych)</item>
+        <item quantity="other">%1$d ścieżek (%2$d własnych)</item>
+    </plurals>
     <string name="apps_to_restore_title">Aplikacje do przywrócenia</string>
     <string name="no_app_data_found_in_snapshot">Nie znaleziono danych aplikacji w tej migawce.</string>
     <string name="restore_version_change">%1$s → %2$s</string>
@@ -80,8 +101,19 @@
     <string name="run_tasks_applications">Aplikacje</string>
     <string name="run_tasks_custom_directories">Niestandardowe pliki i foldery</string>
     <string name="run_tasks_custom_directories_subtitle_none">Nie wybrano plików ani folderów</string>
-    <string name="run_tasks_custom_directories_subtitle_count">%1$d katalogów wybranych</string>
-    <string name="run_tasks_custom_directories_subtitle_with_exclusions">%1$d wybranych ścieżek, %2$d wykluczonych</string>
+    <plurals name="run_tasks_custom_directories_subtitle_count">
+        <item quantity="one">Wybrano %1$d katalog</item>
+        <item quantity="few">Wybrano %1$d katalogi</item>
+        <item quantity="many">Wybrano %1$d katalogów</item>
+        <item quantity="other">Wybrano %1$d katalogów</item>
+    </plurals>
+    <plurals name="run_tasks_custom_directories_subtitle_with_exclusions">
+        <item quantity="one">Wybrano %1$d ścieżkę, wykluczono %2$d</item>
+        <item quantity="few">Wybrano %1$d ścieżki, wykluczono %2$d</item>
+        <item quantity="many">Wybrano %1$d ścieżek, wykluczono %2$d</item>
+        <item quantity="other">Wybrano %1$d ścieżek, wykluczono %2$d</item>
+    </plurals>
+    <string name="run_tasks_custom_directories_subtitle_exclusions_only">{NUM, plural, one {%1$d wykluczony} few {%1$d wykluczone} many {%1$d wykluczonych} other {%1$d wykluczonych}}</string>
     <string name="run_tasks_device_data">Dane urządzenia</string>
     <string name="title_device_data">Dane urządzenia</string>
     <string name="device_data_contacts">Kontakty</string>
@@ -357,6 +389,7 @@
     <string name="no_schedules_configured">Brak skonfigurowanych harmonogramów dla tego repozytorium.</string>
     <string name="no_schedules_configured_hint">Utwórz harmonogram, aby automatycznie uruchamiać zestaw zadań w określonych odstępach czasu.</string>
     <string name="schedule_interval_label">Interwał (godziny)</string>
+    <string name="schedule_interval_every">Co %1$s</string>
     <string name="schedule_last_run">Ostatnio uruchomiono: %1$s (%2$s)</string>
     <string name="schedule_never_run">Nigdy nie uruchamiano</string>
     <string name="dialog_delete_schedule_title">Usunąć harmonogram?</string>
@@ -366,6 +399,8 @@
     <string name="action_discard">Odrzuć</string>
     <string name="dialog_preset_shared_tags_title">Tagi są już używane</string>
     <string name="dialog_preset_shared_tags_message">Inny preset kopii zapasowej używa tych samych tagów. Podczas usuwania starszych kopii zapasowych ich kopie są traktowane jako jedna grupa, więc migawki z jednego presetu mogą zostać usunięte, aby zachować migawki z drugiego. Dodaj unikalny tag i włącz opcję „Grupuj według tagów” w ustawieniach usuwania, aby zachować je osobno.</string>
+    <string name="dialog_preset_untagged_conflict_title">Brak unikalnych tagów</string>
+    <string name="dialog_preset_untagged_conflict_message">Inny preset kopii zapasowej również nie posiada tagów. Podczas usuwania snapshotów kopie bez tagów są traktowane jako jedna grupa, przez co snapshoty z jednego presetu mogą zostać usunięte, aby zachować te z drugiego. Dodaj unikalny tag i włącz opcję „Grupuj według tagów” w ustawieniach usuwania, aby zachować je oddzielnie.</string>
     <string name="action_continue_anyway">Kontynuuj mimo to</string>
     <string name="error_with_message">Błąd: %1$s</string>
     <string name="error_cannot_backup_repo_to_itself">Nie można dodać samego repozytorium jako niestandardowego katalogu do kopii zapasowej.</string>
@@ -536,6 +571,11 @@
     <string name="repo_form_section_authentication">Uwierzytelnianie</string>
     <string name="label_repository_type">Typ repozytorium</string>
     <string name="label_repository_specification">Specyfikacja repozytorium</string>
+    <string name="label_rest_server_url">Adres URL serwera REST</string>
+    <string name="label_s3_endpoint_bucket">S3 endpoint &amp; bucket</string>
+    <string name="dialog_init_repo_title">Zainicjować nowe repozytorium?</string>
+    <string name="dialog_init_repo_message">Nie znaleziono repozytorium Restic w lokalizacji:\n%1$s\n\nUtworzyć tutaj nowe zaszyfrowane repozytorium?</string>
+    <string name="action_initialize">Inicjuj</string>
     <string name="label_environment_variables">Zmienne środowiskowe</string>
     <string name="placeholder_environment_variables">KLUCZ=wartość (jedna na linię)</string>
     <string name="label_sftp_authentication_method">Metoda uwierzytelniania</string>
@@ -562,6 +602,7 @@
     <string name="rclone_config_delete">Usuń konfigurację</string>
     <string name="rclone_config_saved_success">Zapisano konfigurację Rclone.</string>
     <string name="rclone_config_saved_error">Nie udało się zapisać konfiguracji Rclone.</string>
+    <string name="rclone_config_read_error">Nie udało się odczytać rclone.conf.</string>
     <string name="rclone_config_import_error">Nie udało się odczytać wybranego pliku.</string>
     <string name="repo_error_rclone_binary_not_ready">Binarny plik Rclone nie jest gotowy.</string>
     <string name="repo_error_rclone_config_missing">Nie znaleziono konfiguracji rclone.conf. Najpierw skonfiguruj Rclone.</string>
@@ -632,13 +673,13 @@
         <item quantity="other">Tryb standardowy • zalecane: %1$d</item>
     </plurals>
     <string name="permissions_mode_root_title">Dostęp do roota aktywny</string>
-    <string name="permissions_mode_root_desc">Włączono pełny dostęp do aplikacji, danych aplikacji i pamięci.</string>
+    <string name="permissions_mode_root_desc">Pełny dostęp włączony dla aplikacji, danych aplikacji, ustawień systemu i pamięci masowej.</string>
     <string name="permissions_mode_shizuku_title">Dostęp przez Shizuku aktywny</string>
-    <string name="permissions_mode_shizuku_desc">Dostęp przez Shizuku jest przyznany dla funkcji wymagających uprawnień, które nie potrzebują root.</string>
-    <string name="permissions_mode_shizuku_available_desc">Shizuku działa. Przyznaj dostęp przez Shizuku lub uprawnienia root, aby móc tworzyć kopie zapasowe aplikacji i ich danych.</string>
+    <string name="permissions_mode_shizuku_desc">Przyznano dostęp Shizuku dla sieci Wi-Fi, ustawień systemu Android i Health Connect bez uprawnień root.</string>
+    <string name="permissions_mode_shizuku_available_desc">Shizuku działa. Przyznaj mu dostęp do Wi-Fi, ustawień systemu Android i Health Connect lub nadaj uprawnienia root, aby tworzyć kopie zapasowe aplikacji i ich danych.</string>
     <string name="permissions_mode_shizuku_denied_desc">Odmówiono dostępu przez Shizuku. Zezwól na dostęp dla Restoid w aplikacji Shizuku, a następnie sprawdź ponownie.</string>
     <string name="permissions_mode_standard_title">Tryb standardowy (bez roota)</string>
-    <string name="permissions_mode_standard_desc">Foldery, kontakty, rejestr połączeń i kalendarz działają bez root. Przyznaj root lub uruchom Shizuku, aby uzyskać dodatkowy dostęp.</string>
+    <string name="permissions_mode_standard_desc">Foldery, kontakty, rejestr połączeń i kalendarz działają bez uprawnień root. Przyznaj uprawnienia root dla aplikacji i ich danych lub Shizuku dla sieci Wi-Fi i ustawień systemowych.</string>
     <string name="permissions_section_device_data">Dane urządzenia</string>
     <string name="permissions_status_granted">Przyznano</string>
     <string name="permissions_status_covered_by_root">Objęte dostępem do roota</string>
@@ -669,7 +710,7 @@
     <string name="issues_and_feedback">Problemy &amp; opinie</string>
     <string name="donate">Wspomóż</string>
     <string name="notifications_enabled">Powiadomienia włączone</string>
-    <string name="battery_optimization_description">Wyłącz to, żeby polepszyć niezawodność długich operacji w tle.</string>
+    <string name="battery_optimization_description">Zezwól na nieograniczone użycie baterii w tle, aby poprawić niezawodność długich operacji.</string>
     <string name="require_app_unlock_on_start">Wymagaj odblokowania aplikacji przy starcie</string>
     <string name="allow_external_intents">Zezwalaj na wyzwalanie presetów przez intent</string>
     <string name="intent_error_missing_preset">Brak dodatku preset_name lub preset_id.</string>
@@ -757,6 +798,8 @@
         <item quantity="other">Utworzono kopię zapasową %1$d elementów.</item>
     </plurals>
     <string name="error_fatal_with_message">Wystąpił błąd krytyczny: %1$s</string>
+    <string name="error_low_storage_hint">Brak wolnego miejsca w pamięci urządzenia lub w repozytorium. Zwolnij miejsce i spróbuj ponownie.</string>
+    <string name="error_low_storage_hint_with_space">Bardzo mało miejsca w pamięci urządzenia (pozostało %1$d MB). Zwolnij miejsce i spróbuj ponownie.</string>
     <string name="error_no_items_selected">Nie wybrano żadnych elementów.</string>
     <string name="summary_no_items_selected">Nie wybrano żadnych elementów.</string>
     <string name="error_no_backup_types_selected">Nie wybrano typów backupu.</string>
