@@ -2,6 +2,7 @@ package io.github.hddq.restoid.data
 
 import android.content.Context
 import io.github.hddq.restoid.ui.shared.BackupTypes
+import io.github.hddq.restoid.ui.shared.TaskConfigEditorState
 import io.github.hddq.restoid.model.MaintenanceConfig
 import io.github.hddq.restoid.ui.restore.RestoreTypes
 import io.github.hddq.restoid.util.DeviceUtils
@@ -13,6 +14,8 @@ import kotlinx.serialization.encodeToString
 
 class PreferencesRepository(private val context: Context) {
     private val prefs = context.getSharedPreferences("user_preferences", Context.MODE_PRIVATE)
+    private val defaultEditorState = TaskConfigEditorState()
+    private val defaultMaintenance = defaultEditorState.maintenance
     private val _allowExternalIntents = MutableStateFlow(loadAllowExternalIntents())
     val allowExternalIntents: StateFlow<Boolean> = _allowExternalIntents.asStateFlow()
 
@@ -84,21 +87,21 @@ class PreferencesRepository(private val context: Context) {
             io.github.hddq.restoid.model.BackupTagRules.sanitizeBackupTags(rawForgetTags.split(","))
         }
         return MaintenanceConfig(
-            checkRepo = prefs.getBoolean("maintenance_checkRepo", false),
-            pruneRepo = prefs.getBoolean("maintenance_pruneRepo", false),
-            unlockRepo = prefs.getBoolean("maintenance_unlockRepo", false),
-            readData = prefs.getBoolean("maintenance_readData", false),
-            forgetSnapshots = prefs.getBoolean("maintenance_forgetSnapshots", false),
-            keepLast = prefs.getInt("maintenance_keepLast", 5),
-            keepDaily = prefs.getInt("maintenance_keepDaily", 7),
-            keepWeekly = prefs.getInt("maintenance_keepWeekly", 4),
-            keepMonthly = prefs.getInt("maintenance_keepMonthly", 6),
-            keepYearly = prefs.getInt("maintenance_keepYearly", 0),
+            checkRepo = prefs.getBoolean("maintenance_checkRepo", defaultMaintenance.checkRepo),
+            pruneRepo = prefs.getBoolean("maintenance_pruneRepo", defaultMaintenance.pruneRepo),
+            unlockRepo = prefs.getBoolean("maintenance_unlockRepo", defaultMaintenance.unlockRepo),
+            readData = prefs.getBoolean("maintenance_readData", defaultMaintenance.readData),
+            forgetSnapshots = prefs.getBoolean("maintenance_forgetSnapshots", defaultMaintenance.forgetSnapshots),
+            keepLast = prefs.getInt("maintenance_keepLast", defaultMaintenance.keepLast),
+            keepDaily = prefs.getInt("maintenance_keepDaily", defaultMaintenance.keepDaily),
+            keepWeekly = prefs.getInt("maintenance_keepWeekly", defaultMaintenance.keepWeekly),
+            keepMonthly = prefs.getInt("maintenance_keepMonthly", defaultMaintenance.keepMonthly),
+            keepYearly = prefs.getInt("maintenance_keepYearly", defaultMaintenance.keepYearly),
             forgetAllHosts = forgetAllHosts,
             forgetHosts = forgetHosts,
             forgetTags = forgetTags,
-            forgetGroupByHost = prefs.getBoolean("maintenance_forgetGroupByHost", true),
-            forgetGroupByTags = prefs.getBoolean("maintenance_forgetGroupByTags", true)
+            forgetGroupByHost = prefs.getBoolean("maintenance_forgetGroupByHost", defaultMaintenance.forgetGroupByHost),
+            forgetGroupByTags = prefs.getBoolean("maintenance_forgetGroupByTags", defaultMaintenance.forgetGroupByTags)
         )
     }
 
@@ -107,7 +110,7 @@ class PreferencesRepository(private val context: Context) {
         prefs.edit().putBoolean("runtasks_backup_enabled", enabled).apply()
     }
 
-    fun loadRunTasksBackupEnabled(defaultValue: Boolean = false): Boolean {
+    fun loadRunTasksBackupEnabled(defaultValue: Boolean = defaultEditorState.backupEnabled): Boolean {
         return prefs.getBoolean("runtasks_backup_enabled", defaultValue)
     }
 
@@ -125,7 +128,7 @@ class PreferencesRepository(private val context: Context) {
     }
 
     fun loadRunTasksSelectAllApps(): Boolean {
-        return prefs.getBoolean("runtasks_select_all_apps", false)
+        return prefs.getBoolean("runtasks_select_all_apps", defaultEditorState.selectAllApps)
     }
 
     fun loadRunTasksSelectedPackages(): Set<String> {
@@ -184,7 +187,7 @@ class PreferencesRepository(private val context: Context) {
     }
 
     fun loadCustomDirectoriesBackupEnabled(): Boolean {
-        return prefs.getBoolean("runtasks_custom_directories_enabled", false)
+        return prefs.getBoolean("runtasks_custom_directories_enabled", defaultEditorState.customDirectoriesBackupEnabled)
     }
 
     // Device Data Backup Preferences
@@ -193,7 +196,7 @@ class PreferencesRepository(private val context: Context) {
     }
 
     fun loadDeviceDataBackupEnabled(): Boolean {
-        return prefs.getBoolean("runtasks_device_data_enabled", false)
+        return prefs.getBoolean("runtasks_device_data_enabled", defaultEditorState.deviceDataBackupEnabled)
     }
 
     fun saveDeviceDataContactsEnabled(enabled: Boolean) {
@@ -201,7 +204,7 @@ class PreferencesRepository(private val context: Context) {
     }
 
     fun loadDeviceDataContactsEnabled(): Boolean {
-        return prefs.getBoolean("runtasks_device_data_contacts_enabled", false)
+        return prefs.getBoolean("runtasks_device_data_contacts_enabled", defaultEditorState.contactsBackupEnabled)
     }
 
     fun saveDeviceDataContactAccountSelection(selectAll: Boolean, selectedKeys: Set<String>) {
@@ -213,7 +216,7 @@ class PreferencesRepository(private val context: Context) {
     }
 
     fun loadDeviceDataSelectAllContactAccounts(): Boolean {
-        return prefs.getBoolean("runtasks_device_data_select_all_contact_accounts", true)
+        return prefs.getBoolean("runtasks_device_data_select_all_contact_accounts", defaultEditorState.selectAllContactAccounts)
     }
 
     fun loadDeviceDataSelectedContactAccountKeys(): Set<String> {
@@ -225,7 +228,7 @@ class PreferencesRepository(private val context: Context) {
     }
 
     fun loadDeviceDataCallLogsEnabled(): Boolean {
-        return prefs.getBoolean("runtasks_device_data_call_logs_enabled", false)
+        return prefs.getBoolean("runtasks_device_data_call_logs_enabled", defaultEditorState.callLogsBackupEnabled)
     }
 
     fun saveDeviceDataCalendarEnabled(enabled: Boolean) {
@@ -233,7 +236,7 @@ class PreferencesRepository(private val context: Context) {
     }
 
     fun loadDeviceDataCalendarEnabled(): Boolean {
-        return prefs.getBoolean("runtasks_device_data_calendar_enabled", false)
+        return prefs.getBoolean("runtasks_device_data_calendar_enabled", defaultEditorState.calendarBackupEnabled)
     }
 
     fun saveDeviceDataHealthConnectEnabled(enabled: Boolean) {
@@ -241,7 +244,7 @@ class PreferencesRepository(private val context: Context) {
     }
 
     fun loadDeviceDataHealthConnectEnabled(): Boolean {
-        return prefs.getBoolean("runtasks_device_data_health_connect_enabled", false)
+        return prefs.getBoolean("runtasks_device_data_health_connect_enabled", defaultEditorState.healthConnectBackupEnabled)
     }
 
     fun saveDeviceDataAndroidSettingsEnabled(enabled: Boolean) {
@@ -249,7 +252,7 @@ class PreferencesRepository(private val context: Context) {
     }
 
     fun loadDeviceDataAndroidSettingsEnabled(): Boolean {
-        return prefs.getBoolean("runtasks_device_data_android_settings_enabled", false)
+        return prefs.getBoolean("runtasks_device_data_android_settings_enabled", defaultEditorState.androidSettingsBackupEnabled)
     }
 
     fun saveDeviceDataWifiNetworksEnabled(enabled: Boolean) {
@@ -257,7 +260,7 @@ class PreferencesRepository(private val context: Context) {
     }
 
     fun loadDeviceDataWifiNetworksEnabled(): Boolean {
-        return prefs.getBoolean("runtasks_device_data_wifi_networks_enabled", false)
+        return prefs.getBoolean("runtasks_device_data_wifi_networks_enabled", defaultEditorState.wifiNetworksBackupEnabled)
     }
 
     fun saveDeviceDataMessagesEnabled(enabled: Boolean) {
@@ -265,7 +268,7 @@ class PreferencesRepository(private val context: Context) {
     }
 
     fun loadDeviceDataMessagesEnabled(): Boolean {
-        return prefs.getBoolean("runtasks_device_data_messages_enabled", false)
+        return prefs.getBoolean("runtasks_device_data_messages_enabled", defaultEditorState.messagesBackupEnabled)
     }
 
     fun saveDeviceDataMessagesIncludeMms(includeMms: Boolean) {
@@ -273,7 +276,7 @@ class PreferencesRepository(private val context: Context) {
     }
 
     fun loadDeviceDataMessagesIncludeMms(): Boolean {
-        return prefs.getBoolean("runtasks_device_data_messages_include_mms", true)
+        return prefs.getBoolean("runtasks_device_data_messages_include_mms", defaultEditorState.messagesIncludeMms)
     }
 
     fun saveDeviceDataCalendarSelection(selectAll: Boolean, selectedKeys: Set<String>) {
@@ -285,7 +288,7 @@ class PreferencesRepository(private val context: Context) {
     }
 
     fun loadDeviceDataSelectAllCalendars(): Boolean {
-        return prefs.getBoolean("runtasks_device_data_select_all_calendars", true)
+        return prefs.getBoolean("runtasks_device_data_select_all_calendars", defaultEditorState.selectAllCalendars)
     }
 
     fun loadDeviceDataSelectedCalendarKeys(): Set<String> {
