@@ -232,4 +232,15 @@ class ApkSnapshotPathsTest {
             parsed
         )
     }
+
+    @Test
+    fun `canonicalStagedPath maps staged external data back to its real path`() {
+        assertEquals(
+            "/storage/emulated/0/Android/data/com.example",
+            ApkSnapshotPaths.canonicalStagedPath(
+                "/data/data/io.github.hddq.restoid/no_backup/staging/restic-staging/storage/emulated/0/Android/data/com.example"
+            )
+        )
+        assertEquals("/data/user/0/com.example", ApkSnapshotPaths.canonicalStagedPath("/data/user/0/com.example"))
+    }
 }

@@ -622,6 +622,11 @@
     <string name="obb_restart_dialog_busy">Restoid can access OBB files only after it restarts. Wait for the current operation to finish first.</string>
     <string name="obb_restart_dialog_restart">Restart</string>
     <string name="obb_restart_dialog_later">Later</string>
+    <string name="backup_warning_external_data_skipped">Warning: External data of %1$s was skipped (%2$s).</string>
+    <string name="restore_failure_external_data_app_dir_missing">%1$s: Open the app once, then restore its external data again.</string>
+    <string name="restore_failure_external_data">%1$s: External data restore failed (%2$s).</string>
+    <string name="backup_type_external_data_shizuku_desc">Without root, this is copied to Restoid\'s cache first and needs that much free space. Use root for faster backups.</string>
+    <string name="restore_type_external_data_shizuku_desc">Without root, each app must be opened once before its external data can be restored. Use root to skip this.</string>
 
     <string name="permissions_and_access_title">Permissions &amp; access</string>
     <string name="permissions_summary_root_all_ready">Root active • Core permissions granted</string>

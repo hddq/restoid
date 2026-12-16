@@ -33,16 +33,18 @@ data class RestoreTypeSelection(
 
 /**
  * Types reachable without root: APKs, OBBs through the ext_obb_rw group granted with "Install unknown apps",
- * runtime permissions through PackageManager, and special access and accessibility through Shizuku.
+ * runtime permissions through PackageManager, and external data, special access and accessibility through Shizuku.
  */
 fun BackupTypeSelection.withoutRoot(hasShizuku: Boolean, hasObbAccess: Boolean) = BackupTypeSelection(
-    apk = apk, data = false, deviceProtectedData = false, obb = obb && hasObbAccess, permissions = permissions,
+    apk = apk, data = false, deviceProtectedData = false, externalData = externalData && hasShizuku,
+    obb = obb && hasObbAccess, permissions = permissions,
     specialAccess = specialAccess && hasShizuku, accessibility = accessibility && hasShizuku, ssaid = false
 )
 
 /** Without root, OBBs are copied with "Install unknown apps" access and the rest goes through Shizuku. */
 fun RestoreTypeSelection.withoutRoot(hasShizuku: Boolean, hasObbAccess: Boolean) = RestoreTypeSelection(
-    apk = apk && hasShizuku, data = false, deviceProtectedData = false, obb = obb && hasObbAccess,
+    apk = apk && hasShizuku, data = false, deviceProtectedData = false, externalData = externalData && hasShizuku,
+    obb = obb && hasObbAccess,
     permissions = permissions && hasShizuku, specialAccess = specialAccess && hasShizuku,
     accessibility = accessibility && hasShizuku, ssaid = false
 )
@@ -261,3 +263,6 @@ fun RunTasksConfig.toWorkRequest(
         requireUnmeteredNetwork = requireUnmeteredNetwork
     )
 }
+
+/** An app's external data folder, `/storage/emulated/<user>/Android/data/<package>`. */
+internal val externalDataPathRegex = Regex("^/storage/emulated/\\d+/Android/data/[^/]+$")

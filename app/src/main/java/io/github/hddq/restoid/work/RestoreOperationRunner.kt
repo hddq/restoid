@@ -19,6 +19,7 @@ import io.github.hddq.restoid.data.MessagesBackupRepository
 import io.github.hddq.restoid.data.MetadataRepository
 import io.github.hddq.restoid.data.OperationLockManager
 import io.github.hddq.restoid.data.PrivilegedBridgeClient
+import io.github.hddq.restoid.data.PrivilegedBridgeImpl
 import io.github.hddq.restoid.data.RepositoriesRepository
 import io.github.hddq.restoid.data.RepositoryBackendType
 import io.github.hddq.restoid.data.ResticBinaryManager
@@ -77,7 +78,7 @@ class RestoreOperationRunner(
             appRestoreTypes = request.appRestoreTypes.mapValues { it.value.withoutRoot(hasShizuku, hasObbAccess) }
         )
         val needsShizuku = (listOf(effectiveRequest.restoreTypes) + effectiveRequest.appRestoreTypes.values)
-            .any { it.apk || it.permissions || it.specialAccess || it.accessibility }
+            .any { it.apk || it.externalData || it.permissions || it.specialAccess || it.accessibility }
         return if (needsShizuku) {
             withShizukuBridge(context, privilegedBridgeClient) { bridge -> runEffective(effectiveRequest, onProgress, shouldStop, bridge) }
         } else {
@@ -515,6 +516,12 @@ class RestoreOperationRunner(
                         if (!moveRestoredDataAndFixPerms(packageName, tempRestoreDir, appRestoreTypes)) {
                             appProcessSuccess = false
                             failureDetails.add(context.getString(R.string.restore_failure_data_restore, appName))
+                        }
+                    }
+                    if (appProcessSuccess && bridge != null && appRestoreTypes.externalData) {
+                        restoreExternalDataWithBridge(bridge, packageName, appName, tempRestoreDir)?.let {
+                            appProcessSuccess = false
+                            failureDetails.add(it)
                         }
                     }
 
@@ -1029,6 +1036,49 @@ class RestoreOperationRunner(
             e.message ?: e.javaClass.simpleName
         } finally {
             descriptors.forEach { runCatching { it.close() } }
+        }
+    }
+
+    /**
+     * Without root, Shizuku writes the restored Android/data folder as shell. That only works into a folder the
+     * app created itself, so an app that was never opened is reported instead. Returns a failure detail or null.
+     */
+    private fun restoreExternalDataWithBridge(
+        bridge: IPrivilegedBridge,
+        packageName: String,
+        appName: String,
+        tempRestoreDir: File
+    ): String? {
+        val source = findRestoredExternalPackageDir(tempRestoreDir, "data", packageName) ?: return null
+        val userId = DeviceUtils.currentUserId()
+        val ownerUid = runCatching { context.packageManager.getPackageUid(packageName, 0) }.getOrNull()
+            ?: return context.getString(R.string.restore_failure_external_data_app_dir_missing, appName)
+        bridge.runCommand("am force-stop --user $userId ${shellQuote(packageName)}")
+        val (readEnd, writeEnd) = ParcelFileDescriptor.createReliablePipe()
+        val packer = Thread {
+            try {
+                val process = ProcessBuilder("tar", "-c", "-C", source.absolutePath, ".").start()
+                ParcelFileDescriptor.AutoCloseOutputStream(writeEnd).use { output ->
+                    process.inputStream.use { it.copyTo(output) }
+                    if (process.waitFor() != 0) writeEnd.closeWithError("tar failed")
+                }
+            } catch (e: Exception) {
+                runCatching { writeEnd.closeWithError(e.message ?: e.javaClass.simpleName) }
+            }
+        }.apply { start() }
+        val result = try {
+            JSONObject(readEnd.use { bridge.unpackDirectory(externalDataPath(userId, packageName), ownerUid, it) })
+        } catch (e: Exception) {
+            JSONObject().put("error", e.message ?: e.javaClass.simpleName)
+        } finally {
+            packer.join()
+        }
+        val error = result.optString("error")
+        return when {
+            result.optBoolean("ok") -> null
+            error == PrivilegedBridgeImpl.ERR_APP_DIR_MISSING ->
+                context.getString(R.string.restore_failure_external_data_app_dir_missing, appName)
+            else -> context.getString(R.string.restore_failure_external_data, appName, error)
         }
     }
 

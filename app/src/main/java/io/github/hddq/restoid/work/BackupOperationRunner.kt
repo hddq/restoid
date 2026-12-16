@@ -92,7 +92,7 @@ class BackupOperationRunner(
             appBackupTypes = request.appBackupTypes.mapValues { it.value.withoutRoot(hasShizuku, hasObbAccess) }
         )
         val needsShizuku = (listOf(effectiveRequest.backupTypes) + effectiveRequest.appBackupTypes.values)
-            .any { it.specialAccess || it.accessibility }
+            .any { it.externalData || it.specialAccess || it.accessibility }
         return if (needsShizuku) {
             withShizukuBridge(context, privilegedBridgeClient) { bridge ->
                 runEffective(effectiveRequest, onProgress, shouldStop, stageContext, bridge)
@@ -249,11 +249,26 @@ class BackupOperationRunner(
             val mediaRwRegex = Regex("^/mnt/media_rw/([A-Fa-f0-9-]+)(?:/(.*))?$")
             val needsMediaRwStaging = !Shell.getShell().isRoot && pathsToBackup.any { mediaRwRegex.matches(it) }
             val needsApkStaging = apkSourceToRelativePath.isNotEmpty()
-            val effectivePathsToBackup = if (needsMediaRwStaging || needsApkStaging) {
+            // Restoid cannot read Android/data without root, so Shizuku copies it into staging.
+            val externalPathsToStage = if (bridge != null) pathsToBackup.filter { externalDataPathRegex.matches(it) }.toSet() else emptySet()
+            val stagedExternalPaths = mutableSetOf<String>()
+            val effectivePathsToBackup = if (needsMediaRwStaging || needsApkStaging || externalPathsToStage.isNotEmpty()) {
                 val root = File(stagingBaseDir, ApkSnapshotPaths.STAGING_DIR_NAME)
                 Shell.cmd("rm -rf ${shellQuote(root.absolutePath)}").exec()
                 root.mkdirs()
                 stagingRoot = root
+
+                externalPathsToStage.forEach { path ->
+                    throwIfCancelled()
+                    val targetParent = File(root, path.removePrefix("/")).parentFile
+                    createReadableStagingParents(root, targetParent)
+                    val error = copyDirectoryFromBridge(bridge!!, path, targetParent!!)
+                    if (error == null) {
+                        stagedExternalPaths += path
+                    } else {
+                        backupWarnings += context.getString(R.string.backup_warning_external_data_skipped, File(path).name, error)
+                    }
+                }
 
                 apkDirSymlinks.forEach { (relativeLinkPath, targetDir) ->
                     val linkFile = File(root, relativeLinkPath)
@@ -265,7 +280,9 @@ class BackupOperationRunner(
                 val linkedUuids = mutableSetOf<String>()
                 pathsToBackup.distinct().flatMap { path ->
                     val stagedApkPath = apkSourceToRelativePath[path]
-                    if (stagedApkPath != null) {
+                    if (path in externalPathsToStage) {
+                        if (path in stagedExternalPaths) listOf(path.removePrefix("/")) else emptyList()
+                    } else if (stagedApkPath != null) {
                         listOf(stagedApkPath)
                     } else if (needsMediaRwStaging) {
                         val match = mediaRwRegex.matchEntire(path)
@@ -302,7 +319,7 @@ class BackupOperationRunner(
 
             val tags = (listOf("restoid", "backup") + BackupTagRules.sanitizeBackupTags(request.backupTags)).distinct()
             val tagFlags = tags.joinToString(" ") { "--tag ${shellQuote(it)}" }
-            val effectiveExcludePatterns = if (needsMediaRwStaging) {
+            val stagedExcludePatterns = if (needsMediaRwStaging) {
                 excludePatterns.flatMap { pattern ->
                     val match = mediaRwRegex.matchEntire(pattern)
                     if (match != null) {
@@ -320,6 +337,10 @@ class BackupOperationRunner(
             } else {
                 excludePatterns
             }
+            val effectiveExcludePatterns = stagedExcludePatterns.flatMap { pattern ->
+                // Staged paths are relative to the staging root, so their exclusions must be too.
+                if (stagedExternalPaths.any { pattern.startsWith(it) }) listOf(pattern, pattern.removePrefix("/")) else listOf(pattern)
+            }
             val excludeFlags = buildResticExcludeFlags(effectiveExcludePatterns)
 
             val deviceHostname = preferencesRepository.getDeviceHostname()
@@ -331,7 +352,7 @@ class BackupOperationRunner(
             ).getOrNull()?.let { snapshots ->
                 val absoluteTargets = effectivePathsToBackup.map { path ->
                     stagingRoot?.takeUnless { path.startsWith("/") }?.let { File(it, path).path } ?: File(path).path
-                }
+                }.map(ApkSnapshotPaths::canonicalStagedPath)
                 selectParentSnapshot(snapshots, deviceHostname, absoluteTargets)
             }
             val parentFlag = parentSnapshotId?.let { " --parent ${shellQuote(it)}" }.orEmpty()
@@ -579,7 +600,7 @@ class BackupOperationRunner(
                 if (effectiveBackupTypes.ssaid) add("ssaid")
             }
             val appPaths = generateFilePathsForApp(app, effectiveBackupTypes)
-            val existingAppPaths = appPaths.filter { Shell.cmd("[ -e ${shellQuote(it)} ]").exec().isSuccess }
+            val existingAppPaths = appPaths.filter { commandRunner.run("[ -e ${shellQuote(it)} ]").isSuccess }
             pathsToBackup.addAll(existingAppPaths)
 
             if (effectiveBackupTypes.data) {
@@ -900,6 +921,24 @@ class BackupOperationRunner(
             android.os.Environment.isExternalStorageManager()
         } else {
             true
+        }
+    }
+
+    /** Unpacks Shizuku's `tar -c` of the Android/data folder [sourcePath] into [targetParent]. Returns an error or null. */
+    private fun copyDirectoryFromBridge(bridge: IPrivilegedBridge, sourcePath: String, targetParent: File): String? {
+        val source = File(sourcePath)
+        return try {
+            bridge.packDirectory(source.parent, source.name).use { archive ->
+                val process = ProcessBuilder("tar", "-x", "-C", targetParent.absolutePath).redirectErrorStream(true).start()
+                var output = ""
+                val outputReader = Thread { output = process.inputStream.bufferedReader().readText() }.apply { start() }
+                process.outputStream.use { input -> java.io.FileInputStream(archive.fileDescriptor).copyTo(input) }
+                outputReader.join()
+                archive.checkError()
+                if (process.waitFor() == 0) null else output.trim().ifEmpty { "tar failed" }
+            }
+        } catch (e: Exception) {
+            e.message ?: e.javaClass.simpleName
         }
     }
 

@@ -45,6 +45,9 @@ class PrivilegedShizukuService : IPrivilegedBridge.Stub() {
     override fun allowRestrictedSettings(userId: Int, packageName: String): String = delegate.allowRestrictedSettings(userId, packageName)
     override fun installPackage(createCommands: Array<String>, apks: Array<ParcelFileDescriptor>): String = delegate.installPackage(createCommands, apks)
     override fun runCommand(command: String): String = delegate.runCommand(command)
+    override fun packDirectory(parent: String, name: String): ParcelFileDescriptor = delegate.packDirectory(parent, name)
+    override fun unpackDirectory(destination: String, ownerUid: Int, archive: ParcelFileDescriptor): String =
+        delegate.unpackDirectory(destination, ownerUid, archive)
 }
 
 interface PrivilegedBridgeClient {

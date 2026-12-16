@@ -11,4 +11,6 @@ interface IPrivilegedBridge {
     String allowRestrictedSettings(int userId, String packageName);
     String installPackage(in String[] createCommands, in ParcelFileDescriptor[] apks);
     String runCommand(String command);
+    ParcelFileDescriptor packDirectory(String parent, String name);
+    String unpackDirectory(String destination, int ownerUid, in ParcelFileDescriptor archive);
 }

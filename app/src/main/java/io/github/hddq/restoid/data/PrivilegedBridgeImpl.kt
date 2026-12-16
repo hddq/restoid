@@ -549,6 +549,51 @@ class PrivilegedBridgeImpl : IPrivilegedBridge.Stub() {
         }.toString()
     }
 
+    /**
+     * Streams `tar -c` of [parent]/[name] (Android/data, which Restoid cannot read). A failing tar closes the pipe
+     * with an error, which the reader sees through [ParcelFileDescriptor.checkError].
+     */
+    override fun packDirectory(parent: String, name: String): ParcelFileDescriptor {
+        val (readEnd, writeEnd) = ParcelFileDescriptor.createReliablePipe()
+        Thread {
+            try {
+                val process = ProcessBuilder("tar", "-c", "-C", parent, "--exclude", "$name/cache", name).start()
+                val stderr = StringBuilder()
+                val errThread = Thread { stderr.append(process.errorStream.bufferedReader().readText()) }.apply { start() }
+                ParcelFileDescriptor.AutoCloseOutputStream(writeEnd).use { output ->
+                    process.inputStream.use { it.copyTo(output) }
+                    errThread.join()
+                    if (process.waitFor() != 0) writeEnd.closeWithError(stderr.toString().trim().ifEmpty { "tar failed" })
+                }
+            } catch (t: Throwable) {
+                runCatching { writeEnd.closeWithError(t.message ?: t.javaClass.simpleName) }
+            }
+        }.start()
+        return readEnd
+    }
+
+    /**
+     * Replaces the contents of [destination] with [archive]. Only allowed into a folder the app created itself
+     * ([ownerUid]): its default ACLs then give the app access to the files written here as shell.
+     */
+    override fun unpackDirectory(destination: String, ownerUid: Int, archive: ParcelFileDescriptor): String {
+        archive.use {
+            val owner = runProcess(listOf("stat", "-c", "%u", destination)).stdout.trim()
+            if (owner != ownerUid.toString()) return errorJson(ERR_APP_DIR_MISSING)
+            val clear = runProcess(listOf("find", destination, "-mindepth", "1", "-delete"))
+            if (clear.exitCode != 0) return errorJson(clear.stderr.trim().ifEmpty { "Failed to clear $destination" })
+            // --strip-components skips ".", the app's own folder, whose times shell may not set; -o skips chown.
+            val process = ProcessBuilder("tar", "-x", "-o", "--strip-components", "1", "-C", destination)
+                .redirectErrorStream(true)
+                .start()
+            process.outputStream.use { output -> ParcelFileDescriptor.AutoCloseInputStream(archive).copyTo(output) }
+            val output = process.inputStream.bufferedReader().readText()
+            if (process.waitFor() != 0) return errorJson(output.trim().ifEmpty { "tar failed" })
+            // Restored modes would otherwise mask the ACL entry that grants the app access.
+            runProcess(listOf("find", destination, "-user", "shell", "-exec", "chmod", "ug+rwX", "{}", "+"), timeoutSeconds = 120L)
+            return JSONObject().apply { put("ok", true) }.toString()
+        }
+    }
 
     override fun installPackage(createCommands: Array<String>, apks: Array<ParcelFileDescriptor>): String {
         val sessionId = createInstallSession(createCommands.toList(), "") { command ->
@@ -803,6 +848,7 @@ class PrivilegedBridgeImpl : IPrivilegedBridge.Stub() {
     companion object {
         private const val TAG = "PrivilegedBridge"
         const val ERR_CANCELLED = "Operation cancelled"
+        const val ERR_APP_DIR_MISSING = "app_dir_missing"
 
         private val SIDE_EFFECT_KEYS = setOf(
             SettingsNamespace.SECURE to "ui_night_mode",

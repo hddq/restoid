@@ -749,8 +749,10 @@ fun BackupTypesBottomSheet(
                 }
                 BackupTypeToggle(
                     label = stringResource(R.string.backup_type_external_data),
-                    description = stringResource(R.string.backup_type_external_data_desc),
-                    enabled = hasRoot,
+                    description = stringResource(
+                        if (hasRoot) R.string.backup_type_external_data_desc else R.string.backup_type_external_data_shizuku_desc
+                    ),
+                    enabled = hasRoot || hasShizuku,
                     icon = Icons.Outlined.SdCard,
                     checked = backupTypes.externalData,
                     shapes = ListItemDefaults.segmentedShapes(index = 3, count = 10)

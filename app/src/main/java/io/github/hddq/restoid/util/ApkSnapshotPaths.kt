@@ -38,6 +38,15 @@ internal object ApkSnapshotPaths {
         return if (pkgEnd > prefix.length) path.substring(prefix.length, pkgEnd) else null
     }
 
+    /**
+     * Android/data staged by Shizuku is stored in the tree as `/storage/...` (restic keeps relative targets as given),
+     * but the snapshot's root path records the staging location, so map it back to the real path.
+     */
+    fun canonicalStagedPath(path: String): String {
+        val markerIdx = path.indexOf("/$STAGING_DIR_NAME/storage/")
+        return if (markerIdx >= 0) path.substring(markerIdx + STAGING_DIR_NAME.length + 1) else path
+    }
+
     fun extractPackageFromStagedSnapshotPath(path: String): String? {
         val treePrefix = "/$APKS_DIR_NAME/"
         if (path.startsWith(treePrefix)) {

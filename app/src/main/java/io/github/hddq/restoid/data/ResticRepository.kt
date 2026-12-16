@@ -1027,7 +1027,7 @@ class ResticRepository(
             ?: return null
         val time = obj["time"]?.jsonPrimitive?.contentOrNull
             ?: runCatching { context.getString(R.string.restic_unknown) }.getOrDefault("Unknown")
-        val paths = obj["paths"]?.jsonArray?.mapNotNull { it.jsonPrimitive.contentOrNull } ?: emptyList()
+        val paths = obj["paths"]?.jsonArray?.mapNotNull { it.jsonPrimitive.contentOrNull }?.map(ApkSnapshotPaths::canonicalStagedPath) ?: emptyList()
         val tags = obj["tags"]?.jsonArray?.mapNotNull { it.jsonPrimitive.contentOrNull } ?: emptyList()
         val hostname = obj["hostname"]?.jsonPrimitive?.contentOrNull
         val tree = obj["tree"]?.jsonPrimitive?.contentOrNull
@@ -1041,7 +1041,7 @@ class ResticRepository(
         } catch (e: Exception) {
             val id = extractJsonField(jsonObj, "id") ?: extractJsonField(jsonObj, "short_id") ?: return null
             val time = extractJsonField(jsonObj, "time") ?: runCatching { context.getString(R.string.restic_unknown) }.getOrDefault("Unknown")
-            val paths = extractJsonArrayField(jsonObj, "paths")
+            val paths = extractJsonArrayField(jsonObj, "paths").map(ApkSnapshotPaths::canonicalStagedPath)
             val tags = extractJsonArrayField(jsonObj, "tags")
             val hostname = extractJsonField(jsonObj, "hostname")
             val tree = extractJsonField(jsonObj, "tree")
