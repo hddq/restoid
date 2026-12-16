@@ -54,11 +54,26 @@ fun resticCacheDir(appCacheDir: File): String {
  * "Clear storage" button in Android App Info).
  */
 fun chownResticCacheToApp(appCacheDir: File) {
-    if (!Shell.getShell().isRoot) return
-    val cacheDir = File(appCacheDir, "restic")
-    val uid = android.os.Process.myUid()
-    val path = shellQuote(cacheDir.absolutePath)
-    Shell.cmd("if [ -d $path ]; then chown -hR $uid:$uid $path 2>/dev/null; fi").exec()
+    chownDirToApp(File(appCacheDir, "restic"))
+}
+
+/**
+ * Reassigns files under `filesDir/rclone` (such as `rclone.conf`) back to the app UID.
+ * Root-executed restic spawns rclone as root, which atomically rewrites `rclone.conf` as
+ * `root:root` (mode 0600) when refreshing OAuth tokens, locking the app process out.
+ */
+fun chownRcloneConfigToApp(appFilesDir: File) {
+    chownDirToApp(File(appFilesDir, "rclone"))
+}
+
+private fun chownDirToApp(dir: File) {
+    try {
+        if (!Shell.getShell().isRoot) return
+        val uid = android.os.Process.myUid()
+        val path = shellQuote(dir.absolutePath)
+        Shell.cmd("if [ -d $path ]; then chown -hR $uid:$uid $path 2>/dev/null; fi").exec()
+    } catch (_: Exception) {
+    }
 }
 
 /**

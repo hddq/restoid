@@ -11,6 +11,7 @@ import io.github.hddq.restoid.model.BackupTagRules
 import io.github.hddq.restoid.util.SftpRepositorySpec
 import io.github.hddq.restoid.util.StorageUtils
 import io.github.hddq.restoid.util.buildResticCommand
+import io.github.hddq.restoid.util.chownRcloneConfigToApp
 import io.github.hddq.restoid.util.isValidResticOptionName
 import io.github.hddq.restoid.util.resticCacheDir
 import io.github.hddq.restoid.util.shellQuote
@@ -932,6 +933,7 @@ class RepositoriesRepository(
                 }
             } finally {
                 tempSftpKeyFile?.delete()
+                chownRcloneConfigToApp(context.filesDir)
             }
         }
     }
@@ -1717,10 +1719,17 @@ class RepositoriesRepository(
 
     fun hasRcloneConfig(): Boolean = getRcloneConfigFile().exists()
 
-    fun getRcloneConfigContent(): String? {
+    fun readRcloneConfigContent(): Result<String?> {
         val file = getRcloneConfigFile()
-        return if (file.exists()) file.readText() else null
+        if (!file.exists()) return Result.success(null)
+        if (!file.canRead()) {
+            chownRcloneConfigToApp(context.filesDir)
+        }
+        return runCatching { file.readText() }
+            .onFailure { Log.w("RepositoriesRepository", "Failed to read rclone.conf", it) }
     }
+
+    fun getRcloneConfigContent(): String? = readRcloneConfigContent().getOrNull()
 
     fun saveRcloneConfig(content: String): Result<Unit> {
         return runCatching {

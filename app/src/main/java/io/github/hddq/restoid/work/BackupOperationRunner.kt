@@ -43,6 +43,7 @@ import io.github.hddq.restoid.util.ResticOutputParser
 import io.github.hddq.restoid.util.buildResticCommand
 import io.github.hddq.restoid.util.buildResticExcludeFlags
 import io.github.hddq.restoid.util.escapeResticPattern
+import io.github.hddq.restoid.util.chownRcloneConfigToApp
 import io.github.hddq.restoid.util.chownResticCacheToApp
 import io.github.hddq.restoid.util.resticCacheDir
 import io.github.hddq.restoid.util.shellQuote
@@ -456,6 +457,7 @@ class BackupOperationRunner(
             stagingRoot?.let(::removeStagingDir)
             deviceDataStagingDirs.forEach(::removeStagingDir)
             chownResticCacheToApp(context.cacheDir)
+            chownRcloneConfigToApp(context.filesDir)
         }
 
         val finalProgress = progressState.copy(

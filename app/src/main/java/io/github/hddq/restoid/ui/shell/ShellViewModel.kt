@@ -9,6 +9,7 @@ import io.github.hddq.restoid.R
 import io.github.hddq.restoid.data.RepositoriesRepository
 import io.github.hddq.restoid.data.ResticBinaryManager
 import io.github.hddq.restoid.util.buildResticOptionFlags
+import io.github.hddq.restoid.util.chownRcloneConfigToApp
 import io.github.hddq.restoid.util.isValidEnvironmentVariableName
 import io.github.hddq.restoid.util.resticCacheDir
 import io.github.hddq.restoid.util.shellQuote
@@ -51,6 +52,7 @@ class ShellViewModel(
             }.onSuccess { result ->
                 if (result.code != 0) append(context.getString(R.string.shell_exit_code, result.code))
             }.onFailure { append(it.message.orEmpty()) }
+            chownRcloneConfigToApp(context.filesDir)
             _isRunning.value = false
         }
     }

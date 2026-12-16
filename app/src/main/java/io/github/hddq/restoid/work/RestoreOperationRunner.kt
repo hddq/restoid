@@ -33,6 +33,7 @@ import io.github.hddq.restoid.util.buildCustomSelinuxRestoreCommand
 import io.github.hddq.restoid.util.buildResticCommand
 import io.github.hddq.restoid.util.isExternalStoragePath
 import io.github.hddq.restoid.util.isSelinuxXattrError
+import io.github.hddq.restoid.util.chownRcloneConfigToApp
 import io.github.hddq.restoid.util.chownResticCacheToApp
 import io.github.hddq.restoid.util.resticCacheDir
 import io.github.hddq.restoid.util.shellQuote
@@ -902,6 +903,7 @@ class RestoreOperationRunner(
             }
             tempRestoreDir?.let(::removeStagingDir)
             chownResticCacheToApp(context.cacheDir)
+            chownRcloneConfigToApp(context.filesDir)
         }
 
         return finalResult
