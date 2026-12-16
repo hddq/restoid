@@ -497,6 +497,11 @@
     <string name="repo_form_section_authentication">Authentication</string>
     <string name="label_repository_type">Repository type</string>
     <string name="label_repository_specification">Repository specification</string>
+    <string name="label_rest_server_url">REST server URL</string>
+    <string name="label_s3_endpoint_bucket">S3 endpoint &amp; bucket</string>
+    <string name="dialog_init_repo_title">Initialize new repository?</string>
+    <string name="dialog_init_repo_message">No Restic repository was found at:\n%1$s\n\nCreate a new encrypted repository here?</string>
+    <string name="action_initialize">Initialize</string>
     <string name="label_environment_variables">Environment variables</string>
     <string name="placeholder_environment_variables">KEY=value (one per line)</string>
     <string name="label_sftp_authentication_method">Authentication method</string>

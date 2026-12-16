@@ -31,6 +31,7 @@ import java.util.Base64
 sealed class AddRepositoryState {
     object Idle : AddRepositoryState()
     object Initializing : AddRepositoryState()
+    data class ConfirmInitialize(val path: String) : AddRepositoryState()
     object Success : AddRepositoryState()
     data class SuccessWithMetadataWarning(val warning: String) : AddRepositoryState()
     data class Error(val message: String) : AddRepositoryState()
@@ -502,7 +503,8 @@ class RepositoriesRepository(
         restUsername: String,
         restPassword: String,
         resticRepository: ResticRepository,
-        savePassword: Boolean
+        savePassword: Boolean,
+        confirmInitialize: Boolean = false
     ): AddRepositoryState = saveOrUpdateRepository(
         existingKey = null,
         path = path,
@@ -519,7 +521,8 @@ class RepositoriesRepository(
         restUsername = restUsername,
         restPassword = restPassword,
         resticRepository = resticRepository,
-        savePassword = savePassword
+        savePassword = savePassword,
+        confirmInitialize = confirmInitialize
     )
 
     suspend fun updateRepository(
@@ -577,7 +580,8 @@ class RepositoriesRepository(
         restPassword: String,
         resticRepository: ResticRepository,
         savePassword: Boolean,
-        preserveExistingSecretPersistence: Boolean = false
+        preserveExistingSecretPersistence: Boolean = false,
+        confirmInitialize: Boolean = false
     ): AddRepositoryState {
         return withContext(Dispatchers.IO) {
             val existingRepository = existingKey?.let { getRepositoryByKey(it) }
@@ -784,7 +788,11 @@ class RepositoriesRepository(
                             if (directoryHasEntries) {
                                 return@withContext AddRepositoryState.Error(context.getString(R.string.repo_error_directory_not_repository))
                             }
-                        } else {
+                        }
+                        if (!confirmInitialize) {
+                            return@withContext AddRepositoryState.ConfirmInitialize(normalizedPath)
+                        }
+                        if (!directoryExists) {
                             val mkdirResult = Shell.cmd("mkdir -p ${shellQuote(resolvedPath)}").exec()
                             if (!mkdirResult.isSuccess) {
                                 return@withContext AddRepositoryState.Error(context.getString(R.string.repo_error_failed_create_directory))
@@ -869,6 +877,20 @@ class RepositoriesRepository(
                                     )
                                 )
                             }
+                        } else if (!confirmInitialize) {
+                            if (isMissingS3Bucket) {
+                                AddRepositoryState.Error(context.getString(R.string.repo_error_s3_bucket_not_found))
+                            } else if (looksLikeMissingRepositoryError(checkErrorOutput)) {
+                                AddRepositoryState.ConfirmInitialize(normalizedPath)
+                            } else {
+                                AddRepositoryState.Error(
+                                    formatResticError(
+                                        context.getString(R.string.repo_error_failed_verify),
+                                        checkResult.code,
+                                        checkErrorOutput
+                                    )
+                                )
+                            }
                         } else {
                             val initCommand = addRepositoryCommand("init")
                             val (initResult, initErrorOutput) = execShellWithCapturedError(initCommand)
@@ -912,6 +934,16 @@ class RepositoriesRepository(
                 tempSftpKeyFile?.delete()
             }
         }
+    }
+
+    private fun looksLikeMissingRepositoryError(errorOutput: String): Boolean {
+        val lower = errorOutput.lowercase()
+        return lower.contains("is there a repository at the following location") ||
+            lower.contains("unable to open config file") ||
+            lower.contains("config does not exist") ||
+            lower.contains("does not exist") ||
+            lower.contains("no such file") ||
+            lower.contains("404")
     }
 
     private suspend fun handleSuccessfulRepoSave(

@@ -28,6 +28,7 @@ data class AddRepoUiState(
     val editingRepositoryKey: String? = null,
     val backendType: RepositoryBackendType = RepositoryBackendType.LOCAL,
     val path: String = "",
+    val pathsByBackend: Map<RepositoryBackendType, String> = emptyMap(),
     val password: String = "",
     val sftpHost: String = "",
     val sftpPort: String = "",
@@ -42,6 +43,7 @@ data class AddRepoUiState(
     val restUsername: String = "",
     val restPassword: String = "",
     val sftpServerTrustInfo: SftpServerTrustInfo? = null,
+    val confirmInitializePath: String? = null,
     val environmentVariablesRaw: String = "",
     val savePassword: Boolean = true,
     val savePasswordModified: Boolean = false,
@@ -203,6 +205,7 @@ class SettingsViewModel(
     val deviceDataPermissions = _deviceDataPermissions.asStateFlow()
 
     private var pendingSftpTrustRequest: PendingSftpTrustRequest? = null
+    private var pendingInitializeInput: AddRepositoryInput? = null
 
     init {
         viewModelScope.launch {
@@ -411,35 +414,39 @@ class SettingsViewModel(
     // UI handlers
     fun onNewRepoBackendTypeChanged(backendType: RepositoryBackendType) {
         pendingSftpTrustRequest = null
+        pendingInitializeInput = null
         if (backendType == RepositoryBackendType.RCLONE) {
             refreshRcloneState()
         }
         _addRepoUiState.update {
-            if (it.backendType == backendType) it else it.copy(
-                backendType = backendType,
-                path = "",
-                sftpHost = "",
-                sftpPort = "",
-                sftpUsername = "",
-                sftpPath = "",
-                sftpPassword = "",
-                sftpKey = "",
-                sftpKeyPassphrase = "",
-                sftpAuthMethod = SftpAuthMethod.PASSWORD,
-                s3AccessKeyId = "",
-                s3SecretAccessKey = "",
-                restUsername = "",
-                restPassword = "",
-                sftpServerTrustInfo = null,
-                environmentVariablesRaw = "",
-                state = AddRepositoryState.Idle
-            )
+            if (it.backendType == backendType) {
+                it
+            } else {
+                val updatedPaths = it.pathsByBackend + (it.backendType to it.path)
+                it.copy(
+                    backendType = backendType,
+                    path = updatedPaths[backendType].orEmpty(),
+                    pathsByBackend = updatedPaths,
+                    sftpServerTrustInfo = null,
+                    confirmInitializePath = null,
+                    state = AddRepositoryState.Idle
+                )
+            }
         }
     }
 
     fun onNewRepoPathChanged(path: String) {
         pendingSftpTrustRequest = null
-        _addRepoUiState.update { it.copy(path = path, sftpServerTrustInfo = null, state = AddRepositoryState.Idle) }
+        pendingInitializeInput = null
+        _addRepoUiState.update {
+            it.copy(
+                path = path,
+                pathsByBackend = it.pathsByBackend + (it.backendType to path),
+                sftpServerTrustInfo = null,
+                confirmInitializePath = null,
+                state = AddRepositoryState.Idle
+            )
+        }
     }
 
     /** Points the rclone repository path at [remote], keeping the path after the remote. */
@@ -531,6 +538,7 @@ class SettingsViewModel(
     }
     fun onNewRepoDialogDismiss() {
         pendingSftpTrustRequest = null
+        pendingInitializeInput = null
         _addRepoUiState.value = AddRepoUiState()
     }
 
@@ -573,8 +581,26 @@ class SettingsViewModel(
             checkStoragePermission()
             refreshRcloneState()
             pendingSftpTrustRequest = null
+            pendingInitializeInput = null
             _addRepoUiState.value = AddRepoUiState(showDialog = true)
         }
+    }
+
+    fun onConfirmInitializeRepository() {
+        val pendingInput = pendingInitializeInput ?: run {
+            onDismissInitializeRepository()
+            return
+        }
+        pendingInitializeInput = null
+        _addRepoUiState.update { it.copy(confirmInitializePath = null) }
+        viewModelScope.launch {
+            executeSaveRepository(pendingInput, confirmInitialize = true)
+        }
+    }
+
+    fun onDismissInitializeRepository() {
+        pendingInitializeInput = null
+        _addRepoUiState.update { it.copy(confirmInitializePath = null, state = AddRepositoryState.Idle) }
     }
 
     fun onShowEditRepoSheet(key: String) {
@@ -612,6 +638,7 @@ class SettingsViewModel(
             editingRepositoryKey = key,
             backendType = repo.backendType,
             path = displayPath,
+            pathsByBackend = mapOf(repo.backendType to displayPath),
             password = repositoriesRepository.getRepositoryPassword(key).orEmpty(),
             sftpHost = parsedSftp?.host.orEmpty(),
             sftpPort = parsedSftp?.port?.takeIf { it != "22" }.orEmpty(),
@@ -811,8 +838,11 @@ class SettingsViewModel(
         }
     }
 
-    private suspend fun executeSaveRepository(input: AddRepositoryInput) {
-        _addRepoUiState.update { it.copy(state = AddRepositoryState.Initializing) }
+    private suspend fun executeSaveRepository(
+        input: AddRepositoryInput,
+        confirmInitialize: Boolean = false
+    ) {
+        _addRepoUiState.update { it.copy(state = AddRepositoryState.Initializing, confirmInitializePath = null) }
 
         val editingKey = input.editingRepositoryKey
         val result = if (editingKey != null) {
@@ -851,11 +881,31 @@ class SettingsViewModel(
                 restUsername = input.restUsername,
                 restPassword = input.restPassword,
                 resticRepository = resticRepository,
-                savePassword = input.savePassword
+                savePassword = input.savePassword,
+                confirmInitialize = confirmInitialize
             )
         }
 
-        _addRepoUiState.update { it.copy(state = result, sftpServerTrustInfo = null) }
+        if (result is AddRepositoryState.ConfirmInitialize) {
+            pendingInitializeInput = input
+            _addRepoUiState.update {
+                it.copy(
+                    state = AddRepositoryState.Idle,
+                    sftpServerTrustInfo = null,
+                    confirmInitializePath = result.path
+                )
+            }
+            return
+        }
+
+        pendingInitializeInput = null
+        _addRepoUiState.update {
+            it.copy(
+                state = result,
+                sftpServerTrustInfo = null,
+                confirmInitializePath = null
+            )
+        }
 
         if (result is AddRepositoryState.Success || result is AddRepositoryState.SuccessWithMetadataWarning) {
             scheduleRepository.reconcileAllSchedules()
