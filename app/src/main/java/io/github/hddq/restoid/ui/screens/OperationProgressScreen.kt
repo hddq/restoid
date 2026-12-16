@@ -4,12 +4,12 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.unit.dp
-import androidx.activity.compose.BackHandler
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.HourglassEmpty
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -38,6 +38,7 @@ import io.github.hddq.restoid.ui.shared.ProgressScreenContent
 @Composable
 fun OperationProgressScreen(
     onNavigateUp: () -> Unit,
+    onNavigateHome: () -> Unit = onNavigateUp,
     modifier: Modifier = Modifier,
     contentPadding: PaddingValues = PaddingValues(0.dp)
 ) {
@@ -66,10 +67,6 @@ fun OperationProgressScreen(
 
     val showProgress = state.isRunning || state.progress.isFinished
 
-    BackHandler(enabled = state.isRunning) {
-        showStopConfirmation = true
-    }
-
     if (showStopConfirmation) {
         AlertDialog(
             onDismissRequest = { showStopConfirmation = false },
@@ -81,6 +78,7 @@ fun OperationProgressScreen(
                         showStopConfirmation = false
                         viewModel.onStopConfirmed()
                     },
+                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
                     shapes = ButtonDefaults.shapes()
                 ) {
                     Text(text = stringResource(R.string.action_stop))
@@ -103,8 +101,9 @@ fun OperationProgressScreen(
             operationType = operationTypeLabel,
             onDone = {
                 viewModel.onDone()
-                onNavigateUp()
+                onNavigateHome()
             },
+            onStop = if (state.isRunning) ({ showStopConfirmation = true }) else null,
             modifier = modifier.fillMaxSize(),
             contentPadding = contentPadding
         )

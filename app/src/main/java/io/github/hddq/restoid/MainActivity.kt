@@ -1499,6 +1499,15 @@ class MainActivity : FragmentActivity() {
                                 ) { contentPadding ->
                                     OperationProgressScreen(
                                         onNavigateUp = { navController.navigateUp() },
+                                        onNavigateHome = {
+                                            selectedTabRoute = Screen.Home.route
+                                            if (!navController.popBackStack(TOP_LEVEL_ROUTE, inclusive = false)) {
+                                                navController.navigate(TOP_LEVEL_ROUTE) {
+                                                    popUpTo(navController.graph.startDestinationId) { inclusive = false }
+                                                    launchSingleTop = true
+                                                }
+                                            }
+                                        },
                                         contentPadding = contentPadding
                                     )
                                 }
