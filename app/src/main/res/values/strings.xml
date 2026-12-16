@@ -558,6 +558,7 @@
     <string name="rclone_config_delete">Delete Config</string>
     <string name="rclone_config_saved_success">Rclone configuration saved.</string>
     <string name="rclone_config_saved_error">Failed to save rclone configuration.</string>
+    <string name="rclone_config_read_error">Failed to read rclone.conf.</string>
     <string name="rclone_config_import_error">Failed to read selected file.</string>
     <string name="repo_error_rclone_binary_not_ready">Rclone binary is not ready.</string>
     <string name="repo_error_rclone_config_missing">No rclone.conf configuration found. Please configure Rclone first.</string>

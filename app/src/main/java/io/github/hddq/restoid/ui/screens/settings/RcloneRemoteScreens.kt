@@ -561,14 +561,18 @@ fun RcloneConfigEditorScreen(
     val isBusy = isImporting || isMutating || savedText == null
 
     LaunchedEffect(Unit) {
-        viewModel.readRcloneConfigContent().onSuccess { content ->
-            val loaded = content.orEmpty()
-            savedText = loaded
-            if (!hasLoadedInitialText) {
-                configText = loaded
-                hasLoadedInitialText = true
+        viewModel.readRcloneConfigContent()
+            .onSuccess { content ->
+                val loaded = content.orEmpty()
+                savedText = loaded
+                if (!hasLoadedInitialText) {
+                    configText = loaded
+                    hasLoadedInitialText = true
+                }
             }
-        }
+            .onFailure {
+                Toast.makeText(context, R.string.rclone_config_read_error, Toast.LENGTH_SHORT).show()
+            }
     }
 
     val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
@@ -587,13 +591,13 @@ fun RcloneConfigEditorScreen(
         }
     }
 
-    DisposableEffect(hasConfig, isBusy) {
+    DisposableEffect(hasConfig, isBusy, isImporting, isMutating) {
         appBarActions.value = {
             IconButton(onClick = { importLauncher.launch("*/*") }, enabled = !isBusy, shapes = IconButtonDefaults.shapes()) {
                 Icon(Icons.Outlined.FileOpen, contentDescription = stringResource(R.string.rclone_config_import_file))
             }
             if (hasConfig) {
-                IconButton(onClick = { showDeleteDialog = true }, enabled = !isBusy, shapes = IconButtonDefaults.shapes()) {
+                IconButton(onClick = { showDeleteDialog = true }, enabled = !isImporting && !isMutating, shapes = IconButtonDefaults.shapes()) {
                     Icon(
                         Icons.Outlined.DeleteOutline,
                         contentDescription = stringResource(R.string.rclone_config_delete),
