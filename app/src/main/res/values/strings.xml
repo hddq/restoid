@@ -735,7 +735,7 @@
     </plurals>
 
     <string name="error_fatal_with_message">A fatal error occurred: %1$s</string>
-    <string name="error_low_storage_hint">Device storage appears to be critically low. Free up space and try again.</string>
+    <string name="error_low_storage_hint">Storage space appears to be full on the device or repository destination. Free up space and try again.</string>
     <string name="error_low_storage_hint_with_space">Device storage is critically low (%1$d MB free). Free up space and try again.</string>
     <string name="error_no_items_selected">No items selected.</string>
     <string name="summary_no_items_selected">No items were selected.</string>
