@@ -132,11 +132,33 @@ jobs:
             app/build/reports/tests/
             app/build/test-results/
 
-      - name: Upload debug APKs
+      - name: Upload standard arm64-v8a debug APK
         uses: actions/upload-artifact@v7
         with:
-          name: restoid-debug-apks
-          path: app/build/outputs/apk/*/debug/*.apk
+          path: app/build/outputs/apk/standard/debug/app-standard-arm64-v8a-debug.apk
+          archive: false
+          if-no-files-found: error
+
+      - name: Upload standard x86_64 debug APK
+        uses: actions/upload-artifact@v7
+        with:
+          path: app/build/outputs/apk/standard/debug/app-standard-x86_64-debug.apk
+          archive: false
+          if-no-files-found: error
+
+      - name: Upload standalone arm64-v8a debug APK
+        uses: actions/upload-artifact@v7
+        with:
+          path: app/build/outputs/apk/standalone/debug/app-standalone-arm64-v8a-debug.apk
+          archive: false
+          if-no-files-found: error
+
+      - name: Upload standalone x86_64 debug APK
+        uses: actions/upload-artifact@v7
+        with:
+          path: app/build/outputs/apk/standalone/debug/app-standalone-x86_64-debug.apk
+          archive: false
+          if-no-files-found: error
 
   release-lint:
     if: github.head_ref != 'crowdin'
