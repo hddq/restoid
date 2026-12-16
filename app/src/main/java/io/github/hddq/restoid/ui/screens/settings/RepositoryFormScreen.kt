@@ -53,6 +53,7 @@ import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.Key
 import androidx.compose.material.icons.outlined.Password
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ButtonGroup
@@ -72,6 +73,7 @@ import androidx.compose.material3.SegmentedListItem
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.ToggleButton
 import androidx.compose.material3.ToggleButtonDefaults
 import androidx.compose.runtime.Composable
@@ -178,6 +180,30 @@ fun RepositoryFormScreen(
             trustInfo = trustInfo,
             onConfirm = viewModel::onSftpTrustDialogConfirm,
             onDismiss = viewModel::onSftpTrustDialogDismiss
+        )
+    }
+
+    uiState.confirmInitializePath?.let { repoPath ->
+        AlertDialog(
+            onDismissRequest = viewModel::onDismissInitializeRepository,
+            title = { Text(stringResource(R.string.dialog_init_repo_title)) },
+            text = { Text(stringResource(R.string.dialog_init_repo_message, repoPath)) },
+            confirmButton = {
+                TextButton(
+                    onClick = viewModel::onConfirmInitializeRepository,
+                    shapes = ButtonDefaults.shapes()
+                ) {
+                    Text(stringResource(R.string.action_initialize))
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = viewModel::onDismissInitializeRepository,
+                    shapes = ButtonDefaults.shapes()
+                ) {
+                    Text(stringResource(R.string.action_cancel))
+                }
+            }
         )
     }
 }
@@ -497,10 +523,12 @@ internal fun RepositoryFormContent(
                                         onValueChange = onPathChange,
                                         label = {
                                             Text(
-                                                if (backendType == RepositoryBackendType.LOCAL) {
-                                                    stringResource(R.string.label_path)
-                                                } else {
-                                                    stringResource(R.string.label_repository_specification)
+                                                when (backendType) {
+                                                    RepositoryBackendType.LOCAL -> stringResource(R.string.label_path)
+                                                    RepositoryBackendType.REST -> stringResource(R.string.label_rest_server_url)
+                                                    RepositoryBackendType.S3 -> stringResource(R.string.label_s3_endpoint_bucket)
+                                                    RepositoryBackendType.SFTP,
+                                                    RepositoryBackendType.RCLONE -> stringResource(R.string.label_repository_specification)
                                                 }
                                             )
                                         },
@@ -514,6 +542,11 @@ internal fun RepositoryFormContent(
                                                     RepositoryBackendType.RCLONE -> stringResource(R.string.repo_hint_rclone)
                                                 }
                                             )
+                                        },
+                                        supportingText = when (backendType) {
+                                            RepositoryBackendType.REST -> ({ Text(stringResource(R.string.repo_hint_rest)) })
+                                            RepositoryBackendType.S3 -> ({ Text(stringResource(R.string.repo_hint_s3)) })
+                                            else -> null
                                         },
                                         singleLine = true,
                                         isError = uiState.state is AddRepositoryState.Error,
