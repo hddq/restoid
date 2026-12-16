@@ -4,7 +4,7 @@ data class MaintenanceConfig(
     val unlockRepo: Boolean = false,
     val forgetSnapshots: Boolean = false,
     val pruneRepo: Boolean = false,
-    val checkRepo: Boolean = true,
+    val checkRepo: Boolean = false,
     val readData: Boolean = false,
     val keepLast: Int = 5,
     val keepDaily: Int = 7,

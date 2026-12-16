@@ -2472,6 +2472,9 @@ fun buildCustomDirectoriesSubtitle(
     val selectedCount = directories.count { it.isSelected }
     val excludedCount = excludedDirectories.count { it.isSelected }
     return when {
+        selectedCount == 0 && excludedCount > 0 -> {
+            context.getString(io.github.hddq.restoid.R.string.run_tasks_custom_directories_subtitle_exclusions_only, excludedCount)
+        }
         selectedCount == 0 -> {
             context.getString(io.github.hddq.restoid.R.string.run_tasks_custom_directories_subtitle_none)
         }

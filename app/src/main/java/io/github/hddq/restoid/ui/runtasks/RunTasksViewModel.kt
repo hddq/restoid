@@ -139,7 +139,7 @@ class RunTasksViewModel(
         }
         return TaskConfigEditorState(
             isLoadingApps = true,
-            backupEnabled = preferencesRepository.loadRunTasksBackupEnabled(defaultValue = hasRoot.value),
+            backupEnabled = preferencesRepository.loadRunTasksBackupEnabled(defaultValue = false),
             selectAllApps = selectAllApps,
             excludedPackageNames = excludedPackages,
             backupTypes = preferencesRepository.loadBackupTypes(),
