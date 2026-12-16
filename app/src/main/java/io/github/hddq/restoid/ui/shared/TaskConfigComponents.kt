@@ -2456,7 +2456,11 @@ fun buildCustomDirectoriesSubtitle(directories: List<io.github.hddq.restoid.mode
     return if (selectedCount == 0) {
         context.getString(io.github.hddq.restoid.R.string.run_tasks_custom_directories_subtitle_none)
     } else {
-        context.getString(io.github.hddq.restoid.R.string.run_tasks_custom_directories_subtitle_count, selectedCount)
+        context.resources.getQuantityString(
+            io.github.hddq.restoid.R.plurals.run_tasks_custom_directories_subtitle_count,
+            selectedCount,
+            selectedCount
+        )
     }
 }
 
@@ -2472,10 +2476,19 @@ fun buildCustomDirectoriesSubtitle(
             context.getString(io.github.hddq.restoid.R.string.run_tasks_custom_directories_subtitle_none)
         }
         excludedCount > 0 -> {
-            context.getString(io.github.hddq.restoid.R.string.run_tasks_custom_directories_subtitle_with_exclusions, selectedCount, excludedCount)
+            context.resources.getQuantityString(
+                io.github.hddq.restoid.R.plurals.run_tasks_custom_directories_subtitle_with_exclusions,
+                selectedCount,
+                selectedCount,
+                excludedCount
+            )
         }
         else -> {
-            context.getString(io.github.hddq.restoid.R.string.run_tasks_custom_directories_subtitle_count, selectedCount)
+            context.resources.getQuantityString(
+                io.github.hddq.restoid.R.plurals.run_tasks_custom_directories_subtitle_count,
+                selectedCount,
+                selectedCount
+            )
         }
     }
 }

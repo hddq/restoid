@@ -393,7 +393,7 @@ internal fun RestoreContent(
                         subtitle = when {
                             !hasAppsInSnapshot -> stringResource(R.string.device_data_not_in_snapshot)
                             !hasRoot -> stringResource(R.string.root_access_denied)
-                            else -> buildSelectedRestoreTypesSummary(selectableBackupDetails, uiState.appRestoreTypes, uiState.restoreTypes, context)
+                            else -> buildRestoreAppsRowSubtitle(selectableBackupDetails, uiState.appRestoreTypes, uiState.restoreTypes, context)
                         },
                         icon = Icons.Outlined.Apps,
                         checked = if (hasAppsInSnapshot) uiState.restoreAppsEnabled else false,
@@ -409,7 +409,11 @@ internal fun RestoreContent(
                     TaskRow(
                         title = stringResource(R.string.run_tasks_custom_directories),
                         subtitle = if (hasCustomDirectoriesInSnapshot) {
-                            io.github.hddq.restoid.ui.shared.buildCustomDirectoriesSubtitle(customDirsList, context)
+                            buildRestoreCustomDirectoriesSubtitle(
+                                directories = customDirsList,
+                                destinations = uiState.customDirectoryDestinations,
+                                context = context
+                            )
                         } else {
                             stringResource(R.string.device_data_not_in_snapshot)
                         },
@@ -530,6 +534,7 @@ fun RestoreAppsConfigScreen(
                             )
                             TaskRow(
                                 title = stringResource(R.string.restore_install_source),
+                                subtitle = stringResource(R.string.restore_install_source_subtitle),
                                 icon = Icons.Outlined.Storefront,
                                 checked = uiState.restoreInstallSource,
                                 onCheckedChange = viewModel::setRestoreInstallSource,
@@ -1776,6 +1781,57 @@ private fun buildRestoreTypesSummary(restoreTypes: RestoreTypes, context: androi
     }.joinToString(", ")
 
     return types.ifBlank { context.getString(R.string.backup_types_none) }
+}
+
+private fun buildRestoreAppsRowSubtitle(
+    details: List<BackupDetail>,
+    appRestoreTypes: Map<String, RestoreTypes>,
+    defaultRestoreTypes: RestoreTypes,
+    context: android.content.Context
+): String {
+    val selectedCount = details.count { it.appInfo.isSelected }
+    if (selectedCount == 0) {
+        return context.getString(R.string.restore_apps_none_selected)
+    }
+    val typesSummary = buildSelectedRestoreTypesSummary(details, appRestoreTypes, defaultRestoreTypes, context)
+    return context.resources.getQuantityString(
+        R.plurals.restore_apps_selected_summary,
+        selectedCount,
+        selectedCount,
+        typesSummary
+    )
+}
+
+private fun buildRestoreCustomDirectoriesSubtitle(
+    directories: List<io.github.hddq.restoid.model.CustomDirectory>,
+    destinations: Map<String, String>,
+    context: android.content.Context
+): String {
+    val selected = directories.filter { it.isSelected }
+    if (selected.isEmpty()) {
+        return context.getString(R.string.run_tasks_custom_directories_subtitle_none)
+    }
+    val customTargets = selected.mapNotNull { dir ->
+        destinations[dir.uri]?.takeIf { it.isNotBlank() }
+    }
+    return when {
+        customTargets.isEmpty() -> context.resources.getQuantityString(
+            R.plurals.restore_custom_paths_original,
+            selected.size,
+            selected.size
+        )
+        selected.size == 1 -> {
+            val dest = customTargets.first()
+            val folderName = java.io.File(dest).name.ifBlank { dest }
+            context.getString(R.string.restore_custom_path_to_folder, folderName)
+        }
+        else -> context.resources.getQuantityString(
+            R.plurals.restore_custom_paths_with_custom,
+            selected.size,
+            selected.size,
+            customTargets.size
+        )
+    }
 }
 
 private fun buildSelectedRestoreTypesSummary(

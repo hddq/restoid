@@ -856,7 +856,7 @@ private fun ScheduleItem(
                         if (customLabel != null && preset != null && !customLabel.equals(preset.name, ignoreCase = true)) {
                             add(preset.name)
                         }
-                        add("${stringResource(R.string.schedule_interval_label)}: $intervalText")
+                        add(stringResource(R.string.schedule_interval_every, intervalText))
                     }.joinToString(" · ")
 
                     Text(

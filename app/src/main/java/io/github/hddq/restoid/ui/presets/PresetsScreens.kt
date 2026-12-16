@@ -877,10 +877,25 @@ fun AddEditPresetScreen(
     }
 
     if (state.pendingSharedTagsAction != null) {
+        val isUntaggedConflict = state.editor.backupTags.isEmpty()
         AlertDialog(
             onDismissRequest = { viewModel.onDismissSharedTags() },
-            title = { Text(stringResource(R.string.dialog_preset_shared_tags_title)) },
-            text = { Text(stringResource(R.string.dialog_preset_shared_tags_message)) },
+            title = {
+                Text(
+                    stringResource(
+                        if (isUntaggedConflict) R.string.dialog_preset_untagged_conflict_title
+                        else R.string.dialog_preset_shared_tags_title
+                    )
+                )
+            },
+            text = {
+                Text(
+                    stringResource(
+                        if (isUntaggedConflict) R.string.dialog_preset_untagged_conflict_message
+                        else R.string.dialog_preset_shared_tags_message
+                    )
+                )
+            },
             confirmButton = {
                 TextButton(onClick = { viewModel.onConfirmSharedTags() }, shapes = ButtonDefaults.shapes()) {
                     Text(stringResource(R.string.action_continue_anyway))
