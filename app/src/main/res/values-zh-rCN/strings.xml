@@ -69,6 +69,18 @@
     <string name="restore_options_title">恢复选项</string>
     <string name="allow_downgrade">允许降级</string>
     <string name="restore_install_source">Restore Install Source</string>
+    <string name="restore_install_source_subtitle">Keep the original installer (e.g. Play Store or F-Droid) when restoring APKs</string>
+    <plurals name="restore_apps_selected_summary">
+        <item quantity="other">%1$d apps selected - %2$s</item>
+    </plurals>
+    <string name="restore_apps_none_selected">No apps selected</string>
+    <plurals name="restore_custom_paths_original">
+        <item quantity="other">%1$d paths · Original location</item>
+    </plurals>
+    <string name="restore_custom_path_to_folder">1 path → %1$s</string>
+    <plurals name="restore_custom_paths_with_custom">
+        <item quantity="other">%1$d paths (%2$d custom)</item>
+    </plurals>
     <string name="apps_to_restore_title">待恢复应用</string>
     <string name="no_app_data_found_in_snapshot">此快照中未找到应用数据。</string>
     <string name="restore_version_change">%1$s → %2$s</string>
@@ -80,8 +92,13 @@
     <string name="run_tasks_applications">应用程序</string>
     <string name="run_tasks_custom_directories">自定义目录</string>
     <string name="run_tasks_custom_directories_subtitle_none">未选择目录</string>
-    <string name="run_tasks_custom_directories_subtitle_count">%1$d 个目录已选择</string>
-    <string name="run_tasks_custom_directories_subtitle_with_exclusions">已选择 %1$d 个路径，已排除 %2$d 个</string>
+    <plurals name="run_tasks_custom_directories_subtitle_count">
+        <item quantity="other">%1$d paths selected</item>
+    </plurals>
+    <plurals name="run_tasks_custom_directories_subtitle_with_exclusions">
+        <item quantity="other">%1$d paths selected, %2$d excluded</item>
+    </plurals>
+    <string name="run_tasks_custom_directories_subtitle_exclusions_only">%1$d excluded</string>
     <string name="run_tasks_device_data">设备数据</string>
     <string name="title_device_data">设备数据</string>
     <string name="device_data_contacts">联系人</string>
@@ -312,6 +329,7 @@
     <string name="no_schedules_configured">此存储库未配置定时任务。</string>
     <string name="no_schedules_configured_hint">创建定时任务，以按设定的时间间隔自动运行任务预设。</string>
     <string name="schedule_interval_label">间隔 (小时)</string>
+    <string name="schedule_interval_every">Every %1$s</string>
     <string name="schedule_last_run">上次运行: %1$s (%2$s)</string>
     <string name="schedule_never_run">从未运行</string>
     <string name="dialog_delete_schedule_title">删除定时任务？</string>
@@ -321,6 +339,8 @@
     <string name="action_discard">放弃</string>
     <string name="dialog_preset_shared_tags_title">Tags already used</string>
     <string name="dialog_preset_shared_tags_message">Another backup preset uses the same tags. When forgetting snapshots, their backups are counted as one group, so snapshots from one preset can be removed to keep snapshots from the other. Add a unique tag and keep \"Group by tags\" enabled in forget settings to keep them separate.</string>
+    <string name="dialog_preset_untagged_conflict_title">No unique tags set</string>
+    <string name="dialog_preset_untagged_conflict_message">Another backup preset also has no tags. When forgetting snapshots, untagged backups are counted as one group, so snapshots from one preset can be removed to keep snapshots from the other. Add a unique tag and keep \"Group by tags\" enabled in forget settings to keep them separate.</string>
     <string name="action_continue_anyway">Continue anyway</string>
     <string name="error_with_message">错误: %1$s</string>
     <string name="error_cannot_backup_repo_to_itself">无法将备份仓库本身添加为自定义备份目录。</string>
@@ -455,6 +475,11 @@
     <string name="repo_form_section_authentication">Authentication</string>
     <string name="label_repository_type">存储库类型</string>
     <string name="label_repository_specification">存储库规范</string>
+    <string name="label_rest_server_url">REST server URL</string>
+    <string name="label_s3_endpoint_bucket">S3 endpoint &amp; bucket</string>
+    <string name="dialog_init_repo_title">Initialize new repository?</string>
+    <string name="dialog_init_repo_message">No Restic repository was found at:\n%1$s\n\nCreate a new encrypted repository here?</string>
+    <string name="action_initialize">Initialize</string>
     <string name="label_environment_variables">环境变量</string>
     <string name="placeholder_environment_variables">KEY=value (每行一个)</string>
     <string name="label_sftp_authentication_method">身份验证方法</string>
@@ -481,6 +506,7 @@
     <string name="rclone_config_delete">删除配置</string>
     <string name="rclone_config_saved_success">Rclone 配置已保存。</string>
     <string name="rclone_config_saved_error">保存 Rclone 配置失败。</string>
+    <string name="rclone_config_read_error">Failed to read rclone.conf.</string>
     <string name="rclone_config_import_error">读取所选文件失败。</string>
     <string name="repo_error_rclone_binary_not_ready">Rclone 可执行文件尚未就绪。</string>
     <string name="repo_error_rclone_config_missing">未找到 rclone.conf 配置文件。请先配置 Rclone。</string>
@@ -542,13 +568,13 @@
         <item quantity="other">标准模式 • %1$d 项建议授权</item>
     </plurals>
     <string name="permissions_mode_root_title">Root 权限已启用</string>
-    <string name="permissions_mode_root_desc">已获得应用、应用数据和存储空间的完整访问权限。</string>
+    <string name="permissions_mode_root_desc">Full access enabled for apps, app data, system settings, and storage.</string>
     <string name="permissions_mode_shizuku_title">Shizuku access active</string>
-    <string name="permissions_mode_shizuku_desc">Shizuku access is granted for privileged features that don\'t require root.</string>
-    <string name="permissions_mode_shizuku_available_desc">Shizuku is running. Grant Shizuku access, or grant root to also back up apps and app data.</string>
+    <string name="permissions_mode_shizuku_desc">Shizuku access is granted for Wi-Fi networks, Android settings, and Health Connect without root.</string>
+    <string name="permissions_mode_shizuku_available_desc">Shizuku is running. Grant it for Wi-Fi, Android settings, and Health Connect, or grant root to also back up apps and app data.</string>
     <string name="permissions_mode_shizuku_denied_desc">Shizuku access was denied. Allow Restoid in your Shizuku app, then check again.</string>
     <string name="permissions_mode_standard_title">标准模式（无 Root 权限）</string>
-    <string name="permissions_mode_standard_desc">Folders, contacts, call logs, and calendar work without root. Grant root or start Shizuku for additional access.</string>
+    <string name="permissions_mode_standard_desc">Folders, contacts, call logs, and calendar work without root. Grant root for apps and app data, or Shizuku for Wi-Fi and system settings.</string>
     <string name="permissions_section_device_data">设备数据</string>
     <string name="permissions_status_granted">已授权</string>
     <string name="permissions_status_covered_by_root">已通过 Root 获得权限</string>
@@ -579,7 +605,7 @@
     <string name="issues_and_feedback">问题与反馈</string>
     <string name="donate">Donate</string>
     <string name="notifications_enabled">通知已启用</string>
-    <string name="battery_optimization_description">禁用此选项以提高冗长后台操作的可靠性。</string>
+    <string name="battery_optimization_description">Allow unrestricted background battery use to improve reliability of long operations.</string>
     <string name="require_app_unlock_on_start">启动时要求应用解锁</string>
     <string name="allow_external_intents">允许通过 Intent 触发任务预设</string>
     <string name="intent_error_missing_preset">缺少 preset_name 或 preset_id 附加参数 (Extra)。</string>
@@ -664,6 +690,8 @@
         <item quantity="other">已备份 %1$d 个项目。</item>
     </plurals>
     <string name="error_fatal_with_message">发生致命错误: %1$s</string>
+    <string name="error_low_storage_hint">Storage space appears to be full on the device or repository destination. Free up space and try again.</string>
+    <string name="error_low_storage_hint_with_space">Device storage is critically low (%1$d MB free). Free up space and try again.</string>
     <string name="error_no_items_selected">未选择项目。</string>
     <string name="summary_no_items_selected">未选择任何项目。</string>
     <string name="error_no_backup_types_selected">未选择任何备份类型。</string>
