@@ -125,7 +125,7 @@ class PreferencesRepository(private val context: Context) {
     }
 
     fun loadRunTasksSelectAllApps(): Boolean {
-        return prefs.getBoolean("runtasks_select_all_apps", true)
+        return prefs.getBoolean("runtasks_select_all_apps", false)
     }
 
     fun loadRunTasksSelectedPackages(): Set<String> {

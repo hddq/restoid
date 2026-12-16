@@ -111,6 +111,7 @@
         <item quantity="one">%1$d path selected, %2$d excluded</item>
         <item quantity="other">%1$d paths selected, %2$d excluded</item>
     </plurals>
+    <string name="run_tasks_custom_directories_subtitle_exclusions_only">%1$d excluded</string>
     <string name="run_tasks_device_data">Device Data</string>
     <string name="title_device_data">Device Data</string>
     <string name="device_data_contacts">Contacts</string>

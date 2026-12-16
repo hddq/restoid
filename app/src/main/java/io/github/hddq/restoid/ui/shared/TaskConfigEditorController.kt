@@ -140,7 +140,7 @@ data class TaskConfigEditorState(
     val appSortOrder: AppSortOrder = AppSortOrder.NAME_ASCENDING,
     val appFilter: BackupAppFilter = BackupAppFilter(),
     val backupEnabled: Boolean = false,
-    val selectAllApps: Boolean = true,
+    val selectAllApps: Boolean = false,
     val excludedPackageNames: Set<String> = emptySet(),
     val backupTypes: BackupTypes = BackupTypes(),
     val appBackupTypes: Map<String, BackupTypes> = emptyMap(),
@@ -1077,7 +1077,7 @@ class TaskConfigEditorController(
             recomputeConflicts(
                 state.copy(
                     customDirectories = updated,
-                    customDirectoriesBackupEnabled = updated.any { it.isSelected }
+                    customDirectoriesBackupEnabled = updated.any { it.isSelected } || state.excludedCustomDirectories.any { it.isSelected }
                 )
             )
         }
@@ -1089,7 +1089,7 @@ class TaskConfigEditorController(
             recomputeConflicts(
                 state.copy(
                     customDirectories = updated,
-                    customDirectoriesBackupEnabled = updated.any { it.isSelected }
+                    customDirectoriesBackupEnabled = updated.any { it.isSelected } || state.excludedCustomDirectories.any { it.isSelected }
                 )
             )
         }
@@ -1110,7 +1110,7 @@ class TaskConfigEditorController(
             recomputeConflicts(
                 state.copy(
                     excludedCustomDirectories = state.excludedCustomDirectories + CustomDirectory(uriString, true),
-                    customDirectoriesBackupEnabled = state.customDirectoriesBackupEnabled || state.customDirectories.any { it.isSelected }
+                    customDirectoriesBackupEnabled = true
                 )
             )
         }
@@ -1118,12 +1118,13 @@ class TaskConfigEditorController(
 
     fun toggleExcludedCustomDirectory(uriString: String) {
         mutateConfig { state ->
+            val updated = state.excludedCustomDirectories.map {
+                if (it.uri == uriString) it.copy(isSelected = !it.isSelected) else it
+            }
             recomputeConflicts(
                 state.copy(
-                    excludedCustomDirectories = state.excludedCustomDirectories.map {
-                        if (it.uri == uriString) it.copy(isSelected = !it.isSelected) else it
-                    },
-                    customDirectoriesBackupEnabled = state.customDirectoriesBackupEnabled || state.customDirectories.any { it.isSelected }
+                    excludedCustomDirectories = updated,
+                    customDirectoriesBackupEnabled = state.customDirectories.any { it.isSelected } || updated.any { it.isSelected }
                 )
             )
         }
@@ -1131,10 +1132,11 @@ class TaskConfigEditorController(
 
     fun removeExcludedCustomDirectory(uriString: String) {
         mutateConfig { state ->
+            val updated = state.excludedCustomDirectories.filter { it.uri != uriString }
             recomputeConflicts(
                 state.copy(
-                    excludedCustomDirectories = state.excludedCustomDirectories.filter { it.uri != uriString },
-                    customDirectoriesBackupEnabled = state.customDirectoriesBackupEnabled || state.customDirectories.any { it.isSelected }
+                    excludedCustomDirectories = updated,
+                    customDirectoriesBackupEnabled = state.customDirectories.any { it.isSelected } || updated.any { it.isSelected }
                 )
             )
         }
