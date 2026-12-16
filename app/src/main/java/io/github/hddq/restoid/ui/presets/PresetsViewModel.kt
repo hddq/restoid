@@ -71,6 +71,7 @@ data class AddEditPresetUiState(
     val showConfirmDeleteDialog: Boolean = false,
     val showDiscardChangesDialog: Boolean = false,
     val pendingSharedTagsAction: SharedTagsAction? = null,
+    val pendingSharedTagsIsUntagged: Boolean = false,
     val pendingPermissionPreflight: TaskExecutionPreflight? = null
 )
 
@@ -320,11 +321,13 @@ class PresetsViewModel(
         )
     }
 
-    fun onDismissSharedTags() = _addEditState.update { it.copy(pendingSharedTagsAction = null) }
+    fun onDismissSharedTags() = _addEditState.update {
+        it.copy(pendingSharedTagsAction = null, pendingSharedTagsIsUntagged = false)
+    }
 
     fun onConfirmSharedTags() {
         val action = _addEditState.value.pendingSharedTagsAction ?: return
-        _addEditState.update { it.copy(pendingSharedTagsAction = null) }
+        _addEditState.update { it.copy(pendingSharedTagsAction = null, pendingSharedTagsIsUntagged = false) }
         when (action) {
             SharedTagsAction.Save -> savePreset(allowSharedTags = true)
             is SharedTagsAction.RunNow -> runCurrentPresetNow(
@@ -337,7 +340,15 @@ class PresetsViewModel(
     /** Returns true and shows the warning if another backup preset uses the same tag set. */
     private suspend fun warnIfTagsShared(repoId: String, preset: TaskPreset, action: SharedTagsAction): Boolean {
         val shared = sharesBackupTags(preset, taskPresetRepository.getPresets(repoId))
-        if (shared) _addEditState.update { it.copy(pendingSharedTagsAction = action, isSaving = false) }
+        if (shared) {
+            _addEditState.update {
+                it.copy(
+                    pendingSharedTagsAction = action,
+                    pendingSharedTagsIsUntagged = preset.config.backupTags.isEmpty(),
+                    isSaving = false
+                )
+            }
+        }
         return shared
     }
 

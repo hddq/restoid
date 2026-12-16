@@ -877,7 +877,7 @@ fun AddEditPresetScreen(
     }
 
     if (state.pendingSharedTagsAction != null) {
-        val isUntaggedConflict = state.editor.backupTags.isEmpty()
+        val isUntaggedConflict = state.pendingSharedTagsIsUntagged
         AlertDialog(
             onDismissRequest = { viewModel.onDismissSharedTags() },
             title = {
