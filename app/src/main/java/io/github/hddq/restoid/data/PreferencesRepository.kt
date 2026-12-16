@@ -201,7 +201,7 @@ class PreferencesRepository(private val context: Context) {
     }
 
     fun loadDeviceDataContactsEnabled(): Boolean {
-        return prefs.getBoolean("runtasks_device_data_contacts_enabled", true)
+        return prefs.getBoolean("runtasks_device_data_contacts_enabled", false)
     }
 
     fun saveDeviceDataContactAccountSelection(selectAll: Boolean, selectedKeys: Set<String>) {
