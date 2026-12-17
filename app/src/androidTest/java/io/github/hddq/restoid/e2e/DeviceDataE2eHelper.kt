@@ -257,14 +257,37 @@ internal object DeviceDataE2eHelper {
 
     fun corruptOrClearAll(context: Context, manifest: DeviceDataSeedManifest, audit: E2eAuditLog) {
         clearContact(context, manifest.contactName)
+        assertFalse("Contact '${manifest.contactName}' still present after clear", contactExists(context, manifest.contactName))
+
         clearCallLogs(context, manifest.callNumber)
+        assertEquals("Call logs still present after clear", 0, queryCallLogCount(context, manifest.callNumber))
+
         clearSms(context, manifest.token)
+        assertEquals("SMS still present after clear", 0, querySmsCount(context, manifest.token))
+
         clearCalendar(context, manifest.calendarName)
+        assertFalse("Calendar event still present after clear", calendarEventExists(context, manifest.eventTitle))
+
         corruptSettings()
+        assertEquals("system/$SETTING_SYSTEM_KEY not corrupted", SETTING_SYSTEM_CORRUPT, readSetting("system", SETTING_SYSTEM_KEY))
+        assertEquals("secure/$SETTING_SECURE_KEY not corrupted", SETTING_SECURE_CORRUPT, readSetting("secure", SETTING_SECURE_KEY))
+        assertEquals("global/$SETTING_GLOBAL_KEY not corrupted", SETTING_GLOBAL_CORRUPT, readSetting("global", SETTING_GLOBAL_KEY))
+
         forgetWifiNetwork(manifest.wifiSsid)
+        assertFalse("Wi-Fi SSID '${manifest.wifiSsid}' still listed after forget-network", wifiNetworkListed(manifest.wifiSsid))
+
         clearHealthConnect()
+        assertHealthConnectStepsAbsent(manifest)
+
         corruptCustomDirectories()
-        audit.log("CORRUPT", "Cleared/corrupted all 7 Device Data types and 2 Custom Directories for in-place restore")
+        audit.log("CORRUPT", "Cleared/corrupted and verified absence of all 7 Device Data types and 2 Custom Directories")
+    }
+
+    fun clearForCleanStage2(context: Context, manifest: DeviceDataSeedManifest, audit: E2eAuditLog) {
+        corruptOrClearAll(context, manifest, audit)
+        val rmRes = Shell.cmd("rm -rf ${shellQuote(CUSTOM_STORAGE_DIR)} ${shellQuote(CUSTOM_ADB_DIR)}").exec()
+        assertTrue("Failed to remove custom dirs for clean stage 2: ${rmRes.err}", rmRes.isSuccess)
+        audit.log("CLEAN_STAGE2", "Removed custom directories after stage 1 for single-device stage 2 precheck")
     }
 
     fun assertAbsentBeforeCleanRestore(context: Context, manifest: DeviceDataSeedManifest, audit: E2eAuditLog) {
@@ -806,21 +829,29 @@ internal object DeviceDataE2eHelper {
 
     private fun wifiNetworkListed(ssid: String): Boolean {
         val res = Shell.cmd("cmd wifi list-networks").exec()
-        if (!res.isSuccess) return false
-        return res.out.any { it.contains(ssid) }
+        val combined = (res.out + res.err).joinToString("\n")
+        assertTrue("cmd wifi list-networks failed (code=${res.code}): $combined", res.isSuccess)
+        return res.out.any { line ->
+            line.trim().split(Regex("\\s+")).getOrNull(1) == ssid
+        }
     }
 
     private fun forgetWifiNetwork(ssid: String) {
         val res = Shell.cmd("cmd wifi list-networks").exec()
-        if (!res.isSuccess) return
+        val combined = (res.out + res.err).joinToString("\n")
+        assertTrue("cmd wifi list-networks failed before forget (code=${res.code}): $combined", res.isSuccess)
         for (line in res.out) {
-            if (line.contains(ssid)) {
-                val netId = line.trim().substringBefore(' ').trim()
+            val cols = line.trim().split(Regex("\\s+"))
+            if (cols.getOrNull(1) == ssid) {
+                val netId = cols[0]
                 if (netId.all { it.isDigit() } && netId.isNotEmpty()) {
-                    Shell.cmd("cmd wifi forget-network $netId").exec()
+                    val forgetRes = Shell.cmd("cmd wifi forget-network $netId").exec()
+                    val forgetOut = (forgetRes.out + forgetRes.err).joinToString("\n")
+                    assertTrue("cmd wifi forget-network $netId failed: $forgetOut", forgetRes.isSuccess)
                 }
             }
         }
+        assertFalse("Wi-Fi SSID '$ssid' remained in saved networks after forget-network", wifiNetworkListed(ssid))
     }
 
     // ── Health Connect (via e2e-fixture) ──────────────────────────────────────
@@ -886,17 +917,44 @@ internal object DeviceDataE2eHelper {
         assertHcBroadcastOk(res, "ACTION_VERIFY_HC")
     }
 
+    private fun assertHealthConnectStepsAbsent(manifest: DeviceDataSeedManifest) {
+        grantFixtureHealthPermissions()
+        val res = sendHcBroadcast(
+            ACTION_VERIFY_HC,
+            listOf(
+                "--el", EXTRA_HC_STEPS, manifest.hcSteps.toString(),
+                "--el", EXTRA_HC_START_MS, manifest.hcStartMs.toString(),
+                "--el", EXTRA_HC_END_MS, manifest.hcEndMs.toString()
+            )
+        )
+        val out = (res.out + res.err).joinToString("\n")
+        assertTrue("ACTION_VERIFY_HC broadcast failed while verifying clear: $out", res.isSuccess)
+        assertFalse(
+            "Health Connect StepsRecord=${manifest.hcSteps} still present after ACTION_CLEAR_HC: $out",
+            out.contains("result=${Activity.RESULT_OK}")
+        )
+    }
+
     private fun inspectDeviceHealthConnectRecordCount(): Int {
         val dbPath = "/data/system_ce/0/healthconnect/healthconnect.db"
-        if (!Shell.cmd("[ -f ${shellQuote(dbPath)} ]").exec().isSuccess) {
+        val checkRes = Shell.cmd("if [ -f ${shellQuote(dbPath)} ]; then echo EXISTS; else echo MISSING; fi").exec()
+        val checkOut = checkRes.out.joinToString("\n").trim()
+        assertTrue(
+            "Failed to check Health Connect DB existence (code=${checkRes.code}): ${checkRes.err}",
+            checkRes.isSuccess && (checkOut == "EXISTS" || checkOut == "MISSING")
+        )
+        if (checkOut == "MISSING") {
             return 0
         }
         val tmpCopy = File("/data/local/tmp/restoid-e2e-hc-precheck.db")
-        val copyRes = Shell.cmd(
-            "cp ${shellQuote(dbPath)} ${shellQuote(tmpCopy.absolutePath)} && chmod 0644 ${shellQuote(tmpCopy.absolutePath)}"
-        ).exec()
-        if (!copyRes.isSuccess) return 0
         return try {
+            val copyRes = Shell.cmd(
+                "cp ${shellQuote(dbPath)} ${shellQuote(tmpCopy.absolutePath)} && chmod 0644 ${shellQuote(tmpCopy.absolutePath)}"
+            ).exec()
+            assertTrue(
+                "Failed to copy existing Health Connect DB for precheck (code=${copyRes.code}): ${(copyRes.out + copyRes.err).joinToString("\n")}",
+                copyRes.isSuccess
+            )
             HealthConnectBackupBridgeImpl.inspectExportedDatabase(tmpCopy).second
         } finally {
             Shell.cmd("rm -f ${shellQuote(tmpCopy.absolutePath)}").exec()

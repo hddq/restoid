@@ -386,8 +386,11 @@ class E2eCommandReceiver : BroadcastReceiver() {
     }
 
     private fun clearHealthConnect(context: Context) {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) return
-        val hc = context.getSystemService(HealthConnectManager::class.java) ?: return
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            error("Health Connect requires API 34+")
+        }
+        val hc = context.getSystemService(HealthConnectManager::class.java)
+            ?: error("HealthConnectManager unavailable")
         val filter = TimeInstantRangeFilter.Builder()
             .setStartTime(Instant.EPOCH)
             .setEndTime(Instant.now().plusSeconds(86_400L))

@@ -298,11 +298,18 @@ class AppBackupRestoreE2eTest {
                 expectExcludedCustomFileAbsent = false, // Excluded file still exists on VM #1 from initial seed
                 audit = audit
             )
+            if (args.getString(ARG_CLEAR_AFTER_STAGE1) == "true") {
+                DeviceDataE2eHelper.clearForCleanStage2(app, deviceManifest, audit)
+            }
         } finally {
-            audit.writeTo(auditPath)
-            app.repositoriesRepository.deleteRepository(repoPath)
-            if (prevSelected != null) {
-                app.repositoriesRepository.selectRepository(prevSelected)
+            try {
+                app.repositoriesRepository.deleteRepository(repoPath)
+                if (prevSelected != null) {
+                    app.repositoriesRepository.selectRepository(prevSelected)
+                }
+            } finally {
+                runCatching { audit.writeTo(auditPath) }
+                    .onFailure { System.err.println("Failed to write stage 1 E2E audit log to $auditPath: $it") }
             }
         }
     }
@@ -448,10 +455,14 @@ class AppBackupRestoreE2eTest {
                 audit = audit
             )
         } finally {
-            audit.writeTo(auditPath)
-            app.repositoriesRepository.deleteRepository(repoPath)
-            if (prevSelected != null) {
-                app.repositoriesRepository.selectRepository(prevSelected)
+            try {
+                app.repositoriesRepository.deleteRepository(repoPath)
+                if (prevSelected != null) {
+                    app.repositoriesRepository.selectRepository(prevSelected)
+                }
+            } finally {
+                runCatching { audit.writeTo(auditPath) }
+                    .onFailure { System.err.println("Failed to write stage 2 E2E audit log to $auditPath: $it") }
             }
         }
     }
@@ -535,6 +546,7 @@ class AppBackupRestoreE2eTest {
         private const val ARG_EXPECTED_INSTALLER = "expected_installer"
         private const val ARG_DEVICE_MANIFEST_PATH = "device_manifest_path"
         private const val ARG_AUDIT_PATH = "audit_path"
+        private const val ARG_CLEAR_AFTER_STAGE1 = "clear_after_stage1"
 
         private const val DEFAULT_REPO_PATH = "/storage/emulated/0/restoid-e2e-repo"
         private const val DEFAULT_REPO_PASSWORD = "restoid-e2e-pass"

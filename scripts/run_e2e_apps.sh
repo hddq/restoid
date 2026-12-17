@@ -8,6 +8,7 @@ FIXTURE_APK="${FIXTURE_APK:-$ROOT_DIR/e2e-fixture/build/outputs/apk/debug/e2e-fi
 E2E_SU_BIN="${E2E_SU_BIN:-}"
 E2E_ARTIFACT_DIR="${E2E_ARTIFACT_DIR:-}"
 AVD_NAME="${AVD_NAME:-}"
+ALLOW_DEVICE_DATA_MUTATION="${ALLOW_DEVICE_DATA_MUTATION:-0}"
 SKIP_REBOOT="${SKIP_REBOOT:-0}"
 EXPECTED_INSTALLER="${EXPECTED_INSTALLER:-com.android.shell}"
 
@@ -63,6 +64,12 @@ require_file() {
 require_file "$RESTOID_APK"
 require_file "$RESTOID_TEST_APK"
 require_file "$FIXTURE_APK"
+
+if [[ -z "$AVD_NAME" && "$ALLOW_DEVICE_DATA_MUTATION" != "1" ]]; then
+  echo "Error: AVD_NAME is unset. Running this E2E suite without a wiped AVD mutates live device data (Contacts, Call Logs, SMS, Calendar, Settings, Wi-Fi, Health Connect, /data/adb)." >&2
+  echo "Set AVD_NAME=<avd> (recommended) or pass ALLOW_DEVICE_DATA_MUTATION=1 on a dedicated test device." >&2
+  exit 1
+fi
 
 wait_for_boot() {
   echo "==> Waiting for Android boot..."
@@ -195,6 +202,7 @@ run_instrumentation() {
   shift 2
   echo "==> Running AppBackupRestoreE2eTest#$test_method..."
   local out_file="$WORKDIR/inst-${test_method}.log"
+  local inst_rc=0
   adb shell am instrument -w -r \
     -e e2e true \
     -e repo_path "$DEVICE_REPO_PATH" \
@@ -203,14 +211,14 @@ run_instrumentation() {
     "$@" \
     -e class "io.github.hddq.restoid.e2e.AppBackupRestoreE2eTest#$test_method" \
     "$RESTOID_TEST_PKG/androidx.test.runner.AndroidJUnitRunner" \
-    | tee "$out_file"
+    | tee "$out_file" || inst_rc=$?
   if [[ -n "$E2E_ARTIFACT_DIR" ]]; then
     mkdir -p "$E2E_ARTIFACT_DIR"
     cp "$out_file" "$E2E_ARTIFACT_DIR/" || true
     adb pull "$audit_device_path" "$E2E_ARTIFACT_DIR/" >/dev/null 2>&1 || true
   fi
-  if grep -q "FAILURES!!!" "$out_file" || ! grep -q "OK (1 test)" "$out_file"; then
-    echo "Error: instrumentation test $test_method failed" >&2
+  if [[ "$inst_rc" -ne 0 ]] || grep -q "FAILURES!!!" "$out_file" || ! grep -q "OK (1 test)" "$out_file"; then
+    echo "Error: instrumentation test $test_method failed (exit=$inst_rc)" >&2
     exit 1
   fi
 }
@@ -282,8 +290,14 @@ if [[ -z "$MANIFEST_B64" ]]; then
   exit 1
 fi
 
+STAGE1_EXTRA_ARGS=()
+if [[ -z "$AVD_NAME" ]]; then
+  STAGE1_EXTRA_ARGS+=(-e clear_after_stage1 true)
+fi
+
 run_instrumentation stage1_backupAndInPlaceRestore "$STAGE1_AUDIT_PATH" \
-  -e manifest_b64 "$MANIFEST_B64"
+  -e manifest_b64 "$MANIFEST_B64" \
+  ${STAGE1_EXTRA_ARGS[@]+"${STAGE1_EXTRA_ARGS[@]}"}
 
 echo "==> Pulling restic repository and device-data manifest from VM #1..."
 adb pull "$DEVICE_REPO_PATH" "$WORKDIR/repo" >/dev/null
