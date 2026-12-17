@@ -555,18 +555,22 @@ class PrivilegedBridgeImpl : IPrivilegedBridge.Stub() {
         val sessionId = createInstallSession(createCommands.toList(), "") { command ->
             runProcess(listOf("sh", "-c", command)).let { (it.exitCode == 0) to it.stdout.lines() }
         } ?: return errorJson("Failed to create install session")
-        apks.forEachIndexed { index, apk ->
-            val error = if (cancelled.get()) ERR_CANCELLED else writeInstallSplit(sessionId, index, apk)
-            if (error != null || cancelled.get()) {
-                abandonInstallSession(sessionId)
-                return errorJson(error ?: ERR_CANCELLED)
+        var committed = false
+        try {
+            apks.forEachIndexed { index, apk ->
+                val error = if (cancelled.get()) ERR_CANCELLED else writeInstallSplit(sessionId, index, apk)
+                if (error != null || cancelled.get()) return errorJson(error ?: ERR_CANCELLED)
             }
-        }
-        val commit = runProcess(listOf("pm", "install-commit", sessionId), timeoutSeconds = 300L)
-        return if (commit.exitCode == 0 && commit.stdout.contains("Success")) {
-            JSONObject().apply { put("ok", true) }.toString()
-        } else {
-            errorJson(commit.stderr.ifBlank { commit.stdout }.trim())
+            val commit = runProcess(listOf("pm", "install-commit", sessionId), timeoutSeconds = 300L)
+            committed = commit.exitCode == 0 && commit.stdout.contains("Success")
+            return if (committed) {
+                JSONObject().apply { put("ok", true) }.toString()
+            } else {
+                errorJson(commit.stderr.ifBlank { commit.stdout }.trim())
+            }
+        } finally {
+            // Also covers a commit that Stop prevented from running.
+            if (!committed) abandonInstallSession(sessionId)
         }
     }
 
@@ -773,14 +777,19 @@ class PrivilegedBridgeImpl : IPrivilegedBridge.Stub() {
             }
             val stdout = StringBuilder()
             val stderr = StringBuilder()
+            // Stop destroys the process, which makes these reads throw; an uncaught throw would kill the bridge process.
             val outThread = Thread {
-                BufferedReader(InputStreamReader(started.inputStream)).use { reader ->
-                    reader.forEachLine { line -> stdout.appendLine(line) }
+                runCatching {
+                    BufferedReader(InputStreamReader(started.inputStream)).use { reader ->
+                        reader.forEachLine { line -> stdout.appendLine(line) }
+                    }
                 }
             }
             val errThread = Thread {
-                BufferedReader(InputStreamReader(started.errorStream)).use { reader ->
-                    reader.forEachLine { line -> stderr.appendLine(line) }
+                runCatching {
+                    BufferedReader(InputStreamReader(started.errorStream)).use { reader ->
+                        reader.forEachLine { line -> stderr.appendLine(line) }
+                    }
                 }
             }
             outThread.start()

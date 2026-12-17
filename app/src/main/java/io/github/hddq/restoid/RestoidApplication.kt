@@ -148,6 +148,10 @@ class RestoidApplication : Application() {
 class RootStateShellInitializer : Shell.Initializer() {
     override fun onInit(context: Context, shell: Shell): Boolean {
         (context.applicationContext as? RestoidApplication)?.onShellCreated(shell.isRoot)
+        if (!shell.isRoot) {
+            // A non-root shell starts in "/", where toybox `find -exec` fails silently for the app's SELinux domain.
+            shell.newJob().add("cd ${io.github.hddq.restoid.util.shellQuote(context.filesDir.absolutePath)}").exec()
+        }
         return true
     }
 }
