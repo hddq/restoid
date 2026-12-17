@@ -763,8 +763,11 @@ class RestoreViewModel(
         startRestore(afterPermissionPrompt = true, confirmedBlockedItems = pending.blockedItems)
     }
 
+    // The role request comes last, after the skip prompt, so resume past the prompts.
+    private var smsRoleConfirmedBlockedItems: List<io.github.hddq.restoid.ui.shared.SkippedTaskItem>? = null
+
     fun continueRestoreAfterSmsRole() {
-        startRestore()
+        startRestore(afterPermissionPrompt = true, confirmedBlockedItems = smsRoleConfirmedBlockedItems)
     }
 
     fun startRestore(
@@ -797,15 +800,9 @@ class RestoreViewModel(
         }
 
         val hasShizuku = shizukuAccessState.value == ShizukuAccessState.Granted
-        // Ask for what the user can grant first; whatever is still missing is then listed in the skip prompt.
+        // Ask for runtime permissions first; whatever is still missing is then listed in the skip prompt.
         if (!afterPermissionPrompt && confirmedBlockedItems == null) {
             val deviceData = selected.deviceData
-            if (deviceData.messages && !hasRoot.value && !hasShizuku &&
-                !io.github.hddq.restoid.data.SmsRoleManager(application).isDefaultSmsApp()
-            ) {
-                _uiEvents.tryEmit(RestoreUiEvent.RequestDefaultSmsRole)
-                return
-            }
             val missingRuntimePermissions = buildList {
                 if (deviceData.contacts) {
                     add(android.Manifest.permission.READ_CONTACTS)
@@ -826,7 +823,9 @@ class RestoreViewModel(
             }
         }
 
-        val missing = selected.missingAccess(AccessSnapshot.current(application, root = hasRoot.value, shizuku = hasShizuku))
+        // The default SMS role is requested right before enqueue, so it is not reported as missing here.
+        val access = AccessSnapshot.current(application, root = hasRoot.value, shizuku = hasShizuku).copy(defaultSmsApp = true)
+        val missing = selected.missingAccess(access)
         val blockedItems = missing.map {
             io.github.hddq.restoid.ui.shared.SkippedTaskItem(application.getString(it.item.labelRes), application.getString(it.reasonRes))
         }
@@ -887,6 +886,14 @@ class RestoreViewModel(
 
         if (operationWorkRepository.operationState.value.isRunning) {
             _uiState.update { it.copy(operationBlocked = true) }
+            return
+        }
+
+        if (request.deviceData.messages && !hasRoot.value && !hasShizuku &&
+            !io.github.hddq.restoid.data.SmsRoleManager(application).isDefaultSmsApp()
+        ) {
+            smsRoleConfirmedBlockedItems = confirmedBlockedItems
+            _uiEvents.tryEmit(RestoreUiEvent.RequestDefaultSmsRole)
             return
         }
 
