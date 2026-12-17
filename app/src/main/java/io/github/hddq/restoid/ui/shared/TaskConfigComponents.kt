@@ -188,6 +188,10 @@ import io.github.hddq.restoid.model.BackupTag
 import io.github.hddq.restoid.model.BackupTagRules
 import io.github.hddq.restoid.model.CalendarInfo
 import io.github.hddq.restoid.model.ContactAccountInfo
+import io.github.hddq.restoid.work.AccessItem
+import io.github.hddq.restoid.work.AccessOp
+import io.github.hddq.restoid.work.AccessSnapshot
+import io.github.hddq.restoid.work.isAvailable
 import io.github.hddq.restoid.work.ExclusionConflict
 import io.github.hddq.restoid.ui.components.BackupTagPickerSheet
 import io.github.hddq.restoid.ui.components.ExpressiveCardGroup
@@ -617,12 +621,12 @@ private fun appDataRoots(
 @Composable
 internal fun ObbTypeToggle(
     checked: Boolean,
-    hasRoot: Boolean,
+    available: Boolean,
     shapes: ListItemShapes,
     onCheckedChange: (Boolean) -> Unit
 ) {
     val context = LocalContext.current
-    val needsAccess = remember(hasRoot) { !hasRoot && !io.github.hddq.restoid.util.DeviceUtils.hasObbAccess() }
+    val needsAccess = !available
     var canInstall by remember { mutableStateOf(context.packageManager.canRequestPackageInstalls()) }
     var showRestartDialog by rememberSaveable { mutableStateOf(false) }
     androidx.lifecycle.compose.LifecycleResumeEffect(Unit) {
@@ -704,6 +708,9 @@ fun BackupTypesBottomSheet(
     onToggleExclusion: ((String) -> Unit)? = null,
     onRemoveExclusion: ((String) -> Unit)? = null
 ) {
+    val context = LocalContext.current
+    val access = remember(hasRoot, hasShizuku) { AccessSnapshot.current(context, root = hasRoot, shizuku = hasShizuku) }
+    val available = { item: AccessItem -> item.isAvailable(AccessOp.Backup, access) }
     ModalBottomSheet(onDismissRequest = onDismissRequest) {
         Column(
             modifier = Modifier
@@ -721,6 +728,7 @@ fun BackupTypesBottomSheet(
                 BackupTypeToggle(
                     label = stringResource(R.string.backup_type_apk),
                     description = stringResource(R.string.backup_type_apk_desc),
+                    enabled = available(AccessItem.Apk),
                     icon = Icons.Outlined.Android,
                     checked = backupTypes.apk,
                     shapes = ListItemDefaults.segmentedShapes(index = 0, count = 10)
@@ -730,7 +738,7 @@ fun BackupTypesBottomSheet(
                 BackupTypeToggle(
                     label = stringResource(R.string.backup_type_data),
                     description = stringResource(R.string.backup_type_data_desc),
-                    enabled = hasRoot,
+                    enabled = available(AccessItem.Data),
                     icon = Icons.Outlined.Storage,
                     checked = backupTypes.data,
                     shapes = ListItemDefaults.segmentedShapes(index = 1, count = 10)
@@ -740,7 +748,7 @@ fun BackupTypesBottomSheet(
                 BackupTypeToggle(
                     label = stringResource(R.string.backup_type_device_protected_data),
                     description = stringResource(R.string.backup_type_device_protected_data_desc),
-                    enabled = hasRoot,
+                    enabled = available(AccessItem.DeviceProtectedData),
                     icon = Icons.Outlined.Shield,
                     checked = backupTypes.deviceProtectedData,
                     shapes = ListItemDefaults.segmentedShapes(index = 2, count = 10)
@@ -750,7 +758,7 @@ fun BackupTypesBottomSheet(
                 BackupTypeToggle(
                     label = stringResource(R.string.backup_type_external_data),
                     description = stringResource(R.string.backup_type_external_data_desc),
-                    enabled = hasRoot,
+                    enabled = available(AccessItem.ExternalData),
                     icon = Icons.Outlined.SdCard,
                     checked = backupTypes.externalData,
                     shapes = ListItemDefaults.segmentedShapes(index = 3, count = 10)
@@ -759,7 +767,7 @@ fun BackupTypesBottomSheet(
                 }
                 ObbTypeToggle(
                     checked = backupTypes.obb,
-                    hasRoot = hasRoot,
+                    available = available(AccessItem.Obb),
                     shapes = ListItemDefaults.segmentedShapes(index = 4, count = 10)
                 ) {
                     onBackupTypesChange(backupTypes.copy(obb = it))
@@ -767,7 +775,7 @@ fun BackupTypesBottomSheet(
                 BackupTypeToggle(
                     label = stringResource(R.string.backup_type_media_data),
                     description = stringResource(R.string.backup_type_media_data_desc),
-                    enabled = hasRoot,
+                    enabled = available(AccessItem.Media),
                     icon = Icons.Outlined.PermMedia,
                     checked = backupTypes.media,
                     shapes = ListItemDefaults.segmentedShapes(index = 5, count = 10)
@@ -777,6 +785,7 @@ fun BackupTypesBottomSheet(
                 BackupTypeToggle(
                     label = stringResource(R.string.backup_type_permissions),
                     description = stringResource(R.string.backup_type_permissions_desc),
+                    enabled = available(AccessItem.Permissions),
                     icon = Icons.Outlined.Key,
                     checked = backupTypes.permissions,
                     shapes = ListItemDefaults.segmentedShapes(index = 6, count = 10)
@@ -786,7 +795,7 @@ fun BackupTypesBottomSheet(
                 BackupTypeToggle(
                     label = stringResource(R.string.backup_type_special_access),
                     description = stringResource(R.string.backup_type_special_access_desc),
-                    enabled = hasRoot || hasShizuku,
+                    enabled = available(AccessItem.SpecialAccess),
                     icon = Icons.Outlined.AdminPanelSettings,
                     checked = backupTypes.specialAccess,
                     shapes = ListItemDefaults.segmentedShapes(index = 7, count = 10)
@@ -796,7 +805,7 @@ fun BackupTypesBottomSheet(
                 BackupTypeToggle(
                     label = stringResource(R.string.backup_type_accessibility),
                     description = stringResource(R.string.backup_type_accessibility_desc),
-                    enabled = hasRoot || hasShizuku,
+                    enabled = available(AccessItem.Accessibility),
                     icon = Icons.Outlined.AccessibilityNew,
                     checked = backupTypes.accessibility,
                     shapes = ListItemDefaults.segmentedShapes(index = 8, count = 10)
@@ -806,7 +815,7 @@ fun BackupTypesBottomSheet(
                 BackupTypeToggle(
                     label = stringResource(R.string.backup_type_ssaid),
                     description = stringResource(R.string.backup_type_ssaid_desc),
-                    enabled = hasRoot,
+                    enabled = available(AccessItem.Ssaid),
                     icon = Icons.Outlined.Fingerprint,
                     checked = backupTypes.ssaid,
                     shapes = ListItemDefaults.segmentedShapes(index = 9, count = 10)

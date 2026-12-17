@@ -85,19 +85,15 @@ class BackupOperationRunner(
             totalStages = 3
         )
     ): OperationRunResult {
-        if (Shell.getShell().isRoot) return runEffective(request, onProgress, shouldStop, stageContext, bridge = null)
-        val hasShizuku = privilegedBridgeClient.isAvailable()
-        val hasObbAccess = DeviceUtils.hasObbAccess()
-        val appTypes = with(request) {
-            selectedAppBackupTypes(
-                selectAllApps, selectedPackageNames, excludedPackageNames,
-                if (selectAllApps) appInfoRepository.getInstalledUserPackageNames() else emptyList(),
-                backupTypes, appBackupTypes
-            )
-        }
-        val skipped = skippedBackupTypes(appTypes, hasShizuku, hasObbAccess)
-        if (skipped.isNotEmpty()) return missingAccessResult(context, skipped)
-        val needsShizuku = appTypes.any { it.specialAccess || it.accessibility }
+        val hasRoot = Shell.getShell().isRoot
+        val access = AccessSnapshot.current(context, root = hasRoot, shizuku = !hasRoot && privilegedBridgeClient.isAvailable())
+        val installed = if (request.selectAllApps) appInfoRepository.getInstalledUserPackageNames() else emptyList()
+        val missing = request.missingAccess(access, installed)
+        if (missing.isNotEmpty()) return missingAccessResult(context, missing)
+        if (hasRoot) return runEffective(request, onProgress, shouldStop, stageContext, bridge = null)
+        val needsShizuku = with(request) {
+            selectedAppBackupTypes(selectAllApps, selectedPackageNames, excludedPackageNames, installed, backupTypes, appBackupTypes)
+        }.any { it.specialAccess || it.accessibility }
         return if (needsShizuku) {
             withShizukuBridge(context, privilegedBridgeClient) { bridge ->
                 runEffective(request, onProgress, shouldStop, stageContext, bridge)
@@ -804,34 +800,12 @@ class BackupOperationRunner(
             )
         }
 
-        if (request.customDirectories.isNotEmpty() && !Shell.getShell().isRoot && !hasAllFilesAccess()) {
-            return OperationProgress(
-                isFinished = true,
-                error = context.getString(R.string.error_all_files_access_required),
-                finalSummary = context.getString(R.string.summary_all_files_access_required)
-            )
-        }
-
         val deviceData = request.deviceData
         val deviceDataError = when {
-            deviceData.contacts && !contactsBackupRepository.hasReadContactsPermission() ->
-                R.string.error_contacts_read_permission_required to R.string.summary_contacts_read_permission_required
             deviceData.contacts && !deviceData.selectAllContactAccounts && deviceData.selectedContactAccountKeys.isEmpty() ->
                 R.string.error_contacts_none_selected to R.string.summary_contacts_none_selected
-            deviceData.callLogs && !callLogsBackupRepository.hasReadCallLogPermission() ->
-                R.string.error_call_logs_read_permission_required to R.string.summary_call_logs_read_permission_required
-            deviceData.messages && !messagesBackupRepository.hasReadSmsPermission() ->
-                R.string.error_sms_read_permission_required to R.string.summary_sms_read_permission_required
-            deviceData.calendar && !calendarBackupRepository.hasReadCalendarPermission() ->
-                R.string.error_calendar_read_permission_required to R.string.summary_calendar_read_permission_required
             deviceData.calendar && !deviceData.selectAllCalendars && deviceData.selectedCalendarKeys.isEmpty() ->
                 R.string.error_calendar_none_selected to R.string.summary_calendar_none_selected
-            deviceData.healthConnect && !healthConnectBackupRepository.hasBridgeAccess() ->
-                R.string.error_privileged_access_required to R.string.summary_privileged_access_required
-            deviceData.androidSettings && !AndroidSettingsBackupRepository.isSupportedSdk() ->
-                R.string.device_data_android_settings_android_11_required to R.string.device_data_android_settings_android_11_required
-            (deviceData.androidSettings || deviceData.wifiNetworks) && !androidSettingsBackupRepository.hasBridgeAccess() ->
-                R.string.error_privileged_access_required to R.string.summary_privileged_access_required
             else -> null
         }
         deviceDataError?.let { (errorRes, summaryRes) ->
@@ -899,14 +873,6 @@ class BackupOperationRunner(
         }
 
         return null
-    }
-
-    private fun hasAllFilesAccess(): Boolean {
-        return if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {
-            android.os.Environment.isExternalStorageManager()
-        } else {
-            true
-        }
     }
 
     private fun createReadableStagingParents(stagingRoot: File, dir: File?) {

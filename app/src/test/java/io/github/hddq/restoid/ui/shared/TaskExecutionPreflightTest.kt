@@ -1,6 +1,8 @@
 package io.github.hddq.restoid.ui.shared
 
+import android.Manifest
 import io.github.hddq.restoid.R
+import io.github.hddq.restoid.work.AccessSnapshot
 import io.github.hddq.restoid.work.BackupTypeSelection
 import io.github.hddq.restoid.work.DeviceDataBackupSelection
 import io.github.hddq.restoid.work.RunTasksConfig
@@ -57,15 +59,10 @@ class TaskExecutionPreflightTest {
 
         val preflight = inspectTaskExecutionPermissions(
             config = config,
-            permissions = TaskPermissionSnapshot(
-                hasRoot = true,
-                hasShizuku = false,
-                hasAllFilesAccess = false,
-                hasReadContacts = true,
-                hasReadCallLog = true,
-                hasReadCalendar = true,
-                supportsHealthConnectSdk = true,
-                supportsHealthConnectEnv = true
+            access = AccessSnapshot(
+                root = true, shizuku = false, obbAccess = true, allFilesAccess = false,
+                primaryUser = true, sdk = 36,
+                grantedPermissions = setOf(Manifest.permission.READ_CONTACTS, Manifest.permission.READ_CALL_LOG, Manifest.permission.READ_SMS, Manifest.permission.READ_CALENDAR)
             ),
             installedPackageNames = listOf("com.example.app"),
             stringFor = ::stringFor
@@ -90,13 +87,10 @@ class TaskExecutionPreflightTest {
 
         val preflight = inspectTaskExecutionPermissions(
             config = config,
-            permissions = TaskPermissionSnapshot(
-                hasRoot = false,
-                hasShizuku = false,
-                hasAllFilesAccess = true,
-                hasReadContacts = true,
-                hasReadCallLog = false,
-                hasReadCalendar = false
+            access = AccessSnapshot(
+                root = false, shizuku = false, obbAccess = true, allFilesAccess = true,
+                primaryUser = true, sdk = 36,
+                grantedPermissions = setOf(Manifest.permission.READ_CONTACTS, Manifest.permission.READ_SMS)
             ),
             installedPackageNames = listOf("com.example.app"),
             stringFor = ::stringFor
@@ -142,15 +136,9 @@ class TaskExecutionPreflightTest {
 
         val preflight = inspectTaskExecutionPermissions(
             config = config,
-            permissions = TaskPermissionSnapshot(
-                hasRoot = false,
-                hasShizuku = true,
-                hasAllFilesAccess = true,
-                hasReadContacts = false,
-                hasReadCallLog = false,
-                hasReadCalendar = false,
-                supportsHealthConnectSdk = true,
-                supportsHealthConnectEnv = true
+            access = AccessSnapshot(
+                root = false, shizuku = true, obbAccess = true, allFilesAccess = true,
+                primaryUser = true, sdk = 36, grantedPermissions = setOf(Manifest.permission.READ_SMS)
             ),
             installedPackageNames = listOf("com.example.app"),
             stringFor = ::stringFor
@@ -188,15 +176,9 @@ class TaskExecutionPreflightTest {
 
         val preflight = inspectTaskExecutionPermissions(
             config = config,
-            permissions = TaskPermissionSnapshot(
-                hasRoot = false,
-                hasShizuku = false,
-                hasAllFilesAccess = false,
-                hasReadContacts = false,
-                hasReadCallLog = false,
-                hasReadCalendar = false,
-                supportsHealthConnectSdk = false,
-                supportsHealthConnectEnv = false
+            access = AccessSnapshot(
+                root = false, shizuku = false, obbAccess = true, allFilesAccess = false,
+                primaryUser = false, sdk = 35, grantedPermissions = setOf(Manifest.permission.READ_SMS)
             ),
             installedPackageNames = listOf("com.example.app"),
             stringFor = ::stringFor
@@ -226,14 +208,9 @@ class TaskExecutionPreflightTest {
 
         val preflight = inspectTaskExecutionPermissions(
             config = config,
-            permissions = TaskPermissionSnapshot(
-                hasRoot = false,
-                hasShizuku = false,
-                hasAllFilesAccess = true,
-                hasObbAccess = false,
-                hasReadContacts = false,
-                hasReadCallLog = false,
-                hasReadCalendar = false
+            access = AccessSnapshot(
+                root = false, shizuku = false, obbAccess = false, allFilesAccess = true,
+                primaryUser = true, sdk = 36, grantedPermissions = setOf(Manifest.permission.READ_SMS)
             ),
             installedPackageNames = listOf("com.example.app"),
             stringFor = ::stringFor
@@ -251,9 +228,9 @@ class TaskExecutionPreflightTest {
             permissions = false, specialAccess = false, accessibility = false, ssaid = false
         )
         val dataOnly = apkOnly.copy(apk = false, data = true)
-        val permissions = TaskPermissionSnapshot(
-            hasRoot = false, hasShizuku = false, hasAllFilesAccess = true, hasObbAccess = false,
-            hasReadContacts = false, hasReadCallLog = false, hasReadCalendar = false
+        val access = AccessSnapshot(
+            root = false, shizuku = false, obbAccess = false, allFilesAccess = true,
+            primaryUser = true, sdk = 36, grantedPermissions = setOf(Manifest.permission.READ_SMS)
         )
         val obbDefault = BackupTypeSelection(obb = true)
 
@@ -262,7 +239,7 @@ class TaskExecutionPreflightTest {
                 backupEnabled = true, selectedPackageNames = listOf("a"), backupTypes = obbDefault,
                 appBackupTypes = mapOf("a" to apkOnly)
             ),
-            permissions = permissions,
+            access = access,
             installedPackageNames = listOf("com.example.app"),
             stringFor = ::stringFor
         )
@@ -274,7 +251,7 @@ class TaskExecutionPreflightTest {
                 backupEnabled = true, selectedPackageNames = listOf("a"), backupTypes = apkOnly,
                 appBackupTypes = mapOf("a" to dataOnly), checkRepo = true
             ),
-            permissions = permissions,
+            access = access,
             installedPackageNames = listOf("com.example.app"),
             stringFor = ::stringFor
         )
@@ -286,7 +263,7 @@ class TaskExecutionPreflightTest {
                 backupEnabled = true, selectAllApps = true, backupTypes = apkOnly,
                 appBackupTypes = mapOf("uninstalled" to dataOnly)
             ),
-            permissions = permissions,
+            access = access,
             installedPackageNames = listOf("a"),
             stringFor = ::stringFor
         )
@@ -298,9 +275,9 @@ class TaskExecutionPreflightTest {
     fun `root-only types that are on are reported instead of silently dropped`() {
         val preflight = inspectTaskExecutionPermissions(
             config = RunTasksConfig(backupEnabled = true, selectedPackageNames = listOf("a"), backupTypes = BackupTypeSelection()),
-            permissions = TaskPermissionSnapshot(
-                hasRoot = false, hasShizuku = true, hasAllFilesAccess = true,
-                hasReadContacts = false, hasReadCallLog = false, hasReadCalendar = false
+            access = AccessSnapshot(
+                root = false, shizuku = true, obbAccess = true, allFilesAccess = true,
+                primaryUser = true, sdk = 36, grantedPermissions = setOf(Manifest.permission.READ_SMS)
             ),
             installedPackageNames = listOf("com.example.app"),
             stringFor = ::stringFor

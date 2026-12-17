@@ -24,12 +24,9 @@ internal suspend fun withShizukuBridge(
     )
 }
 
-/**
- * Fails an operation whose selected app types cannot run without root. Types are only ever skipped after the user
- * confirms the skip prompt, which removes them from the request before it gets here.
- */
-internal fun missingAccessResult(context: android.content.Context, skipped: List<SkippedAppType>): OperationRunResult {
-    val items = skipped.joinToString(", ") { "${context.getString(it.labelRes)} (${context.getString(it.reasonRes)})" }
+/** Fails an operation that includes items it has no access for; only a confirmed skip prompt removes them. */
+internal fun missingAccessResult(context: android.content.Context, missing: List<MissingAccess>): OperationRunResult {
+    val items = missing.joinToString(", ") { "${context.getString(it.item.labelRes)} (${context.getString(it.reasonRes)})" }
     val message = context.getString(io.github.hddq.restoid.R.string.error_app_types_access_missing, items)
     return OperationRunResult(
         success = false,

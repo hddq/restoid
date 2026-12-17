@@ -195,6 +195,7 @@
     <string name="device_data_wifi_networks_count_size">%1$s - Size: %2$s</string>
     <string name="error_privileged_access_required">Root or Shizuku access is required.</string>
     <string name="error_app_types_access_missing">Missing access for: %1$s</string>
+    <string name="reason_default_sms_app_required">Default SMS app required</string>
     <string name="summary_privileged_access_required">Root or Shizuku access required</string>
     <string name="dialog_missing_permissions_title">Missing permissions</string>
     <string name="dialog_missing_permissions_skip_message">Some selected items cannot run because required permissions or access are missing:</string>

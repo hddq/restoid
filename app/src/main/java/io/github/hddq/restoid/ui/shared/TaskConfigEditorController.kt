@@ -6,9 +6,7 @@ import android.widget.Toast
 import io.github.hddq.restoid.R
 import io.github.hddq.restoid.data.AppInfoRepository
 import io.github.hddq.restoid.data.CalendarBackupRepository
-import io.github.hddq.restoid.data.CallLogsBackupRepository
 import io.github.hddq.restoid.data.ContactsBackupRepository
-import io.github.hddq.restoid.data.MessagesBackupRepository
 import io.github.hddq.restoid.data.ForgetDryRunResult
 import io.github.hddq.restoid.data.PreferencesRepository
 import io.github.hddq.restoid.data.RepositoriesRepository
@@ -31,10 +29,10 @@ import io.github.hddq.restoid.work.DeviceDataBackupSelection
 import io.github.hddq.restoid.work.ExclusionConflict
 import io.github.hddq.restoid.work.RunTasksConfig
 import io.github.hddq.restoid.work.findConflictingExclusions
-import io.github.hddq.restoid.work.selectedAppBackupTypes
-import io.github.hddq.restoid.work.skippedBackupTypes
+import io.github.hddq.restoid.work.AccessSnapshot
+import io.github.hddq.restoid.work.missingAccess
+import io.github.hddq.restoid.work.without
 import io.github.hddq.restoid.work.anyEnabled
-import io.github.hddq.restoid.work.withoutRoot
 import io.github.hddq.restoid.work.resolveExclusionPaths
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -216,20 +214,6 @@ data class SkippedTaskItem(
     val reason: String
 )
 
-data class TaskPermissionSnapshot(
-    val hasRoot: Boolean,
-    val hasShizuku: Boolean,
-    val hasAllFilesAccess: Boolean,
-    val hasObbAccess: Boolean = true,
-    val hasReadContacts: Boolean,
-    val hasReadCallLog: Boolean,
-    val hasReadSms: Boolean = true,
-    val hasReadCalendar: Boolean,
-    val supportsHealthConnectSdk: Boolean = true,
-    val supportsHealthConnectEnv: Boolean = true,
-    val supportsAndroidSettingsSdk: Boolean = true
-)
-
 data class TaskExecutionPreflight(
     val blockedItems: List<SkippedTaskItem>,
     val filteredConfig: RunTasksConfig,
@@ -238,135 +222,12 @@ data class TaskExecutionPreflight(
 
 fun inspectTaskExecutionPermissions(
     config: RunTasksConfig,
-    permissions: TaskPermissionSnapshot,
+    access: AccessSnapshot,
     installedPackageNames: List<String>,
     stringFor: (Int) -> String
 ): TaskExecutionPreflight {
-    val hasPrivilegedAccess = permissions.hasRoot || permissions.hasShizuku
-    val blocked = mutableListOf<SkippedTaskItem>()
-
-    val appTypes = if (config.backupEnabled) {
-        with(config) {
-            selectedAppBackupTypes(
-                selectAllApps, selectedPackageNames, excludedPackageNames, installedPackageNames, backupTypes, appBackupTypes
-            )
-        }
-    } else {
-        emptyList()
-    }
-    val limitAppTypes = { types: io.github.hddq.restoid.work.BackupTypeSelection ->
-        if (permissions.hasRoot) types else types.withoutRoot(permissions.hasShizuku, permissions.hasObbAccess)
-    }
-    val filteredBackupTypes = limitAppTypes(config.backupTypes)
-    val filteredAppBackupTypes = config.appBackupTypes.mapValues { limitAppTypes(it.value) }
-    if (!permissions.hasRoot) {
-        skippedBackupTypes(appTypes, permissions.hasShizuku, permissions.hasObbAccess).forEach {
-            blocked += SkippedTaskItem(itemLabel = stringFor(it.labelRes), reason = stringFor(it.reasonRes))
-        }
-    }
-    val appsBlocked = config.backupEnabled && !permissions.hasRoot && appTypes.isNotEmpty() &&
-        appTypes.none { limitAppTypes(it).anyEnabled() }
-
-    val customDirsBlocked = config.customDirectories.isNotEmpty() && !permissions.hasRoot && !permissions.hasAllFilesAccess
-    if (customDirsBlocked) {
-        blocked += SkippedTaskItem(
-            itemLabel = stringFor(R.string.run_tasks_custom_directories),
-            reason = stringFor(R.string.permission_reason_all_files_access)
-        )
-    }
-
-    val contactsBlocked = config.deviceData.contacts && !permissions.hasReadContacts
-    if (contactsBlocked) {
-        blocked += SkippedTaskItem(
-            itemLabel = stringFor(R.string.device_data_contacts),
-            reason = stringFor(R.string.device_data_contacts_permission_required)
-        )
-    }
-
-    val callLogsBlocked = config.deviceData.callLogs && !permissions.hasReadCallLog
-    if (callLogsBlocked) {
-        blocked += SkippedTaskItem(
-            itemLabel = stringFor(R.string.device_data_call_logs),
-            reason = stringFor(R.string.device_data_call_logs_permission_required)
-        )
-    }
-
-    val messagesBlocked = config.deviceData.messages && !permissions.hasReadSms
-    if (messagesBlocked) {
-        blocked += SkippedTaskItem(
-            itemLabel = stringFor(R.string.device_data_messages),
-            reason = stringFor(R.string.device_data_sms_permission_required)
-        )
-    }
-
-    val calendarBlocked = config.deviceData.calendar && !permissions.hasReadCalendar
-    if (calendarBlocked) {
-        blocked += SkippedTaskItem(
-            itemLabel = stringFor(R.string.device_data_calendar),
-            reason = stringFor(R.string.device_data_calendar_permission_required)
-        )
-    }
-
-    val healthConnectReasonRes = when {
-        !config.deviceData.healthConnect -> null
-        !permissions.supportsHealthConnectSdk -> R.string.device_data_health_connect_android_16_required
-        !permissions.supportsHealthConnectEnv -> R.string.device_data_health_connect_primary_user_required
-        !hasPrivilegedAccess -> R.string.device_data_privileged_access_required
-        else -> null
-    }
-    if (healthConnectReasonRes != null) {
-        blocked += SkippedTaskItem(
-            itemLabel = stringFor(R.string.device_data_health_connect),
-            reason = stringFor(healthConnectReasonRes)
-        )
-    }
-
-    val androidSettingsReasonRes = when {
-        !config.deviceData.androidSettings -> null
-        !permissions.supportsAndroidSettingsSdk -> R.string.device_data_android_settings_android_11_required
-        !hasPrivilegedAccess -> R.string.device_data_privileged_access_required
-        else -> null
-    }
-    if (androidSettingsReasonRes != null) {
-        blocked += SkippedTaskItem(
-            itemLabel = stringFor(R.string.device_data_android_settings),
-            reason = stringFor(androidSettingsReasonRes)
-        )
-    }
-
-    val wifiNetworksBlocked = config.deviceData.wifiNetworks && !hasPrivilegedAccess
-    if (wifiNetworksBlocked) {
-        blocked += SkippedTaskItem(
-            itemLabel = stringFor(R.string.device_data_wifi_networks),
-            reason = stringFor(R.string.device_data_privileged_access_required)
-        )
-    }
-
-    val filteredConfig = if (blocked.isEmpty() && permissions.hasRoot) {
-        config
-    } else {
-        config.copy(
-            backupEnabled = config.backupEnabled && !appsBlocked,
-            selectedPackageNames = if (appsBlocked) emptyList() else config.selectedPackageNames,
-            selectAllApps = config.selectAllApps && !appsBlocked,
-            excludedPackageNames = if (appsBlocked) emptyList() else config.excludedPackageNames,
-            backupTypes = filteredBackupTypes,
-            appBackupTypes = if (appsBlocked) emptyMap() else filteredAppBackupTypes,
-            appExcludedPaths = if (appsBlocked) emptyMap() else config.appExcludedPaths,
-            customDirectories = if (customDirsBlocked) emptyList() else config.customDirectories,
-            excludedCustomDirectories = if (customDirsBlocked) emptyList() else config.excludedCustomDirectories,
-            deviceData = config.deviceData.copy(
-                contacts = config.deviceData.contacts && !contactsBlocked,
-                callLogs = config.deviceData.callLogs && !callLogsBlocked,
-                messages = config.deviceData.messages && !messagesBlocked,
-                calendar = config.deviceData.calendar && !calendarBlocked,
-                healthConnect = config.deviceData.healthConnect && healthConnectReasonRes == null,
-                androidSettings = config.deviceData.androidSettings && androidSettingsReasonRes == null,
-                wifiNetworks = config.deviceData.wifiNetworks && !wifiNetworksBlocked
-            )
-        )
-    }
-
+    val missing = config.missingAccess(access, installedPackageNames)
+    val filteredConfig = config.without(missing, installedPackageNames)
     val hasRunnableTasks = filteredConfig.backupEnabled ||
         filteredConfig.customDirectories.isNotEmpty() ||
         filteredConfig.deviceData.anyEnabled() ||
@@ -376,7 +237,7 @@ fun inspectTaskExecutionPermissions(
         filteredConfig.checkRepo
 
     return TaskExecutionPreflight(
-        blockedItems = blocked,
+        blockedItems = missing.map { SkippedTaskItem(stringFor(it.item.labelRes), stringFor(it.reasonRes)) },
         filteredConfig = filteredConfig,
         hasRunnableTasks = hasRunnableTasks
     )
@@ -1568,26 +1429,9 @@ class TaskConfigEditorController(
         hasRoot: Boolean = rootRepository.hasRoot.value,
         hasShizuku: Boolean = false
     ): TaskExecutionPreflight {
-        val hasAllFilesAccess = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {
-            android.os.Environment.isExternalStorageManager()
-        } else {
-            true
-        }
         return inspectTaskExecutionPermissions(
             config = config,
-            permissions = TaskPermissionSnapshot(
-                hasRoot = hasRoot,
-                hasShizuku = hasShizuku,
-                hasAllFilesAccess = hasAllFilesAccess,
-                hasObbAccess = DeviceUtils.hasObbAccess(),
-                hasReadContacts = contactsBackupRepository.hasReadContactsPermission(),
-                hasReadCallLog = CallLogsBackupRepository(application).hasReadCallLogPermission(),
-                hasReadSms = MessagesBackupRepository(application).hasReadSmsPermission(),
-                hasReadCalendar = calendarBackupRepository.hasReadCalendarPermission(),
-                supportsHealthConnectSdk = io.github.hddq.restoid.data.HealthConnectBackupRepository.isSupportedSdk(),
-                supportsHealthConnectEnv = io.github.hddq.restoid.data.HealthConnectBackupRepository.isSupportedEnvironment(),
-                supportsAndroidSettingsSdk = io.github.hddq.restoid.data.AndroidSettingsBackupRepository.isSupportedSdk()
-            ),
+            access = AccessSnapshot.current(application, root = hasRoot, shizuku = hasShizuku),
             installedPackageNames = if (config.selectAllApps) appInfoRepository.getInstalledUserPackageNames() else emptyList(),
             stringFor = application::getString
         )
@@ -1595,19 +1439,12 @@ class TaskConfigEditorController(
 
     fun validateForExecution(
         config: RunTasksConfig,
-        hasRoot: Boolean = rootRepository.hasRoot.value,
-        hasShizuku: Boolean = false,
         repoKeyOverride: String? = null
     ): OperationProgress? {
         val hasMaintenanceTask = config.unlockRepo || config.forgetSnapshots || config.pruneRepo || config.checkRepo
         val hasCustomDirs = config.customDirectories.isNotEmpty()
         val hasContactsBackup = config.deviceData.contacts
-        val hasCallLogsBackup = config.deviceData.callLogs
-        val hasMessagesBackup = config.deviceData.messages
         val hasCalendarBackup = config.deviceData.calendar
-        val hasHealthConnectBackup = config.deviceData.healthConnect
-        val hasAndroidSettingsBackup = config.deviceData.androidSettings
-        val hasWifiNetworksBackup = config.deviceData.wifiNetworks
         val hasDeviceData = config.deviceData.anyEnabled()
         val backupAppsEnabled = config.backupEnabled
 
@@ -1619,14 +1456,6 @@ class TaskConfigEditorController(
             )
         }
 
-        if (hasContactsBackup && !contactsBackupRepository.hasReadContactsPermission()) {
-            return OperationProgress(
-                isFinished = true,
-                error = application.getString(R.string.error_contacts_read_permission_required),
-                finalSummary = application.getString(R.string.summary_contacts_read_permission_required)
-            )
-        }
-
         if (hasContactsBackup && !config.deviceData.selectAllContactAccounts && config.deviceData.selectedContactAccountKeys.isEmpty()) {
             return OperationProgress(
                 isFinished = true,
@@ -1635,51 +1464,11 @@ class TaskConfigEditorController(
             )
         }
 
-        if (hasCallLogsBackup && !CallLogsBackupRepository(application).hasReadCallLogPermission()) {
-            return OperationProgress(
-                isFinished = true,
-                error = application.getString(R.string.error_call_logs_read_permission_required),
-                finalSummary = application.getString(R.string.summary_call_logs_read_permission_required)
-            )
-        }
-
-        if (hasMessagesBackup && !MessagesBackupRepository(application).hasReadSmsPermission()) {
-            return OperationProgress(
-                isFinished = true,
-                error = application.getString(R.string.error_sms_read_permission_required),
-                finalSummary = application.getString(R.string.summary_sms_read_permission_required)
-            )
-        }
-
-        if (hasCalendarBackup && !calendarBackupRepository.hasReadCalendarPermission()) {
-            return OperationProgress(
-                isFinished = true,
-                error = application.getString(R.string.error_calendar_read_permission_required),
-                finalSummary = application.getString(R.string.summary_calendar_read_permission_required)
-            )
-        }
-
         if (hasCalendarBackup && !config.deviceData.selectAllCalendars && config.deviceData.selectedCalendarKeys.isEmpty()) {
             return OperationProgress(
                 isFinished = true,
                 error = application.getString(R.string.error_calendar_none_selected),
                 finalSummary = application.getString(R.string.summary_calendar_none_selected)
-            )
-        }
-
-        if (hasHealthConnectBackup && !hasRoot && !hasShizuku) {
-            return OperationProgress(
-                isFinished = true,
-                error = application.getString(R.string.error_privileged_access_required),
-                finalSummary = application.getString(R.string.summary_privileged_access_required)
-            )
-        }
-
-        if ((hasAndroidSettingsBackup || hasWifiNetworksBackup) && !hasRoot && !hasShizuku) {
-            return OperationProgress(
-                isFinished = true,
-                error = application.getString(R.string.error_privileged_access_required),
-                finalSummary = application.getString(R.string.summary_privileged_access_required)
             )
         }
 
