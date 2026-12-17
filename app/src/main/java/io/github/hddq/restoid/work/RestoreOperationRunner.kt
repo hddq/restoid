@@ -1322,23 +1322,30 @@ internal fun buildInstallCreateCommands(
         append(targetUserId)
         append(if (allowDowngrade) " -r -d" else " -r")
     }
+    val bases = if (sdkInt >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+        listOf("$baseCommand --bypass-low-target-sdk-block", baseCommand)
+    } else {
+        listOf(baseCommand)
+    }
     if (!restoreInstallSource) {
-        return listOf(baseCommand)
+        return bases
     }
 
     val installer = installerPackageName?.trim()?.takeIf { it.isNotEmpty() }
     val validPackageSource = packageSource?.takeIf { sdkInt >= Build.VERSION_CODES.TIRAMISU && it > 0 }
 
-    return buildList {
-        if (installer != null && validPackageSource != null) {
-            add("$baseCommand -i ${shellQuote(installer)} --package-source $validPackageSource")
-            add("$baseCommand -i ${shellQuote(installer)}")
-        } else if (installer != null) {
-            add("$baseCommand -i ${shellQuote(installer)}")
-        } else if (validPackageSource != null) {
-            add("$baseCommand --package-source $validPackageSource")
+    return bases.flatMap { base ->
+        buildList {
+            if (installer != null && validPackageSource != null) {
+                add("$base -i ${shellQuote(installer)} --package-source $validPackageSource")
+                add("$base -i ${shellQuote(installer)}")
+            } else if (installer != null) {
+                add("$base -i ${shellQuote(installer)}")
+            } else if (validPackageSource != null) {
+                add("$base --package-source $validPackageSource")
+            }
+            add(base)
         }
-        add(baseCommand)
     }
 }
 
