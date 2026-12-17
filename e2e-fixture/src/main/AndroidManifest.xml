@@ -11,6 +11,9 @@
     <uses-permission
         android:name="android.permission.PACKAGE_USAGE_STATS"
         tools:ignore="ProtectedPermissions" />
+    <uses-permission android:name="android.permission.health.READ_STEPS" />
+    <uses-permission android:name="android.permission.health.WRITE_STEPS" />
+    <uses-permission android:name="android.permission.health.READ_HEALTH_DATA_IN_BACKGROUND" />
 
     <application
         android:allowBackup="false"
@@ -35,6 +38,9 @@
                 <action android:name="io.github.hddq.restoid.e2efixture.ACTION_SEED" />
                 <action android:name="io.github.hddq.restoid.e2efixture.ACTION_CORRUPT" />
                 <action android:name="io.github.hddq.restoid.e2efixture.ACTION_VERIFY" />
+                <action android:name="io.github.hddq.restoid.e2efixture.ACTION_SEED_HC" />
+                <action android:name="io.github.hddq.restoid.e2efixture.ACTION_CLEAR_HC" />
+                <action android:name="io.github.hddq.restoid.e2efixture.ACTION_VERIFY_HC" />
             </intent-filter>
         </receiver>
     </application>

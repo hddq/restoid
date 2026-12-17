@@ -6,6 +6,7 @@ RESTOID_APK="${RESTOID_APK:-$ROOT_DIR/app/build/outputs/apk/standard/debug/app-s
 RESTOID_TEST_APK="${RESTOID_TEST_APK:-$ROOT_DIR/app/build/outputs/apk/androidTest/standard/debug/app-standard-debug-androidTest.apk}"
 FIXTURE_APK="${FIXTURE_APK:-$ROOT_DIR/e2e-fixture/build/outputs/apk/debug/e2e-fixture-debug.apk}"
 E2E_SU_BIN="${E2E_SU_BIN:-}"
+E2E_ARTIFACT_DIR="${E2E_ARTIFACT_DIR:-}"
 AVD_NAME="${AVD_NAME:-}"
 SKIP_REBOOT="${SKIP_REBOOT:-0}"
 EXPECTED_INSTALLER="${EXPECTED_INSTALLER:-com.android.shell}"
@@ -14,6 +15,9 @@ RESTOID_PKG="io.github.hddq.restoid.debug"
 RESTOID_TEST_PKG="io.github.hddq.restoid.debug.test"
 FIXTURE_PKG="io.github.hddq.restoid.e2efixture"
 DEVICE_REPO_PATH="/storage/emulated/0/restoid-e2e-repo"
+DEVICE_MANIFEST_PATH="/storage/emulated/0/restoid-e2e-device-manifest.json"
+STAGE1_AUDIT_PATH="/storage/emulated/0/restoid-e2e-audit-stage1.txt"
+STAGE2_AUDIT_PATH="/storage/emulated/0/restoid-e2e-audit-stage2.txt"
 
 WORKDIR="$(mktemp -d)"
 EMU_PID=""
@@ -187,20 +191,44 @@ setup_root_bridge() {
 
 run_instrumentation() {
   local test_method="$1"
-  shift
+  local audit_device_path="$2"
+  shift 2
   echo "==> Running AppBackupRestoreE2eTest#$test_method..."
   local out_file="$WORKDIR/inst-${test_method}.log"
   adb shell am instrument -w -r \
     -e e2e true \
     -e repo_path "$DEVICE_REPO_PATH" \
+    -e device_manifest_path "$DEVICE_MANIFEST_PATH" \
+    -e audit_path "$audit_device_path" \
     "$@" \
     -e class "io.github.hddq.restoid.e2e.AppBackupRestoreE2eTest#$test_method" \
     "$RESTOID_TEST_PKG/androidx.test.runner.AndroidJUnitRunner" \
     | tee "$out_file"
+  if [[ -n "$E2E_ARTIFACT_DIR" ]]; then
+    mkdir -p "$E2E_ARTIFACT_DIR"
+    cp "$out_file" "$E2E_ARTIFACT_DIR/" || true
+    adb pull "$audit_device_path" "$E2E_ARTIFACT_DIR/" >/dev/null 2>&1 || true
+  fi
   if grep -q "FAILURES!!!" "$out_file" || ! grep -q "OK (1 test)" "$out_file"; then
     echo "Error: instrumentation test $test_method failed" >&2
     exit 1
   fi
+}
+
+grant_restoid_device_data_permissions() {
+  echo "==> Granting device-data runtime permissions and storage access to $RESTOID_PKG..."
+  local perm
+  for perm in \
+    android.permission.READ_CONTACTS \
+    android.permission.WRITE_CONTACTS \
+    android.permission.READ_CALL_LOG \
+    android.permission.WRITE_CALL_LOG \
+    android.permission.READ_SMS \
+    android.permission.READ_CALENDAR \
+    android.permission.WRITE_CALENDAR; do
+    adb shell "pm grant --user 0 $RESTOID_PKG $perm"
+  done
+  adb shell "cmd appops set --user 0 $RESTOID_PKG MANAGE_EXTERNAL_STORAGE allow"
 }
 
 broadcast_fixture() {
@@ -227,10 +255,14 @@ adb uninstall "$FIXTURE_PKG" >/dev/null 2>&1 || true
 adb install -r -i "$EXPECTED_INSTALLER" "$FIXTURE_APK"
 
 setup_root_bridge
+grant_restoid_device_data_permissions
 
 echo "==> Configuring runtime permissions, special access, and accessibility on fixture app..."
 adb shell "pm grant --user 0 $FIXTURE_PKG android.permission.READ_CONTACTS"
 adb shell "pm grant --user 0 $FIXTURE_PKG android.permission.POST_NOTIFICATIONS" || true
+adb shell "pm grant --user 0 $FIXTURE_PKG android.permission.health.READ_STEPS" || true
+adb shell "pm grant --user 0 $FIXTURE_PKG android.permission.health.WRITE_STEPS" || true
+adb shell "pm grant --user 0 $FIXTURE_PKG android.permission.health.READ_HEALTH_DATA_IN_BACKGROUND" || true
 adb shell "cmd appops set --user 0 $FIXTURE_PKG MANAGE_EXTERNAL_STORAGE allow"
 adb shell "cmd appops set --user 0 $FIXTURE_PKG GET_USAGE_STATS allow"
 adb shell "dumpsys deviceidle whitelist +$FIXTURE_PKG"
@@ -250,11 +282,16 @@ if [[ -z "$MANIFEST_B64" ]]; then
   exit 1
 fi
 
-run_instrumentation stage1_backupAndInPlaceRestore \
+run_instrumentation stage1_backupAndInPlaceRestore "$STAGE1_AUDIT_PATH" \
   -e manifest_b64 "$MANIFEST_B64"
 
-echo "==> Pulling restic repository from VM #1..."
+echo "==> Pulling restic repository and device-data manifest from VM #1..."
 adb pull "$DEVICE_REPO_PATH" "$WORKDIR/repo" >/dev/null
+adb pull "$DEVICE_MANIFEST_PATH" "$WORKDIR/device-manifest.json" >/dev/null
+if [[ -n "$E2E_ARTIFACT_DIR" ]]; then
+  mkdir -p "$E2E_ARTIFACT_DIR"
+  cp "$WORKDIR/device-manifest.json" "$E2E_ARTIFACT_DIR/" || true
+fi
 
 # ── Stage 2: Fresh Wiped VM #2 — Clean-Flash Full Restore ────────────────────
 if [[ -n "$AVD_NAME" ]]; then
@@ -273,15 +310,17 @@ adb install -r "$RESTOID_APK"
 adb install -r "$RESTOID_TEST_APK"
 
 setup_root_bridge
+grant_restoid_device_data_permissions
 
 chmod -R u+rwX "$WORKDIR/repo"
 adb push "$WORKDIR/repo" "$DEVICE_REPO_PATH" >/dev/null
+adb push "$WORKDIR/device-manifest.json" "$DEVICE_MANIFEST_PATH" >/dev/null
 adb shell "[ -f $DEVICE_REPO_PATH/config ]" || {
   echo "Error: expected $DEVICE_REPO_PATH/config after adb push" >&2
   exit 1
 }
 
-run_instrumentation stage2_cleanFlashRestore \
+run_instrumentation stage2_cleanFlashRestore "$STAGE2_AUDIT_PATH" \
   -e manifest_b64 "$MANIFEST_B64" \
   -e expected_installer "$EXPECTED_INSTALLER"
 
