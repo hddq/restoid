@@ -767,6 +767,7 @@
     <string name="backup_error_command_failed_with_code">Restic command failed with exit code %1$d.</string>
     <string name="backup_warning_metadata_not_saved">Warning: Could not save backup metadata file locally.</string>
     <string name="backup_warning_android_settings_partial">Warning: Some Android settings namespaces could not be read (%1$s).</string>
+    <string name="backup_warning_type_skipped">Warning: %1$s was skipped (%2$s).</string>
     <plurals name="backup_summary_success_items">
         <item quantity="one">Backed up %1$d item.</item>
         <item quantity="other">Backed up %1$d items.</item>

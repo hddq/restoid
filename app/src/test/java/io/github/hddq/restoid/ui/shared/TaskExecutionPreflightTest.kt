@@ -22,6 +22,11 @@ class TaskExecutionPreflightTest {
         R.string.device_data_wifi_networks to "Wi-Fi networks",
         R.string.device_data_health_connect_root_required to "Root access required",
         R.string.backup_type_obb_data to "OBB",
+        R.string.backup_type_data to "Data",
+        R.string.backup_type_device_protected_data to "Device protected data",
+        R.string.backup_type_special_access to "Special access",
+        R.string.backup_type_accessibility to "Accessibility",
+        R.string.backup_type_ssaid to "SSAID",
         R.string.obb_install_access_required to "Install unknown apps access required",
         R.string.permission_reason_all_files_access to "All files access required",
         R.string.device_data_contacts_permission_required to "Contacts permission required",
@@ -97,6 +102,11 @@ class TaskExecutionPreflightTest {
 
         assertEquals(
             listOf(
+                SkippedTaskItem("Data", "Root access required"),
+                SkippedTaskItem("Device protected data", "Root access required"),
+                SkippedTaskItem("Special access", "Root or Shizuku access required"),
+                SkippedTaskItem("Accessibility", "Root or Shizuku access required"),
+                SkippedTaskItem("SSAID", "Root access required"),
                 SkippedTaskItem("Android settings", "Root or Shizuku access required"),
                 SkippedTaskItem("Wi-Fi networks", "Root or Shizuku access required")
             ),
@@ -144,7 +154,11 @@ class TaskExecutionPreflightTest {
         )
 
         assertEquals(
-            emptyList<SkippedTaskItem>(),
+            listOf(
+                SkippedTaskItem("Data", "Root access required"),
+                SkippedTaskItem("Device protected data", "Root access required"),
+                SkippedTaskItem("SSAID", "Root access required")
+            ),
             preflight.blockedItems
         )
         assertTrue(preflight.hasRunnableTasks)
@@ -259,5 +273,27 @@ class TaskExecutionPreflightTest {
         )
         assertFalse(dataOverride.filteredConfig.backupEnabled)
         assertTrue(dataOverride.hasRunnableTasks)
+    }
+
+    @Test
+    fun `root-only types that are on are reported instead of silently dropped`() {
+        val preflight = inspectTaskExecutionPermissions(
+            config = RunTasksConfig(backupEnabled = true, selectedPackageNames = listOf("a"), backupTypes = BackupTypeSelection()),
+            permissions = TaskPermissionSnapshot(
+                hasRoot = false, hasShizuku = true, hasAllFilesAccess = true,
+                hasReadContacts = false, hasReadCallLog = false, hasReadCalendar = false
+            ),
+            stringFor = ::stringFor
+        )
+        assertEquals(
+            listOf(
+                SkippedTaskItem("Data", "Root access required"),
+                SkippedTaskItem("Device protected data", "Root access required"),
+                SkippedTaskItem("SSAID", "Root access required")
+            ),
+            preflight.blockedItems
+        )
+        assertTrue(preflight.filteredConfig.backupEnabled)
+        assertFalse(preflight.filteredConfig.backupTypes.data)
     }
 }

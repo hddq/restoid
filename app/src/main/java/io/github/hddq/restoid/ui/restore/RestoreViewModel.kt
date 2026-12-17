@@ -42,6 +42,7 @@ import io.github.hddq.restoid.work.RestoreAppSelection
 import io.github.hddq.restoid.work.RestoreTypeSelection
 import io.github.hddq.restoid.work.RestoreWorkRequest
 import io.github.hddq.restoid.work.anyEnabled
+import io.github.hddq.restoid.work.skippedRestoreTypes
 import io.github.hddq.restoid.work.withoutRoot
 import io.github.hddq.restoid.work.findConflictingCustomDirectoryRestoreTarget
 import kotlinx.serialization.Serializable
@@ -219,7 +220,7 @@ internal fun evaluateRestorePermissionPreflight(
 
     val hasPrivilegedAccess = hasRoot || hasShizuku
     val appSelections = rawSelectedApps.map { (state.appRestoreTypes[it.appInfo.packageName] ?: state.restoreTypes).toSelection() }
-    val obbBlocked = !hasRoot && !hasObbAccess && appSelections.any { it.obb }
+    val skippedAppTypes = if (hasRoot) emptyList() else skippedRestoreTypes(appSelections, hasShizuku, hasObbAccess)
     val customDirsBlocked = rawSelectedCustomDirectories.isNotEmpty() && !hasRoot && !hasAllFilesAccess
     val contactsBlocked = rawRestoreContacts && !hasContactsPerm
     val callLogsBlocked = rawRestoreCallLogs && !hasCallLogsPerm
@@ -240,8 +241,8 @@ internal fun evaluateRestorePermissionPreflight(
     val wifiNetworksBlocked = rawRestoreWifiNetworks && !hasPrivilegedAccess
 
     val blockedItems = buildList {
-        if (obbBlocked) {
-            add(io.github.hddq.restoid.ui.shared.SkippedTaskItem(stringFor(R.string.backup_type_obb_data), stringFor(R.string.obb_install_access_required)))
+        skippedAppTypes.forEach {
+            add(io.github.hddq.restoid.ui.shared.SkippedTaskItem(stringFor(it.labelRes), stringFor(it.reasonRes)))
         }
         if (customDirsBlocked) {
             add(

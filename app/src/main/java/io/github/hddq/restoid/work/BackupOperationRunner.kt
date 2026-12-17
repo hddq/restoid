@@ -88,6 +88,17 @@ class BackupOperationRunner(
         if (Shell.getShell().isRoot) return runEffective(request, onProgress, shouldStop, stageContext, bridge = null)
         val hasShizuku = privilegedBridgeClient.isAvailable()
         val hasObbAccess = DeviceUtils.hasObbAccess()
+        // Scheduled runs have no skip prompt, so report types dropped for missing access in the summary.
+        val skipped = with(request) {
+            skippedBackupTypes(
+                selectedAppBackupTypes(selectAllApps, selectedPackageNames, excludedPackageNames, backupTypes, appBackupTypes),
+                hasShizuku,
+                hasObbAccess
+            )
+        }
+        val skippedWarnings = skipped.map {
+            context.getString(R.string.backup_warning_type_skipped, context.getString(it.labelRes), context.getString(it.reasonRes))
+        }
         val effectiveRequest = request.copy(
             backupTypes = request.backupTypes.withoutRoot(hasShizuku, hasObbAccess),
             appBackupTypes = request.appBackupTypes.mapValues { it.value.withoutRoot(hasShizuku, hasObbAccess) }
@@ -97,10 +108,10 @@ class BackupOperationRunner(
         }.any { it.specialAccess || it.accessibility }
         return if (needsShizuku) {
             withShizukuBridge(context, privilegedBridgeClient) { bridge ->
-                runEffective(effectiveRequest, onProgress, shouldStop, stageContext, bridge)
+                runEffective(effectiveRequest, onProgress, shouldStop, stageContext, bridge, skippedWarnings)
             }
         } else {
-            runEffective(effectiveRequest, onProgress, shouldStop, stageContext, bridge = null)
+            runEffective(effectiveRequest, onProgress, shouldStop, stageContext, bridge = null, skippedWarnings)
         }
     }
 
@@ -109,7 +120,8 @@ class BackupOperationRunner(
         onProgress: (OperationProgress) -> Unit,
         shouldStop: () -> Boolean,
         stageContext: OperationStageContext,
-        bridge: IPrivilegedBridge?
+        bridge: IPrivilegedBridge?,
+        initialWarnings: List<String> = emptyList()
     ): OperationRunResult {
         val commandRunner = bridge?.let(::bridgeCommandRunner) ?: rootCommandRunner
         fun throwIfCancelled() {
@@ -196,7 +208,7 @@ class BackupOperationRunner(
             throwIfCancelled()
 
             val stagingBaseDir = prepareCleanStagingBaseDir(context)
-            val backupWarnings = mutableListOf<String>()
+            val backupWarnings = initialWarnings.toMutableList()
             deviceDataStagingDirs = request.deviceData.enabledTypes().map { File(stagingBaseDir, it.relativeStagingPath) }
             val (pathsToBackup, excludePatterns, metadata) = prepareBackupData(
                 selectedApps,
