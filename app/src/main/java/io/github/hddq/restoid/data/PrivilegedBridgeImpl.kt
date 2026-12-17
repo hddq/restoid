@@ -552,11 +552,12 @@ class PrivilegedBridgeImpl : IPrivilegedBridge.Stub() {
     // No cancellation reset here: a Stop may already be on its way. Each restore binds and then removes the Shizuku
     // service (unbindUserService with remove = true), so a cancellation never carries over to a later operation.
     override fun installPackage(createCommands: Array<String>, apks: Array<ParcelFileDescriptor>): String {
-        val sessionId = createInstallSession(createCommands.toList(), "") { command ->
-            runProcess(listOf("sh", "-c", command)).let { (it.exitCode == 0) to it.stdout.lines() }
-        } ?: return errorJson("Failed to create install session")
+        var sessionId: String? = null
         var committed = false
         try {
+            sessionId = createInstallSession(createCommands.toList(), "") { command ->
+                runProcess(listOf("sh", "-c", command)).let { (it.exitCode == 0) to it.stdout.lines() }
+            } ?: return errorJson("Failed to create install session")
             apks.forEachIndexed { index, apk ->
                 val error = if (cancelled.get()) ERR_CANCELLED else writeInstallSplit(sessionId, index, apk)
                 if (error != null || cancelled.get()) return errorJson(error ?: ERR_CANCELLED)
@@ -570,7 +571,9 @@ class PrivilegedBridgeImpl : IPrivilegedBridge.Stub() {
             }
         } finally {
             // Also covers a commit that Stop prevented from running.
-            if (!committed) abandonInstallSession(sessionId)
+            if (sessionId != null && !committed) abandonInstallSession(sessionId)
+            // Descriptors a split write did not consume would otherwise stay open after an early return.
+            apks.forEach { runCatching { it.close() } }
         }
     }
 

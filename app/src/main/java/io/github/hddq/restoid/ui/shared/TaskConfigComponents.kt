@@ -372,11 +372,11 @@ fun BackupTypeToggle(
     enabled: Boolean = true,
     onCheckedChange: (Boolean) -> Unit
 ) {
-    // Unavailable types are shown off, since they will not be backed up or restored.
-    val checked = checked && enabled
+    // An unavailable type stays switchable while it is on, so it can be turned off; once off it is disabled.
+    val interactive = enabled || checked
     SegmentedListItem(
         onClick = { onCheckedChange(!checked) },
-        enabled = enabled,
+        enabled = interactive,
         shapes = shapes,
         modifier = modifier,
         verticalAlignment = Alignment.CenterVertically,
@@ -387,7 +387,7 @@ fun BackupTypeToggle(
                     imageVector = it,
                     contentDescription = null,
                     tint = when {
-                        !enabled -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
+                        !interactive -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
                         checked -> MaterialTheme.colorScheme.primary
                         else -> MaterialTheme.colorScheme.onSurfaceVariant
                     }
@@ -404,7 +404,7 @@ fun BackupTypeToggle(
             Switch(
                 checked = checked,
                 onCheckedChange = onCheckedChange,
-                enabled = enabled,
+                enabled = interactive,
                 thumbContent = if (checked) {
                     {
                         Icon(
