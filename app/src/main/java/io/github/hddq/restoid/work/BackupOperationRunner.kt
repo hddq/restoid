@@ -945,6 +945,7 @@ internal fun buildDefaultAppExcludePatterns(
     if (backupTypes.data) {
         add("/data/user/$currentUserId/$packageName/cache")
         add("/data/user/$currentUserId/$packageName/code_cache")
+        add("/data/user/$currentUserId/$packageName/lib")
     }
     if (backupTypes.deviceProtectedData) {
         add("/data/user_de/$currentUserId/$packageName/cache")
