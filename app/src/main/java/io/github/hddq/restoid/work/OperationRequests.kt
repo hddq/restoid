@@ -1,6 +1,5 @@
 package io.github.hddq.restoid.work
 
-import io.github.hddq.restoid.R
 import io.github.hddq.restoid.model.BackupTagRules
 import kotlinx.serialization.Serializable
 
@@ -30,22 +29,6 @@ data class RestoreTypeSelection(
     val specialAccess: Boolean = true,
     val accessibility: Boolean = true,
     val ssaid: Boolean = false
-)
-
-/**
- * Types reachable without root: APKs, OBBs through the ext_obb_rw group granted with "Install unknown apps",
- * runtime permissions through PackageManager, and special access and accessibility through Shizuku.
- */
-fun BackupTypeSelection.withoutRoot(hasShizuku: Boolean, hasObbAccess: Boolean) = BackupTypeSelection(
-    apk = apk, data = false, deviceProtectedData = false, obb = obb && hasObbAccess, permissions = permissions,
-    specialAccess = specialAccess && hasShizuku, accessibility = accessibility && hasShizuku, ssaid = false
-)
-
-/** Without root, OBBs are copied with "Install unknown apps" access and the rest goes through Shizuku. */
-fun RestoreTypeSelection.withoutRoot(hasShizuku: Boolean, hasObbAccess: Boolean) = RestoreTypeSelection(
-    apk = apk && hasShizuku, data = false, deviceProtectedData = false, obb = obb && hasObbAccess,
-    permissions = permissions && hasShizuku, specialAccess = specialAccess && hasShizuku,
-    accessibility = accessibility && hasShizuku, ssaid = false
 )
 
 fun BackupTypeSelection.anyEnabled() =
@@ -278,45 +261,3 @@ internal fun selectedAppBackupTypes(
     val targets = if (selectAllApps) installedPackageNames - excludedPackageNames.toSet() else selectedPackageNames
     return targets.map { appBackupTypes[it] ?: backupTypes }
 }
-
-private fun BackupTypeSelection.typeLabels(): Set<Int> = typeLabels(
-    apk, data, deviceProtectedData, externalData, obb, media, permissions, specialAccess, accessibility, ssaid
-)
-
-private fun RestoreTypeSelection.typeLabels(): Set<Int> = typeLabels(
-    apk, data, deviceProtectedData, externalData, obb, media, permissions, specialAccess, accessibility, ssaid
-)
-
-private fun typeLabels(vararg on: Boolean): Set<Int> = listOf(
-    R.string.backup_type_apk, R.string.backup_type_data, R.string.backup_type_device_protected_data,
-    R.string.backup_type_external_data, R.string.backup_type_obb_data, R.string.backup_type_media_data,
-    R.string.backup_type_permissions, R.string.backup_type_special_access, R.string.backup_type_accessibility,
-    R.string.backup_type_ssaid
-).filterIndexedTo(LinkedHashSet()) { index, _ -> on[index] }
-
-/** A type the selected apps have on but cannot run without root, as (type label, reason) string resources. */
-internal data class SkippedAppType(val labelRes: Int, val reasonRes: Int)
-
-private fun skippedAppTypes(apps: List<Triple<Set<Int>, Set<Int>, Set<Int>>>): List<SkippedAppType> =
-    apps.flatMap { (on, runnable, runnableWithAccess) ->
-        (on - runnable).map { label ->
-            val reason = when {
-                label !in runnableWithAccess -> R.string.device_data_health_connect_root_required
-                label == R.string.backup_type_obb_data -> R.string.obb_install_access_required
-                else -> R.string.device_data_privileged_access_required
-            }
-            SkippedAppType(label, reason)
-        }
-    }.distinct()
-
-/** Backup types that [selected] apps have on but that are dropped without root. */
-internal fun skippedBackupTypes(selected: List<BackupTypeSelection>, hasShizuku: Boolean, hasObbAccess: Boolean) =
-    skippedAppTypes(selected.map {
-        Triple(it.typeLabels(), it.withoutRoot(hasShizuku, hasObbAccess).typeLabels(), it.withoutRoot(true, true).typeLabels())
-    })
-
-/** Restore types that [selected] apps have on but that are dropped without root. */
-internal fun skippedRestoreTypes(selected: List<RestoreTypeSelection>, hasShizuku: Boolean, hasObbAccess: Boolean) =
-    skippedAppTypes(selected.map {
-        Triple(it.typeLabels(), it.withoutRoot(hasShizuku, hasObbAccess).typeLabels(), it.withoutRoot(true, true).typeLabels())
-    })

@@ -469,8 +469,6 @@ class PresetsViewModel(
             if (preflight.hasRunnableTasks) {
                 val filteredError = editorController.validateForExecution(
                     config = preflight.filteredConfig,
-                    hasRoot = hasRoot.value,
-                    hasShizuku = hasShizuku,
                     repoKeyOverride = repoKey
                 )
                 if (filteredError != null) {
@@ -484,12 +482,9 @@ class PresetsViewModel(
             return
         }
 
-        // Without root, types the selected apps cannot use are dropped without a prompt; they are shown disabled.
         val executionPreset = preset.copy(config = preflight.filteredConfig)
         val error = editorController.validateForExecution(
             config = executionPreset.config,
-            hasRoot = hasRoot.value,
-            hasShizuku = hasShizuku,
             repoKeyOverride = repoKey
         )
         if (error != null) {
@@ -512,11 +507,8 @@ class PresetsViewModel(
         val repoId = repositoriesRepository.getRepositoryByKey(repoKey)?.id ?: return
 
         val filteredPreset = pending.preset.copy(config = pending.preflight.filteredConfig)
-        val hasShizuku = shizukuAccessState.value == ShizukuAccessState.Granted
         val error = editorController.validateForExecution(
             config = filteredPreset.config,
-            hasRoot = hasRoot.value,
-            hasShizuku = hasShizuku,
             repoKeyOverride = repoKey
         )
         if (error != null) {
@@ -588,8 +580,6 @@ class PresetsViewModel(
             if (dialogPreflight.hasRunnableTasks) {
                 val filteredError = editorController.validateForExecution(
                     config = dialogPreflight.filteredConfig,
-                    hasRoot = hasRoot.value,
-                    hasShizuku = hasShizuku,
                     repoKeyOverride = repoKey
                 )
                 if (filteredError != null) {
@@ -604,8 +594,6 @@ class PresetsViewModel(
         val executionConfig = candidateConfig
         val error = editorController.validateForExecution(
             config = executionConfig,
-            hasRoot = hasRoot.value,
-            hasShizuku = hasShizuku,
             repoKeyOverride = repoKey
         )
         if (error != null) {

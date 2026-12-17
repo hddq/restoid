@@ -71,12 +71,12 @@ class RestoreOperationRunner(
         onProgress: (OperationProgress) -> Unit,
         shouldStop: () -> Boolean = { false }
     ): OperationRunResult {
-        if (Shell.getShell().isRoot) return runEffective(request, onProgress, shouldStop, bridge = null)
-        val hasShizuku = privilegedBridgeClient.isAvailable()
-        val hasObbAccess = DeviceUtils.hasObbAccess()
+        val hasRoot = Shell.getShell().isRoot
+        val access = AccessSnapshot.current(context, root = hasRoot, shizuku = !hasRoot && privilegedBridgeClient.isAvailable())
+        val missing = request.missingAccess(access)
+        if (missing.isNotEmpty()) return missingAccessResult(context, missing)
+        if (hasRoot) return runEffective(request, onProgress, shouldStop, bridge = null)
         val selectedTypes = request.selectedApps.map { request.appRestoreTypes[it.packageName] ?: request.restoreTypes }
-        val skipped = skippedRestoreTypes(selectedTypes, hasShizuku, hasObbAccess)
-        if (skipped.isNotEmpty()) return missingAccessResult(context, skipped)
         val needsShizuku = selectedTypes
             .any { it.apk || it.permissions || it.specialAccess || it.accessibility }
         return if (needsShizuku) {
@@ -172,24 +172,6 @@ class RestoreOperationRunner(
                     R.string.restore_error_contacts_none_selected
                 deviceData.calendar && !deviceData.selectAllCalendars && deviceData.selectedCalendarKeys.isEmpty() ->
                     R.string.restore_error_calendar_none_selected
-                deviceData.contacts && !contactsBackupRepository.hasWriteContactsPermission() ->
-                    R.string.error_contacts_write_permission_required
-                deviceData.callLogs && !callLogsBackupRepository.hasReadCallLogPermission() ->
-                    R.string.error_call_logs_read_permission_restore_required
-                deviceData.callLogs && !callLogsBackupRepository.hasWriteCallLogPermission() ->
-                    R.string.error_call_logs_write_permission_required
-                deviceData.messages && !messagesBackupRepository.canWriteSms() ->
-                    R.string.error_sms_default_app_required
-                deviceData.calendar && !calendarBackupRepository.hasReadCalendarPermission() ->
-                    R.string.error_calendar_read_permission_restore_required
-                deviceData.calendar && !calendarBackupRepository.hasWriteCalendarPermission() ->
-                    R.string.error_calendar_write_permission_required
-                deviceData.healthConnect && !healthConnectBackupRepository.hasBridgeAccess() ->
-                    R.string.error_privileged_access_required
-                deviceData.androidSettings && !AndroidSettingsBackupRepository.isSupportedSdk() ->
-                    R.string.device_data_android_settings_android_11_required
-                (deviceData.androidSettings || deviceData.wifiNetworks) && !androidSettingsBackupRepository.hasBridgeAccess() ->
-                    R.string.error_privileged_access_required
                 else -> null
             }
             deviceDataError?.let { throw IllegalStateException(context.getString(it)) }

@@ -1,5 +1,6 @@
 package io.github.hddq.restoid.ui.restore
 
+import android.Manifest
 import io.github.hddq.restoid.R
 import io.github.hddq.restoid.model.AndroidSettingsBackupMetadata
 import io.github.hddq.restoid.model.AppInfo
@@ -11,6 +12,9 @@ import io.github.hddq.restoid.model.HealthConnectBackupMetadata
 import io.github.hddq.restoid.model.RestoidMetadata
 import io.github.hddq.restoid.model.WifiNetworksBackupMetadata
 import io.github.hddq.restoid.ui.shared.SkippedTaskItem
+import io.github.hddq.restoid.work.AccessSnapshot
+import io.github.hddq.restoid.work.missingAccess
+import io.github.hddq.restoid.work.without
 import io.github.hddq.restoid.work.findConflictingCustomDirectoryRestoreTarget
 import io.github.hddq.restoid.work.resolveCustomDirectoryRestoreTarget
 import org.junit.Assert.assertEquals
@@ -101,18 +105,13 @@ class RestoreSnapshotSelectionTest {
         assertTrue(loaded.restoreAndroidSettingsEnabled)
         assertTrue(loaded.restoreWifiNetworksEnabled)
 
-        val preflight = evaluateRestorePermissionPreflight(
-            state = loaded,
-            hasRoot = false,
-            hasShizuku = false,
-            hasAllFilesAccess = true,
-            hasContactsPerm = true,
-            hasCallLogsPerm = false,
-            hasCalendarPerm = false,
-            isHealthConnectSupportedSdk = true,
-            isHealthConnectSupportedEnv = true,
-            stringFor = ::stringFor
+        val access = AccessSnapshot(
+            root = false, shizuku = false, allFilesAccess = true, primaryUser = true, sdk = 36,
+            grantedPermissions = setOf(Manifest.permission.READ_CONTACTS, Manifest.permission.WRITE_CONTACTS)
         )
+        val selected = loaded.toRestoreRequest("repo", "snapshot")
+        val missing = selected.missingAccess(access)
+        val request = selected.without(missing)
 
         assertEquals(
             listOf(
@@ -126,15 +125,16 @@ class RestoreSnapshotSelectionTest {
                 SkippedTaskItem("Android settings", "Root or Shizuku access required"),
                 SkippedTaskItem("Wi-Fi networks", "Root or Shizuku access required")
             ),
-            preflight.blockedItems
+            missing.map { SkippedTaskItem(stringFor(it.item.labelRes), stringFor(it.reasonRes)) }
         )
-        assertTrue(preflight.selectedApps.isEmpty())
-        assertTrue(preflight.hasRunnableItems)
-        assertEquals(listOf("/storage/emulated/0/Documents"), preflight.selectedCustomDirectories)
-        assertTrue(preflight.restoreContacts)
-        assertFalse(preflight.restoreHealthConnect)
-        assertFalse(preflight.restoreAndroidSettings)
-        assertFalse(preflight.restoreWifiNetworks)
+        assertTrue(request.selectedApps.isEmpty())
+        assertTrue(request.hasItems())
+        assertEquals(listOf("/storage/emulated/0/Documents"), request.selectedCustomDirectories)
+        assertTrue(request.deviceData.contacts)
+        assertFalse(request.deviceData.healthConnect)
+        assertFalse(request.deviceData.androidSettings)
+        assertFalse(request.deviceData.wifiNetworks)
+        assertTrue(request.missingAccess(access).isEmpty())
     }
 
     @Test
@@ -161,18 +161,8 @@ class RestoreSnapshotSelectionTest {
         assertTrue(loaded.restoreAndroidSettingsEnabled)
         assertTrue(loaded.restoreWifiNetworksEnabled)
 
-        val preflight = evaluateRestorePermissionPreflight(
-            state = loaded,
-            hasRoot = false,
-            hasShizuku = false,
-            hasAllFilesAccess = false,
-            hasContactsPerm = false,
-            hasCallLogsPerm = false,
-            hasCalendarPerm = false,
-            isHealthConnectSupportedSdk = false,
-            isHealthConnectSupportedEnv = false,
-            stringFor = ::stringFor
-        )
+        val selected = loaded.toRestoreRequest("repo", "snapshot")
+        val missing = selected.missingAccess(AccessSnapshot(root = false, shizuku = false, primaryUser = false, sdk = 35))
 
         assertEquals(
             listOf(
@@ -180,9 +170,9 @@ class RestoreSnapshotSelectionTest {
                 SkippedTaskItem("Android settings", "Root or Shizuku access required"),
                 SkippedTaskItem("Wi-Fi networks", "Root or Shizuku access required")
             ),
-            preflight.blockedItems
+            missing.map { SkippedTaskItem(stringFor(it.item.labelRes), stringFor(it.reasonRes)) }
         )
-        assertFalse(preflight.hasRunnableItems)
+        assertFalse(selected.without(missing).hasItems())
     }
 
     @Test

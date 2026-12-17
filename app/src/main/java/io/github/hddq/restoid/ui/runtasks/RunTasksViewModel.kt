@@ -444,9 +444,7 @@ class RunTasksViewModel(
         if (preflight.blockedItems.isNotEmpty()) {
             if (preflight.hasRunnableTasks) {
                 val filteredError = editorController.validateForExecution(
-                    config = preflight.filteredConfig,
-                    hasRoot = hasRoot.value,
-                    hasShizuku = hasShizuku
+                    config = preflight.filteredConfig
                 )
                 if (filteredError != null) {
                     filteredError.error?.let { Toast.makeText(application, it, Toast.LENGTH_LONG).show() }
@@ -458,11 +456,8 @@ class RunTasksViewModel(
             return
         }
 
-        // Without root, types the selected apps cannot use are dropped without a prompt; they are shown disabled.
         val errorState = editorController.validateForExecution(
-            config = preflight.filteredConfig,
-            hasRoot = hasRoot.value,
-            hasShizuku = hasShizuku
+            config = preflight.filteredConfig
         )
         if (errorState != null) {
             errorState.error?.let { Toast.makeText(application, it, Toast.LENGTH_LONG).show() }
@@ -483,11 +478,8 @@ class RunTasksViewModel(
         _uiState.update { it.copy(pendingPermissionPreflight = null) }
         if (!preflight.hasRunnableTasks || state.isRunning) return
 
-        val hasShizuku = shizukuAccessState.value == ShizukuAccessState.Granted
         val errorState = editorController.validateForExecution(
-            config = preflight.filteredConfig,
-            hasRoot = hasRoot.value,
-            hasShizuku = hasShizuku
+            config = preflight.filteredConfig
         )
         if (errorState != null) {
             errorState.error?.let { Toast.makeText(application, it, Toast.LENGTH_LONG).show() }
