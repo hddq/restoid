@@ -6,9 +6,11 @@ import android.net.wifi.WifiManager
 import android.os.Build
 import android.os.Bundle
 import android.os.IBinder
+import android.os.ParcelFileDescriptor
 import android.util.Log
 import dalvik.system.PathClassLoader
 import io.github.hddq.restoid.privileged.IPrivilegedBridge
+import io.github.hddq.restoid.work.createInstallSession
 import kotlinx.serialization.json.Json
 import org.json.JSONArray
 import org.json.JSONObject
@@ -538,6 +540,63 @@ class PrivilegedBridgeImpl : IPrivilegedBridge.Stub() {
         }
     }
 
+    override fun runCommand(command: String): String {
+        val result = runProcess(listOf("sh", "-c", command))
+        return JSONObject().apply {
+            put("code", result.exitCode)
+            put("out", result.stdout)
+            put("err", result.stderr)
+        }.toString()
+    }
+
+    // No cancellation reset here: a Stop may already be on its way. Each restore binds and then removes the Shizuku
+    // service (unbindUserService with remove = true), so a cancellation never carries over to a later operation.
+    override fun installPackage(createCommands: Array<String>, apks: Array<ParcelFileDescriptor>): String {
+        var sessionId: String? = null
+        var committed = false
+        try {
+            sessionId = createInstallSession(createCommands.toList(), "") { command ->
+                runProcess(listOf("sh", "-c", command)).let { (it.exitCode == 0) to it.stdout.lines() }
+            } ?: return errorJson("Failed to create install session")
+            apks.forEachIndexed { index, apk ->
+                val error = if (cancelled.get()) ERR_CANCELLED else writeInstallSplit(sessionId, index, apk)
+                if (error != null || cancelled.get()) return errorJson(error ?: ERR_CANCELLED)
+            }
+            val commit = runProcess(listOf("pm", "install-commit", sessionId), timeoutSeconds = 300L)
+            committed = commit.exitCode == 0 && commit.stdout.contains("Success")
+            return if (committed) {
+                JSONObject().apply { put("ok", true) }.toString()
+            } else {
+                errorJson(commit.stderr.ifBlank { commit.stdout }.trim())
+            }
+        } finally {
+            // Also covers a commit that Stop prevented from running.
+            if (sessionId != null && !committed) abandonInstallSession(sessionId)
+            // Descriptors a split write did not consume would otherwise stay open after an early return.
+            apks.forEach { runCatching { it.close() } }
+        }
+    }
+
+    /** Runs even after Stop: runProcess refuses to run once cancelled, but a staged session must not be left behind. */
+    private fun abandonInstallSession(sessionId: String) {
+        runCatching { ProcessBuilder("pm", "install-abandon", sessionId).start().waitFor(15, TimeUnit.SECONDS) }
+    }
+
+    private fun writeInstallSplit(sessionId: String, index: Int, apk: ParcelFileDescriptor): String? = try {
+        val process = ProcessBuilder("pm", "install-write", "-S", apk.statSize.toString(), sessionId, "$index.apk", "-")
+            .redirectErrorStream(true)
+            .start()
+        activeProcess.set(process)
+        if (cancelled.get()) process.destroyForcibly()
+        process.outputStream.use { output -> ParcelFileDescriptor.AutoCloseInputStream(apk).use { it.copyTo(output) } }
+        val output = process.inputStream.bufferedReader().readText()
+        if (process.waitFor() == 0) null else output.trim().ifEmpty { "pm install-write failed" }
+    } catch (t: Throwable) {
+        t.message ?: t.javaClass.simpleName
+    } finally {
+        activeProcess.set(null)
+    }
+
     @Suppress("DEPRECATION")
     private fun exportWifiViaService(): Pair<List<WifiNetworkEntry>, Int>? {
         return runCatching {
@@ -721,14 +780,19 @@ class PrivilegedBridgeImpl : IPrivilegedBridge.Stub() {
             }
             val stdout = StringBuilder()
             val stderr = StringBuilder()
+            // Stop destroys the process, which makes these reads throw; an uncaught throw would kill the bridge process.
             val outThread = Thread {
-                BufferedReader(InputStreamReader(started.inputStream)).use { reader ->
-                    reader.forEachLine { line -> stdout.appendLine(line) }
+                runCatching {
+                    BufferedReader(InputStreamReader(started.inputStream)).use { reader ->
+                        reader.forEachLine { line -> stdout.appendLine(line) }
+                    }
                 }
             }
             val errThread = Thread {
-                BufferedReader(InputStreamReader(started.errorStream)).use { reader ->
-                    reader.forEachLine { line -> stderr.appendLine(line) }
+                runCatching {
+                    BufferedReader(InputStreamReader(started.errorStream)).use { reader ->
+                        reader.forEachLine { line -> stderr.appendLine(line) }
+                    }
                 }
             }
             outThread.start()

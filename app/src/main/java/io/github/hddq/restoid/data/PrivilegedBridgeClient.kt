@@ -6,6 +6,7 @@ import android.content.Intent
 import android.content.ServiceConnection
 import android.content.pm.PackageManager
 import android.os.IBinder
+import android.os.ParcelFileDescriptor
 import androidx.annotation.Keep
 import com.topjohnwu.superuser.Shell
 import com.topjohnwu.superuser.ipc.RootService
@@ -42,6 +43,8 @@ class PrivilegedShizukuService : IPrivilegedBridge.Stub() {
     override fun setSmsWriteAccess(userId: Int, packageName: String, allowed: Boolean): String = delegate.setSmsWriteAccess(userId, packageName, allowed)
     override fun cancelCurrentOperation() = delegate.cancelCurrentOperation()
     override fun allowRestrictedSettings(userId: Int, packageName: String): String = delegate.allowRestrictedSettings(userId, packageName)
+    override fun installPackage(createCommands: Array<String>, apks: Array<ParcelFileDescriptor>): String = delegate.installPackage(createCommands, apks)
+    override fun runCommand(command: String): String = delegate.runCommand(command)
 }
 
 interface PrivilegedBridgeClient {

@@ -41,6 +41,9 @@ import io.github.hddq.restoid.work.OperationWorkRepository
 import io.github.hddq.restoid.work.RestoreAppSelection
 import io.github.hddq.restoid.work.RestoreTypeSelection
 import io.github.hddq.restoid.work.RestoreWorkRequest
+import io.github.hddq.restoid.work.anyEnabled
+import io.github.hddq.restoid.work.skippedRestoreTypes
+import io.github.hddq.restoid.work.withoutRoot
 import io.github.hddq.restoid.work.findConflictingCustomDirectoryRestoreTarget
 import kotlinx.serialization.Serializable
 import kotlinx.coroutines.CancellationException
@@ -188,6 +191,7 @@ internal fun evaluateRestorePermissionPreflight(
     hasRoot: Boolean,
     hasShizuku: Boolean,
     hasAllFilesAccess: Boolean,
+    hasObbAccess: Boolean = true,
     hasContactsPerm: Boolean,
     hasCallLogsPerm: Boolean,
     hasCalendarPerm: Boolean,
@@ -215,7 +219,8 @@ internal fun evaluateRestorePermissionPreflight(
     val rawRestoreWifiNetworks = state.restoreDeviceDataEnabled && state.wifiNetworksMetadata != null && state.restoreWifiNetworksEnabled
 
     val hasPrivilegedAccess = hasRoot || hasShizuku
-    val appsBlocked = rawSelectedApps.isNotEmpty() && !hasRoot
+    val appSelections = rawSelectedApps.map { (state.appRestoreTypes[it.appInfo.packageName] ?: state.restoreTypes).toSelection() }
+    val skippedAppTypes = if (hasRoot) emptyList() else skippedRestoreTypes(appSelections, hasShizuku, hasObbAccess)
     val customDirsBlocked = rawSelectedCustomDirectories.isNotEmpty() && !hasRoot && !hasAllFilesAccess
     val contactsBlocked = rawRestoreContacts && !hasContactsPerm
     val callLogsBlocked = rawRestoreCallLogs && !hasCallLogsPerm
@@ -236,13 +241,8 @@ internal fun evaluateRestorePermissionPreflight(
     val wifiNetworksBlocked = rawRestoreWifiNetworks && !hasPrivilegedAccess
 
     val blockedItems = buildList {
-        if (appsBlocked) {
-            add(
-                io.github.hddq.restoid.ui.shared.SkippedTaskItem(
-                    stringFor(R.string.run_tasks_applications),
-                    stringFor(R.string.device_data_health_connect_root_required)
-                )
-            )
+        skippedAppTypes.forEach {
+            add(io.github.hddq.restoid.ui.shared.SkippedTaskItem(stringFor(it.labelRes), stringFor(it.reasonRes)))
         }
         if (customDirsBlocked) {
             add(
@@ -302,7 +302,11 @@ internal fun evaluateRestorePermissionPreflight(
         }
     }
 
-    val selectedApps = if (appsBlocked) emptyList() else rawSelectedApps
+    val selectedApps = if (hasRoot) {
+        rawSelectedApps
+    } else {
+        rawSelectedApps.filterIndexed { index, _ -> appSelections[index].withoutRoot(hasShizuku, hasObbAccess).anyEnabled() }
+    }
     val selectedCustomDirectories = if (customDirsBlocked) emptyList() else rawSelectedCustomDirectories
     val restoreContacts = rawRestoreContacts && !contactsBlocked
     val restoreCallLogs = rawRestoreCallLogs && !callLogsBlocked
@@ -981,6 +985,7 @@ class RestoreViewModel(
             hasRoot = hasRoot.value,
             hasShizuku = shizukuAccessState.value == ShizukuAccessState.Granted,
             hasAllFilesAccess = hasAllFilesAccess,
+            hasObbAccess = io.github.hddq.restoid.util.DeviceUtils.hasObbAccess(),
             hasContactsPerm = hasContactsPerm,
             hasCallLogsPerm = hasCallLogsPerm,
             hasCalendarPerm = hasCalendarPerm,

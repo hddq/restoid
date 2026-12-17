@@ -10,6 +10,16 @@ object DeviceUtils {
     // Android user ID of this process; equals hidden UserHandle.myUserId() (uid / PER_USER_RANGE).
     fun currentUserId(): Int = Process.myUid() / 100_000
 
+    // "Install unknown apps" adds the ext_obb_rw group (read/write to every app's Android/obb), but only
+    // from the next process start: since Android 12 granting it no longer restarts the app.
+    fun hasObbAccess(): Boolean = runCatching {
+        java.io.File("/proc/self/status").useLines { lines ->
+            lines.first { it.startsWith("Groups:") }.split(Regex("\\s+")).contains(EXT_OBB_RW_GID)
+        }
+    }.getOrDefault(false)
+
+    private const val EXT_OBB_RW_GID = "1079"
+
     /**
      * Retrieves the device's human-readable name or model to use as default restic hostname.
      * Order of resolution:

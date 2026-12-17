@@ -31,6 +31,10 @@ import io.github.hddq.restoid.work.DeviceDataBackupSelection
 import io.github.hddq.restoid.work.ExclusionConflict
 import io.github.hddq.restoid.work.RunTasksConfig
 import io.github.hddq.restoid.work.findConflictingExclusions
+import io.github.hddq.restoid.work.selectedAppBackupTypes
+import io.github.hddq.restoid.work.skippedBackupTypes
+import io.github.hddq.restoid.work.anyEnabled
+import io.github.hddq.restoid.work.withoutRoot
 import io.github.hddq.restoid.work.resolveExclusionPaths
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -216,6 +220,7 @@ data class TaskPermissionSnapshot(
     val hasRoot: Boolean,
     val hasShizuku: Boolean,
     val hasAllFilesAccess: Boolean,
+    val hasObbAccess: Boolean = true,
     val hasReadContacts: Boolean,
     val hasReadCallLog: Boolean,
     val hasReadSms: Boolean = true,
@@ -234,18 +239,33 @@ data class TaskExecutionPreflight(
 fun inspectTaskExecutionPermissions(
     config: RunTasksConfig,
     permissions: TaskPermissionSnapshot,
+    installedPackageNames: List<String>,
     stringFor: (Int) -> String
 ): TaskExecutionPreflight {
     val hasPrivilegedAccess = permissions.hasRoot || permissions.hasShizuku
     val blocked = mutableListOf<SkippedTaskItem>()
 
-    val appsBlocked = config.backupEnabled && !permissions.hasRoot
-    if (appsBlocked) {
-        blocked += SkippedTaskItem(
-            itemLabel = stringFor(R.string.run_tasks_applications),
-            reason = stringFor(R.string.device_data_health_connect_root_required)
-        )
+    val appTypes = if (config.backupEnabled) {
+        with(config) {
+            selectedAppBackupTypes(
+                selectAllApps, selectedPackageNames, excludedPackageNames, installedPackageNames, backupTypes, appBackupTypes
+            )
+        }
+    } else {
+        emptyList()
     }
+    val limitAppTypes = { types: io.github.hddq.restoid.work.BackupTypeSelection ->
+        if (permissions.hasRoot) types else types.withoutRoot(permissions.hasShizuku, permissions.hasObbAccess)
+    }
+    val filteredBackupTypes = limitAppTypes(config.backupTypes)
+    val filteredAppBackupTypes = config.appBackupTypes.mapValues { limitAppTypes(it.value) }
+    if (!permissions.hasRoot) {
+        skippedBackupTypes(appTypes, permissions.hasShizuku, permissions.hasObbAccess).forEach {
+            blocked += SkippedTaskItem(itemLabel = stringFor(it.labelRes), reason = stringFor(it.reasonRes))
+        }
+    }
+    val appsBlocked = config.backupEnabled && !permissions.hasRoot && appTypes.isNotEmpty() &&
+        appTypes.none { limitAppTypes(it).anyEnabled() }
 
     val customDirsBlocked = config.customDirectories.isNotEmpty() && !permissions.hasRoot && !permissions.hasAllFilesAccess
     if (customDirsBlocked) {
@@ -322,7 +342,7 @@ fun inspectTaskExecutionPermissions(
         )
     }
 
-    val filteredConfig = if (blocked.isEmpty()) {
+    val filteredConfig = if (blocked.isEmpty() && permissions.hasRoot) {
         config
     } else {
         config.copy(
@@ -330,7 +350,8 @@ fun inspectTaskExecutionPermissions(
             selectedPackageNames = if (appsBlocked) emptyList() else config.selectedPackageNames,
             selectAllApps = config.selectAllApps && !appsBlocked,
             excludedPackageNames = if (appsBlocked) emptyList() else config.excludedPackageNames,
-            appBackupTypes = if (appsBlocked) emptyMap() else config.appBackupTypes,
+            backupTypes = filteredBackupTypes,
+            appBackupTypes = if (appsBlocked) emptyMap() else filteredAppBackupTypes,
             appExcludedPaths = if (appsBlocked) emptyMap() else config.appExcludedPaths,
             customDirectories = if (customDirsBlocked) emptyList() else config.customDirectories,
             excludedCustomDirectories = if (customDirsBlocked) emptyList() else config.excludedCustomDirectories,
@@ -1558,6 +1579,7 @@ class TaskConfigEditorController(
                 hasRoot = hasRoot,
                 hasShizuku = hasShizuku,
                 hasAllFilesAccess = hasAllFilesAccess,
+                hasObbAccess = DeviceUtils.hasObbAccess(),
                 hasReadContacts = contactsBackupRepository.hasReadContactsPermission(),
                 hasReadCallLog = CallLogsBackupRepository(application).hasReadCallLogPermission(),
                 hasReadSms = MessagesBackupRepository(application).hasReadSmsPermission(),
@@ -1566,6 +1588,7 @@ class TaskConfigEditorController(
                 supportsHealthConnectEnv = io.github.hddq.restoid.data.HealthConnectBackupRepository.isSupportedEnvironment(),
                 supportsAndroidSettingsSdk = io.github.hddq.restoid.data.AndroidSettingsBackupRepository.isSupportedSdk()
             ),
+            installedPackageNames = if (config.selectAllApps) appInfoRepository.getInstalledUserPackageNames() else emptyList(),
             stringFor = application::getString
         )
     }
@@ -1724,7 +1747,7 @@ class TaskConfigEditorController(
     }
 
     fun recomputeConflicts(state: TaskConfigEditorState): TaskConfigEditorState {
-        val selectedApps = if (state.backupEnabled && rootRepository.hasRoot.value) {
+        val selectedApps = if (state.backupEnabled) {
             state.apps.filter { it.isSelected }
         } else {
             emptyList()

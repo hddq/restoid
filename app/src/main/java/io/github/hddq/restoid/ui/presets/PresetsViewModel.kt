@@ -484,8 +484,10 @@ class PresetsViewModel(
             return
         }
 
+        // Without root, types the selected apps cannot use are dropped without a prompt; they are shown disabled.
+        val executionPreset = preset.copy(config = preflight.filteredConfig)
         val error = editorController.validateForExecution(
-            config = preset.config,
+            config = executionPreset.config,
             hasRoot = hasRoot.value,
             hasShizuku = hasShizuku,
             repoKeyOverride = repoKey
@@ -495,7 +497,7 @@ class PresetsViewModel(
             return
         }
 
-        enqueuePresetRun(repoKey, repoId, preset)
+        enqueuePresetRun(repoKey, repoId, executionPreset)
     }
 
     fun dismissPresetPermissionPreflight() {

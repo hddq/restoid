@@ -1,6 +1,7 @@
 package io.github.hddq.restoid.ui.shared
 
 import io.github.hddq.restoid.R
+import io.github.hddq.restoid.work.BackupTypeSelection
 import io.github.hddq.restoid.work.DeviceDataBackupSelection
 import io.github.hddq.restoid.work.RunTasksConfig
 import org.junit.Assert.assertEquals
@@ -20,6 +21,13 @@ class TaskExecutionPreflightTest {
         R.string.device_data_android_settings to "Android settings",
         R.string.device_data_wifi_networks to "Wi-Fi networks",
         R.string.device_data_health_connect_root_required to "Root access required",
+        R.string.backup_type_obb_data to "OBB",
+        R.string.backup_type_data to "Data",
+        R.string.backup_type_device_protected_data to "Device protected data",
+        R.string.backup_type_special_access to "Special access",
+        R.string.backup_type_accessibility to "Accessibility",
+        R.string.backup_type_ssaid to "SSAID",
+        R.string.obb_install_access_required to "Install unknown apps access required",
         R.string.permission_reason_all_files_access to "All files access required",
         R.string.device_data_contacts_permission_required to "Contacts permission required",
         R.string.device_data_call_logs_permission_required to "Call logs permission required",
@@ -59,6 +67,7 @@ class TaskExecutionPreflightTest {
                 supportsHealthConnectSdk = true,
                 supportsHealthConnectEnv = true
             ),
+            installedPackageNames = listOf("com.example.app"),
             stringFor = ::stringFor
         )
 
@@ -89,27 +98,38 @@ class TaskExecutionPreflightTest {
                 hasReadCallLog = false,
                 hasReadCalendar = false
             ),
+            installedPackageNames = listOf("com.example.app"),
             stringFor = ::stringFor
         )
 
         assertEquals(
             listOf(
-                SkippedTaskItem("Applications", "Root access required"),
+                SkippedTaskItem("Data", "Root access required"),
+                SkippedTaskItem("Device protected data", "Root access required"),
+                SkippedTaskItem("Special access", "Root or Shizuku access required"),
+                SkippedTaskItem("Accessibility", "Root or Shizuku access required"),
+                SkippedTaskItem("SSAID", "Root access required"),
                 SkippedTaskItem("Android settings", "Root or Shizuku access required"),
                 SkippedTaskItem("Wi-Fi networks", "Root or Shizuku access required")
             ),
             preflight.blockedItems
         )
         assertTrue(preflight.hasRunnableTasks)
-        assertFalse(preflight.filteredConfig.backupEnabled)
-        assertFalse(preflight.filteredConfig.selectAllApps)
+        assertTrue(preflight.filteredConfig.selectAllApps)
+        assertEquals(
+            BackupTypeSelection(
+                apk = true, data = false, deviceProtectedData = false, permissions = true,
+                specialAccess = false, accessibility = false, ssaid = false
+            ),
+            preflight.filteredConfig.backupTypes
+        )
         assertTrue(preflight.filteredConfig.deviceData.contacts)
         assertFalse(preflight.filteredConfig.deviceData.androidSettings)
         assertFalse(preflight.filteredConfig.deviceData.wifiNetworks)
     }
 
     @Test
-    fun `shizuku satisfies settings wifi and health connect while still blocking apps`() {
+    fun `shizuku satisfies settings wifi and health connect while limiting apps to APK`() {
         val config = RunTasksConfig(
             backupEnabled = true,
             selectedPackageNames = listOf("com.example.app"),
@@ -132,15 +152,24 @@ class TaskExecutionPreflightTest {
                 supportsHealthConnectSdk = true,
                 supportsHealthConnectEnv = true
             ),
+            installedPackageNames = listOf("com.example.app"),
             stringFor = ::stringFor
         )
 
         assertEquals(
-            listOf(SkippedTaskItem("Applications", "Root access required")),
+            listOf(
+                SkippedTaskItem("Data", "Root access required"),
+                SkippedTaskItem("Device protected data", "Root access required"),
+                SkippedTaskItem("SSAID", "Root access required")
+            ),
             preflight.blockedItems
         )
         assertTrue(preflight.hasRunnableTasks)
-        assertFalse(preflight.filteredConfig.backupEnabled)
+        assertEquals(
+            BackupTypeSelection(apk = true, data = false, deviceProtectedData = false, ssaid = false),
+            preflight.filteredConfig.backupTypes
+        )
+        assertTrue(preflight.filteredConfig.backupEnabled)
         assertTrue(preflight.filteredConfig.deviceData.healthConnect)
         assertTrue(preflight.filteredConfig.deviceData.androidSettings)
         assertTrue(preflight.filteredConfig.deviceData.wifiNetworks)
@@ -169,6 +198,7 @@ class TaskExecutionPreflightTest {
                 supportsHealthConnectSdk = false,
                 supportsHealthConnectEnv = false
             ),
+            installedPackageNames = listOf("com.example.app"),
             stringFor = ::stringFor
         )
 
@@ -181,5 +211,109 @@ class TaskExecutionPreflightTest {
             preflight.blockedItems
         )
         assertFalse(preflight.hasRunnableTasks)
+    }
+
+    @Test
+    fun `without root and obb access an obb-only app backup is skipped`() {
+        val config = RunTasksConfig(
+            backupEnabled = true,
+            selectAllApps = true,
+            backupTypes = BackupTypeSelection(
+                apk = false, data = false, deviceProtectedData = false, obb = true,
+                permissions = false, specialAccess = false, accessibility = false, ssaid = false
+            )
+        )
+
+        val preflight = inspectTaskExecutionPermissions(
+            config = config,
+            permissions = TaskPermissionSnapshot(
+                hasRoot = false,
+                hasShizuku = false,
+                hasAllFilesAccess = true,
+                hasObbAccess = false,
+                hasReadContacts = false,
+                hasReadCallLog = false,
+                hasReadCalendar = false
+            ),
+            installedPackageNames = listOf("com.example.app"),
+            stringFor = ::stringFor
+        )
+
+        assertEquals(listOf(SkippedTaskItem("OBB", "Install unknown apps access required")), preflight.blockedItems)
+        assertFalse(preflight.filteredConfig.backupEnabled)
+        assertFalse(preflight.hasRunnableTasks)
+    }
+
+    @Test
+    fun `unused default types do not block or keep selected apps runnable`() {
+        val apkOnly = BackupTypeSelection(
+            apk = true, data = false, deviceProtectedData = false,
+            permissions = false, specialAccess = false, accessibility = false, ssaid = false
+        )
+        val dataOnly = apkOnly.copy(apk = false, data = true)
+        val permissions = TaskPermissionSnapshot(
+            hasRoot = false, hasShizuku = false, hasAllFilesAccess = true, hasObbAccess = false,
+            hasReadContacts = false, hasReadCallLog = false, hasReadCalendar = false
+        )
+        val obbDefault = BackupTypeSelection(obb = true)
+
+        val apkOverride = inspectTaskExecutionPermissions(
+            config = RunTasksConfig(
+                backupEnabled = true, selectedPackageNames = listOf("a"), backupTypes = obbDefault,
+                appBackupTypes = mapOf("a" to apkOnly)
+            ),
+            permissions = permissions,
+            installedPackageNames = listOf("com.example.app"),
+            stringFor = ::stringFor
+        )
+        assertTrue(apkOverride.blockedItems.isEmpty())
+        assertTrue(apkOverride.filteredConfig.backupEnabled)
+
+        val dataOverride = inspectTaskExecutionPermissions(
+            config = RunTasksConfig(
+                backupEnabled = true, selectedPackageNames = listOf("a"), backupTypes = apkOnly,
+                appBackupTypes = mapOf("a" to dataOnly), checkRepo = true
+            ),
+            permissions = permissions,
+            installedPackageNames = listOf("com.example.app"),
+            stringFor = ::stringFor
+        )
+        assertFalse(dataOverride.filteredConfig.backupEnabled)
+        assertTrue(dataOverride.hasRunnableTasks)
+
+        val dormantOverride = inspectTaskExecutionPermissions(
+            config = RunTasksConfig(
+                backupEnabled = true, selectAllApps = true, backupTypes = apkOnly,
+                appBackupTypes = mapOf("uninstalled" to dataOnly)
+            ),
+            permissions = permissions,
+            installedPackageNames = listOf("a"),
+            stringFor = ::stringFor
+        )
+        assertTrue(dormantOverride.blockedItems.isEmpty())
+        assertTrue(dormantOverride.filteredConfig.backupEnabled)
+    }
+
+    @Test
+    fun `root-only types that are on are reported instead of silently dropped`() {
+        val preflight = inspectTaskExecutionPermissions(
+            config = RunTasksConfig(backupEnabled = true, selectedPackageNames = listOf("a"), backupTypes = BackupTypeSelection()),
+            permissions = TaskPermissionSnapshot(
+                hasRoot = false, hasShizuku = true, hasAllFilesAccess = true,
+                hasReadContacts = false, hasReadCallLog = false, hasReadCalendar = false
+            ),
+            installedPackageNames = listOf("com.example.app"),
+            stringFor = ::stringFor
+        )
+        assertEquals(
+            listOf(
+                SkippedTaskItem("Data", "Root access required"),
+                SkippedTaskItem("Device protected data", "Root access required"),
+                SkippedTaskItem("SSAID", "Root access required")
+            ),
+            preflight.blockedItems
+        )
+        assertTrue(preflight.filteredConfig.backupEnabled)
+        assertFalse(preflight.filteredConfig.backupTypes.data)
     }
 }

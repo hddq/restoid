@@ -194,6 +194,7 @@
     </plurals>
     <string name="device_data_wifi_networks_count_size">%1$s - Size: %2$s</string>
     <string name="error_privileged_access_required">Root or Shizuku access is required.</string>
+    <string name="error_app_types_access_missing">Missing access for: %1$s</string>
     <string name="summary_privileged_access_required">Root or Shizuku access required</string>
     <string name="dialog_missing_permissions_title">Missing permissions</string>
     <string name="dialog_missing_permissions_skip_message">Some selected items cannot run because required permissions or access are missing:</string>
@@ -616,6 +617,13 @@
 
     <string name="system_title">System</string>
     <string name="root_access_denied">Root access denied</string>
+    <string name="obb_install_access_required">"Install unknown apps" access required</string>
+    <string name="obb_install_access_restart_required">Restart Restoid to apply "Install unknown apps" access</string>
+    <string name="obb_restart_dialog_title">Restart Restoid</string>
+    <string name="obb_restart_dialog_message">Restoid can access OBB files only after it restarts. Unsaved changes will be lost.</string>
+    <string name="obb_restart_dialog_busy">Restoid can access OBB files only after it restarts. Wait for the current operation to finish first.</string>
+    <string name="obb_restart_dialog_restart">Restart</string>
+    <string name="obb_restart_dialog_later">Later</string>
 
     <string name="permissions_and_access_title">Permissions &amp; access</string>
     <string name="permissions_summary_root_all_ready">Root active • Core permissions granted</string>

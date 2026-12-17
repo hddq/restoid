@@ -10,11 +10,14 @@ import io.github.hddq.restoid.data.AndroidSettingsBackupRepository
 import io.github.hddq.restoid.data.AppInfoRepository
 import io.github.hddq.restoid.data.CalendarBackupRepository
 import io.github.hddq.restoid.data.CallLogsBackupRepository
+import io.github.hddq.restoid.data.CommandRunner
 import io.github.hddq.restoid.data.ContactsBackupRepository
+import io.github.hddq.restoid.data.DefaultPrivilegedBridgeClient
 import io.github.hddq.restoid.data.HealthConnectBackupRepository
 import io.github.hddq.restoid.data.MessagesBackupRepository
 import io.github.hddq.restoid.data.OperationLockManager
 import io.github.hddq.restoid.data.PreferencesRepository
+import io.github.hddq.restoid.data.PrivilegedBridgeClient
 import io.github.hddq.restoid.data.RepositoriesRepository
 import io.github.hddq.restoid.data.RepositoryBackendType
 import io.github.hddq.restoid.data.ResticBinaryManager
@@ -23,7 +26,10 @@ import io.github.hddq.restoid.data.SnapshotInfo
 import io.github.hddq.restoid.data.SpecialPermissionsManager
 import io.github.hddq.restoid.data.SsaidManager
 import io.github.hddq.restoid.data.WifiNetworksBackupRepository
+import io.github.hddq.restoid.data.bridgeCommandRunner
+import io.github.hddq.restoid.data.rootCommandRunner
 import io.github.hddq.restoid.model.AndroidSettingsBackupMetadata
+import io.github.hddq.restoid.privileged.IPrivilegedBridge
 import io.github.hddq.restoid.model.AppInfo
 import io.github.hddq.restoid.model.AppMetadata
 import io.github.hddq.restoid.model.BackupTagRules
@@ -66,7 +72,8 @@ class BackupOperationRunner(
     private val calendarBackupRepository: CalendarBackupRepository = CalendarBackupRepository(context),
     private val healthConnectBackupRepository: HealthConnectBackupRepository = HealthConnectBackupRepository(context),
     private val androidSettingsBackupRepository: AndroidSettingsBackupRepository = AndroidSettingsBackupRepository(context),
-    private val wifiNetworksBackupRepository: WifiNetworksBackupRepository = WifiNetworksBackupRepository(context)
+    private val wifiNetworksBackupRepository: WifiNetworksBackupRepository = WifiNetworksBackupRepository(context),
+    private val privilegedBridgeClient: PrivilegedBridgeClient = DefaultPrivilegedBridgeClient(context)
 ) {
 
     suspend fun run(
@@ -78,6 +85,36 @@ class BackupOperationRunner(
             totalStages = 3
         )
     ): OperationRunResult {
+        if (Shell.getShell().isRoot) return runEffective(request, onProgress, shouldStop, stageContext, bridge = null)
+        val hasShizuku = privilegedBridgeClient.isAvailable()
+        val hasObbAccess = DeviceUtils.hasObbAccess()
+        val appTypes = with(request) {
+            selectedAppBackupTypes(
+                selectAllApps, selectedPackageNames, excludedPackageNames,
+                if (selectAllApps) appInfoRepository.getInstalledUserPackageNames() else emptyList(),
+                backupTypes, appBackupTypes
+            )
+        }
+        val skipped = skippedBackupTypes(appTypes, hasShizuku, hasObbAccess)
+        if (skipped.isNotEmpty()) return missingAccessResult(context, skipped)
+        val needsShizuku = appTypes.any { it.specialAccess || it.accessibility }
+        return if (needsShizuku) {
+            withShizukuBridge(context, privilegedBridgeClient) { bridge ->
+                runEffective(request, onProgress, shouldStop, stageContext, bridge)
+            }
+        } else {
+            runEffective(request, onProgress, shouldStop, stageContext, bridge = null)
+        }
+    }
+
+    private suspend fun runEffective(
+        request: BackupWorkRequest,
+        onProgress: (OperationProgress) -> Unit,
+        shouldStop: () -> Boolean,
+        stageContext: OperationStageContext,
+        bridge: IPrivilegedBridge?
+    ): OperationRunResult {
+        val commandRunner = bridge?.let(::bridgeCommandRunner) ?: rootCommandRunner
         fun throwIfCancelled() {
             if (shouldStop()) {
                 throw OperationCancelledException(context.getString(R.string.operation_interrupted))
@@ -174,6 +211,7 @@ class BackupOperationRunner(
                 request.deviceData,
                 stagingBaseDir,
                 shouldStop,
+                commandRunner,
                 backupWarnings
             )
             restoidMetadataFile = File(stagingBaseDir, "restoid.json")
@@ -493,6 +531,7 @@ class BackupOperationRunner(
         deviceData: DeviceDataBackupSelection,
         stagingBaseDir: File,
         shouldStop: () -> Boolean,
+        commandRunner: CommandRunner,
         warnings: MutableList<String> = mutableListOf()
     ): Triple<MutableList<String>, List<String>, RestoidMetadata> {
         fun throwIfCancelled() {
@@ -515,7 +554,7 @@ class BackupOperationRunner(
             (appBackupTypes[it.packageName] ?: backupTypes).ssaid
         }
         val specialPermissionsManager = if (anySpecialAccess || anyAccessibility) {
-            SpecialPermissionsManager(context)
+            SpecialPermissionsManager(context, commandRunner)
         } else {
             null
         }
@@ -800,14 +839,6 @@ class BackupOperationRunner(
                 isFinished = true,
                 error = context.getString(errorRes),
                 finalSummary = context.getString(summaryRes)
-            )
-        }
-
-        if (selectedApps.isNotEmpty() && !Shell.getShell().isRoot) {
-            return OperationProgress(
-                isFinished = true,
-                error = context.getString(R.string.root_access_denied),
-                finalSummary = context.getString(R.string.root_access_denied)
             )
         }
 

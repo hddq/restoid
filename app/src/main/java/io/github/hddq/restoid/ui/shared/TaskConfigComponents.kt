@@ -111,6 +111,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Badge
@@ -171,6 +172,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.hddq.restoid.LocalAppBarActions
 import io.github.hddq.restoid.R
 import io.github.hddq.restoid.data.ForgetDryRunResult
@@ -367,10 +369,14 @@ fun BackupTypeToggle(
     checked: Boolean,
     shapes: ListItemShapes = ListItemDefaults.segmentedShapes(index = 0, count = 1),
     modifier: Modifier = Modifier,
+    enabled: Boolean = true,
     onCheckedChange: (Boolean) -> Unit
 ) {
+    // An unavailable type stays switchable while it is on, so it can be turned off; once off it is disabled.
+    val interactive = enabled || checked
     SegmentedListItem(
         onClick = { onCheckedChange(!checked) },
+        enabled = interactive,
         shapes = shapes,
         modifier = modifier,
         verticalAlignment = Alignment.CenterVertically,
@@ -380,7 +386,11 @@ fun BackupTypeToggle(
                 Icon(
                     imageVector = it,
                     contentDescription = null,
-                    tint = if (checked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                    tint = when {
+                        !interactive -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
+                        checked -> MaterialTheme.colorScheme.primary
+                        else -> MaterialTheme.colorScheme.onSurfaceVariant
+                    }
                 )
             }
         },
@@ -394,6 +404,7 @@ fun BackupTypeToggle(
             Switch(
                 checked = checked,
                 onCheckedChange = onCheckedChange,
+                enabled = interactive,
                 thumbContent = if (checked) {
                     {
                         Icon(
@@ -598,6 +609,87 @@ private fun appDataRoots(
     )
 )
 
+/**
+ * OBB row for backup and restore. Without root, OBB access comes from "Install unknown apps", which only
+ * takes effect after Restoid restarts, so returning from that setting with access granted asks for a restart.
+ */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+internal fun ObbTypeToggle(
+    checked: Boolean,
+    hasRoot: Boolean,
+    shapes: ListItemShapes,
+    onCheckedChange: (Boolean) -> Unit
+) {
+    val context = LocalContext.current
+    val needsAccess = remember(hasRoot) { !hasRoot && !io.github.hddq.restoid.util.DeviceUtils.hasObbAccess() }
+    var canInstall by remember { mutableStateOf(context.packageManager.canRequestPackageInstalls()) }
+    var showRestartDialog by rememberSaveable { mutableStateOf(false) }
+    androidx.lifecycle.compose.LifecycleResumeEffect(Unit) {
+        val granted = context.packageManager.canRequestPackageInstalls()
+        if (needsAccess && granted && !canInstall) showRestartDialog = true
+        canInstall = granted
+        onPauseOrDispose {}
+    }
+    BackupTypeToggle(
+        label = stringResource(R.string.backup_type_obb_data),
+        description = when {
+            !needsAccess -> stringResource(R.string.backup_type_obb_data_desc)
+            canInstall -> stringResource(R.string.obb_install_access_restart_required)
+            else -> stringResource(R.string.obb_install_access_required)
+        },
+        icon = Icons.Outlined.Inventory2,
+        checked = checked,
+        shapes = shapes
+    ) {
+        if (it && needsAccess) {
+            if (canInstall) {
+                showRestartDialog = true
+            } else {
+                context.startActivity(
+                    Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${context.packageName}"))
+                )
+            }
+        }
+        onCheckedChange(it)
+    }
+    if (showRestartDialog) {
+        val operationState by (context.applicationContext as io.github.hddq.restoid.RestoidApplication)
+            .operationRuntimeRepository.state.collectAsStateWithLifecycle()
+        AlertDialog(
+            onDismissRequest = { showRestartDialog = false },
+            title = { Text(stringResource(R.string.obb_restart_dialog_title)) },
+            text = {
+                Text(
+                    stringResource(
+                        if (operationState.isRunning) R.string.obb_restart_dialog_busy else R.string.obb_restart_dialog_message
+                    )
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = { restartApp(context) },
+                    enabled = !operationState.isRunning,
+                    shapes = ButtonDefaults.shapes()
+                ) {
+                    Text(stringResource(R.string.obb_restart_dialog_restart))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showRestartDialog = false }, shapes = ButtonDefaults.shapes()) {
+                    Text(stringResource(R.string.obb_restart_dialog_later))
+                }
+            }
+        )
+    }
+}
+
+private fun restartApp(context: android.content.Context) {
+    val launchIntent = context.packageManager.getLaunchIntentForPackage(context.packageName) ?: return
+    context.startActivity(Intent.makeRestartActivityTask(launchIntent.component))
+    Runtime.getRuntime().exit(0)
+}
+
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun BackupTypesBottomSheet(
@@ -605,6 +697,8 @@ fun BackupTypesBottomSheet(
     backupTypes: BackupTypes,
     onBackupTypesChange: (BackupTypes) -> Unit,
     onDismissRequest: () -> Unit,
+    hasRoot: Boolean = true,
+    hasShizuku: Boolean = false,
     appExclusions: List<io.github.hddq.restoid.model.CustomDirectory> = emptyList(),
     onAddExclusion: (() -> Unit)? = null,
     onToggleExclusion: ((String) -> Unit)? = null,
@@ -636,6 +730,7 @@ fun BackupTypesBottomSheet(
                 BackupTypeToggle(
                     label = stringResource(R.string.backup_type_data),
                     description = stringResource(R.string.backup_type_data_desc),
+                    enabled = hasRoot,
                     icon = Icons.Outlined.Storage,
                     checked = backupTypes.data,
                     shapes = ListItemDefaults.segmentedShapes(index = 1, count = 10)
@@ -645,6 +740,7 @@ fun BackupTypesBottomSheet(
                 BackupTypeToggle(
                     label = stringResource(R.string.backup_type_device_protected_data),
                     description = stringResource(R.string.backup_type_device_protected_data_desc),
+                    enabled = hasRoot,
                     icon = Icons.Outlined.Shield,
                     checked = backupTypes.deviceProtectedData,
                     shapes = ListItemDefaults.segmentedShapes(index = 2, count = 10)
@@ -654,17 +750,16 @@ fun BackupTypesBottomSheet(
                 BackupTypeToggle(
                     label = stringResource(R.string.backup_type_external_data),
                     description = stringResource(R.string.backup_type_external_data_desc),
+                    enabled = hasRoot,
                     icon = Icons.Outlined.SdCard,
                     checked = backupTypes.externalData,
                     shapes = ListItemDefaults.segmentedShapes(index = 3, count = 10)
                 ) {
                     onBackupTypesChange(backupTypes.copy(externalData = it))
                 }
-                BackupTypeToggle(
-                    label = stringResource(R.string.backup_type_obb_data),
-                    description = stringResource(R.string.backup_type_obb_data_desc),
-                    icon = Icons.Outlined.Inventory2,
+                ObbTypeToggle(
                     checked = backupTypes.obb,
+                    hasRoot = hasRoot,
                     shapes = ListItemDefaults.segmentedShapes(index = 4, count = 10)
                 ) {
                     onBackupTypesChange(backupTypes.copy(obb = it))
@@ -672,6 +767,7 @@ fun BackupTypesBottomSheet(
                 BackupTypeToggle(
                     label = stringResource(R.string.backup_type_media_data),
                     description = stringResource(R.string.backup_type_media_data_desc),
+                    enabled = hasRoot,
                     icon = Icons.Outlined.PermMedia,
                     checked = backupTypes.media,
                     shapes = ListItemDefaults.segmentedShapes(index = 5, count = 10)
@@ -690,6 +786,7 @@ fun BackupTypesBottomSheet(
                 BackupTypeToggle(
                     label = stringResource(R.string.backup_type_special_access),
                     description = stringResource(R.string.backup_type_special_access_desc),
+                    enabled = hasRoot || hasShizuku,
                     icon = Icons.Outlined.AdminPanelSettings,
                     checked = backupTypes.specialAccess,
                     shapes = ListItemDefaults.segmentedShapes(index = 7, count = 10)
@@ -699,6 +796,7 @@ fun BackupTypesBottomSheet(
                 BackupTypeToggle(
                     label = stringResource(R.string.backup_type_accessibility),
                     description = stringResource(R.string.backup_type_accessibility_desc),
+                    enabled = hasRoot || hasShizuku,
                     icon = Icons.Outlined.AccessibilityNew,
                     checked = backupTypes.accessibility,
                     shapes = ListItemDefaults.segmentedShapes(index = 8, count = 10)
@@ -708,6 +806,7 @@ fun BackupTypesBottomSheet(
                 BackupTypeToggle(
                     label = stringResource(R.string.backup_type_ssaid),
                     description = stringResource(R.string.backup_type_ssaid_desc),
+                    enabled = hasRoot,
                     icon = Icons.Outlined.Fingerprint,
                     checked = backupTypes.ssaid,
                     shapes = ListItemDefaults.segmentedShapes(index = 9, count = 10)
@@ -875,7 +974,9 @@ fun BackupConfigScreen(
     onRemoveAppExcludedPath: (String, String) -> Unit = { _, _ -> },
     appFilter: BackupAppFilter = BackupAppFilter(),
     onToggleSelectionFilter: (BackupSelectionFilter) -> Unit = {},
-    onToggleCustomSettingsOnly: () -> Unit = {}
+    onToggleCustomSettingsOnly: () -> Unit = {},
+    hasRoot: Boolean = true,
+    hasShizuku: Boolean = false
 ) {
     val lifecycleOwner = LocalLifecycleOwner.current
     var selectedAppPackageName by remember { mutableStateOf<String?>(null) }
@@ -1065,7 +1166,9 @@ fun BackupConfigScreen(
             title = stringResource(R.string.backup_types_for_selected_apps),
             backupTypes = selectedBulkBackupTypes(sheetApps, appBackupTypes, backupTypes),
             onBackupTypesChange = { onSetSelectedAppsBackupTypes(it, scope.targetPackageNames) },
-            onDismissRequest = { bulkBackupTypesSheetScope = null }
+            onDismissRequest = { bulkBackupTypesSheetScope = null },
+            hasRoot = hasRoot,
+            hasShizuku = hasShizuku
         )
     }
 
@@ -1077,6 +1180,8 @@ fun BackupConfigScreen(
                 backupTypes = appBackupTypes[packageName] ?: backupTypes,
                 onBackupTypesChange = { onSetAppBackupTypes(packageName, it) },
                 onDismissRequest = { selectedAppPackageName = null },
+                hasRoot = hasRoot,
+                hasShizuku = hasShizuku,
                 appExclusions = appExcludedPaths[packageName].orEmpty(),
                 onAddExclusion = { excludePickerApp = app },
                 onToggleExclusion = { uri -> onToggleAppExcludedPath(packageName, uri) },

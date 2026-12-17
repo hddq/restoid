@@ -80,6 +80,13 @@ class AppInfoRepository(private val context: Context) {
      * It refreshes the list from the package manager and fetches info for any new apps.
      */
     suspend fun getInstalledUserApps(): List<AppInfo> = withContext(Dispatchers.IO) {
+        // This will fetch from cache if available, or from system for new apps.
+        val appInfos = getAppInfoForPackages(getInstalledUserPackageNames())
+        return@withContext appInfos.sortedBy { it.name.lowercase() }
+    }
+
+    /** Package names of user-installed applications, without loading their info. */
+    fun getInstalledUserPackageNames(): List<String> {
         val pm = context.packageManager
         val installedApps = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             pm.getInstalledApplications(PackageManager.ApplicationInfoFlags.of(0L))
@@ -87,15 +94,12 @@ class AppInfoRepository(private val context: Context) {
             @Suppress("DEPRECATION")
             pm.getInstalledApplications(0)
         }
-        val packageNames = installedApps
+        return installedApps
             .filter { app ->
                 (app.flags and ApplicationInfo.FLAG_SYSTEM) == 0 &&
                     app.packageName != context.packageName // Exclude self
             }
             .map { it.packageName }
-        // This will fetch from cache if available, or from system for new apps.
-        val appInfos = getAppInfoForPackages(packageNames)
-        return@withContext appInfos.sortedBy { it.name.lowercase() }
     }
 
 
