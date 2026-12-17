@@ -549,16 +549,16 @@ class PrivilegedBridgeImpl : IPrivilegedBridge.Stub() {
         }.toString()
     }
 
-
+    // No cancellation reset here: a Stop may already be on its way. Each restore binds and then removes the Shizuku
+    // service (unbindUserService with remove = true), so a cancellation never carries over to a later operation.
     override fun installPackage(createCommands: Array<String>, apks: Array<ParcelFileDescriptor>): String {
-        cancelled.set(false)
         val sessionId = createInstallSession(createCommands.toList(), "") { command ->
             runProcess(listOf("sh", "-c", command)).let { (it.exitCode == 0) to it.stdout.lines() }
         } ?: return errorJson("Failed to create install session")
         apks.forEachIndexed { index, apk ->
             val error = if (cancelled.get()) ERR_CANCELLED else writeInstallSplit(sessionId, index, apk)
             if (error != null || cancelled.get()) {
-                runProcess(listOf("pm", "install-abandon", sessionId))
+                abandonInstallSession(sessionId)
                 return errorJson(error ?: ERR_CANCELLED)
             }
         }
@@ -570,11 +570,17 @@ class PrivilegedBridgeImpl : IPrivilegedBridge.Stub() {
         }
     }
 
+    /** Runs even after Stop: runProcess refuses to run once cancelled, but a staged session must not be left behind. */
+    private fun abandonInstallSession(sessionId: String) {
+        runCatching { ProcessBuilder("pm", "install-abandon", sessionId).start().waitFor(15, TimeUnit.SECONDS) }
+    }
+
     private fun writeInstallSplit(sessionId: String, index: Int, apk: ParcelFileDescriptor): String? = try {
         val process = ProcessBuilder("pm", "install-write", "-S", apk.statSize.toString(), sessionId, "$index.apk", "-")
             .redirectErrorStream(true)
             .start()
         activeProcess.set(process)
+        if (cancelled.get()) process.destroyForcibly()
         process.outputStream.use { output -> ParcelFileDescriptor.AutoCloseInputStream(apk).use { it.copyTo(output) } }
         val output = process.inputStream.bufferedReader().readText()
         if (process.waitFor() == 0) null else output.trim().ifEmpty { "pm install-write failed" }

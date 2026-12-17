@@ -458,8 +458,9 @@ class RunTasksViewModel(
             return
         }
 
+        // Without root, types the selected apps cannot use are dropped without a prompt; they are shown disabled.
         val errorState = editorController.validateForExecution(
-            config = config,
+            config = preflight.filteredConfig,
             hasRoot = hasRoot.value,
             hasShizuku = hasShizuku
         )
@@ -469,7 +470,7 @@ class RunTasksViewModel(
             return
         }
 
-        enqueueRun(config, state)
+        enqueueRun(preflight.filteredConfig, state)
     }
 
     fun dismissPermissionPreflight() {
