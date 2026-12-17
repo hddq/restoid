@@ -8,6 +8,7 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.net.Uri
+import android.os.Build
 import android.provider.CalendarContract
 import android.provider.CallLog
 import android.provider.ContactsContract
@@ -191,8 +192,8 @@ internal object DeviceDataE2eHelper {
         val smsSentBody = "Restoid E2E Sent $token"
         val smsInboxDate = nowMs - 7_200_000L
         val smsSentDate = nowMs - 7_100_000L
-        seedSms(context, smsAddress, smsInboxBody, smsSentBody, smsInboxDate, smsSentDate)
-        audit.log("SEED", "Messages: 2 SMS entries for $smsAddress (WRITE_SMS reset to default)")
+        seedSms(context, token, smsAddress, smsInboxBody, smsSentBody, smsInboxDate, smsSentDate)
+        audit.log("SEED", "Messages: 2 SMS entries for $smsAddress (WRITE_SMS reset to default, verified visible)")
 
         val calendarName = "Restoid E2E Cal $token"
         val eventTitle = "E2E Event $token"
@@ -471,6 +472,16 @@ internal object DeviceDataE2eHelper {
                 }
             }
         }
+        if (!foundPhoto && rawId != null) {
+            val displayPhotoUri = Uri.withAppendedPath(
+                ContentUris.withAppendedId(ContactsContract.RawContacts.CONTENT_URI, rawId),
+                ContactsContract.RawContacts.DisplayPhoto.CONTENT_DIRECTORY
+            )
+            foundPhoto = runCatching {
+                context.contentResolver.openAssetFileDescriptor(displayPhotoUri, "r")
+                    ?.use { it.createInputStream().readBytes().isNotEmpty() } == true
+            }.getOrDefault(false)
+        }
         assertTrue("Contact phone '${manifest.contactPhone}' missing", foundPhone)
         assertTrue("Contact email '${manifest.contactEmail}' missing", foundEmail)
         assertTrue("Contact note '${manifest.contactNote}' missing", foundNote)
@@ -547,6 +558,7 @@ internal object DeviceDataE2eHelper {
 
     private fun seedSms(
         context: Context,
+        token: String,
         address: String,
         inboxBody: String,
         sentBody: String,
@@ -562,6 +574,8 @@ internal object DeviceDataE2eHelper {
                 put(Telephony.Sms.TYPE, Telephony.Sms.MESSAGE_TYPE_INBOX)
                 put(Telephony.Sms.READ, 1)
                 put(Telephony.Sms.SEEN, 1)
+                // Android 17+: rows without restricted=0 default to restricted (hidden from non-default SMS apps)
+                if (Build.VERSION.SDK_INT >= 37) put("restricted", 0)
             }
             val sent = ContentValues().apply {
                 put(Telephony.Sms.ADDRESS, address)
@@ -570,13 +584,21 @@ internal object DeviceDataE2eHelper {
                 put(Telephony.Sms.TYPE, Telephony.Sms.MESSAGE_TYPE_SENT)
                 put(Telephony.Sms.READ, 1)
                 put(Telephony.Sms.SEEN, 1)
+                if (Build.VERSION.SDK_INT >= 37) put("restricted", 0)
             }
-            assertTrue("Failed to insert inbox SMS", context.contentResolver.insert(Telephony.Sms.CONTENT_URI, inbox) != null)
-            assertTrue("Failed to insert sent SMS", context.contentResolver.insert(Telephony.Sms.CONTENT_URI, sent) != null)
+            val inboxUri = context.contentResolver.insert(Telephony.Sms.CONTENT_URI, inbox)
+            val sentUri = context.contentResolver.insert(Telephony.Sms.CONTENT_URI, sent)
+            assertTrue("Failed to insert inbox SMS (uri=$inboxUri)", inboxUri != null && inboxUri.lastPathSegment != "0")
+            assertTrue("Failed to insert sent SMS (uri=$sentUri)", sentUri != null && sentUri.lastPathSegment != "0")
         } finally {
             // Reset WRITE_SMS so RestoreOperationRunner genuinely exercises PrivilegedBridge.setSmsWriteAccess.
             setAppWriteSmsOp(context, "default")
         }
+        assertEquals(
+            "Seeded SMS rows should be readable immediately after seeding",
+            2,
+            querySmsCount(context, token)
+        )
     }
 
     private fun querySmsCount(context: Context, token: String): Int {

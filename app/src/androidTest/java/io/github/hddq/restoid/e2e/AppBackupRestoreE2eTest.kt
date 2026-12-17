@@ -217,13 +217,13 @@ class AppBackupRestoreE2eTest {
             )
 
             val ddMeta = requireNotNull(savedMeta.deviceData) { "Expected deviceData metadata in snapshot" }
-            assertTrue("Expected contacts count >= 1", (ddMeta.contacts?.count ?: 0) >= 1)
-            assertTrue("Expected callLogs count >= 2", (ddMeta.callLogs?.count ?: 0) >= 2)
-            assertTrue("Expected smsCount >= 2", (ddMeta.messages?.smsCount ?: 0) >= 2)
-            assertTrue("Expected calendar event count >= 1", (ddMeta.calendar?.count ?: 0) >= 1)
-            assertTrue("Expected healthConnect record count >= 1", (ddMeta.healthConnect?.count ?: 0) >= 1)
-            assertTrue("Expected androidSettings count >= 1", (ddMeta.androidSettings?.count ?: 0) >= 1)
-            assertTrue("Expected wifiNetworks count >= 1", (ddMeta.wifiNetworks?.count ?: 0) >= 1)
+            assertTrue("Expected contacts count >= 1, got ${ddMeta.contacts?.count}", (ddMeta.contacts?.count ?: 0) >= 1)
+            assertTrue("Expected callLogs count >= 2, got ${ddMeta.callLogs?.count}", (ddMeta.callLogs?.count ?: 0) >= 2)
+            assertTrue("Expected smsCount >= 2, got ${ddMeta.messages?.smsCount}", (ddMeta.messages?.smsCount ?: 0) >= 2)
+            assertTrue("Expected calendar event count >= 1, got ${ddMeta.calendar?.count}", (ddMeta.calendar?.count ?: 0) >= 1)
+            assertTrue("Expected healthConnect record count >= 1, got ${ddMeta.healthConnect?.count}", (ddMeta.healthConnect?.count ?: 0) >= 1)
+            assertTrue("Expected androidSettings count >= 1, got ${ddMeta.androidSettings?.count}", (ddMeta.androidSettings?.count ?: 0) >= 1)
+            assertTrue("Expected wifiNetworks count >= 1, got ${ddMeta.wifiNetworks?.count}", (ddMeta.wifiNetworks?.count ?: 0) >= 1)
             assertTrue(
                 "Expected ${DeviceDataE2eHelper.CUSTOM_STORAGE_DIR} in metadata.customDirectories",
                 DeviceDataE2eHelper.CUSTOM_STORAGE_DIR in savedMeta.customDirectories
