@@ -92,8 +92,9 @@ class BackupOperationRunner(
             backupTypes = request.backupTypes.withoutRoot(hasShizuku, hasObbAccess),
             appBackupTypes = request.appBackupTypes.mapValues { it.value.withoutRoot(hasShizuku, hasObbAccess) }
         )
-        val needsShizuku = (listOf(effectiveRequest.backupTypes) + effectiveRequest.appBackupTypes.values)
-            .any { it.specialAccess || it.accessibility }
+        val needsShizuku = with(effectiveRequest) {
+            selectedAppBackupTypes(selectAllApps, selectedPackageNames, excludedPackageNames, backupTypes, appBackupTypes)
+        }.any { it.specialAccess || it.accessibility }
         return if (needsShizuku) {
             withShizukuBridge(context, privilegedBridgeClient) { bridge ->
                 runEffective(effectiveRequest, onProgress, shouldStop, stageContext, bridge)

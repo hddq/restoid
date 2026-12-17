@@ -551,14 +551,15 @@ class PrivilegedBridgeImpl : IPrivilegedBridge.Stub() {
 
 
     override fun installPackage(createCommands: Array<String>, apks: Array<ParcelFileDescriptor>): String {
+        cancelled.set(false)
         val sessionId = createInstallSession(createCommands.toList(), "") { command ->
             runProcess(listOf("sh", "-c", command)).let { (it.exitCode == 0) to it.stdout.lines() }
         } ?: return errorJson("Failed to create install session")
         apks.forEachIndexed { index, apk ->
-            val error = writeInstallSplit(sessionId, index, apk)
-            if (error != null) {
+            val error = if (cancelled.get()) ERR_CANCELLED else writeInstallSplit(sessionId, index, apk)
+            if (error != null || cancelled.get()) {
                 runProcess(listOf("pm", "install-abandon", sessionId))
-                return errorJson(error)
+                return errorJson(error ?: ERR_CANCELLED)
             }
         }
         val commit = runProcess(listOf("pm", "install-commit", sessionId), timeoutSeconds = 300L)
@@ -573,11 +574,14 @@ class PrivilegedBridgeImpl : IPrivilegedBridge.Stub() {
         val process = ProcessBuilder("pm", "install-write", "-S", apk.statSize.toString(), sessionId, "$index.apk", "-")
             .redirectErrorStream(true)
             .start()
+        activeProcess.set(process)
         process.outputStream.use { output -> ParcelFileDescriptor.AutoCloseInputStream(apk).use { it.copyTo(output) } }
         val output = process.inputStream.bufferedReader().readText()
         if (process.waitFor() == 0) null else output.trim().ifEmpty { "pm install-write failed" }
     } catch (t: Throwable) {
         t.message ?: t.javaClass.simpleName
+    } finally {
+        activeProcess.set(null)
     }
 
     @Suppress("DEPRECATION")

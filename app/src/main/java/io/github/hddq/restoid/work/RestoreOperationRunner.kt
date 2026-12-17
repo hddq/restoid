@@ -27,6 +27,7 @@ import io.github.hddq.restoid.data.SnapshotInfo
 import io.github.hddq.restoid.data.SpecialPermissionsManager
 import io.github.hddq.restoid.data.SsaidManager
 import io.github.hddq.restoid.data.WifiNetworksBackupRepository
+import io.github.hddq.restoid.data.runPrivilegedBridgeCallWithCancellation
 import io.github.hddq.restoid.data.bridgeCommandRunner
 import io.github.hddq.restoid.data.rootCommandRunner
 import io.github.hddq.restoid.privileged.IPrivilegedBridge
@@ -77,7 +78,7 @@ class RestoreOperationRunner(
             restoreTypes = request.restoreTypes.withoutRoot(hasShizuku, hasObbAccess),
             appRestoreTypes = request.appRestoreTypes.mapValues { it.value.withoutRoot(hasShizuku, hasObbAccess) }
         )
-        val needsShizuku = (listOf(effectiveRequest.restoreTypes) + effectiveRequest.appRestoreTypes.values)
+        val needsShizuku = effectiveRequest.selectedApps.map { effectiveRequest.appRestoreTypes[it.packageName] ?: effectiveRequest.restoreTypes }
             .any { it.apk || it.permissions || it.specialAccess || it.accessibility }
         return if (needsShizuku) {
             withShizukuBridge(context, privilegedBridgeClient) { bridge -> runEffective(effectiveRequest, onProgress, shouldStop, bridge) }
@@ -445,6 +446,13 @@ class RestoreOperationRunner(
                     val appRestoreTypes = effectiveRestoreTypes[packageName] ?: request.restoreTypes
                     val appMeta = metadata?.apps?.get(packageName)
 
+                    // Without root, an app can lose every type, e.g. when Shizuku was revoked after the restore was queued.
+                    if (!appRestoreTypes.anyEnabled()) {
+                        failures++
+                        failureDetails.add(context.getString(R.string.restore_failure_access_required, appName))
+                        continue
+                    }
+
                     if (appRestoreTypes.apk) {
                         throwIfCancelled()
                         val originalApkPath = pathsToRestore.find {
@@ -463,7 +471,7 @@ class RestoreOperationRunner(
                                 packageSource = appMeta?.packageSource
                             )
                             if (bridge != null) {
-                                installApksWithBridge(bridge, installCreateCommands, apkFiles.map { it.file })?.let { error ->
+                                installApksWithBridge(bridge, installCreateCommands, apkFiles.map { it.file }, shouldStop)?.let { error ->
                                     appProcessSuccess = false
                                     failureDetails.add(context.getString(R.string.restore_failure_install_commit, appName, error))
                                 }
@@ -1022,11 +1030,23 @@ class RestoreOperationRunner(
     }
 
     /** Shizuku runs as shell, which cannot read our cache dir, so the APKs are handed over as file descriptors. */
-    private fun installApksWithBridge(bridge: IPrivilegedBridge, createCommands: List<String>, apkFiles: List<File>): String? {
-        val descriptors = apkFiles.map { ParcelFileDescriptor.open(it, ParcelFileDescriptor.MODE_READ_ONLY) }
+    private suspend fun installApksWithBridge(
+        bridge: IPrivilegedBridge,
+        createCommands: List<String>,
+        apkFiles: List<File>,
+        shouldStop: () -> Boolean
+    ): String? {
+        val descriptors = mutableListOf<ParcelFileDescriptor>()
         return try {
-            val result = JSONObject(bridge.installPackage(createCommands.toTypedArray(), descriptors.toTypedArray()))
+            apkFiles.forEach { descriptors += ParcelFileDescriptor.open(it, ParcelFileDescriptor.MODE_READ_ONLY) }
+            val result = JSONObject(
+                runPrivilegedBridgeCallWithCancellation(bridge, shouldStop) {
+                    bridge.installPackage(createCommands.toTypedArray(), descriptors.toTypedArray())
+                }
+            )
             if (result.optBoolean("ok")) null else result.optString("error")
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
         } catch (e: Exception) {
             e.message ?: e.javaClass.simpleName
         } finally {

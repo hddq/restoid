@@ -224,4 +224,40 @@ class TaskExecutionPreflightTest {
         assertFalse(preflight.filteredConfig.backupEnabled)
         assertFalse(preflight.hasRunnableTasks)
     }
+
+    @Test
+    fun `unused default types do not block or keep selected apps runnable`() {
+        val apkOnly = BackupTypeSelection(
+            apk = true, data = false, deviceProtectedData = false,
+            permissions = false, specialAccess = false, accessibility = false, ssaid = false
+        )
+        val dataOnly = apkOnly.copy(apk = false, data = true)
+        val permissions = TaskPermissionSnapshot(
+            hasRoot = false, hasShizuku = false, hasAllFilesAccess = true, hasObbAccess = false,
+            hasReadContacts = false, hasReadCallLog = false, hasReadCalendar = false
+        )
+        val obbDefault = BackupTypeSelection(obb = true)
+
+        val apkOverride = inspectTaskExecutionPermissions(
+            config = RunTasksConfig(
+                backupEnabled = true, selectedPackageNames = listOf("a"), backupTypes = obbDefault,
+                appBackupTypes = mapOf("a" to apkOnly)
+            ),
+            permissions = permissions,
+            stringFor = ::stringFor
+        )
+        assertTrue(apkOverride.blockedItems.isEmpty())
+        assertTrue(apkOverride.filteredConfig.backupEnabled)
+
+        val dataOverride = inspectTaskExecutionPermissions(
+            config = RunTasksConfig(
+                backupEnabled = true, selectedPackageNames = listOf("a"), backupTypes = apkOnly,
+                appBackupTypes = mapOf("a" to dataOnly), checkRepo = true
+            ),
+            permissions = permissions,
+            stringFor = ::stringFor
+        )
+        assertFalse(dataOverride.filteredConfig.backupEnabled)
+        assertTrue(dataOverride.hasRunnableTasks)
+    }
 }

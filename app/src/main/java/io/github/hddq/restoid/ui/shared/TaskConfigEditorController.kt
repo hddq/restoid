@@ -31,6 +31,7 @@ import io.github.hddq.restoid.work.DeviceDataBackupSelection
 import io.github.hddq.restoid.work.ExclusionConflict
 import io.github.hddq.restoid.work.RunTasksConfig
 import io.github.hddq.restoid.work.findConflictingExclusions
+import io.github.hddq.restoid.work.selectedAppBackupTypes
 import io.github.hddq.restoid.work.anyEnabled
 import io.github.hddq.restoid.work.withoutRoot
 import io.github.hddq.restoid.work.resolveExclusionPaths
@@ -242,7 +243,11 @@ fun inspectTaskExecutionPermissions(
     val hasPrivilegedAccess = permissions.hasRoot || permissions.hasShizuku
     val blocked = mutableListOf<SkippedTaskItem>()
 
-    val appTypes = if (config.backupEnabled) listOf(config.backupTypes) + config.appBackupTypes.values else emptyList()
+    val appTypes = if (config.backupEnabled) {
+        with(config) { selectedAppBackupTypes(selectAllApps, selectedPackageNames, excludedPackageNames, backupTypes, appBackupTypes) }
+    } else {
+        emptyList()
+    }
     val limitAppTypes = { types: io.github.hddq.restoid.work.BackupTypeSelection ->
         if (permissions.hasRoot) types else types.withoutRoot(permissions.hasShizuku, permissions.hasObbAccess)
     }
@@ -254,8 +259,8 @@ fun inspectTaskExecutionPermissions(
             reason = stringFor(R.string.obb_install_access_required)
         )
     }
-    val appsBlocked = config.backupEnabled && !permissions.hasRoot &&
-        (listOf(filteredBackupTypes) + filteredAppBackupTypes.values).none { it.anyEnabled() }
+    val appsBlocked = config.backupEnabled && !permissions.hasRoot && appTypes.isNotEmpty() &&
+        appTypes.none { limitAppTypes(it).anyEnabled() }
 
     val customDirsBlocked = config.customDirectories.isNotEmpty() && !permissions.hasRoot && !permissions.hasAllFilesAccess
     if (customDirsBlocked) {

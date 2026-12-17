@@ -261,3 +261,19 @@ fun RunTasksConfig.toWorkRequest(
         requireUnmeteredNetwork = requireUnmeteredNetwork
     )
 }
+
+/**
+ * Backup types that the selected apps actually use: with "all apps" every app without an override uses the defaults,
+ * otherwise only the selected packages count, so unused defaults and overrides of unselected apps are ignored.
+ */
+internal fun selectedAppBackupTypes(
+    selectAllApps: Boolean,
+    selectedPackageNames: List<String>,
+    excludedPackageNames: List<String>,
+    backupTypes: BackupTypeSelection,
+    appBackupTypes: Map<String, BackupTypeSelection>
+): List<BackupTypeSelection> = if (selectAllApps) {
+    listOf(backupTypes) + appBackupTypes.filterKeys { it !in excludedPackageNames }.values
+} else {
+    selectedPackageNames.map { appBackupTypes[it] ?: backupTypes }
+}
