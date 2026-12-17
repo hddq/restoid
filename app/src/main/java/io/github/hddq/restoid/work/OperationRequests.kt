@@ -264,19 +264,19 @@ fun RunTasksConfig.toWorkRequest(
 }
 
 /**
- * Backup types that the selected apps actually use: with "all apps" every app without an override uses the defaults,
- * otherwise only the selected packages count, so unused defaults and overrides of unselected apps are ignored.
+ * Backup types of the apps a backup actually targets: with "all apps" the installed apps that are not excluded,
+ * otherwise the selected packages, so unused defaults and overrides of untargeted or uninstalled apps are ignored.
  */
 internal fun selectedAppBackupTypes(
     selectAllApps: Boolean,
     selectedPackageNames: List<String>,
     excludedPackageNames: List<String>,
+    installedPackageNames: List<String>,
     backupTypes: BackupTypeSelection,
     appBackupTypes: Map<String, BackupTypeSelection>
-): List<BackupTypeSelection> = if (selectAllApps) {
-    listOf(backupTypes) + appBackupTypes.filterKeys { it !in excludedPackageNames }.values
-} else {
-    selectedPackageNames.map { appBackupTypes[it] ?: backupTypes }
+): List<BackupTypeSelection> {
+    val targets = if (selectAllApps) installedPackageNames - excludedPackageNames.toSet() else selectedPackageNames
+    return targets.map { appBackupTypes[it] ?: backupTypes }
 }
 
 private fun BackupTypeSelection.typeLabels(): Set<Int> = typeLabels(

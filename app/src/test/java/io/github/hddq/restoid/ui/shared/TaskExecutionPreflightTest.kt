@@ -67,6 +67,7 @@ class TaskExecutionPreflightTest {
                 supportsHealthConnectSdk = true,
                 supportsHealthConnectEnv = true
             ),
+            installedPackageNames = listOf("com.example.app"),
             stringFor = ::stringFor
         )
 
@@ -97,6 +98,7 @@ class TaskExecutionPreflightTest {
                 hasReadCallLog = false,
                 hasReadCalendar = false
             ),
+            installedPackageNames = listOf("com.example.app"),
             stringFor = ::stringFor
         )
 
@@ -150,6 +152,7 @@ class TaskExecutionPreflightTest {
                 supportsHealthConnectSdk = true,
                 supportsHealthConnectEnv = true
             ),
+            installedPackageNames = listOf("com.example.app"),
             stringFor = ::stringFor
         )
 
@@ -195,6 +198,7 @@ class TaskExecutionPreflightTest {
                 supportsHealthConnectSdk = false,
                 supportsHealthConnectEnv = false
             ),
+            installedPackageNames = listOf("com.example.app"),
             stringFor = ::stringFor
         )
 
@@ -231,6 +235,7 @@ class TaskExecutionPreflightTest {
                 hasReadCallLog = false,
                 hasReadCalendar = false
             ),
+            installedPackageNames = listOf("com.example.app"),
             stringFor = ::stringFor
         )
 
@@ -258,6 +263,7 @@ class TaskExecutionPreflightTest {
                 appBackupTypes = mapOf("a" to apkOnly)
             ),
             permissions = permissions,
+            installedPackageNames = listOf("com.example.app"),
             stringFor = ::stringFor
         )
         assertTrue(apkOverride.blockedItems.isEmpty())
@@ -269,10 +275,23 @@ class TaskExecutionPreflightTest {
                 appBackupTypes = mapOf("a" to dataOnly), checkRepo = true
             ),
             permissions = permissions,
+            installedPackageNames = listOf("com.example.app"),
             stringFor = ::stringFor
         )
         assertFalse(dataOverride.filteredConfig.backupEnabled)
         assertTrue(dataOverride.hasRunnableTasks)
+
+        val dormantOverride = inspectTaskExecutionPermissions(
+            config = RunTasksConfig(
+                backupEnabled = true, selectAllApps = true, backupTypes = apkOnly,
+                appBackupTypes = mapOf("uninstalled" to dataOnly)
+            ),
+            permissions = permissions,
+            installedPackageNames = listOf("a"),
+            stringFor = ::stringFor
+        )
+        assertTrue(dormantOverride.blockedItems.isEmpty())
+        assertTrue(dormantOverride.filteredConfig.backupEnabled)
     }
 
     @Test
@@ -283,6 +302,7 @@ class TaskExecutionPreflightTest {
                 hasRoot = false, hasShizuku = true, hasAllFilesAccess = true,
                 hasReadContacts = false, hasReadCallLog = false, hasReadCalendar = false
             ),
+            installedPackageNames = listOf("com.example.app"),
             stringFor = ::stringFor
         )
         assertEquals(

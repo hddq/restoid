@@ -239,13 +239,18 @@ data class TaskExecutionPreflight(
 fun inspectTaskExecutionPermissions(
     config: RunTasksConfig,
     permissions: TaskPermissionSnapshot,
+    installedPackageNames: List<String>,
     stringFor: (Int) -> String
 ): TaskExecutionPreflight {
     val hasPrivilegedAccess = permissions.hasRoot || permissions.hasShizuku
     val blocked = mutableListOf<SkippedTaskItem>()
 
     val appTypes = if (config.backupEnabled) {
-        with(config) { selectedAppBackupTypes(selectAllApps, selectedPackageNames, excludedPackageNames, backupTypes, appBackupTypes) }
+        with(config) {
+            selectedAppBackupTypes(
+                selectAllApps, selectedPackageNames, excludedPackageNames, installedPackageNames, backupTypes, appBackupTypes
+            )
+        }
     } else {
         emptyList()
     }
@@ -1583,6 +1588,7 @@ class TaskConfigEditorController(
                 supportsHealthConnectEnv = io.github.hddq.restoid.data.HealthConnectBackupRepository.isSupportedEnvironment(),
                 supportsAndroidSettingsSdk = io.github.hddq.restoid.data.AndroidSettingsBackupRepository.isSupportedSdk()
             ),
+            installedPackageNames = if (config.selectAllApps) appInfoRepository.getInstalledUserPackageNames() else emptyList(),
             stringFor = application::getString
         )
     }

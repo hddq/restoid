@@ -88,17 +88,16 @@ class BackupOperationRunner(
         if (Shell.getShell().isRoot) return runEffective(request, onProgress, shouldStop, stageContext, bridge = null)
         val hasShizuku = privilegedBridgeClient.isAvailable()
         val hasObbAccess = DeviceUtils.hasObbAccess()
-        val skipped = with(request) {
-            skippedBackupTypes(
-                selectedAppBackupTypes(selectAllApps, selectedPackageNames, excludedPackageNames, backupTypes, appBackupTypes),
-                hasShizuku,
-                hasObbAccess
+        val appTypes = with(request) {
+            selectedAppBackupTypes(
+                selectAllApps, selectedPackageNames, excludedPackageNames,
+                if (selectAllApps) appInfoRepository.getInstalledUserPackageNames() else emptyList(),
+                backupTypes, appBackupTypes
             )
         }
+        val skipped = skippedBackupTypes(appTypes, hasShizuku, hasObbAccess)
         if (skipped.isNotEmpty()) return missingAccessResult(context, skipped)
-        val needsShizuku = with(request) {
-            selectedAppBackupTypes(selectAllApps, selectedPackageNames, excludedPackageNames, backupTypes, appBackupTypes)
-        }.any { it.specialAccess || it.accessibility }
+        val needsShizuku = appTypes.any { it.specialAccess || it.accessibility }
         return if (needsShizuku) {
             withShizukuBridge(context, privilegedBridgeClient) { bridge ->
                 runEffective(request, onProgress, shouldStop, stageContext, bridge)
