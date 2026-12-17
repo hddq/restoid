@@ -92,11 +92,22 @@ class E2eCommandReceiver : BroadcastReceiver() {
                     val expectedSteps = intent.getLongExtra(EXTRA_HC_STEPS, -1L)
                     val startEpochMs = intent.getLongExtra(EXTRA_HC_START_MS, -1L)
                     val endEpochMs = intent.getLongExtra(EXTRA_HC_END_MS, -1L)
+                    val expectAbsent = intent.getBooleanExtra(EXTRA_HC_EXPECT_ABSENT, false)
                     require(expectedSteps > 0 && startEpochMs > 0 && endEpochMs > startEpochMs) {
                         "Invalid Health Connect verify args"
                     }
                     val actualCounts = readHealthConnectSteps(context, startEpochMs - 60_000L, endEpochMs + 60_000L)
-                    if (expectedSteps in actualCounts) {
+                    if (expectAbsent) {
+                        if (expectedSteps !in actualCounts) {
+                            setResult(Activity.RESULT_OK, "HC_ABSENT:$actualCounts", null)
+                        } else {
+                            setResult(
+                                Activity.RESULT_CANCELED,
+                                "Expected steps=$expectedSteps to be absent, but found in Health Connect records: $actualCounts",
+                                null
+                            )
+                        }
+                    } else if (expectedSteps in actualCounts) {
                         setResult(Activity.RESULT_OK, "HC_OK:$actualCounts", null)
                     } else {
                         setResult(
@@ -467,6 +478,7 @@ class E2eCommandReceiver : BroadcastReceiver() {
         const val EXTRA_HC_STEPS = "hc_steps"
         const val EXTRA_HC_START_MS = "hc_start_ms"
         const val EXTRA_HC_END_MS = "hc_end_ms"
+        const val EXTRA_HC_EXPECT_ABSENT = "hc_expect_absent"
 
         private const val CE_PAYLOAD_REL = "nested/payload.bin"
         private const val CE_SECRET_REL = "secret.key"

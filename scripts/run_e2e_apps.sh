@@ -8,6 +8,7 @@ FIXTURE_APK="${FIXTURE_APK:-$ROOT_DIR/e2e-fixture/build/outputs/apk/debug/e2e-fi
 E2E_SU_BIN="${E2E_SU_BIN:-}"
 E2E_ARTIFACT_DIR="${E2E_ARTIFACT_DIR:-}"
 AVD_NAME="${AVD_NAME:-}"
+E2E_EMU_PORT="${E2E_EMU_PORT:-5580}"
 ALLOW_DEVICE_DATA_MUTATION="${ALLOW_DEVICE_DATA_MUTATION:-0}"
 SKIP_REBOOT="${SKIP_REBOOT:-0}"
 EXPECTED_INSTALLER="${EXPECTED_INSTALLER:-com.android.shell}"
@@ -71,6 +72,12 @@ if [[ -z "$AVD_NAME" && "$ALLOW_DEVICE_DATA_MUTATION" != "1" ]]; then
   exit 1
 fi
 
+if [[ -n "$AVD_NAME" ]]; then
+  # Always bind ADB to the dedicated emulator port we launch so an existing ANDROID_SERIAL
+  # or attached physical device can never be targeted or mutated.
+  export ANDROID_SERIAL="emulator-${E2E_EMU_PORT}"
+fi
+
 wait_for_boot() {
   echo "==> Waiting for Android boot..."
   local deadline=$((SECONDS + 240))
@@ -102,10 +109,15 @@ wait_for_boot() {
 
 start_emulator() {
   local extra_flags=("$@")
+  if adb -s "$ANDROID_SERIAL" get-state >/dev/null 2>&1; then
+    echo "Error: target serial '$ANDROID_SERIAL' is already online; set E2E_EMU_PORT to a free even port." >&2
+    exit 1
+  fi
   EMU_LOG_FILE="$WORKDIR/emulator-${SECONDS}.log"
-  echo "==> Starting AVD '$AVD_NAME' (${extra_flags[*]:-normal})..."
+  echo "==> Starting AVD '$AVD_NAME' on $ANDROID_SERIAL (${extra_flags[*]:-normal})..."
   "$ANDROID_HOME/emulator/emulator" \
     -avd "$AVD_NAME" \
+    -port "$E2E_EMU_PORT" \
     "${extra_flags[@]}" \
     -no-window -no-audio -no-boot-anim \
     -gpu swiftshader_indirect \

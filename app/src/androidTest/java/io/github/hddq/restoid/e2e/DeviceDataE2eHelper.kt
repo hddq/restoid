@@ -166,6 +166,7 @@ internal object DeviceDataE2eHelper {
     private const val EXTRA_HC_STEPS = "hc_steps"
     private const val EXTRA_HC_START_MS = "hc_start_ms"
     private const val EXTRA_HC_END_MS = "hc_end_ms"
+    private const val EXTRA_HC_EXPECT_ABSENT = "hc_expect_absent"
 
     fun seedAll(context: Context, audit: E2eAuditLog): DeviceDataSeedManifest {
         val random = SecureRandom()
@@ -924,14 +925,15 @@ internal object DeviceDataE2eHelper {
             listOf(
                 "--el", EXTRA_HC_STEPS, manifest.hcSteps.toString(),
                 "--el", EXTRA_HC_START_MS, manifest.hcStartMs.toString(),
-                "--el", EXTRA_HC_END_MS, manifest.hcEndMs.toString()
+                "--el", EXTRA_HC_END_MS, manifest.hcEndMs.toString(),
+                "--ez", EXTRA_HC_EXPECT_ABSENT, "true"
             )
         )
+        assertHcBroadcastOk(res, "ACTION_VERIFY_HC(expect_absent)")
         val out = (res.out + res.err).joinToString("\n")
-        assertTrue("ACTION_VERIFY_HC broadcast failed while verifying clear: $out", res.isSuccess)
-        assertFalse(
-            "Health Connect StepsRecord=${manifest.hcSteps} still present after ACTION_CLEAR_HC: $out",
-            out.contains("result=${Activity.RESULT_OK}")
+        assertTrue(
+            "Expected explicit HC_ABSENT confirmation after clear, got: $out",
+            out.contains("HC_ABSENT:")
         )
     }
 
