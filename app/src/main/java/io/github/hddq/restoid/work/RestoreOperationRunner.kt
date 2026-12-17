@@ -74,16 +74,15 @@ class RestoreOperationRunner(
         if (Shell.getShell().isRoot) return runEffective(request, onProgress, shouldStop, bridge = null)
         val hasShizuku = privilegedBridgeClient.isAvailable()
         val hasObbAccess = DeviceUtils.hasObbAccess()
-        val effectiveRequest = request.copy(
-            restoreTypes = request.restoreTypes.withoutRoot(hasShizuku, hasObbAccess),
-            appRestoreTypes = request.appRestoreTypes.mapValues { it.value.withoutRoot(hasShizuku, hasObbAccess) }
-        )
-        val needsShizuku = effectiveRequest.selectedApps.map { effectiveRequest.appRestoreTypes[it.packageName] ?: effectiveRequest.restoreTypes }
+        val selectedTypes = request.selectedApps.map { request.appRestoreTypes[it.packageName] ?: request.restoreTypes }
+        val skipped = skippedRestoreTypes(selectedTypes, hasShizuku, hasObbAccess)
+        if (skipped.isNotEmpty()) return missingAccessResult(context, skipped)
+        val needsShizuku = selectedTypes
             .any { it.apk || it.permissions || it.specialAccess || it.accessibility }
         return if (needsShizuku) {
-            withShizukuBridge(context, privilegedBridgeClient) { bridge -> runEffective(effectiveRequest, onProgress, shouldStop, bridge) }
+            withShizukuBridge(context, privilegedBridgeClient) { bridge -> runEffective(request, onProgress, shouldStop, bridge) }
         } else {
-            runEffective(effectiveRequest, onProgress, shouldStop, bridge = null)
+            runEffective(request, onProgress, shouldStop, bridge = null)
         }
     }
 
@@ -445,13 +444,6 @@ class RestoreOperationRunner(
 
                     val appRestoreTypes = effectiveRestoreTypes[packageName] ?: request.restoreTypes
                     val appMeta = metadata?.apps?.get(packageName)
-
-                    // Without root, an app can lose every type, e.g. when Shizuku was revoked after the restore was queued.
-                    if (!appRestoreTypes.anyEnabled()) {
-                        failures++
-                        failureDetails.add(context.getString(R.string.restore_failure_access_required, appName))
-                        continue
-                    }
 
                     if (appRestoreTypes.apk) {
                         throwIfCancelled()

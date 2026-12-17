@@ -194,6 +194,7 @@
     </plurals>
     <string name="device_data_wifi_networks_count_size">%1$s - Size: %2$s</string>
     <string name="error_privileged_access_required">Root or Shizuku access is required.</string>
+    <string name="error_app_types_access_missing">Missing access for: %1$s</string>
     <string name="summary_privileged_access_required">Root or Shizuku access required</string>
     <string name="dialog_missing_permissions_title">Missing permissions</string>
     <string name="dialog_missing_permissions_skip_message">Some selected items cannot run because required permissions or access are missing:</string>
@@ -767,7 +768,6 @@
     <string name="backup_error_command_failed_with_code">Restic command failed with exit code %1$d.</string>
     <string name="backup_warning_metadata_not_saved">Warning: Could not save backup metadata file locally.</string>
     <string name="backup_warning_android_settings_partial">Warning: Some Android settings namespaces could not be read (%1$s).</string>
-    <string name="backup_warning_type_skipped">Warning: %1$s was skipped (%2$s).</string>
     <plurals name="backup_summary_success_items">
         <item quantity="one">Backed up %1$d item.</item>
         <item quantity="other">Backed up %1$d items.</item>
@@ -820,7 +820,6 @@
     <string name="restore_failure_create_install_session">%1$s: Failed to create install session.</string>
     <string name="restore_failure_no_apk_files">%1$s: No APK files found in restored data.</string>
     <string name="restore_failure_data_restore">%1$s: Data restore failed or incomplete.</string>
-    <string name="restore_failure_access_required">%1$s: Root or Shizuku access is required.</string>
     <string name="restore_failure_permissions_app_not_installed">%1$s: Failed to restore permissions because the app is not installed.</string>
     <string name="restore_failure_permissions_partial">%1$s: Failed to restore some permissions: %2$s</string>
     <string name="restore_failure_special_access_app_not_installed">%1$s: Failed to restore special access because the app is not installed.</string>
