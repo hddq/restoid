@@ -1108,7 +1108,7 @@ class RestoreOperationRunner(
                     null
                 }
                 val clearResult = Shell.cmd(
-                    "find ${shellQuote(destination)} -mindepth 1 -maxdepth 1 -exec rm -rf '{}' '+'"
+                    buildAppDataClearCommand(destination, isPrivateAppData)
                 ).exec()
                 if (!clearResult.isSuccess) {
                     allSucceeded = false
@@ -1116,7 +1116,7 @@ class RestoreOperationRunner(
                 }
 
                 val copyResult = Shell.cmd(
-                    "find ${shellQuote(source.absolutePath)} -mindepth 1 -maxdepth 1 -exec cp -a '{}' ${shellQuote(destination)} ';'"
+                    buildAppDataCopyCommand(source.absolutePath, destination, isPrivateAppData)
                 ).exec()
                 if (!copyResult.isSuccess) {
                     allSucceeded = false
@@ -1124,7 +1124,7 @@ class RestoreOperationRunner(
                 }
 
                 if (isPrivateAppData) {
-                    val chownResult = Shell.cmd("chown -R $owner ${shellQuote(destination)}").exec()
+                    val chownResult = Shell.cmd(buildPrivateAppDataChownCommand(destination, owner)).exec()
                     if (!chownResult.isSuccess) {
                         allSucceeded = false
                     }
@@ -1148,8 +1148,8 @@ class RestoreOperationRunner(
                     Shell.cmd("stat -c '%C' ${shellQuote(destination)}").exec()
                         .out.firstOrNull()?.trim()?.split(':')?.getOrNull(2) == "fuse"
                 if (!isFuseExternal) {
-                    val relabelCommand = if (isPrivateAppData && destinationContext != null) {
-                        "chcon -h -R ${shellQuote(destinationContext)} ${shellQuote(destination)}"
+                    val relabelCommand = if (isPrivateAppData) {
+                        buildPrivateAppDataRelabelCommand(destination, destinationContext)
                     } else {
                         "restorecon -RF ${shellQuote(destination)}"
                     }
@@ -1366,6 +1366,47 @@ internal fun createInstallSession(
         }
     }
     return null
+}
+
+private const val PRIVATE_CACHE_EXCLUDE_CLAUSE = " ! -name 'cache' ! -name 'code_cache'"
+
+internal fun buildAppDataClearCommand(
+    destination: String,
+    isPrivateAppData: Boolean
+): String {
+    val excludeClause = if (isPrivateAppData) PRIVATE_CACHE_EXCLUDE_CLAUSE else ""
+    return "find ${shellQuote(destination)} -mindepth 1 -maxdepth 1$excludeClause -exec rm -rf '{}' '+'"
+}
+
+internal fun buildAppDataCopyCommand(
+    sourcePath: String,
+    destination: String,
+    isPrivateAppData: Boolean
+): String {
+    val excludeClause = if (isPrivateAppData) PRIVATE_CACHE_EXCLUDE_CLAUSE else ""
+    return "find ${shellQuote(sourcePath)} -mindepth 1 -maxdepth 1$excludeClause -exec cp -a '{}' ${shellQuote(destination)} ';'"
+}
+
+internal fun buildPrivateAppDataChownCommand(
+    destination: String,
+    owner: String
+): String {
+    val quotedDest = shellQuote(destination)
+    val quotedOwner = shellQuote(owner)
+    return "chown $quotedOwner $quotedDest && find $quotedDest -mindepth 1 -maxdepth 1$PRIVATE_CACHE_EXCLUDE_CLAUSE -exec chown -hR $quotedOwner '{}' '+'"
+}
+
+internal fun buildPrivateAppDataRelabelCommand(
+    destination: String,
+    destinationContext: String?
+): String {
+    val quotedDest = shellQuote(destination)
+    return if (destinationContext != null) {
+        val quotedContext = shellQuote(destinationContext)
+        "chcon -h $quotedContext $quotedDest && find $quotedDest -mindepth 1 -maxdepth 1$PRIVATE_CACHE_EXCLUDE_CLAUSE -exec chcon -h -R $quotedContext '{}' '+'"
+    } else {
+        "restorecon -F $quotedDest && find $quotedDest -mindepth 1 -maxdepth 1$PRIVATE_CACHE_EXCLUDE_CLAUSE -exec restorecon -RF '{}' '+'"
+    }
 }
 
 internal fun resolveCustomDirectoryRestoreTarget(
