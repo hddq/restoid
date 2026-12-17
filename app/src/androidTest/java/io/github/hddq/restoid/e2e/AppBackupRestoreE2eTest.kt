@@ -8,6 +8,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import com.topjohnwu.superuser.Shell
 import io.github.hddq.restoid.RestoidApplication
 import io.github.hddq.restoid.data.AddRepositoryState
+import io.github.hddq.restoid.data.HealthConnectBackupBridgeImpl
 import io.github.hddq.restoid.data.RepositoryBackendType
 import io.github.hddq.restoid.data.SpecialPermissionsParser
 import io.github.hddq.restoid.util.shellQuote
@@ -120,6 +121,7 @@ class AppBackupRestoreE2eTest {
             assertTrue("restic ls -l failed: ${lsResult.err}", lsResult.isSuccess)
             val lsLines = lsResult.out
             audit.log("RESTIC_LS", "Snapshot $firstSnapshotId contains ${lsLines.size} entries")
+            lsLines.forEach { audit.log("RESTIC_LS_ENTRY", it) }
 
             val apksDirLine = lsLines.firstOrNull { it.trimEnd().endsWith(" /apks") }
             assertNotNull("Expected /apks directory in snapshot tree", apksDirLine)
@@ -169,9 +171,10 @@ class AppBackupRestoreE2eTest {
                     lsLines.any { it.trimEnd().endsWith(expectedSuffix) }
                 )
             }
+            val hcDbSuffix = "/${DeviceDataType.HEALTH_CONNECT.relativeStagingPath}/${HealthConnectBackupBridgeImpl.EXPORT_DB_FILE_NAME}"
             assertTrue(
-                "Expected Health Connect SQLite DB in snapshot",
-                lsLines.any { it.trimEnd().endsWith("/health_connect/health_connect_export.db") }
+                "Expected Health Connect SQLite DB ($hcDbSuffix) in snapshot",
+                lsLines.any { it.trimEnd().endsWith(hcDbSuffix) }
             )
             assertTrue(
                 "Expected custom storage payload in snapshot",
