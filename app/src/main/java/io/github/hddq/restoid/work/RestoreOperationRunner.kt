@@ -18,6 +18,7 @@ import io.github.hddq.restoid.data.HealthConnectBackupRepository
 import io.github.hddq.restoid.data.MessagesBackupRepository
 import io.github.hddq.restoid.data.MetadataRepository
 import io.github.hddq.restoid.data.OperationLockManager
+import io.github.hddq.restoid.data.PreferencesRepository
 import io.github.hddq.restoid.data.PrivilegedBridgeClient
 import io.github.hddq.restoid.data.RepositoriesRepository
 import io.github.hddq.restoid.data.RepositoryBackendType
@@ -56,6 +57,7 @@ class RestoreOperationRunner(
     private val resticRepository: ResticRepository,
     private val metadataRepository: MetadataRepository,
     private val operationLockManager: OperationLockManager,
+    private val preferencesRepository: PreferencesRepository = PreferencesRepository(context),
     private val contactsBackupRepository: ContactsBackupRepository = ContactsBackupRepository(context),
     private val callLogsBackupRepository: CallLogsBackupRepository = CallLogsBackupRepository(context),
     private val messagesBackupRepository: MessagesBackupRepository = MessagesBackupRepository(context),
@@ -1048,6 +1050,7 @@ class RestoreOperationRunner(
         var allSucceeded = true
 
         val currentUserId = DeviceUtils.currentUserId()
+        val includeNoBackupData = preferencesRepository.loadIncludeNoBackupData()
         val targetDestination = ceDataPath(currentUserId, packageName)
         val ownerResult = Shell.cmd("stat -c '%u:%g' ${shellQuote(targetDestination)}").exec()
         if (!ownerResult.isSuccess || ownerResult.out.isEmpty()) return false
@@ -1108,7 +1111,7 @@ class RestoreOperationRunner(
                     null
                 }
                 val clearResult = Shell.cmd(
-                    buildAppDataClearCommand(destination, isPrivateAppData)
+                    buildAppDataClearCommand(destination, isPrivateAppData, includeNoBackupData)
                 ).exec()
                 if (!clearResult.isSuccess) {
                     allSucceeded = false
@@ -1116,7 +1119,7 @@ class RestoreOperationRunner(
                 }
 
                 val copyResult = Shell.cmd(
-                    buildAppDataCopyCommand(source.absolutePath, destination, isPrivateAppData)
+                    buildAppDataCopyCommand(source.absolutePath, destination, isPrivateAppData, includeNoBackupData)
                 ).exec()
                 if (!copyResult.isSuccess) {
                     allSucceeded = false
@@ -1372,19 +1375,40 @@ private const val PRIVATE_PRESERVED_ENTRIES_EXCLUDE_CLAUSE = " ! -name 'cache' !
 
 internal fun buildAppDataClearCommand(
     destination: String,
-    isPrivateAppData: Boolean
+    isPrivateAppData: Boolean,
+    includeNoBackupData: Boolean = false
 ): String {
-    val excludeClause = if (isPrivateAppData) PRIVATE_PRESERVED_ENTRIES_EXCLUDE_CLAUSE else ""
+    val excludeClause = if (isPrivateAppData) {
+        PRIVATE_PRESERVED_ENTRIES_EXCLUDE_CLAUSE + if (!includeNoBackupData) " ! -name 'no_backup'" else ""
+    } else {
+        ""
+    }
     return "find ${shellQuote(destination)} -mindepth 1 -maxdepth 1$excludeClause -exec rm -rf '{}' '+'"
 }
 
 internal fun buildAppDataCopyCommand(
     sourcePath: String,
     destination: String,
-    isPrivateAppData: Boolean
+    isPrivateAppData: Boolean,
+    includeNoBackupData: Boolean = false
 ): String {
-    val excludeClause = if (isPrivateAppData) PRIVATE_PRESERVED_ENTRIES_EXCLUDE_CLAUSE else ""
-    return "find ${shellQuote(sourcePath)} -mindepth 1 -maxdepth 1$excludeClause -exec cp -a '{}' ${shellQuote(destination)} ';'"
+    if (!isPrivateAppData) {
+        return "find ${shellQuote(sourcePath)} -mindepth 1 -maxdepth 1 -exec cp -a '{}' ${shellQuote(destination)} ';'"
+    }
+    val trimmedSource = sourcePath.trimEnd('/')
+    val sharedPrefsDir = shellQuote("$trimmedSource/shared_prefs")
+    val gmsAppIdPath = shellQuote("$trimmedSource/shared_prefs/com.google.android.gms.appid.xml")
+    val gmsAppIdBackupPath = shellQuote("$trimmedSource/shared_prefs/com.google.android.gms.appid.xml.bak")
+    val excludeClause = PRIVATE_PRESERVED_ENTRIES_EXCLUDE_CLAUSE +
+        if (!includeNoBackupData) " ! -name 'no_backup'" else ""
+    val removeStagedGmsAppId =
+        "if [ ! -L $sharedPrefsDir ] && [ -d $sharedPrefsDir ]; then " +
+            "for f in $gmsAppIdPath $gmsAppIdBackupPath; do " +
+            "if [ -f \"\$f\" ] || [ -L \"\$f\" ]; then rm -f \"\$f\"; fi; " +
+            "done; " +
+        "fi"
+    return "$removeStagedGmsAppId; " +
+        "find ${shellQuote(sourcePath)} -mindepth 1 -maxdepth 1$excludeClause -exec cp -a '{}' ${shellQuote(destination)} ';'"
 }
 
 internal fun buildPrivateAppDataChownCommand(

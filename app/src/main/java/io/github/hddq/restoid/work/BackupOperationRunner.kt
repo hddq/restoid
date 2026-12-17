@@ -540,6 +540,7 @@ class BackupOperationRunner(
         val excludePatterns = mutableListOf<String>()
         val appMetadataMap = mutableMapOf<String, AppMetadata>()
         val currentUserId = DeviceUtils.currentUserId()
+        val includeNoBackupData = preferencesRepository.loadIncludeNoBackupData()
         val anySpecialAccess = selectedApps.any {
             (appBackupTypes[it.packageName] ?: backupTypes).specialAccess
         }
@@ -585,7 +586,12 @@ class BackupOperationRunner(
             pathsToBackup.addAll(existingAppPaths)
 
             excludePatterns.addAll(
-                buildDefaultAppExcludePatterns(app.packageName, effectiveBackupTypes, currentUserId)
+                buildDefaultAppExcludePatterns(
+                    packageName = app.packageName,
+                    backupTypes = effectiveBackupTypes,
+                    currentUserId = currentUserId,
+                    includeNoBackupData = includeNoBackupData
+                )
             )
             val resolvedAppExclusions = appExcludedPaths[app.packageName].orEmpty().map { excludedPath ->
                 throwIfCancelled()
@@ -940,16 +946,27 @@ internal fun filterActiveAppExclusions(
 internal fun buildDefaultAppExcludePatterns(
     packageName: String,
     backupTypes: BackupTypeSelection,
-    currentUserId: Int
+    currentUserId: Int,
+    includeNoBackupData: Boolean = false
 ): List<String> = buildList {
     if (backupTypes.data) {
         add("/data/user/$currentUserId/$packageName/cache")
         add("/data/user/$currentUserId/$packageName/code_cache")
         add("/data/user/$currentUserId/$packageName/lib")
+        add("/data/user/$currentUserId/$packageName/shared_prefs/com.google.android.gms.appid.xml")
+        add("/data/user/$currentUserId/$packageName/shared_prefs/com.google.android.gms.appid.xml.bak")
+        if (!includeNoBackupData) {
+            add("/data/user/$currentUserId/$packageName/no_backup")
+        }
     }
     if (backupTypes.deviceProtectedData) {
         add("/data/user_de/$currentUserId/$packageName/cache")
         add("/data/user_de/$currentUserId/$packageName/code_cache")
+        add("/data/user_de/$currentUserId/$packageName/shared_prefs/com.google.android.gms.appid.xml")
+        add("/data/user_de/$currentUserId/$packageName/shared_prefs/com.google.android.gms.appid.xml.bak")
+        if (!includeNoBackupData) {
+            add("/data/user_de/$currentUserId/$packageName/no_backup")
+        }
     }
     if (backupTypes.externalData) {
         add("/storage/emulated/$currentUserId/Android/data/$packageName/cache")

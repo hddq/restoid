@@ -69,7 +69,8 @@ fun SettingsToggleRow(
     enabled: Boolean,
     shapes: ListItemShapes,
     onCheckedChange: (Boolean) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    supportingText: String? = null
 ) {
     SegmentedListItem(
         onClick = { onCheckedChange(!enabled) },
@@ -84,6 +85,7 @@ fun SettingsToggleRow(
                 tint = if (enabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
             )
         },
+        supportingContent = supportingText?.let { { Text(text = it) } },
         trailingContent = {
             Switch(
                 checked = enabled,

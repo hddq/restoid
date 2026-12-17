@@ -688,6 +688,8 @@
     <string name="battery_optimization_description">Allow unrestricted background battery use to improve reliability of long operations.</string>
     <string name="require_app_unlock_on_start">Require app unlock on start</string>
     <string name="allow_external_intents">Allow triggering presets via intents</string>
+    <string name="include_no_backup_data">Include no_backup app data</string>
+    <string name="include_no_backup_data_description">Back up and restore device-local no_backup directories</string>
     <string name="intent_error_missing_preset">Missing preset_name or preset_id extra.</string>
     <string name="intent_error_repository_not_found">Repository \"%1$s\" not found.</string>
     <string name="intent_error_preset_not_found">Preset \"%1$s\" not found.</string>

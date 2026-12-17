@@ -21,7 +21,10 @@ class AppLibExclusionTest {
             listOf(
                 "/data/user/10/com.example.app/cache",
                 "/data/user/10/com.example.app/code_cache",
-                "/data/user/10/com.example.app/lib"
+                "/data/user/10/com.example.app/lib",
+                "/data/user/10/com.example.app/shared_prefs/com.google.android.gms.appid.xml",
+                "/data/user/10/com.example.app/shared_prefs/com.google.android.gms.appid.xml.bak",
+                "/data/user/10/com.example.app/no_backup"
             ),
             patterns
         )
@@ -45,7 +48,7 @@ class AppLibExclusionTest {
     fun buildAppDataClearCommand_privateAppData_skipsLib() {
         val cmd = buildAppDataClearCommand("/data/user/0/com.example.app", isPrivateAppData = true)
         assertEquals(
-            "find '/data/user/0/com.example.app' -mindepth 1 -maxdepth 1 ! -name 'cache' ! -name 'code_cache' ! -name 'lib' -exec rm -rf '{}' '+'",
+            "find '/data/user/0/com.example.app' -mindepth 1 -maxdepth 1 ! -name 'cache' ! -name 'code_cache' ! -name 'lib' ! -name 'no_backup' -exec rm -rf '{}' '+'",
             cmd
         )
     }
@@ -66,9 +69,10 @@ class AppLibExclusionTest {
             destination = "/data/user/0/com.example.app",
             isPrivateAppData = true
         )
-        assertEquals(
-            "find '/tmp/restore/data/user/0/com.example.app' -mindepth 1 -maxdepth 1 ! -name 'cache' ! -name 'code_cache' ! -name 'lib' -exec cp -a '{}' '/data/user/0/com.example.app' ';'",
-            cmd
+        assertTrue(
+            cmd.endsWith(
+                "find '/tmp/restore/data/user/0/com.example.app' -mindepth 1 -maxdepth 1 ! -name 'cache' ! -name 'code_cache' ! -name 'lib' ! -name 'no_backup' -exec cp -a '{}' '/data/user/0/com.example.app' ';'"
+            )
         )
     }
 
