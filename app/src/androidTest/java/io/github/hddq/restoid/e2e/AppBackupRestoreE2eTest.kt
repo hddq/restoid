@@ -111,7 +111,21 @@ class AppBackupRestoreE2eTest {
                     "Requesting root-only backup types without root must fail instead of silently skipping",
                     rejectedBackup.success
                 )
-                audit.log("NEGATIVE_CHECK", "Root-only backup rejected cleanly without root: ${rejectedBackup.progress.error}")
+                val rejectedError = rejectedBackup.progress.error.orEmpty()
+                val expectedMissingLabels = listOf(
+                    app.getString(io.github.hddq.restoid.R.string.backup_type_data),
+                    app.getString(io.github.hddq.restoid.R.string.backup_type_device_protected_data),
+                    app.getString(io.github.hddq.restoid.R.string.backup_type_external_data),
+                    app.getString(io.github.hddq.restoid.R.string.backup_type_media_data),
+                    app.getString(io.github.hddq.restoid.R.string.backup_type_ssaid)
+                )
+                expectedMissingLabels.forEach { label ->
+                    assertTrue(
+                        "Expected rejection error to mention missing root-only item '$label', got: $rejectedError",
+                        rejectedError.contains(label)
+                    )
+                }
+                audit.log("NEGATIVE_CHECK", "Root-only backup rejected cleanly without root: $rejectedError")
             }
 
             val backupRequest = BackupWorkRequest(
@@ -616,9 +630,16 @@ class AppBackupRestoreE2eTest {
             environment()["RESTIC_CACHE_DIR"] = cacheDir
         }
         val proc = pb.start()
+        var stderr = ""
+        val stderrThread = Thread {
+            stderr = proc.errorStream.bufferedReader().readText()
+        }.apply {
+            isDaemon = true
+            start()
+        }
         val stdout = proc.inputStream.bufferedReader().readLines()
-        val stderr = proc.errorStream.bufferedReader().readText()
         val code = proc.waitFor()
+        stderrThread.join()
         assertEquals("restic ls -l failed (code=$code): $stderr", 0, code)
         return stdout
     }

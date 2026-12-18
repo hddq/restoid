@@ -16,6 +16,7 @@ import android.provider.Telephony
 import com.topjohnwu.superuser.Shell
 import io.github.hddq.restoid.data.DefaultPrivilegedBridgeClient
 import io.github.hddq.restoid.data.HealthConnectBackupBridgeImpl
+import io.github.hddq.restoid.data.HealthConnectBackupRepository
 import io.github.hddq.restoid.util.shellQuote
 import kotlinx.coroutines.runBlocking
 import org.json.JSONObject
@@ -334,7 +335,13 @@ internal object DeviceDataE2eHelper {
         includeAdbCustomDir: Boolean = true
     ) {
         corruptOrClearAll(context, manifest, audit, includeAdbCustomDir)
-        File(CUSTOM_STORAGE_DIR).deleteRecursively()
+        val customStorageDir = File(CUSTOM_STORAGE_DIR)
+        if (customStorageDir.exists()) {
+            assertTrue(
+                "Failed to remove $CUSTOM_STORAGE_DIR for clean stage 2",
+                customStorageDir.deleteRecursively()
+            )
+        }
         if (includeAdbCustomDir) {
             val rmRes = Shell.cmd("rm -rf ${shellQuote(CUSTOM_ADB_DIR)}").exec()
             assertTrue("Failed to remove $CUSTOM_ADB_DIR for clean stage 2: ${rmRes.err}", rmRes.isSuccess)
@@ -393,12 +400,19 @@ internal object DeviceDataE2eHelper {
                 preHcRecords
             )
         } else {
-            val dumpRes = execPrivileged(context, "dumpsys healthconnect")
-            assertTrue("dumpsys healthconnect failed: ${dumpRes.err}", dumpRes.isSuccess)
-            assertFalse(
-                "Health Connect must not already reference $FIXTURE_PKG on clean VM before restore",
-                dumpRes.out.any { it.contains(FIXTURE_PKG) }
-            )
+            val precheckDir = File(context.cacheDir, "hc-precheck-${System.nanoTime()}")
+            try {
+                val exported = runBlocking {
+                    HealthConnectBackupRepository(context).exportHealthConnect(precheckDir)
+                }
+                assertEquals(
+                    "Health Connect DB on clean VM must have 0 records before restore (Shizuku export)",
+                    0,
+                    exported.recordCount
+                )
+            } finally {
+                precheckDir.deleteRecursively()
+            }
         }
         assertFalse(
             "Custom storage dir must NOT exist on clean VM before restore",
@@ -1041,7 +1055,13 @@ internal object DeviceDataE2eHelper {
     // ── Custom Directories (/storage/emulated/0/... & /data/adb/...) ──────────
 
     private fun seedCustomDirectories(random: SecureRandom, includeAdbCustomDir: Boolean): Pair<String, String> {
-        File(CUSTOM_STORAGE_DIR).deleteRecursively()
+        val customStorageDir = File(CUSTOM_STORAGE_DIR)
+        if (customStorageDir.exists()) {
+            assertTrue(
+                "Failed to clean existing $CUSTOM_STORAGE_DIR before seeding",
+                customStorageDir.deleteRecursively()
+            )
+        }
         if (includeAdbCustomDir) {
             Shell.cmd("rm -rf ${shellQuote(CUSTOM_ADB_DIR)}").exec()
         }

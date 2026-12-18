@@ -13,7 +13,7 @@ AVD_NAME="${AVD_NAME:-}"
 E2E_EMU_PORT="${E2E_EMU_PORT:-5580}"
 ALLOW_DEVICE_DATA_MUTATION="${ALLOW_DEVICE_DATA_MUTATION:-0}"
 SKIP_REBOOT="${SKIP_REBOOT:-0}"
-EXPECTED_INSTALLER="${EXPECTED_INSTALLER:-com.android.shell}"
+EXPECTED_INSTALLER="${EXPECTED_INSTALLER:-com.android.settings}"
 
 RESTOID_PKG="io.github.hddq.restoid.debug"
 RESTOID_TEST_PKG="io.github.hddq.restoid.debug.test"
@@ -78,7 +78,7 @@ if [[ "$E2E_MODE" == "shizuku" ]]; then
 fi
 
 if [[ -z "$AVD_NAME" && "$ALLOW_DEVICE_DATA_MUTATION" != "1" ]]; then
-  echo "Error: AVD_NAME is unset. Running this E2E suite without a wiped AVD mutates live device data (Contacts, Call Logs, SMS, Calendar, Settings, Wi-Fi, Health Connect, /data/adb)." >&2
+  echo "Error: AVD_NAME is unset. Running this E2E suite without a wiped AVD mutates live device data (Contacts, Call Logs, SMS, Calendar, Settings, Wi-Fi, Health Connect, /data/adb, and in shizuku mode /data/user_de/0/com.android.shell/shizuku.json)." >&2
   echo "Set AVD_NAME=<avd> (recommended) or pass ALLOW_DEVICE_DATA_MUTATION=1 on a dedicated test device." >&2
   exit 1
 fi

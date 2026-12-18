@@ -223,7 +223,13 @@ class E2eCommandReceiver : BroadcastReceiver() {
 
     private fun corruptAll(context: Context, obbOnly: Boolean = false) {
         if (obbOnly) {
-            context.obbDir?.let { File(it, OBB_PAYLOAD_REL).delete() }
+            val obbDir = requireNotNull(context.obbDir) { "obbDir was null in obbOnly corrupt mode" }
+            val obbFile = File(obbDir, OBB_PAYLOAD_REL)
+            if (obbFile.exists()) {
+                check(obbFile.delete() && !obbFile.exists()) {
+                    "Failed to delete OBB payload: ${obbFile.absolutePath}"
+                }
+            }
             return
         }
         File(context.filesDir, CE_PAYLOAD_REL).writeBytes("corrupted".toByteArray())
