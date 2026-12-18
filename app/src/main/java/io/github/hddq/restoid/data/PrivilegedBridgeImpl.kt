@@ -42,6 +42,10 @@ class PrivilegedBridgeImpl : IPrivilegedBridge.Stub() {
     @Volatile
     private var cachedHasLineage: Boolean? = null
 
+    override fun destroy() {
+        // No-op: RootService lifecycle is managed by libsu.
+    }
+
     override fun cancelCurrentOperation() {
         cancelled.set(true)
         activeProcess.getAndSet(null)?.destroyForcibly()

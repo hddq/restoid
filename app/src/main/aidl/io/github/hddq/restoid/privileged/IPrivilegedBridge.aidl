@@ -1,14 +1,15 @@
 package io.github.hddq.restoid.privileged;
 
 interface IPrivilegedBridge {
-    boolean hasLineageSettings();
-    String exportSettings(String requestJson);
-    String importSettings(String payloadJson);
-    String exportWifiNetworks();
-    String importWifiNetworks(String payloadJson);
-    String setSmsWriteAccess(int userId, String packageName, boolean allowed);
-    void cancelCurrentOperation();
-    String allowRestrictedSettings(int userId, String packageName);
-    String installPackage(in String[] createCommands, in ParcelFileDescriptor[] apks);
-    String runCommand(String command);
+    void destroy() = 16777114;
+    boolean hasLineageSettings() = 1;
+    String exportSettings(String requestJson) = 2;
+    String importSettings(String payloadJson) = 3;
+    String exportWifiNetworks() = 4;
+    String importWifiNetworks(String payloadJson) = 5;
+    String setSmsWriteAccess(int userId, String packageName, boolean allowed) = 6;
+    void cancelCurrentOperation() = 7;
+    String allowRestrictedSettings(int userId, String packageName) = 8;
+    String installPackage(in String[] createCommands, in ParcelFileDescriptor[] apks) = 9;
+    String runCommand(String command) = 10;
 }

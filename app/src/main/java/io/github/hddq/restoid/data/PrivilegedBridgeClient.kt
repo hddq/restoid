@@ -22,10 +22,15 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import rikka.shizuku.Shizuku
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicReference
 import kotlin.coroutines.coroutineContext
+import kotlin.system.exitProcess
 
 class PrivilegedRootService : RootService() {
     override fun onBind(intent: Intent): IBinder = PrivilegedBridgeImpl()
@@ -34,6 +39,10 @@ class PrivilegedRootService : RootService() {
 @Keep
 class PrivilegedShizukuService : IPrivilegedBridge.Stub() {
     private val delegate = PrivilegedBridgeImpl()
+
+    override fun destroy() {
+        exitProcess(0)
+    }
 
     override fun hasLineageSettings(): Boolean = delegate.hasLineageSettings()
     override fun exportSettings(requestJson: String): String = delegate.exportSettings(requestJson)
@@ -144,7 +153,19 @@ class DefaultPrivilegedBridgeClient(
         }
     }
 
-    private suspend fun <T> withShizukuBridge(block: suspend (IPrivilegedBridge) -> T): T {
+    private suspend fun <T> withShizukuBridge(block: suspend (IPrivilegedBridge) -> T): T =
+        shizukuSession.withSession(
+            bind = { onDisconnect -> bindShizukuBridge(onDisconnect) },
+            block = { bridge ->
+                withContext(Dispatchers.IO) {
+                    block(bridge)
+                }
+            }
+        )
+
+    private suspend fun bindShizukuBridge(
+        onDisconnect: () -> Unit
+    ): ShizukuSessionHandle<IPrivilegedBridge> {
         val connected = CompletableDeferred<IPrivilegedBridge>()
         val connection = object : ServiceConnection {
             override fun onServiceConnected(name: ComponentName?, service: IBinder?) {
@@ -159,6 +180,7 @@ class DefaultPrivilegedBridgeClient(
             }
 
             override fun onServiceDisconnected(name: ComponentName?) {
+                onDisconnect()
                 if (!connected.isCompleted) {
                     connected.completeExceptionally(
                         IllegalStateException("PrivilegedShizukuService disconnected before binding")
@@ -183,24 +205,121 @@ class DefaultPrivilegedBridgeClient(
             }
             val bridge = withTimeoutOrNull(BIND_TIMEOUT_MS) { connected.await() }
                 ?: throw IllegalStateException("Timed out binding PrivilegedShizukuService")
-            withContext(Dispatchers.IO) {
-                block(bridge)
-            }
-        } finally {
+            ShizukuSessionHandle(
+                bridge = bridge,
+                isAlive = { bridge.asBinder()?.isBinderAlive == true },
+                unbind = { unbindAndRemoveShizukuService(args, connection) }
+            )
+        } catch (t: Throwable) {
             if (bindRequested) {
-                withContext(Dispatchers.Main + NonCancellable) {
-                    try {
-                        Shizuku.unbindUserService(args, connection, true)
-                    } catch (_: Throwable) {
-                        // Ignore unbind errors on teardown.
-                    }
-                }
+                unbindAndRemoveShizukuService(args, connection)
             }
+            throw t
         }
     }
 
     companion object {
         private const val BIND_TIMEOUT_MS = 15_000L
+        private val shizukuSession = RefCountedShizukuSession<IPrivilegedBridge>()
+    }
+}
+
+internal suspend fun unbindAndRemoveShizukuService(
+    args: Shizuku.UserServiceArgs,
+    connection: ServiceConnection
+) {
+    withContext(Dispatchers.Main + NonCancellable) {
+        try {
+            Shizuku.unbindUserService(args, connection, false)
+        } catch (_: Throwable) {
+            // Ignore local unbind errors on teardown.
+        }
+        try {
+            Shizuku.unbindUserService(args, connection, true)
+        } catch (_: Throwable) {
+            // Ignore remote remove errors on teardown.
+        }
+    }
+}
+
+internal class ShizukuSessionHandle<B>(
+    val bridge: B,
+    val isAlive: () -> Boolean,
+    val unbind: suspend () -> Unit
+)
+
+/**
+ * Process-wide ref-counted Shizuku UserService session.
+ *
+ * The mutex is held only during acquire (bind/reuse) and release (unbind when the last caller
+ * finishes), never while [block] runs. This allows nested re-entrant and concurrent callers to
+ * share the active UserService without deadlocking or prematurely tearing down another caller's
+ * in-flight operation.
+ */
+internal class RefCountedShizukuSession<B> {
+    private class ActiveSession<B>(
+        val handle: ShizukuSessionHandle<B>,
+        var refCount: Int = 0
+    ) {
+        @Volatile
+        var disconnected: Boolean = false
+    }
+
+    private val mutex = Mutex()
+    private var active: ActiveSession<B>? = null
+
+    suspend fun <T> withSession(
+        bind: suspend (onDisconnect: () -> Unit) -> ShizukuSessionHandle<B>,
+        block: suspend (B) -> T
+    ): T {
+        val session = mutex.withLock {
+            val current = active
+            if (current != null && !current.disconnected && current.handle.isAlive()) {
+                current.refCount++
+                current
+            } else {
+                if (current != null) {
+                    active = null
+                }
+                val disconnectedDuringBind = AtomicBoolean(false)
+                val created = AtomicReference<ActiveSession<B>?>(null)
+                val handle = bind {
+                    disconnectedDuringBind.set(true)
+                    created.get()?.disconnected = true
+                }
+                val newSession = ActiveSession(handle, refCount = 1)
+                created.set(newSession)
+                if (disconnectedDuringBind.get()) {
+                    newSession.disconnected = true
+                } else {
+                    active = newSession
+                }
+                newSession
+            }
+        }
+
+        return try {
+            block(session.handle.bridge)
+        } finally {
+            withContext(NonCancellable) {
+                mutex.withLock {
+                    session.refCount--
+                    if (session.refCount == 0) {
+                        val isStillActive = active === session
+                        if (isStillActive) {
+                            active = null
+                        }
+                        if (isStillActive && !session.disconnected) {
+                            try {
+                                session.handle.unbind()
+                            } catch (_: Throwable) {
+                                // Ignore unbind errors on teardown.
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 

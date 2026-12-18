@@ -37,6 +37,10 @@ class HealthConnectBackupBridgeImpl : IHealthConnectBackupBridge.Stub() {
 
     private val cancelled = AtomicBoolean(false)
 
+    override fun destroy() {
+        // No-op: RootService lifecycle is managed by libsu.
+    }
+
     override fun cancelCurrentOperation() {
         cancelled.set(true)
     }

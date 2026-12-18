@@ -18,6 +18,7 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import rikka.shizuku.Shizuku
+import kotlin.system.exitProcess
 
 class HealthConnectRootService : RootService() {
     override fun onBind(intent: Intent): IBinder = HealthConnectBackupBridgeImpl()
@@ -26,6 +27,10 @@ class HealthConnectRootService : RootService() {
 @Keep
 class HealthConnectShizukuService : IHealthConnectBackupBridge.Stub() {
     private val delegate = HealthConnectBackupBridgeImpl()
+
+    override fun destroy() {
+        exitProcess(0)
+    }
 
     override fun isRootProcess(): Boolean = delegate.isRootProcess()
     override fun isSupported(userId: Int): Boolean = delegate.isSupported(userId)
@@ -154,7 +159,19 @@ class DefaultHealthConnectBridgeClient(
         }
     }
 
-    private suspend fun <T> withShizukuBridge(block: suspend (IHealthConnectBackupBridge) -> T): T {
+    private suspend fun <T> withShizukuBridge(block: suspend (IHealthConnectBackupBridge) -> T): T =
+        shizukuSession.withSession(
+            bind = { onDisconnect -> bindShizukuBridge(onDisconnect) },
+            block = { bridge ->
+                withContext(Dispatchers.IO) {
+                    block(bridge)
+                }
+            }
+        )
+
+    private suspend fun bindShizukuBridge(
+        onDisconnect: () -> Unit
+    ): ShizukuSessionHandle<IHealthConnectBackupBridge> {
         val connected = CompletableDeferred<IHealthConnectBackupBridge>()
         val connection = object : ServiceConnection {
             override fun onServiceConnected(name: ComponentName?, service: IBinder?) {
@@ -169,6 +186,7 @@ class DefaultHealthConnectBridgeClient(
             }
 
             override fun onServiceDisconnected(name: ComponentName?) {
+                onDisconnect()
                 if (!connected.isCompleted) {
                     connected.completeExceptionally(
                         IllegalStateException("HealthConnectShizukuService disconnected before binding")
@@ -193,19 +211,21 @@ class DefaultHealthConnectBridgeClient(
             }
             val bridge = withTimeoutOrNull(BIND_TIMEOUT_MS) { connected.await() }
                 ?: throw IllegalStateException("Timed out binding HealthConnectShizukuService")
-            withContext(Dispatchers.IO) {
-                block(bridge)
-            }
-        } finally {
+            ShizukuSessionHandle(
+                bridge = bridge,
+                isAlive = { bridge.asBinder()?.isBinderAlive == true },
+                unbind = { unbindAndRemoveShizukuService(args, connection) }
+            )
+        } catch (t: Throwable) {
             if (bindRequested) {
-                withContext(Dispatchers.Main + NonCancellable) {
-                    runCatching { Shizuku.unbindUserService(args, connection, true) }
-                }
+                unbindAndRemoveShizukuService(args, connection)
             }
+            throw t
         }
     }
 
     companion object {
         private const val BIND_TIMEOUT_MS = 15_000L
+        private val shizukuSession = RefCountedShizukuSession<IHealthConnectBackupBridge>()
     }
 }
