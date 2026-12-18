@@ -117,7 +117,7 @@ jobs:
         if: matrix.mode == 'shizuku'
         run: |
           set -euo pipefail
-          SHIZUKU_URL="https://github.com/rushiranpise/Shizuku-Next/releases/download/v14.0.46-next/shizuku-v14.0.46-next.apk"
+          SHIZUKU_URL="https://github.com/hddq/restoid-ci-assets/releases/download/shizuku-next-v14.0.46-next/shizuku-v14.0.46-next.apk"
           SHIZUKU_SHA256="6f1d61bbf6db91e48edc69220c6d2b877a92d4c8efb08f3dc8ef5242c769336b"
           curl -fsSL "$SHIZUKU_URL" -o "$RUNNER_TEMP/shizuku.apk"
           echo "${SHIZUKU_SHA256}  $RUNNER_TEMP/shizuku.apk" | sha256sum -c -
