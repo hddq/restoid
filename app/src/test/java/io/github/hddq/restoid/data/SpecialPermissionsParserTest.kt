@@ -222,12 +222,13 @@ class SpecialPermissionsParserTest {
             permissions = false,
             specialAccess = false,
             accessibility = false,
+            networkPolicy = false,
             ssaid = false
         )
         assertEquals(disabledRestore, disabledRestore.toSelection().toUiModel())
         assertFalse(disabledRestore.anyEnabled())
 
-        val partialRestore = RestoreTypes(permissions = false, specialAccess = false, accessibility = true, ssaid = true)
+        val partialRestore = RestoreTypes(permissions = false, specialAccess = false, accessibility = true, networkPolicy = false, ssaid = true)
         assertEquals(partialRestore, partialRestore.toSelection().toUiModel())
 
         val disabledBackup = BackupTypes(
@@ -240,6 +241,7 @@ class SpecialPermissionsParserTest {
             permissions = false,
             specialAccess = false,
             accessibility = false,
+            networkPolicy = false,
             ssaid = false
         )
         assertEquals(disabledBackup, disabledBackup.toSelection().toUiModel())

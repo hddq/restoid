@@ -17,6 +17,7 @@ import io.github.hddq.restoid.data.DefaultPrivilegedBridgeClient
 import io.github.hddq.restoid.data.HealthConnectBackupRepository
 import io.github.hddq.restoid.data.MessagesBackupRepository
 import io.github.hddq.restoid.data.MetadataRepository
+import io.github.hddq.restoid.data.NetworkPolicyManagerHelper
 import io.github.hddq.restoid.data.OperationLockManager
 import io.github.hddq.restoid.data.PreferencesRepository
 import io.github.hddq.restoid.data.PrivilegedBridgeClient
@@ -80,7 +81,7 @@ class RestoreOperationRunner(
         if (hasRoot) return runEffective(request, onProgress, shouldStop, bridge = null)
         val selectedTypes = request.selectedApps.map { request.appRestoreTypes[it.packageName] ?: request.restoreTypes }
         val needsShizuku = selectedTypes
-            .any { it.apk || it.permissions || it.specialAccess || it.accessibility }
+            .any { it.apk || it.permissions || it.specialAccess || it.accessibility || it.networkPolicy }
         return if (needsShizuku) {
             withShizukuBridge(context, privilegedBridgeClient) { bridge -> runEffective(request, onProgress, shouldStop, bridge) }
         } else {
@@ -125,7 +126,7 @@ class RestoreOperationRunner(
         val apkRestoreSelected = effectiveRestoreTypes.values.any { it.apk }
         val anyDataRestoreSelected = effectiveRestoreTypes.values.any { it.data || it.deviceProtectedData || it.externalData || it.obb || it.media }
         val metadataRestoreSelected = effectiveRestoreTypes.values.any {
-            it.permissions || it.specialAccess || it.accessibility || it.ssaid
+            it.permissions || it.specialAccess || it.accessibility || it.networkPolicy || it.ssaid
         }
         val deviceDataTypes = request.deviceData.enabledTypes()
         val deviceDataItemCount = deviceDataTypes.size
@@ -406,7 +407,13 @@ class RestoreOperationRunner(
                 currentStageNum = processingAppsStageIndex + 1
                 val processingStageTitle = context.getString(R.string.restore_stage_processing_template_apps, currentStageNum, totalStages)
 
-                for ((index, packageName) in selectedAppPackages.withIndex()) {
+                val anyNetworkPolicyToRestore = selectedAppPackages.any { pkg ->
+                    (effectiveRestoreTypes[pkg] ?: request.restoreTypes).networkPolicy &&
+                        metadata?.apps?.get(pkg)?.hasNetworkPolicyBackup() == true
+                }
+
+                suspend fun processSelectedApps(networkPolicyBridge: IPrivilegedBridge?) {
+                    for ((index, packageName) in selectedAppPackages.withIndex()) {
                     throwIfCancelled()
                     val appName = selectedAppNames[packageName] ?: packageName
                     var appProcessSuccess = true
@@ -518,15 +525,31 @@ class RestoreOperationRunner(
                     } else {
                         emptyList()
                     }
+                    val shouldRestoreNetworkPolicy = appRestoreTypes.networkPolicy &&
+                        appMeta?.hasNetworkPolicyBackup() == true
+                    val networkPoliciesToRestore = if (shouldRestoreNetworkPolicy) {
+                        appMeta.networkPolicies
+                    } else {
+                        emptyList()
+                    }
                     val ssaidToRestore = if (appRestoreTypes.ssaid) {
                         appMeta?.ssaid?.takeIf { it.isNotBlank() }
                     } else {
                         null
                     }
 
-                    if (permissionsToRestore.isNotEmpty() || specialAccessToRestore != null || accessibilityToRestore.isNotEmpty() || ssaidToRestore != null) {
+                    if (permissionsToRestore.isNotEmpty() || specialAccessToRestore != null || accessibilityToRestore.isNotEmpty() || shouldRestoreNetworkPolicy || ssaidToRestore != null) {
                         val specialPermissionsManager = if (specialAccessToRestore != null || accessibilityToRestore.isNotEmpty()) {
                             SpecialPermissionsManager(context, commandRunner)
+                        } else {
+                            null
+                        }
+                        val networkPolicyHelper = if (shouldRestoreNetworkPolicy) {
+                            NetworkPolicyManagerHelper(
+                                context = context,
+                                privilegedBridgeClient = privilegedBridgeClient,
+                                existingBridge = networkPolicyBridge
+                            )
                         } else {
                             null
                         }
@@ -575,6 +598,20 @@ class RestoreOperationRunner(
                             appProcessSuccess = false
                         }
 
+                        if (!restoreMetadataGrant(
+                                installed = installed,
+                                appName = appName,
+                                shouldRestore = shouldRestoreNetworkPolicy,
+                                notInstalledResId = R.string.restore_failure_network_policy_app_not_installed,
+                                partialFailureResId = R.string.restore_failure_network_policy_partial,
+                                failureDetails = failureDetails
+                            ) {
+                                networkPolicyHelper!!.restoreNetworkPolicy(packageName, networkPoliciesToRestore)
+                            }
+                        ) {
+                            appProcessSuccess = false
+                        }
+
                         if (ssaidToRestore != null) {
                             if (!installed) {
                                 appProcessSuccess = false
@@ -594,7 +631,8 @@ class RestoreOperationRunner(
                         !appRestoreTypes.media &&
                         !appRestoreTypes.permissions &&
                         !appRestoreTypes.specialAccess &&
-                        !appRestoreTypes.accessibility
+                        !appRestoreTypes.accessibility &&
+                        !appRestoreTypes.networkPolicy
                     if (isSsaidOnlyRestore && ssaidToRestore == null) {
                         appProcessSuccess = false
                         failureDetails.add(context.getString(R.string.restore_failure_ssaid_missing, appName))
@@ -606,6 +644,27 @@ class RestoreOperationRunner(
                     } else {
                         failures++
                     }
+                    }
+                }
+
+                if (bridge == null && anyNetworkPolicyToRestore) {
+                    var blockStarted = false
+                    try {
+                        privilegedBridgeClient.withBridge { npBridge ->
+                            blockStarted = true
+                            processSelectedApps(npBridge)
+                        }
+                    } catch (e: kotlinx.coroutines.CancellationException) {
+                        throw e
+                    } catch (e: Throwable) {
+                        if (!blockStarted) {
+                            processSelectedApps(null)
+                        } else {
+                            throw e
+                        }
+                    }
+                } else {
+                    processSelectedApps(bridge)
                 }
             } else {
                 successes = selectedAppPackages.size
@@ -1239,7 +1298,7 @@ class RestoreOperationRunner(
         }
     }
 
-    private fun restoreMetadataGrant(
+    private inline fun restoreMetadataGrant(
         installed: Boolean,
         appName: String,
         shouldRestore: Boolean,

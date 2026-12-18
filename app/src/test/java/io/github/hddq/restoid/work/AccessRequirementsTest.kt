@@ -18,7 +18,7 @@ class AccessRequirementsTest {
         healthConnect = true, androidSettings = true, wifiNetworks = true
     )
 
-    private val allBackupTypes = BackupTypeSelection(externalData = true, obb = true, media = true)
+    private val allBackupTypes = BackupTypeSelection(externalData = true, obb = true, media = true, networkPolicy = true)
     private val allRestoreTypes = RestoreTypeSelection(externalData = true, obb = true, media = true, ssaid = true)
 
     private val backupConfig = RunTasksConfig(

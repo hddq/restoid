@@ -1305,6 +1305,7 @@ class TaskConfigEditorController(
     fun setBackupPermissions(value: Boolean) = mutateDefaultBackupTypes { it.copy(permissions = value) }
     fun setBackupSpecialAccess(value: Boolean) = mutateDefaultBackupTypes { it.copy(specialAccess = value) }
     fun setBackupAccessibility(value: Boolean) = mutateDefaultBackupTypes { it.copy(accessibility = value) }
+    fun setBackupNetworkPolicy(value: Boolean) = mutateDefaultBackupTypes { it.copy(networkPolicy = value) }
     fun setBackupSsaid(value: Boolean) = mutateDefaultBackupTypes { it.copy(ssaid = value) }
 
     private var loadTagsJob: Job? = null

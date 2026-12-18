@@ -175,12 +175,15 @@ data class AppMetadata(
     val grantedRuntimePermissions: List<String> = emptyList(),
     val specialAccess: SpecialAccessMetadata? = null,
     val enabledAccessibilityServices: List<String> = emptyList(),
+    val networkPolicies: List<String> = emptyList(),
     val ssaid: String? = null,
     val detailedSizes: Map<String, Long> = emptyMap()
 ) {
     fun hasSpecialAccessBackup(): Boolean = specialAccess?.isEmpty() == false
 
     fun hasAccessibilityBackup(): Boolean = enabledAccessibilityServices.isNotEmpty()
+
+    fun hasNetworkPolicyBackup(): Boolean = "network_policy" in types || networkPolicies.isNotEmpty()
 
     fun hasSsaidBackup(): Boolean = !ssaid.isNullOrBlank()
 
@@ -189,6 +192,7 @@ data class AppMetadata(
             "permissions",
             "special_access",
             "accessibility",
+            "network_policy",
             "ssaid"
         )
     }

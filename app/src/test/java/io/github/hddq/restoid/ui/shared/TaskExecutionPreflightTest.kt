@@ -28,6 +28,7 @@ class TaskExecutionPreflightTest {
         R.string.backup_type_device_protected_data to "Device protected data",
         R.string.backup_type_special_access to "Special access",
         R.string.backup_type_accessibility to "Accessibility",
+        R.string.backup_type_network_policy to "Network policy",
         R.string.backup_type_ssaid to "SSAID",
         R.string.obb_install_access_required to "Install unknown apps access required",
         R.string.permission_reason_all_files_access to "All files access required",
@@ -78,6 +79,7 @@ class TaskExecutionPreflightTest {
         val config = RunTasksConfig(
             backupEnabled = true,
             selectAllApps = true,
+            backupTypes = BackupTypeSelection(networkPolicy = true),
             deviceData = DeviceDataBackupSelection(
                 contacts = true,
                 androidSettings = true,
@@ -102,6 +104,7 @@ class TaskExecutionPreflightTest {
                 SkippedTaskItem("Device protected data", "Root access required"),
                 SkippedTaskItem("Special access", "Root or Shizuku access required"),
                 SkippedTaskItem("Accessibility", "Root or Shizuku access required"),
+                SkippedTaskItem("Network policy", "Root or Shizuku access required"),
                 SkippedTaskItem("SSAID", "Root access required"),
                 SkippedTaskItem("Android settings", "Root or Shizuku access required"),
                 SkippedTaskItem("Wi-Fi networks", "Root or Shizuku access required")
@@ -113,7 +116,7 @@ class TaskExecutionPreflightTest {
         assertEquals(
             BackupTypeSelection(
                 apk = true, data = false, deviceProtectedData = false, permissions = true,
-                specialAccess = false, accessibility = false, ssaid = false
+                specialAccess = false, accessibility = false, networkPolicy = false, ssaid = false
             ),
             preflight.filteredConfig.backupTypes
         )
@@ -202,7 +205,7 @@ class TaskExecutionPreflightTest {
             selectAllApps = true,
             backupTypes = BackupTypeSelection(
                 apk = false, data = false, deviceProtectedData = false, obb = true,
-                permissions = false, specialAccess = false, accessibility = false, ssaid = false
+                permissions = false, specialAccess = false, accessibility = false, networkPolicy = false, ssaid = false
             )
         )
 
@@ -225,7 +228,7 @@ class TaskExecutionPreflightTest {
     fun `unused default types do not block or keep selected apps runnable`() {
         val apkOnly = BackupTypeSelection(
             apk = true, data = false, deviceProtectedData = false,
-            permissions = false, specialAccess = false, accessibility = false, ssaid = false
+            permissions = false, specialAccess = false, accessibility = false, networkPolicy = false, ssaid = false
         )
         val dataOnly = apkOnly.copy(apk = false, data = true)
         val access = AccessSnapshot(

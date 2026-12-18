@@ -111,6 +111,7 @@ internal class SnapshotBackedUpItemsResolver(
     private val permissionsLabel: String,
     private val specialAccessLabel: String,
     private val accessibilityLabel: String,
+    private val networkPolicyLabel: String,
     private val ssaidLabel: String,
     private val unknownLabel: String
 ) {
@@ -128,6 +129,7 @@ internal class SnapshotBackedUpItemsResolver(
         permissionsLabel = context.getString(R.string.backup_item_permissions),
         specialAccessLabel = context.getString(R.string.backup_item_special_access),
         accessibilityLabel = context.getString(R.string.backup_item_accessibility),
+        networkPolicyLabel = context.getString(R.string.backup_item_network_policy),
         ssaidLabel = context.getString(R.string.backup_item_ssaid),
         unknownLabel = context.getString(R.string.backup_item_unknown)
     )
@@ -149,6 +151,7 @@ internal class SnapshotBackedUpItemsResolver(
         if (appMeta.grantedRuntimePermissions.isNotEmpty()) items.add(permissionsLabel)
         if (appMeta.hasSpecialAccessBackup()) items.add(specialAccessLabel)
         if (appMeta.hasAccessibilityBackup()) items.add(accessibilityLabel)
+        if (appMeta.hasNetworkPolicyBackup()) items.add(networkPolicyLabel)
         if (appMeta.hasSsaidBackup()) items.add(ssaidLabel)
         return if (items.isNotEmpty()) items else listOf(unknownLabel)
     }

@@ -19,6 +19,7 @@ class SnapshotBackedUpItemsTest {
         permissionsLabel = "Permissions",
         specialAccessLabel = "Special Access",
         accessibilityLabel = "Accessibility",
+        networkPolicyLabel = "Network Policy",
         ssaidLabel = "SSAID",
         unknownLabel = "Unknown"
     )
@@ -27,6 +28,7 @@ class SnapshotBackedUpItemsTest {
         permissions: List<String> = emptyList(),
         specialAccess: SpecialAccessMetadata? = null,
         accessibility: List<String> = emptyList(),
+        networkPolicies: List<String> = emptyList(),
         ssaid: String? = null
     ) = AppMetadata(
         size = 0L,
@@ -36,6 +38,7 @@ class SnapshotBackedUpItemsTest {
         grantedRuntimePermissions = permissions,
         specialAccess = specialAccess,
         enabledAccessibilityServices = accessibility,
+        networkPolicies = networkPolicies,
         ssaid = ssaid
     )
 
@@ -105,15 +108,31 @@ class SnapshotBackedUpItemsTest {
             permissions = listOf("android.permission.CAMERA"),
             specialAccess = SpecialAccessMetadata(ignoringBatteryOptimizations = true),
             accessibility = listOf("com.example.app/.Service"),
+            networkPolicies = listOf("POLICY_REJECT_ALL"),
             ssaid = "0123456789abcdef"
         )
 
         val items = resolver.resolve("com.example.app", meta)
 
         assertEquals(
-            listOf("Data", "APK", "Permissions", "Special Access", "Accessibility", "SSAID"),
+            listOf("Data", "APK", "Permissions", "Special Access", "Accessibility", "Network Policy", "SSAID"),
             items
         )
+    }
+
+    @Test
+    fun resolve_recognizesCapturedZeroNetworkPolicyFromRecordedType() {
+        val resolver = createResolver(emptyList())
+        val capturedZero = AppMetadata(
+            size = 0L,
+            types = listOf("network_policy"),
+            versionCode = 1L,
+            versionName = "1.0"
+        )
+        val uncaptured = emptyAppMeta()
+
+        assertEquals(listOf("Network Policy"), resolver.resolve("com.example.app", capturedZero))
+        assertEquals(listOf("Unknown"), resolver.resolve("com.example.app", uncaptured))
     }
 
     @Test

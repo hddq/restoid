@@ -1,0 +1,217 @@
+package io.github.hddq.restoid.data
+
+import android.content.Context
+import android.os.Process
+import io.github.hddq.restoid.privileged.IPrivilegedBridge
+import kotlinx.coroutines.CancellationException
+import org.json.JSONArray
+import org.json.JSONObject
+import java.lang.reflect.Modifier
+
+data class DecodedNetworkPolicy(
+    val bitmask: Int,
+    val unsupportedFlags: List<String> = emptyList()
+)
+
+/**
+ * Pure codec converting Android `NetworkPolicyManager` UID policy bitmasks to and from portable
+ * symbolic flag names (supporting AOSP and custom ROM flags such as LineageOS/crDroid/CalyxOS).
+ */
+object NetworkPolicyCodec {
+
+    private val RAW_HEX_PREFIX = "RAW_0x"
+
+    private val FLAG_ALIASES: Map<String, List<String>> = mapOf(
+        "POLICY_REJECT_ON_WLAN" to listOf("POLICY_REJECT_WIFI"),
+        "POLICY_REJECT_WIFI" to listOf("POLICY_REJECT_ON_WLAN"),
+        "POLICY_REJECT_ON_DATA" to listOf("POLICY_REJECT_CELLULAR"),
+        "POLICY_REJECT_CELLULAR" to listOf("POLICY_REJECT_ON_DATA"),
+        "POLICY_REJECT_ON_VPN" to listOf("POLICY_REJECT_VPN"),
+        "POLICY_REJECT_VPN" to listOf("POLICY_REJECT_ON_VPN"),
+        "POLICY_NETWORK_ISOLATED" to listOf("POLICY_REJECT_ALL"),
+        "POLICY_REJECT_ALL" to listOf("POLICY_NETWORK_ISOLATED")
+    )
+
+    fun readDevicePolicyConstants(): Map<String, Int> {
+        val result = linkedMapOf<String, Int>()
+        try {
+            val clazz = Class.forName("android.net.NetworkPolicyManager")
+            for (field in clazz.fields) {
+                val mods = field.modifiers
+                if (!Modifier.isStatic(mods) || !Modifier.isFinal(mods) || field.type != Int::class.javaPrimitiveType) {
+                    continue
+                }
+                if (!field.name.startsWith("POLICY_")) continue
+                val value = field.getInt(null)
+                if (value != 0 && (value and (value - 1)) == 0) {
+                    result[field.name] = value
+                }
+            }
+        } catch (_: Throwable) {
+            // Class or field unavailable in non-Android unit test JVMs.
+        }
+        return result
+    }
+
+    fun encodePolicyMask(policyMask: Int, deviceConstants: Map<String, Int>): List<String> {
+        if (policyMask == 0) return emptyList()
+
+        // Prefer a deterministic single name per bit in case a ROM aliases two constants to one bit.
+        val nameByBit = linkedMapOf<Int, String>()
+        for ((name, bit) in deviceConstants.entries.sortedBy { it.key }) {
+            if (bit != 0 && (bit and (bit - 1)) == 0) {
+                nameByBit.putIfAbsent(bit, name)
+            }
+        }
+
+        val flags = mutableListOf<String>()
+        var remaining = policyMask
+        for ((bit, name) in nameByBit.entries.sortedBy { it.key }) {
+            if ((remaining and bit) != 0) {
+                flags.add(name)
+                remaining = remaining and bit.inv()
+            }
+        }
+
+        // Preserve any unknown bits so backups never silently drop a ROM-specific flag.
+        var bitIndex = 0
+        while (remaining != 0 && bitIndex < 32) {
+            val bit = 1 shl bitIndex
+            if ((remaining and bit) != 0) {
+                flags.add("$RAW_HEX_PREFIX${bit.toUInt().toString(16)}")
+                remaining = remaining and bit.inv()
+            }
+            bitIndex++
+        }
+        return flags
+    }
+
+    fun decodePolicyFlags(flags: List<String>, deviceConstants: Map<String, Int>): DecodedNetworkPolicy {
+        if (flags.isEmpty()) return DecodedNetworkPolicy(bitmask = 0)
+
+        var bitmask = 0
+        val unsupported = mutableListOf<String>()
+        for (rawFlag in flags) {
+            val flag = rawFlag.trim()
+            if (flag.isEmpty()) continue
+
+            val direct = deviceConstants[flag]
+            if (direct != null) {
+                bitmask = bitmask or direct
+                continue
+            }
+
+            val aliased = FLAG_ALIASES[flag]?.firstNotNullOfOrNull { deviceConstants[it] }
+            if (aliased != null) {
+                bitmask = bitmask or aliased
+                continue
+            }
+
+            unsupported.add(flag)
+        }
+        return DecodedNetworkPolicy(bitmask = bitmask, unsupportedFlags = unsupported)
+    }
+}
+
+/**
+ * Reads and restores per-app `NetworkPolicyManager` UID policies via [PrivilegedBridgeClient]
+ * (works with both Root and Shizuku).
+ */
+class NetworkPolicyManagerHelper(
+    private val context: Context,
+    private val privilegedBridgeClient: PrivilegedBridgeClient = DefaultPrivilegedBridgeClient(context),
+    private val existingBridge: IPrivilegedBridge? = null
+) {
+
+    private suspend fun <T> withBridge(block: suspend (IPrivilegedBridge) -> T): T =
+        if (existingBridge != null) block(existingBridge) else privilegedBridgeClient.withBridge(block)
+
+    suspend fun captureNetworkPolicies(packageNames: List<String>): Map<String, List<String>> {
+        if (packageNames.isEmpty()) return emptyMap()
+
+        val uidByPackage = linkedMapOf<String, Int>()
+        for (pkg in packageNames) {
+            val uid = resolvePackageUid(pkg) ?: continue
+            uidByPackage[pkg] = uid
+        }
+        if (uidByPackage.isEmpty()) return emptyMap()
+
+        val distinctUids = uidByPackage.values.distinct()
+        val requestJson = JSONObject().apply {
+            put("uids", JSONArray(distinctUids))
+        }.toString()
+
+        val responseRaw = withBridge { it.exportNetworkPolicies(requestJson) }
+        val response = JSONObject(responseRaw)
+        if (!response.optBoolean("ok", false)) {
+            throw IllegalStateException(response.optString("error", "Failed to read network policies"))
+        }
+
+        val constantsObj = response.optJSONObject("constants") ?: JSONObject()
+        val constants = buildMap<String, Int> {
+            val keys = constantsObj.keys()
+            while (keys.hasNext()) {
+                val key = keys.next()
+                put(key, constantsObj.optInt(key, 0))
+            }
+        }
+
+        val policiesObj = response.optJSONObject("policies") ?: JSONObject()
+        val flagsByUid = linkedMapOf<Int, List<String>>()
+        val uidKeys = policiesObj.keys()
+        while (uidKeys.hasNext()) {
+            val uidKey = uidKeys.next()
+            val uid = uidKey.toIntOrNull() ?: continue
+            val mask = policiesObj.optInt(uidKey, 0)
+            val flags = NetworkPolicyCodec.encodePolicyMask(mask, constants)
+            if (flags.isNotEmpty()) {
+                flagsByUid[uid] = flags
+            }
+        }
+
+        val result = linkedMapOf<String, List<String>>()
+        for ((pkg, uid) in uidByPackage) {
+            result[pkg] = flagsByUid[uid].orEmpty()
+        }
+        return result
+    }
+
+    /**
+     * Restores [flags] for [packageName]. Returns a list of failure descriptions (empty on full success),
+     * matching [SpecialPermissionsManager]'s contract for `restoreMetadataGrant`.
+     */
+    suspend fun restoreNetworkPolicy(packageName: String, flags: List<String>): List<String> {
+        val uid = resolvePackageUid(packageName) ?: return listOf("package UID not found")
+
+        val payloadJson = JSONObject().apply {
+            put("uid", uid)
+            put("flags", JSONArray(flags))
+        }.toString()
+
+        return try {
+            val responseRaw = withBridge { it.importNetworkPolicy(payloadJson) }
+            val response = JSONObject(responseRaw)
+            val failures = mutableListOf<String>()
+            val unsupported = response.optJSONArray("unsupported")
+            if (unsupported != null) {
+                for (i in 0 until unsupported.length()) {
+                    val flag = unsupported.optString(i)
+                    if (flag.isNotBlank()) failures.add("unsupported flag $flag")
+                }
+            }
+            if (!response.optBoolean("ok", false)) {
+                val err = response.optString("error", "failed to apply network policy")
+                if (err.isNotBlank() && failures.isEmpty()) failures.add(err)
+            }
+            failures
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Throwable) {
+            listOf(e.message ?: e.javaClass.simpleName)
+        }
+    }
+
+    private fun resolvePackageUid(packageName: String): Int? = runCatching {
+        context.packageManager.getApplicationInfo(packageName, 0).uid
+    }.getOrNull()?.takeIf { it >= Process.FIRST_APPLICATION_UID }
+}
