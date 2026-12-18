@@ -555,17 +555,11 @@ class PrivilegedBridgeImpl : IPrivilegedBridge.Stub() {
 
     override fun exportNetworkPolicies(requestJson: String): String {
         return try {
-            val req = JSONObject(requestJson)
-            val uidsArray = req.optJSONArray("uids") ?: JSONArray()
+            val uidsArray = JSONObject(requestJson).optJSONArray("uids") ?: JSONArray()
             val netPolicyManager = getNetworkPolicyManagerService()
                 ?: return errorJson("INetworkPolicyManager service unavailable")
             val getUidPolicy = netPolicyManager.javaClass.getMethod("getUidPolicy", Int::class.javaPrimitiveType)
-
             val constants = NetworkPolicyCodec.readDevicePolicyConstants()
-            val constantsJson = JSONObject()
-            for ((name, value) in constants) {
-                constantsJson.put(name, value)
-            }
 
             val policiesJson = JSONObject()
             for (i in 0 until uidsArray.length()) {
@@ -573,13 +567,12 @@ class PrivilegedBridgeImpl : IPrivilegedBridge.Stub() {
                 if (uid < 0) continue
                 val policy = (getUidPolicy.invoke(netPolicyManager, uid) as? Int) ?: 0
                 if (policy != 0) {
-                    policiesJson.put(uid.toString(), policy)
+                    policiesJson.put(uid.toString(), JSONArray(NetworkPolicyCodec.encodePolicyMask(policy, constants)))
                 }
             }
 
             JSONObject().apply {
                 put("ok", true)
-                put("constants", constantsJson)
                 put("policies", policiesJson)
             }.toString()
         } catch (t: Throwable) {
@@ -595,14 +588,9 @@ class PrivilegedBridgeImpl : IPrivilegedBridge.Stub() {
             val uid = req.optInt("uid", -1)
             if (uid < 0) return errorJson("Invalid UID")
             val flagsArray = req.optJSONArray("flags") ?: JSONArray()
-            val flags = buildList {
-                for (i in 0 until flagsArray.length()) {
-                    add(flagsArray.optString(i))
-                }
-            }
+            val flags = List(flagsArray.length()) { flagsArray.optString(it) }
 
-            val constants = NetworkPolicyCodec.readDevicePolicyConstants()
-            val decoded = NetworkPolicyCodec.decodePolicyFlags(flags, constants)
+            val decoded = NetworkPolicyCodec.decodePolicyFlags(flags, NetworkPolicyCodec.readDevicePolicyConstants())
             if (decoded.bitmask == 0 && decoded.unsupportedFlags.isNotEmpty()) {
                 return JSONObject().apply {
                     put("ok", false)
@@ -612,12 +600,16 @@ class PrivilegedBridgeImpl : IPrivilegedBridge.Stub() {
 
             val netPolicyManager = getNetworkPolicyManagerService()
                 ?: return errorJson("INetworkPolicyManager service unavailable")
-            val setUidPolicy = netPolicyManager.javaClass.getMethod(
-                "setUidPolicy",
-                Int::class.javaPrimitiveType,
-                Int::class.javaPrimitiveType
-            )
-            setUidPolicy.invoke(netPolicyManager, uid, decoded.bitmask)
+            val getUidPolicy = netPolicyManager.javaClass.getMethod("getUidPolicy", Int::class.javaPrimitiveType)
+            val current = (getUidPolicy.invoke(netPolicyManager, uid) as? Int) ?: -1
+            if (current != decoded.bitmask) {
+                val setUidPolicy = netPolicyManager.javaClass.getMethod(
+                    "setUidPolicy",
+                    Int::class.javaPrimitiveType,
+                    Int::class.javaPrimitiveType
+                )
+                invokeSetUidPolicyWithRetry(setUidPolicy, netPolicyManager, uid, decoded.bitmask)
+            }
 
             JSONObject().apply {
                 put("ok", true)
@@ -630,6 +622,24 @@ class PrivilegedBridgeImpl : IPrivilegedBridge.Stub() {
             Log.e(TAG, "importNetworkPolicy failed", cause)
             errorJson(cause.message ?: cause.javaClass.simpleName)
         }
+    }
+
+    private fun invokeSetUidPolicyWithRetry(setUidPolicy: Method, service: Any, uid: Int, bitmask: Int) {
+        var lastError: Throwable? = null
+        for (attempt in 0 until 4) {
+            try {
+                setUidPolicy.invoke(service, uid, bitmask)
+                return
+            } catch (t: Throwable) {
+                val cause = (t as? java.lang.reflect.InvocationTargetException)?.targetException ?: t
+                val isBroadcastRace = cause is IllegalStateException &&
+                    cause.message?.contains("beginBroadcast") == true
+                if (!isBroadcastRace || attempt == 3) throw cause
+                lastError = cause
+                Thread.sleep(150L * (attempt + 1))
+            }
+        }
+        if (lastError != null) throw lastError
     }
 
     private fun getNetworkPolicyManagerService(): Any? {
