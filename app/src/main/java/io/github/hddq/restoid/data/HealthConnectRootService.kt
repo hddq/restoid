@@ -18,6 +18,7 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import rikka.shizuku.Shizuku
+import kotlin.system.exitProcess
 
 class HealthConnectRootService : RootService() {
     override fun onBind(intent: Intent): IBinder = HealthConnectBackupBridgeImpl()
@@ -26,6 +27,10 @@ class HealthConnectRootService : RootService() {
 @Keep
 class HealthConnectShizukuService : IHealthConnectBackupBridge.Stub() {
     private val delegate = HealthConnectBackupBridgeImpl()
+
+    override fun destroy() {
+        exitProcess(0)
+    }
 
     override fun isRootProcess(): Boolean = delegate.isRootProcess()
     override fun isSupported(userId: Int): Boolean = delegate.isSupported(userId)

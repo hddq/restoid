@@ -34,6 +34,7 @@ class HealthConnectShizukuBridgeTest {
         onCancel: () -> Unit = {}
     ): IHealthConnectBackupBridge = object : IHealthConnectBackupBridge {
         override fun asBinder(): IBinder? = null
+        override fun destroy() = Unit
         override fun isRootProcess(): Boolean = root
         override fun isSupported(userId: Int): Boolean = true
         override fun exportToDirectory(outputDirPath: String?, userId: Int): String = """{"ok":true}"""

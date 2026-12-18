@@ -26,6 +26,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import rikka.shizuku.Shizuku
 import kotlin.coroutines.coroutineContext
+import kotlin.system.exitProcess
 
 class PrivilegedRootService : RootService() {
     override fun onBind(intent: Intent): IBinder = PrivilegedBridgeImpl()
@@ -34,6 +35,10 @@ class PrivilegedRootService : RootService() {
 @Keep
 class PrivilegedShizukuService : IPrivilegedBridge.Stub() {
     private val delegate = PrivilegedBridgeImpl()
+
+    override fun destroy() {
+        exitProcess(0)
+    }
 
     override fun hasLineageSettings(): Boolean = delegate.hasLineageSettings()
     override fun exportSettings(requestJson: String): String = delegate.exportSettings(requestJson)
