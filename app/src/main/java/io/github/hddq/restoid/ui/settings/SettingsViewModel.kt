@@ -198,9 +198,6 @@ class SettingsViewModel(
     private val _allowExternalIntents = MutableStateFlow(preferencesRepository.loadAllowExternalIntents())
     val allowExternalIntents = _allowExternalIntents.asStateFlow()
 
-    private val _includeNoBackupData = MutableStateFlow(preferencesRepository.loadIncludeNoBackupData())
-    val includeNoBackupData = _includeNoBackupData.asStateFlow()
-
     private val _deviceHostname = MutableStateFlow(preferencesRepository.getDeviceHostname())
     val deviceHostname = _deviceHostname.asStateFlow()
 
@@ -409,11 +406,6 @@ class SettingsViewModel(
     fun onAllowExternalIntentsChanged(allowed: Boolean) {
         _allowExternalIntents.value = allowed
         preferencesRepository.saveAllowExternalIntents(allowed)
-    }
-
-    fun onIncludeNoBackupDataChanged(include: Boolean) {
-        _includeNoBackupData.value = include
-        preferencesRepository.saveIncludeNoBackupData(include)
     }
 
     fun onDeviceHostnameChanged(hostname: String?) {

@@ -58,6 +58,7 @@ import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.DataUsage
 import androidx.compose.material.icons.outlined.Fingerprint
 import androidx.compose.material.icons.outlined.Folder
+import androidx.compose.material.icons.outlined.FolderSpecial
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Inventory2
 import androidx.compose.material.icons.outlined.Key
@@ -1680,7 +1681,7 @@ private fun RestoreTypesBottomSheet(
                     enabled = available(AccessItem.Apk),
                     icon = Icons.Outlined.Android,
                     checked = restoreTypes.apk,
-                    shapes = ListItemDefaults.segmentedShapes(index = 0, count = 11)
+                    shapes = ListItemDefaults.segmentedShapes(index = 0, count = 12)
                 ) {
                     onRestoreTypesChange(restoreTypes.copy(apk = it))
                 }
@@ -1690,7 +1691,7 @@ private fun RestoreTypesBottomSheet(
                     enabled = available(AccessItem.Data),
                     icon = Icons.Outlined.Storage,
                     checked = restoreTypes.data,
-                    shapes = ListItemDefaults.segmentedShapes(index = 1, count = 11)
+                    shapes = ListItemDefaults.segmentedShapes(index = 1, count = 12)
                 ) {
                     onRestoreTypesChange(restoreTypes.copy(data = it))
                 }
@@ -1700,9 +1701,20 @@ private fun RestoreTypesBottomSheet(
                     enabled = available(AccessItem.DeviceProtectedData),
                     icon = Icons.Outlined.Shield,
                     checked = restoreTypes.deviceProtectedData,
-                    shapes = ListItemDefaults.segmentedShapes(index = 2, count = 11)
+                    shapes = ListItemDefaults.segmentedShapes(index = 2, count = 12)
                 ) {
                     onRestoreTypesChange(restoreTypes.copy(deviceProtectedData = it))
+                }
+                val canToggleNoBackup = available(AccessItem.Data) && (restoreTypes.data || restoreTypes.deviceProtectedData)
+                RestoreTypeToggle(
+                    label = stringResource(R.string.backup_type_no_backup_data),
+                    description = stringResource(R.string.backup_type_no_backup_data_desc),
+                    enabled = canToggleNoBackup,
+                    icon = Icons.Outlined.FolderSpecial,
+                    checked = restoreTypes.noBackupData && (restoreTypes.data || restoreTypes.deviceProtectedData),
+                    shapes = ListItemDefaults.segmentedShapes(index = 3, count = 12)
+                ) {
+                    onRestoreTypesChange(restoreTypes.copy(noBackupData = it))
                 }
                 RestoreTypeToggle(
                     label = stringResource(R.string.backup_type_external_data),
@@ -1710,14 +1722,14 @@ private fun RestoreTypesBottomSheet(
                     enabled = available(AccessItem.ExternalData),
                     icon = Icons.Outlined.SdCard,
                     checked = restoreTypes.externalData,
-                    shapes = ListItemDefaults.segmentedShapes(index = 3, count = 11)
+                    shapes = ListItemDefaults.segmentedShapes(index = 4, count = 12)
                 ) {
                     onRestoreTypesChange(restoreTypes.copy(externalData = it))
                 }
                 io.github.hddq.restoid.ui.shared.ObbTypeToggle(
                     checked = restoreTypes.obb,
                     available = available(AccessItem.Obb),
-                    shapes = ListItemDefaults.segmentedShapes(index = 4, count = 11)
+                    shapes = ListItemDefaults.segmentedShapes(index = 5, count = 12)
                 ) {
                     onRestoreTypesChange(restoreTypes.copy(obb = it))
                 }
@@ -1727,7 +1739,7 @@ private fun RestoreTypesBottomSheet(
                     enabled = available(AccessItem.Media),
                     icon = Icons.Outlined.PermMedia,
                     checked = restoreTypes.media,
-                    shapes = ListItemDefaults.segmentedShapes(index = 5, count = 11)
+                    shapes = ListItemDefaults.segmentedShapes(index = 6, count = 12)
                 ) {
                     onRestoreTypesChange(restoreTypes.copy(media = it))
                 }
@@ -1737,7 +1749,7 @@ private fun RestoreTypesBottomSheet(
                     enabled = available(AccessItem.Permissions),
                     icon = Icons.Outlined.Key,
                     checked = restoreTypes.permissions,
-                    shapes = ListItemDefaults.segmentedShapes(index = 6, count = 11)
+                    shapes = ListItemDefaults.segmentedShapes(index = 7, count = 12)
                 ) {
                     onRestoreTypesChange(restoreTypes.copy(permissions = it))
                 }
@@ -1747,7 +1759,7 @@ private fun RestoreTypesBottomSheet(
                     enabled = available(AccessItem.SpecialAccess),
                     icon = Icons.Outlined.AdminPanelSettings,
                     checked = restoreTypes.specialAccess,
-                    shapes = ListItemDefaults.segmentedShapes(index = 7, count = 11)
+                    shapes = ListItemDefaults.segmentedShapes(index = 8, count = 12)
                 ) {
                     onRestoreTypesChange(restoreTypes.copy(specialAccess = it))
                 }
@@ -1757,7 +1769,7 @@ private fun RestoreTypesBottomSheet(
                     enabled = available(AccessItem.Accessibility),
                     icon = Icons.Outlined.AccessibilityNew,
                     checked = restoreTypes.accessibility,
-                    shapes = ListItemDefaults.segmentedShapes(index = 8, count = 11)
+                    shapes = ListItemDefaults.segmentedShapes(index = 9, count = 12)
                 ) {
                     onRestoreTypesChange(restoreTypes.copy(accessibility = it))
                 }
@@ -1767,7 +1779,7 @@ private fun RestoreTypesBottomSheet(
                     enabled = available(AccessItem.NetworkPolicy),
                     icon = Icons.Outlined.DataUsage,
                     checked = restoreTypes.networkPolicy,
-                    shapes = ListItemDefaults.segmentedShapes(index = 9, count = 11)
+                    shapes = ListItemDefaults.segmentedShapes(index = 10, count = 12)
                 ) {
                     onRestoreTypesChange(restoreTypes.copy(networkPolicy = it))
                 }
@@ -1777,7 +1789,7 @@ private fun RestoreTypesBottomSheet(
                     enabled = available(AccessItem.Ssaid),
                     icon = Icons.Outlined.Fingerprint,
                     checked = restoreTypes.ssaid,
-                    shapes = ListItemDefaults.segmentedShapes(index = 10, count = 11)
+                    shapes = ListItemDefaults.segmentedShapes(index = 11, count = 12)
                 ) {
                     onRestoreTypesChange(restoreTypes.copy(ssaid = it))
                 }
@@ -1804,6 +1816,9 @@ private fun buildRestoreTypesSummary(restoreTypes: RestoreTypes, context: androi
         if (restoreTypes.apk) add(context.getString(R.string.backup_type_apk))
         if (restoreTypes.data) add(context.getString(R.string.backup_type_data))
         if (restoreTypes.deviceProtectedData) add(context.getString(R.string.backup_type_device_protected_data))
+        if (restoreTypes.noBackupData && (restoreTypes.data || restoreTypes.deviceProtectedData)) {
+            add(context.getString(R.string.backup_type_no_backup_data))
+        }
         if (restoreTypes.externalData) add(context.getString(R.string.backup_type_external_data))
         if (restoreTypes.obb) add(context.getString(R.string.backup_type_obb_data))
         if (restoreTypes.media) add(context.getString(R.string.backup_type_media_data))

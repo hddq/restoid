@@ -543,7 +543,6 @@ class BackupOperationRunner(
         val excludePatterns = mutableListOf<String>()
         val appMetadataMap = mutableMapOf<String, AppMetadata>()
         val currentUserId = DeviceUtils.currentUserId()
-        val includeNoBackupData = preferencesRepository.loadIncludeNoBackupData()
         val anySpecialAccess = selectedApps.any {
             (appBackupTypes[it.packageName] ?: backupTypes).specialAccess
         }
@@ -623,7 +622,7 @@ class BackupOperationRunner(
                     packageName = app.packageName,
                     backupTypes = effectiveBackupTypes,
                     currentUserId = currentUserId,
-                    includeNoBackupData = includeNoBackupData
+                    includeNoBackupData = effectiveBackupTypes.noBackupData
                 )
             )
             val resolvedAppExclusions = appExcludedPaths[app.packageName].orEmpty().map { excludedPath ->
