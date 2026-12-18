@@ -11,10 +11,32 @@
     <uses-permission
         android:name="android.permission.PACKAGE_USAGE_STATS"
         tools:ignore="ProtectedPermissions" />
+    <uses-permission android:name="android.permission.health.READ_STEPS" />
+    <uses-permission android:name="android.permission.health.WRITE_STEPS" />
+    <uses-permission android:name="android.permission.health.READ_HEALTH_DATA_IN_BACKGROUND" />
 
     <application
         android:allowBackup="false"
         android:label="Restoid E2E Fixture">
+
+        <activity
+            android:name=".E2ePermissionsRationaleActivity"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="androidx.health.ACTION_SHOW_PERMISSIONS_RATIONALE" />
+            </intent-filter>
+        </activity>
+
+        <activity-alias
+            android:name=".ViewPermissionUsageActivity"
+            android:exported="true"
+            android:targetActivity=".E2ePermissionsRationaleActivity"
+            android:permission="android.permission.START_VIEW_PERMISSION_USAGE">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW_PERMISSION_USAGE" />
+                <category android:name="android.intent.category.HEALTH_PERMISSIONS" />
+            </intent-filter>
+        </activity-alias>
 
         <service
             android:name=".E2eAccessibilityService"
@@ -30,11 +52,15 @@
 
         <receiver
             android:name=".E2eCommandReceiver"
-            android:exported="true">
+            android:exported="true"
+            android:permission="android.permission.DUMP">
             <intent-filter>
                 <action android:name="io.github.hddq.restoid.e2efixture.ACTION_SEED" />
                 <action android:name="io.github.hddq.restoid.e2efixture.ACTION_CORRUPT" />
                 <action android:name="io.github.hddq.restoid.e2efixture.ACTION_VERIFY" />
+                <action android:name="io.github.hddq.restoid.e2efixture.ACTION_SEED_HC" />
+                <action android:name="io.github.hddq.restoid.e2efixture.ACTION_CLEAR_HC" />
+                <action android:name="io.github.hddq.restoid.e2efixture.ACTION_VERIFY_HC" />
             </intent-filter>
         </receiver>
     </application>

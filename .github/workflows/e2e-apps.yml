@@ -10,8 +10,13 @@ concurrency:
 
 jobs:
   e2e-apps:
+    name: E2E (${{ matrix.mode }})
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [root]
     env:
       JAVA_VERSION: "21"
       ANDROID_USER_HOME: /tmp/restoid-android
@@ -106,8 +111,17 @@ jobs:
             -o "$RUNNER_TEMP/e2e-su-bridge" \
             ./scripts/e2e-su-bridge/main.go
 
-      - name: Run two-VM app backup & restore E2E suite
+      - name: Run two-VM backup & restore E2E suite (${{ matrix.mode }})
         env:
           AVD_NAME: restoid_e2e
           E2E_SU_BIN: ${{ runner.temp }}/e2e-su-bridge
+          E2E_ARTIFACT_DIR: ${{ runner.temp }}/e2e-artifacts
         run: bash scripts/run_e2e_apps.sh
+
+      - name: Upload E2E audit logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-audit-${{ matrix.mode }}
+          path: ${{ runner.temp }}/e2e-artifacts
+          if-no-files-found: ignore

@@ -7,7 +7,16 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.database.sqlite.SQLiteDatabase
+import android.health.connect.HealthConnectException
+import android.health.connect.HealthConnectManager
+import android.health.connect.InsertRecordsResponse
+import android.health.connect.ReadRecordsRequestUsingFilters
+import android.health.connect.ReadRecordsResponse
+import android.health.connect.TimeInstantRangeFilter
+import android.health.connect.datatypes.Metadata
+import android.health.connect.datatypes.StepsRecord
 import android.os.Build
+import android.os.OutcomeReceiver
 import android.provider.Settings
 import android.system.Os
 import android.util.Base64
@@ -16,6 +25,11 @@ import org.json.JSONObject
 import java.io.File
 import java.security.MessageDigest
 import java.security.SecureRandom
+import java.time.Instant
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicReference
 
 class E2eCommandReceiver : BroadcastReceiver() {
 
@@ -55,6 +69,52 @@ class E2eCommandReceiver : BroadcastReceiver() {
                         setResult(Activity.RESULT_OK, "OK", null)
                     } else {
                         setResult(Activity.RESULT_CANCELED, errors.joinToString(" | "), null)
+                    }
+                }
+
+                ACTION_SEED_HC -> {
+                    val steps = intent.getLongExtra(EXTRA_HC_STEPS, -1L)
+                    val startEpochMs = intent.getLongExtra(EXTRA_HC_START_MS, -1L)
+                    val endEpochMs = intent.getLongExtra(EXTRA_HC_END_MS, -1L)
+                    require(steps > 0 && startEpochMs > 0 && endEpochMs > startEpochMs) {
+                        "Invalid Health Connect seed args: steps=$steps start=$startEpochMs end=$endEpochMs"
+                    }
+                    seedHealthConnect(context, steps, startEpochMs, endEpochMs)
+                    setResult(Activity.RESULT_OK, "HC_SEEDED:$steps", null)
+                }
+
+                ACTION_CLEAR_HC -> {
+                    clearHealthConnect(context)
+                    setResult(Activity.RESULT_OK, "HC_CLEARED", null)
+                }
+
+                ACTION_VERIFY_HC -> {
+                    val expectedSteps = intent.getLongExtra(EXTRA_HC_STEPS, -1L)
+                    val startEpochMs = intent.getLongExtra(EXTRA_HC_START_MS, -1L)
+                    val endEpochMs = intent.getLongExtra(EXTRA_HC_END_MS, -1L)
+                    val expectAbsent = intent.getBooleanExtra(EXTRA_HC_EXPECT_ABSENT, false)
+                    require(expectedSteps > 0 && startEpochMs > 0 && endEpochMs > startEpochMs) {
+                        "Invalid Health Connect verify args"
+                    }
+                    val actualCounts = readHealthConnectSteps(context, startEpochMs - 60_000L, endEpochMs + 60_000L)
+                    if (expectAbsent) {
+                        if (expectedSteps !in actualCounts) {
+                            setResult(Activity.RESULT_OK, "HC_ABSENT:$actualCounts", null)
+                        } else {
+                            setResult(
+                                Activity.RESULT_CANCELED,
+                                "Expected steps=$expectedSteps to be absent, but found in Health Connect records: $actualCounts",
+                                null
+                            )
+                        }
+                    } else if (expectedSteps in actualCounts) {
+                        setResult(Activity.RESULT_OK, "HC_OK:$actualCounts", null)
+                    } else {
+                        setResult(
+                            Activity.RESULT_CANCELED,
+                            "Expected steps=$expectedSteps not found in Health Connect records: $actualCounts",
+                            null
+                        )
                     }
                 }
 
@@ -319,14 +379,106 @@ class E2eCommandReceiver : BroadcastReceiver() {
         MessageDigest.getInstance("SHA-256").digest(bytes)
             .joinToString("") { "%02x".format(it) }
 
+    private fun seedHealthConnect(context: Context, steps: Long, startEpochMs: Long, endEpochMs: Long) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            error("Health Connect requires API 34+")
+        }
+        val hc = context.getSystemService(HealthConnectManager::class.java)
+            ?: error("HealthConnectManager unavailable")
+        val record = StepsRecord.Builder(
+            Metadata.Builder().setClientRecordId("restoid-e2e-$startEpochMs").build(),
+            Instant.ofEpochMilli(startEpochMs),
+            Instant.ofEpochMilli(endEpochMs),
+            steps
+        ).build()
+        awaitHealthConnect<InsertRecordsResponse> { executor, callback ->
+            hc.insertRecords(listOf(record), executor, callback)
+        }
+    }
+
+    private fun clearHealthConnect(context: Context) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            error("Health Connect requires API 34+")
+        }
+        val hc = context.getSystemService(HealthConnectManager::class.java)
+            ?: error("HealthConnectManager unavailable")
+        val filter = TimeInstantRangeFilter.Builder()
+            .setStartTime(Instant.EPOCH)
+            .setEndTime(Instant.now().plusSeconds(86_400L))
+            .build()
+        awaitHealthConnect<Void> { executor, callback ->
+            hc.deleteRecords(StepsRecord::class.java, filter, executor, callback)
+        }
+    }
+
+    private fun readHealthConnectSteps(context: Context, startEpochMs: Long, endEpochMs: Long): List<Long> {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            error("Health Connect requires API 34+")
+        }
+        val hc = context.getSystemService(HealthConnectManager::class.java)
+            ?: error("HealthConnectManager unavailable")
+        val req = ReadRecordsRequestUsingFilters.Builder(StepsRecord::class.java)
+            .setTimeRangeFilter(
+                TimeInstantRangeFilter.Builder()
+                    .setStartTime(Instant.ofEpochMilli(startEpochMs))
+                    .setEndTime(Instant.ofEpochMilli(endEpochMs))
+                    .build()
+            )
+            .build()
+        val response = awaitHealthConnect<ReadRecordsResponse<StepsRecord>> { executor, callback ->
+            hc.readRecords(req, executor, callback)
+        }
+        return response.records.map { it.count }
+    }
+
+    private fun <T> awaitHealthConnect(
+        call: (java.util.concurrent.Executor, OutcomeReceiver<T, HealthConnectException>) -> Unit
+    ): T {
+        val executor = Executors.newSingleThreadExecutor()
+        val latch = CountDownLatch(1)
+        val resultRef = AtomicReference<T?>()
+        val errorRef = AtomicReference<Throwable?>()
+        try {
+            call(
+                executor,
+                object : OutcomeReceiver<T, HealthConnectException> {
+                    override fun onResult(result: T) {
+                        resultRef.set(result)
+                        latch.countDown()
+                    }
+
+                    override fun onError(error: HealthConnectException) {
+                        errorRef.set(error)
+                        latch.countDown()
+                    }
+                }
+            )
+            if (!latch.await(15, TimeUnit.SECONDS)) {
+                error("Timed out waiting for HealthConnectManager callback")
+            }
+            errorRef.get()?.let { throw it }
+            @Suppress("UNCHECKED_CAST")
+            return resultRef.get() as T
+        } finally {
+            executor.shutdownNow()
+        }
+    }
+
     companion object {
         const val ACTION_SEED = "io.github.hddq.restoid.e2efixture.ACTION_SEED"
         const val ACTION_CORRUPT = "io.github.hddq.restoid.e2efixture.ACTION_CORRUPT"
         const val ACTION_VERIFY = "io.github.hddq.restoid.e2efixture.ACTION_VERIFY"
+        const val ACTION_SEED_HC = "io.github.hddq.restoid.e2efixture.ACTION_SEED_HC"
+        const val ACTION_CLEAR_HC = "io.github.hddq.restoid.e2efixture.ACTION_CLEAR_HC"
+        const val ACTION_VERIFY_HC = "io.github.hddq.restoid.e2efixture.ACTION_VERIFY_HC"
 
         const val EXTRA_MANIFEST_B64 = "manifest_b64"
         const val EXTRA_CHECK_SSAID = "check_ssaid"
         const val EXTRA_CHECK_PERMISSIONS = "check_permissions"
+        const val EXTRA_HC_STEPS = "hc_steps"
+        const val EXTRA_HC_START_MS = "hc_start_ms"
+        const val EXTRA_HC_END_MS = "hc_end_ms"
+        const val EXTRA_HC_EXPECT_ABSENT = "hc_expect_absent"
 
         private const val CE_PAYLOAD_REL = "nested/payload.bin"
         private const val CE_SECRET_REL = "secret.key"
