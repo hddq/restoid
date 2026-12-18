@@ -14,6 +14,7 @@ data class BackupTypeSelection(
     val permissions: Boolean = true,
     val specialAccess: Boolean = true,
     val accessibility: Boolean = true,
+    val networkPolicy: Boolean = true,
     val ssaid: Boolean = true
 )
 
@@ -28,14 +29,15 @@ data class RestoreTypeSelection(
     val permissions: Boolean = true,
     val specialAccess: Boolean = true,
     val accessibility: Boolean = true,
+    val networkPolicy: Boolean = true,
     val ssaid: Boolean = false
 )
 
 fun BackupTypeSelection.anyEnabled() =
-    apk || data || deviceProtectedData || externalData || obb || media || permissions || specialAccess || accessibility || ssaid
+    apk || data || deviceProtectedData || externalData || obb || media || permissions || specialAccess || accessibility || networkPolicy || ssaid
 
 fun RestoreTypeSelection.anyEnabled() =
-    apk || data || deviceProtectedData || externalData || obb || media || permissions || specialAccess || accessibility || ssaid
+    apk || data || deviceProtectedData || externalData || obb || media || permissions || specialAccess || accessibility || networkPolicy || ssaid
 
 @Serializable
 data class DeviceDataBackupSelection(

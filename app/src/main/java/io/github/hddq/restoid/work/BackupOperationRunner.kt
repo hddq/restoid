@@ -15,6 +15,7 @@ import io.github.hddq.restoid.data.ContactsBackupRepository
 import io.github.hddq.restoid.data.DefaultPrivilegedBridgeClient
 import io.github.hddq.restoid.data.HealthConnectBackupRepository
 import io.github.hddq.restoid.data.MessagesBackupRepository
+import io.github.hddq.restoid.data.NetworkPolicyManagerHelper
 import io.github.hddq.restoid.data.OperationLockManager
 import io.github.hddq.restoid.data.PreferencesRepository
 import io.github.hddq.restoid.data.PrivilegedBridgeClient
@@ -93,7 +94,7 @@ class BackupOperationRunner(
         if (hasRoot) return runEffective(request, onProgress, shouldStop, stageContext, bridge = null)
         val needsShizuku = with(request) {
             selectedAppBackupTypes(selectAllApps, selectedPackageNames, excludedPackageNames, installed, backupTypes, appBackupTypes)
-        }.any { it.specialAccess || it.accessibility }
+        }.any { it.specialAccess || it.accessibility || it.networkPolicy }
         return if (needsShizuku) {
             withShizukuBridge(context, privilegedBridgeClient) { bridge ->
                 runEffective(request, onProgress, shouldStop, stageContext, bridge)
@@ -208,6 +209,7 @@ class BackupOperationRunner(
                 stagingBaseDir,
                 shouldStop,
                 commandRunner,
+                bridge,
                 backupWarnings
             )
             restoidMetadataFile = File(stagingBaseDir, "restoid.json")
@@ -528,6 +530,7 @@ class BackupOperationRunner(
         stagingBaseDir: File,
         shouldStop: () -> Boolean,
         commandRunner: CommandRunner,
+        bridge: IPrivilegedBridge?,
         warnings: MutableList<String> = mutableListOf()
     ): Triple<MutableList<String>, List<String>, RestoidMetadata> {
         fun throwIfCancelled() {
@@ -547,6 +550,9 @@ class BackupOperationRunner(
         val anyAccessibility = selectedApps.any {
             (appBackupTypes[it.packageName] ?: backupTypes).accessibility
         }
+        val anyNetworkPolicy = selectedApps.any {
+            (appBackupTypes[it.packageName] ?: backupTypes).networkPolicy
+        }
         val anySsaid = selectedApps.any {
             (appBackupTypes[it.packageName] ?: backupTypes).ssaid
         }
@@ -560,6 +566,18 @@ class BackupOperationRunner(
             includeSpecialAccess = anySpecialAccess,
             includeAccessibility = anyAccessibility
         )
+        val networkPoliciesByPackage = if (anyNetworkPolicy) {
+            val networkPolicyPackages = selectedApps
+                .filter { (appBackupTypes[it.packageName] ?: backupTypes).networkPolicy }
+                .map { it.packageName }
+            NetworkPolicyManagerHelper(
+                context = context,
+                privilegedBridgeClient = privilegedBridgeClient,
+                existingBridge = bridge
+            ).captureNetworkPolicies(networkPolicyPackages)
+        } else {
+            emptyMap()
+        }
         val ssaidByPackage = if (anySsaid) {
             SsaidManager(context).readSsaidMap(currentUserId)
         } else {
@@ -579,6 +597,7 @@ class BackupOperationRunner(
                 if (effectiveBackupTypes.permissions) add("permissions")
                 if (effectiveBackupTypes.specialAccess) add("special_access")
                 if (effectiveBackupTypes.accessibility) add("accessibility")
+                if (effectiveBackupTypes.networkPolicy) add("network_policy")
                 if (effectiveBackupTypes.ssaid) add("ssaid")
             }
             val appPaths = generateFilePathsForApp(app, effectiveBackupTypes)
@@ -619,6 +638,11 @@ class BackupOperationRunner(
             } else {
                 emptyList()
             }
+            val networkPolicies = if (effectiveBackupTypes.networkPolicy) {
+                networkPoliciesByPackage[app.packageName].orEmpty()
+            } else {
+                emptyList()
+            }
             val ssaid = if (effectiveBackupTypes.ssaid) {
                 ssaidByPackage[app.packageName]
             } else {
@@ -635,6 +659,7 @@ class BackupOperationRunner(
                 grantedRuntimePermissions = grantedRuntimePermissions,
                 specialAccess = specialAccess,
                 enabledAccessibilityServices = accessibilityServices,
+                networkPolicies = networkPolicies,
                 ssaid = ssaid,
                 detailedSizes = emptyMap()
             )
@@ -829,6 +854,7 @@ class BackupOperationRunner(
                     backupOptions.permissions ||
                     backupOptions.specialAccess ||
                     backupOptions.accessibility ||
+                    backupOptions.networkPolicy ||
                     backupOptions.ssaid
         } || request.customDirectories.isNotEmpty() || request.deviceData.anyEnabled()
         if (!hasAnyBackupType) {

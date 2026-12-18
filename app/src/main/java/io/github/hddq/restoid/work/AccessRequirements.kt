@@ -26,6 +26,7 @@ enum class AccessItem(val labelRes: Int) {
     Permissions(R.string.backup_type_permissions),
     SpecialAccess(R.string.backup_type_special_access),
     Accessibility(R.string.backup_type_accessibility),
+    NetworkPolicy(R.string.backup_type_network_policy),
     Ssaid(R.string.backup_type_ssaid),
     CustomFolders(R.string.run_tasks_custom_directories),
     Contacts(R.string.device_data_contacts),
@@ -88,7 +89,7 @@ fun AccessItem.needs(op: AccessOp): List<Need> {
         AccessItem.Apk, AccessItem.Permissions -> if (backup) emptyList() else listOf(RootOrShizuku)
         AccessItem.Data, AccessItem.DeviceProtectedData, AccessItem.ExternalData, AccessItem.Media, AccessItem.Ssaid -> listOf(Root)
         AccessItem.Obb -> listOf(RootOrObbAccess)
-        AccessItem.SpecialAccess, AccessItem.Accessibility, AccessItem.WifiNetworks -> listOf(RootOrShizuku)
+        AccessItem.SpecialAccess, AccessItem.Accessibility, AccessItem.NetworkPolicy, AccessItem.WifiNetworks -> listOf(RootOrShizuku)
         AccessItem.CustomFolders -> listOf(RootOrAllFiles)
         AccessItem.Contacts -> listOf(
             if (backup) granted(R.string.device_data_contacts_permission_required, Manifest.permission.READ_CONTACTS)
@@ -125,14 +126,15 @@ private fun missingAccess(items: Set<AccessItem>, op: AccessOp, access: AccessSn
 
 private fun appItems(vararg on: Boolean): List<AccessItem> = listOf(
     AccessItem.Apk, AccessItem.Data, AccessItem.DeviceProtectedData, AccessItem.ExternalData, AccessItem.Obb,
-    AccessItem.Media, AccessItem.Permissions, AccessItem.SpecialAccess, AccessItem.Accessibility, AccessItem.Ssaid
+    AccessItem.Media, AccessItem.Permissions, AccessItem.SpecialAccess, AccessItem.Accessibility,
+    AccessItem.NetworkPolicy, AccessItem.Ssaid
 ).filterIndexed { index, _ -> on[index] }
 
 private fun BackupTypeSelection.items() =
-    appItems(apk, data, deviceProtectedData, externalData, obb, media, permissions, specialAccess, accessibility, ssaid)
+    appItems(apk, data, deviceProtectedData, externalData, obb, media, permissions, specialAccess, accessibility, networkPolicy, ssaid)
 
 private fun RestoreTypeSelection.items() =
-    appItems(apk, data, deviceProtectedData, externalData, obb, media, permissions, specialAccess, accessibility, ssaid)
+    appItems(apk, data, deviceProtectedData, externalData, obb, media, permissions, specialAccess, accessibility, networkPolicy, ssaid)
 
 private fun BackupTypeSelection.without(items: Set<AccessItem>) = copy(
     apk = apk && AccessItem.Apk !in items, data = data && AccessItem.Data !in items,
@@ -140,7 +142,9 @@ private fun BackupTypeSelection.without(items: Set<AccessItem>) = copy(
     externalData = externalData && AccessItem.ExternalData !in items, obb = obb && AccessItem.Obb !in items,
     media = media && AccessItem.Media !in items, permissions = permissions && AccessItem.Permissions !in items,
     specialAccess = specialAccess && AccessItem.SpecialAccess !in items,
-    accessibility = accessibility && AccessItem.Accessibility !in items, ssaid = ssaid && AccessItem.Ssaid !in items
+    accessibility = accessibility && AccessItem.Accessibility !in items,
+    networkPolicy = networkPolicy && AccessItem.NetworkPolicy !in items,
+    ssaid = ssaid && AccessItem.Ssaid !in items
 )
 
 private fun RestoreTypeSelection.without(items: Set<AccessItem>) = copy(
@@ -149,7 +153,9 @@ private fun RestoreTypeSelection.without(items: Set<AccessItem>) = copy(
     externalData = externalData && AccessItem.ExternalData !in items, obb = obb && AccessItem.Obb !in items,
     media = media && AccessItem.Media !in items, permissions = permissions && AccessItem.Permissions !in items,
     specialAccess = specialAccess && AccessItem.SpecialAccess !in items,
-    accessibility = accessibility && AccessItem.Accessibility !in items, ssaid = ssaid && AccessItem.Ssaid !in items
+    accessibility = accessibility && AccessItem.Accessibility !in items,
+    networkPolicy = networkPolicy && AccessItem.NetworkPolicy !in items,
+    ssaid = ssaid && AccessItem.Ssaid !in items
 )
 
 private fun DeviceDataType.item() = when (this) {

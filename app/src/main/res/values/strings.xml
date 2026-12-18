@@ -58,6 +58,8 @@
     <string name="backup_type_special_access_desc">All files access, overlay, device admin, notification access, unrestricted battery, etc.</string>
     <string name="backup_type_accessibility">Accessibility</string>
     <string name="backup_type_accessibility_desc">Enabled accessibility services</string>
+    <string name="backup_type_network_policy">Network policy</string>
+    <string name="backup_type_network_policy_desc">Per-app network access and background data restrictions</string>
     <string name="backup_type_ssaid">SSAID</string>
     <string name="backup_type_ssaid_desc">Per-app Android ID</string>
     <string name="restore_type_ssaid_desc">Per-app Android ID (reboot required to take effect)</string>
@@ -758,6 +760,7 @@
     <string name="backup_item_permissions">Permissions</string>
     <string name="backup_item_special_access">Special access</string>
     <string name="backup_item_accessibility">Accessibility</string>
+    <string name="backup_item_network_policy">Network policy</string>
     <string name="backup_item_ssaid">SSAID</string>
     <string name="backup_item_unknown">Unknown items</string>
     <string name="backup_item_obb">OBB</string>
@@ -829,6 +832,8 @@
     <string name="restore_failure_special_access_partial">%1$s: Failed to restore some special access: %2$s</string>
     <string name="restore_failure_accessibility_app_not_installed">%1$s: Failed to restore accessibility services because the app is not installed.</string>
     <string name="restore_failure_accessibility_partial">%1$s: Failed to restore some accessibility services: %2$s</string>
+    <string name="restore_failure_network_policy_app_not_installed">%1$s: Failed to restore network policy because the app is not installed.</string>
+    <string name="restore_failure_network_policy_partial">%1$s: Failed to restore network policy: %2$s</string>
     <string name="restore_failure_ssaid_app_not_installed">%1$s: Failed to restore SSAID because the app is not installed.</string>
     <string name="restore_failure_ssaid_missing">%1$s: No SSAID found in snapshot.</string>
     <string name="restore_failure_ssaid_app">%1$s: Failed to restore SSAID (%2$s).</string>

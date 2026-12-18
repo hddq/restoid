@@ -77,7 +77,9 @@ import androidx.compose.material.icons.outlined.Contacts
 import androidx.compose.material.icons.outlined.DateRange
 import androidx.compose.material.icons.outlined.MonitorHeart
 import androidx.compose.material.icons.outlined.Sms
+import androidx.compose.material.icons.outlined.DataUsage
 import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.DataUsage
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.Dns
@@ -731,7 +733,7 @@ fun BackupTypesBottomSheet(
                     enabled = available(AccessItem.Apk),
                     icon = Icons.Outlined.Android,
                     checked = backupTypes.apk,
-                    shapes = ListItemDefaults.segmentedShapes(index = 0, count = 10)
+                    shapes = ListItemDefaults.segmentedShapes(index = 0, count = 11)
                 ) {
                     onBackupTypesChange(backupTypes.copy(apk = it))
                 }
@@ -741,7 +743,7 @@ fun BackupTypesBottomSheet(
                     enabled = available(AccessItem.Data),
                     icon = Icons.Outlined.Storage,
                     checked = backupTypes.data,
-                    shapes = ListItemDefaults.segmentedShapes(index = 1, count = 10)
+                    shapes = ListItemDefaults.segmentedShapes(index = 1, count = 11)
                 ) {
                     onBackupTypesChange(backupTypes.copy(data = it))
                 }
@@ -751,7 +753,7 @@ fun BackupTypesBottomSheet(
                     enabled = available(AccessItem.DeviceProtectedData),
                     icon = Icons.Outlined.Shield,
                     checked = backupTypes.deviceProtectedData,
-                    shapes = ListItemDefaults.segmentedShapes(index = 2, count = 10)
+                    shapes = ListItemDefaults.segmentedShapes(index = 2, count = 11)
                 ) {
                     onBackupTypesChange(backupTypes.copy(deviceProtectedData = it))
                 }
@@ -761,14 +763,14 @@ fun BackupTypesBottomSheet(
                     enabled = available(AccessItem.ExternalData),
                     icon = Icons.Outlined.SdCard,
                     checked = backupTypes.externalData,
-                    shapes = ListItemDefaults.segmentedShapes(index = 3, count = 10)
+                    shapes = ListItemDefaults.segmentedShapes(index = 3, count = 11)
                 ) {
                     onBackupTypesChange(backupTypes.copy(externalData = it))
                 }
                 ObbTypeToggle(
                     checked = backupTypes.obb,
                     available = available(AccessItem.Obb),
-                    shapes = ListItemDefaults.segmentedShapes(index = 4, count = 10)
+                    shapes = ListItemDefaults.segmentedShapes(index = 4, count = 11)
                 ) {
                     onBackupTypesChange(backupTypes.copy(obb = it))
                 }
@@ -778,7 +780,7 @@ fun BackupTypesBottomSheet(
                     enabled = available(AccessItem.Media),
                     icon = Icons.Outlined.PermMedia,
                     checked = backupTypes.media,
-                    shapes = ListItemDefaults.segmentedShapes(index = 5, count = 10)
+                    shapes = ListItemDefaults.segmentedShapes(index = 5, count = 11)
                 ) {
                     onBackupTypesChange(backupTypes.copy(media = it))
                 }
@@ -788,7 +790,7 @@ fun BackupTypesBottomSheet(
                     enabled = available(AccessItem.Permissions),
                     icon = Icons.Outlined.Key,
                     checked = backupTypes.permissions,
-                    shapes = ListItemDefaults.segmentedShapes(index = 6, count = 10)
+                    shapes = ListItemDefaults.segmentedShapes(index = 6, count = 11)
                 ) {
                     onBackupTypesChange(backupTypes.copy(permissions = it))
                 }
@@ -798,7 +800,7 @@ fun BackupTypesBottomSheet(
                     enabled = available(AccessItem.SpecialAccess),
                     icon = Icons.Outlined.AdminPanelSettings,
                     checked = backupTypes.specialAccess,
-                    shapes = ListItemDefaults.segmentedShapes(index = 7, count = 10)
+                    shapes = ListItemDefaults.segmentedShapes(index = 7, count = 11)
                 ) {
                     onBackupTypesChange(backupTypes.copy(specialAccess = it))
                 }
@@ -808,9 +810,19 @@ fun BackupTypesBottomSheet(
                     enabled = available(AccessItem.Accessibility),
                     icon = Icons.Outlined.AccessibilityNew,
                     checked = backupTypes.accessibility,
-                    shapes = ListItemDefaults.segmentedShapes(index = 8, count = 10)
+                    shapes = ListItemDefaults.segmentedShapes(index = 8, count = 11)
                 ) {
                     onBackupTypesChange(backupTypes.copy(accessibility = it))
+                }
+                BackupTypeToggle(
+                    label = stringResource(R.string.backup_type_network_policy),
+                    description = stringResource(R.string.backup_type_network_policy_desc),
+                    enabled = available(AccessItem.NetworkPolicy),
+                    icon = Icons.Outlined.DataUsage,
+                    checked = backupTypes.networkPolicy,
+                    shapes = ListItemDefaults.segmentedShapes(index = 9, count = 11)
+                ) {
+                    onBackupTypesChange(backupTypes.copy(networkPolicy = it))
                 }
                 BackupTypeToggle(
                     label = stringResource(R.string.backup_type_ssaid),
@@ -818,7 +830,7 @@ fun BackupTypesBottomSheet(
                     enabled = available(AccessItem.Ssaid),
                     icon = Icons.Outlined.Fingerprint,
                     checked = backupTypes.ssaid,
-                    shapes = ListItemDefaults.segmentedShapes(index = 9, count = 10)
+                    shapes = ListItemDefaults.segmentedShapes(index = 10, count = 11)
                 ) {
                     onBackupTypesChange(backupTypes.copy(ssaid = it))
                 }
@@ -2483,6 +2495,7 @@ fun buildBackupTypesSummary(backupTypes: BackupTypes, context: android.content.C
         if (backupTypes.permissions) add(context.getString(R.string.backup_type_permissions))
         if (backupTypes.specialAccess) add(context.getString(R.string.backup_type_special_access))
         if (backupTypes.accessibility) add(context.getString(R.string.backup_type_accessibility))
+        if (backupTypes.networkPolicy) add(context.getString(R.string.backup_type_network_policy))
         if (backupTypes.ssaid) add(context.getString(R.string.backup_type_ssaid))
     }.joinToString(", ")
 

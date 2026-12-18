@@ -12,4 +12,6 @@ interface IPrivilegedBridge {
     String allowRestrictedSettings(int userId, String packageName) = 8;
     String installPackage(in String[] createCommands, in ParcelFileDescriptor[] apks) = 9;
     String runCommand(String command) = 10;
+    String exportNetworkPolicies(String requestJson) = 11;
+    String importNetworkPolicy(String payloadJson) = 12;
 }

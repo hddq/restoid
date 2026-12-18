@@ -553,6 +553,95 @@ class PrivilegedBridgeImpl : IPrivilegedBridge.Stub() {
         }.toString()
     }
 
+    override fun exportNetworkPolicies(requestJson: String): String {
+        return try {
+            val req = JSONObject(requestJson)
+            val uidsArray = req.optJSONArray("uids") ?: JSONArray()
+            val netPolicyManager = getNetworkPolicyManagerService()
+                ?: return errorJson("INetworkPolicyManager service unavailable")
+            val getUidPolicy = netPolicyManager.javaClass.getMethod("getUidPolicy", Int::class.javaPrimitiveType)
+
+            val constants = NetworkPolicyCodec.readDevicePolicyConstants()
+            val constantsJson = JSONObject()
+            for ((name, value) in constants) {
+                constantsJson.put(name, value)
+            }
+
+            val policiesJson = JSONObject()
+            for (i in 0 until uidsArray.length()) {
+                val uid = uidsArray.optInt(i, -1)
+                if (uid < 0) continue
+                val policy = (getUidPolicy.invoke(netPolicyManager, uid) as? Int) ?: 0
+                if (policy != 0) {
+                    policiesJson.put(uid.toString(), policy)
+                }
+            }
+
+            JSONObject().apply {
+                put("ok", true)
+                put("constants", constantsJson)
+                put("policies", policiesJson)
+            }.toString()
+        } catch (t: Throwable) {
+            val cause = (t as? java.lang.reflect.InvocationTargetException)?.targetException ?: t
+            Log.e(TAG, "exportNetworkPolicies failed", cause)
+            errorJson(cause.message ?: cause.javaClass.simpleName)
+        }
+    }
+
+    override fun importNetworkPolicy(payloadJson: String): String {
+        return try {
+            val req = JSONObject(payloadJson)
+            val uid = req.optInt("uid", -1)
+            if (uid < 0) return errorJson("Invalid UID")
+            val flagsArray = req.optJSONArray("flags") ?: JSONArray()
+            val flags = buildList {
+                for (i in 0 until flagsArray.length()) {
+                    add(flagsArray.optString(i))
+                }
+            }
+
+            val constants = NetworkPolicyCodec.readDevicePolicyConstants()
+            val decoded = NetworkPolicyCodec.decodePolicyFlags(flags, constants)
+            if (decoded.bitmask == 0) {
+                return JSONObject().apply {
+                    put("ok", decoded.unsupportedFlags.isEmpty())
+                    if (decoded.unsupportedFlags.isNotEmpty()) {
+                        put("unsupported", JSONArray(decoded.unsupportedFlags))
+                    }
+                }.toString()
+            }
+
+            val netPolicyManager = getNetworkPolicyManagerService()
+                ?: return errorJson("INetworkPolicyManager service unavailable")
+            val setUidPolicy = netPolicyManager.javaClass.getMethod(
+                "setUidPolicy",
+                Int::class.javaPrimitiveType,
+                Int::class.javaPrimitiveType
+            )
+            setUidPolicy.invoke(netPolicyManager, uid, decoded.bitmask)
+
+            JSONObject().apply {
+                put("ok", true)
+                if (decoded.unsupportedFlags.isNotEmpty()) {
+                    put("unsupported", JSONArray(decoded.unsupportedFlags))
+                }
+            }.toString()
+        } catch (t: Throwable) {
+            val cause = (t as? java.lang.reflect.InvocationTargetException)?.targetException ?: t
+            Log.e(TAG, "importNetworkPolicy failed", cause)
+            errorJson(cause.message ?: cause.javaClass.simpleName)
+        }
+    }
+
+    private fun getNetworkPolicyManagerService(): Any? {
+        val smClass = Class.forName("android.os.ServiceManager")
+        val getService = smClass.getMethod("getService", String::class.java)
+        val binder = getService.invoke(null, "netpolicy") as? IBinder ?: return null
+        val stubClass = Class.forName("android.net.INetworkPolicyManager\$Stub")
+        return stubClass.getMethod("asInterface", IBinder::class.java).invoke(null, binder)
+    }
+
     // No cancellation reset here: a Stop may already be on its way. Each restore binds and then removes the Shizuku
     // service (unbindUserService with remove = true), so a cancellation never carries over to a later operation.
     override fun installPackage(createCommands: Array<String>, apks: Array<ParcelFileDescriptor>): String {

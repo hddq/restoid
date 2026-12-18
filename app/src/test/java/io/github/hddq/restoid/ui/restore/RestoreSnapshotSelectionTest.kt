@@ -40,6 +40,7 @@ class RestoreSnapshotSelectionTest {
         R.string.backup_type_permissions to "Permissions",
         R.string.backup_type_special_access to "Special access",
         R.string.backup_type_accessibility to "Accessibility",
+        R.string.backup_type_network_policy to "Network policy",
         R.string.permission_reason_all_files_access to "All files access required",
         R.string.device_data_contacts_permission_required to "Contacts permission required",
         R.string.device_data_call_logs_permission_required to "Call logs permission required",
@@ -121,6 +122,7 @@ class RestoreSnapshotSelectionTest {
                 SkippedTaskItem("Permissions", "Root or Shizuku access required"),
                 SkippedTaskItem("Special access", "Root or Shizuku access required"),
                 SkippedTaskItem("Accessibility", "Root or Shizuku access required"),
+                SkippedTaskItem("Network policy", "Root or Shizuku access required"),
                 SkippedTaskItem("Health Connect", "Root or Shizuku access required"),
                 SkippedTaskItem("Android settings", "Root or Shizuku access required"),
                 SkippedTaskItem("Wi-Fi networks", "Root or Shizuku access required")

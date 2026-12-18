@@ -14,6 +14,7 @@ data class BackupTypes(
     val permissions: Boolean = true,
     val specialAccess: Boolean = true,
     val accessibility: Boolean = true,
+    val networkPolicy: Boolean = true,
     val ssaid: Boolean = true
 ) {
     fun toSelection(): BackupTypeSelection {
@@ -27,13 +28,14 @@ data class BackupTypes(
             permissions = permissions,
             specialAccess = specialAccess,
             accessibility = accessibility,
+            networkPolicy = networkPolicy,
             ssaid = ssaid
         )
     }
 
     fun anyEnabled(): Boolean {
         return apk || data || deviceProtectedData || externalData || obb || media ||
-            permissions || specialAccess || accessibility || ssaid
+            permissions || specialAccess || accessibility || networkPolicy || ssaid
     }
 }
 
@@ -48,6 +50,7 @@ fun BackupTypeSelection.toUiModel(): BackupTypes {
         permissions = permissions,
         specialAccess = specialAccess,
         accessibility = accessibility,
+        networkPolicy = networkPolicy,
         ssaid = ssaid
     )
 }

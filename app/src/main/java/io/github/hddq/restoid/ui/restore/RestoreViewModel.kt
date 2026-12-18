@@ -73,6 +73,7 @@ data class RestoreTypes(
     val permissions: Boolean = true,
     val specialAccess: Boolean = true,
     val accessibility: Boolean = true,
+    val networkPolicy: Boolean = true,
     val ssaid: Boolean = false
 ) {
     fun toSelection(): RestoreTypeSelection {
@@ -86,13 +87,14 @@ data class RestoreTypes(
             permissions = permissions,
             specialAccess = specialAccess,
             accessibility = accessibility,
+            networkPolicy = networkPolicy,
             ssaid = ssaid
         )
     }
 
     fun anyEnabled(): Boolean {
         return apk || data || deviceProtectedData || externalData || obb || media ||
-            permissions || specialAccess || accessibility || ssaid
+            permissions || specialAccess || accessibility || networkPolicy || ssaid
     }
 }
 
@@ -107,6 +109,7 @@ fun RestoreTypeSelection.toUiModel(): RestoreTypes {
         permissions = permissions,
         specialAccess = specialAccess,
         accessibility = accessibility,
+        networkPolicy = networkPolicy,
         ssaid = ssaid
     )
 }
