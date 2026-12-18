@@ -249,6 +249,15 @@ setup_shizuku() {
     exit 1
   fi
 
+  local restoid_uid
+  restoid_uid="$(adb shell "pm list packages -U '$RESTOID_PKG'" | sed -n -E "s/^package:${RESTOID_PKG//./\\.}[[:space:]]+uid:([0-9]+).*/\1/p" | head -n 1 | tr -d '\r\n')"
+  if [[ -z "$restoid_uid" ]]; then
+    echo "Error: failed to resolve UID for $RESTOID_PKG" >&2
+    exit 1
+  fi
+  echo "==> Pre-authorizing $RESTOID_PKG (uid=$restoid_uid) in /data/user_de/0/com.android.shell/shizuku.json..."
+  adb shell "printf '%s\n' '{\"version\":2,\"packages\":[{\"uid\":${restoid_uid},\"flags\":2,\"packages\":[\"${RESTOID_PKG}\"]}]}' > /data/user_de/0/com.android.shell/shizuku.json"
+
   echo "==> Starting Shizuku server via $starter_bin..."
   adb shell "$starter_bin"
 
@@ -267,7 +276,7 @@ setup_shizuku() {
   fi
   echo "==> shizuku_server running (pid=$server_pid)"
 
-  adb shell "pm grant --user 0 $RESTOID_PKG moe.shizuku.manager.permission.API_V23"
+  adb shell "pm grant --user 0 $RESTOID_PKG moe.shizuku.manager.permission.API_V23" || true
   # Grant REQUEST_INSTALL_PACKAGES before launching instrumentation so Restoid spawns with ext_obb_rw (GID 1079).
   adb shell "cmd appops set --user 0 $RESTOID_PKG REQUEST_INSTALL_PACKAGES allow"
 }
