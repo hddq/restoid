@@ -184,6 +184,12 @@ class HealthConnectBackupBridgeImpl : IHealthConnectBackupBridge.Stub() {
             val settings = createScheduledExportSettings(uri, periodInDays = 0)
             configureMethod.invoke(svc, settings, userHandle)
             configuredTemporaryExport = true
+            // configureScheduledExport queues a task on Health Connect's single-threaded internal
+            // executor that may delete export_import/health_connect_export.db. If it runs while
+            // runImmediateExport copies and reopens that file, Health Connect exports a fresh empty
+            // database. getHealthConnectDataState replies from the same executor, so waiting for it
+            // guarantees the delete has finished before the export starts.
+            awaitInternalTasks(svc)
 
             if (cancelled.get()) return errorJson(ERR_CANCELLED)
 
@@ -384,26 +390,12 @@ class HealthConnectBackupBridgeImpl : IHealthConnectBackupBridge.Stub() {
 
     /** Number of record types Health Connect reports as holding data, or null if it can't be queried. */
     private fun queryPopulatedRecordTypeCount(svc: Any): Int? = runCatching {
-        val cbClass = Class.forName(CB_RECORD_TYPE_INFO)
-        // Newer Health Connect builds prepend an AttributionSource parameter.
-        val withAttribution = runCatching {
-            svc.javaClass.getMethod("queryAllRecordTypesInfo", AttributionSource::class.java, cbClass)
-        }.getOrNull()
-        val method = withAttribution ?: svc.javaClass.getMethod("queryAllRecordTypesInfo", cbClass)
-        val response = invokeAidlWithCallback(
+        val response = invokeServiceWithCallback(
+            svc = svc,
+            methodName = "queryAllRecordTypesInfo",
             cbInterface = CB_RECORD_TYPE_INFO,
-            resultParcelableClass = CLS_RECORD_TYPE_INFO_RESPONSE,
-            timeoutSeconds = STATUS_TIMEOUT_SECONDS
-        ) { cb ->
-            if (withAttribution != null) {
-                val source = AttributionSource.Builder(Process.myUid())
-                    .setPackageName(callerPackageName())
-                    .build()
-                method.invoke(svc, source, cb)
-            } else {
-                method.invoke(svc, cb)
-            }
-        } as Parcelable
+            resultParcelableClass = CLS_RECORD_TYPE_INFO_RESPONSE
+        ) as Parcelable
         // Re-serialize through the public Parcelable API instead of reading hidden fields:
         // [count, (recordType: Int, contributingPackages: List<String>)...]
         val parcel = Parcel.obtain()
@@ -422,6 +414,47 @@ class HealthConnectBackupBridgeImpl : IHealthConnectBackupBridge.Stub() {
     }.onFailure { e ->
         Log.w(TAG, "Unable to query Health Connect record types: ${e.message}")
     }.getOrNull()
+
+    private fun awaitInternalTasks(svc: Any) {
+        runCatching {
+            invokeServiceWithCallback(
+                svc = svc,
+                methodName = "getHealthConnectDataState",
+                cbInterface = CB_DATA_STATE,
+                resultParcelableClass = null
+            )
+        }.onFailure { e ->
+            Log.w(TAG, "Unable to wait for Health Connect internal tasks: ${e.message}")
+        }
+    }
+
+    /** Calls a callback-style Health Connect service method; newer builds prepend an AttributionSource. */
+    private fun invokeServiceWithCallback(
+        svc: Any,
+        methodName: String,
+        cbInterface: String,
+        resultParcelableClass: String?
+    ): Any? {
+        val cbClass = Class.forName(cbInterface)
+        val withAttribution = runCatching {
+            svc.javaClass.getMethod(methodName, AttributionSource::class.java, cbClass)
+        }.getOrNull()
+        val method = withAttribution ?: svc.javaClass.getMethod(methodName, cbClass)
+        return invokeAidlWithCallback(
+            cbInterface = cbInterface,
+            resultParcelableClass = resultParcelableClass,
+            timeoutSeconds = STATUS_TIMEOUT_SECONDS
+        ) { cb ->
+            if (withAttribution != null) {
+                val source = AttributionSource.Builder(Process.myUid())
+                    .setPackageName(callerPackageName())
+                    .build()
+                method.invoke(svc, source, cb)
+            } else {
+                method.invoke(svc, cb)
+            }
+        }
+    }
 
     private fun callerPackageName(): String =
         if (Process.myUid() == SHELL_UID) "com.android.shell" else "android"
@@ -618,6 +651,7 @@ class HealthConnectBackupBridgeImpl : IHealthConnectBackupBridge.Stub() {
         private const val CB_EMPTY = "android.health.connect.aidl.IEmptyResponseCallback"
         private const val CB_IMPORT_STATUS = "android.health.connect.exportimport.IImportStatusCallback"
         private const val CLS_IMPORT_STATUS = "android.health.connect.exportimport.ImportStatus"
+        private const val CB_DATA_STATE = "android.health.connect.aidl.IGetHealthConnectDataStateCallback"
         private const val CB_RECORD_TYPE_INFO = "android.health.connect.aidl.IRecordTypeInfoResponseCallback"
         private const val CLS_RECORD_TYPE_INFO_RESPONSE = "android.health.connect.aidl.RecordTypeInfoResponseParcel"
         private const val CLS_SCHEDULED_EXPORT_SETTINGS = "android.health.connect.exportimport.ScheduledExportSettings"
