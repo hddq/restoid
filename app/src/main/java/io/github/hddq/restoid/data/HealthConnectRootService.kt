@@ -214,21 +214,11 @@ class DefaultHealthConnectBridgeClient(
             ShizukuSessionHandle(
                 bridge = bridge,
                 isAlive = { bridge.asBinder()?.isBinderAlive == true },
-                unbind = { remove ->
-                    withContext(Dispatchers.Main + NonCancellable) {
-                        try {
-                            Shizuku.unbindUserService(args, connection, remove)
-                        } catch (_: Throwable) {
-                            // Ignore unbind errors on teardown.
-                        }
-                    }
-                }
+                unbind = { unbindAndRemoveShizukuService(args, connection) }
             )
         } catch (t: Throwable) {
             if (bindRequested) {
-                withContext(Dispatchers.Main + NonCancellable) {
-                    runCatching { Shizuku.unbindUserService(args, connection, true) }
-                }
+                unbindAndRemoveShizukuService(args, connection)
             }
             throw t
         }

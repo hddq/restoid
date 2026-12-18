@@ -27,6 +27,8 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import rikka.shizuku.Shizuku
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicReference
 import kotlin.coroutines.coroutineContext
 import kotlin.system.exitProcess
 
@@ -206,21 +208,11 @@ class DefaultPrivilegedBridgeClient(
             ShizukuSessionHandle(
                 bridge = bridge,
                 isAlive = { bridge.asBinder()?.isBinderAlive == true },
-                unbind = { remove ->
-                    withContext(Dispatchers.Main + NonCancellable) {
-                        try {
-                            Shizuku.unbindUserService(args, connection, remove)
-                        } catch (_: Throwable) {
-                            // Ignore unbind errors on teardown.
-                        }
-                    }
-                }
+                unbind = { unbindAndRemoveShizukuService(args, connection) }
             )
         } catch (t: Throwable) {
             if (bindRequested) {
-                withContext(Dispatchers.Main + NonCancellable) {
-                    runCatching { Shizuku.unbindUserService(args, connection, true) }
-                }
+                unbindAndRemoveShizukuService(args, connection)
             }
             throw t
         }
@@ -232,10 +224,28 @@ class DefaultPrivilegedBridgeClient(
     }
 }
 
+internal suspend fun unbindAndRemoveShizukuService(
+    args: Shizuku.UserServiceArgs,
+    connection: ServiceConnection
+) {
+    withContext(Dispatchers.Main + NonCancellable) {
+        try {
+            Shizuku.unbindUserService(args, connection, false)
+        } catch (_: Throwable) {
+            // Ignore local unbind errors on teardown.
+        }
+        try {
+            Shizuku.unbindUserService(args, connection, true)
+        } catch (_: Throwable) {
+            // Ignore remote remove errors on teardown.
+        }
+    }
+}
+
 internal class ShizukuSessionHandle<B>(
     val bridge: B,
     val isAlive: () -> Boolean,
-    val unbind: suspend (remove: Boolean) -> Unit
+    val unbind: suspend () -> Unit
 )
 
 /**
@@ -271,19 +281,20 @@ internal class RefCountedShizukuSession<B> {
                 if (current != null) {
                     active = null
                 }
-                var created: ActiveSession<B>? = null
-                var disconnectedDuringBind = false
+                val disconnectedDuringBind = AtomicBoolean(false)
+                val created = AtomicReference<ActiveSession<B>?>(null)
                 val handle = bind {
-                    disconnectedDuringBind = true
-                    created?.disconnected = true
+                    disconnectedDuringBind.set(true)
+                    created.get()?.disconnected = true
                 }
-                ActiveSession(handle, refCount = 1).also {
-                    it.disconnected = disconnectedDuringBind
-                    created = it
-                    if (!disconnectedDuringBind) {
-                        active = it
-                    }
+                val newSession = ActiveSession(handle, refCount = 1)
+                created.set(newSession)
+                if (disconnectedDuringBind.get()) {
+                    newSession.disconnected = true
+                } else {
+                    active = newSession
                 }
+                newSession
             }
         }
 
@@ -298,11 +309,12 @@ internal class RefCountedShizukuSession<B> {
                         if (isStillActive) {
                             active = null
                         }
-                        val remove = isStillActive && !session.disconnected
-                        try {
-                            session.handle.unbind(remove)
-                        } catch (_: Throwable) {
-                            // Ignore unbind errors on teardown.
+                        if (isStillActive && !session.disconnected) {
+                            try {
+                                session.handle.unbind()
+                            } catch (_: Throwable) {
+                                // Ignore unbind errors on teardown.
+                            }
                         }
                     }
                 }

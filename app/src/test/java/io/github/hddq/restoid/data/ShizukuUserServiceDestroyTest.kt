@@ -47,39 +47,39 @@ class ShizukuUserServiceDestroyTest {
     fun refCountedSession_nestedReentrantCallsReuseWithoutDeadlockAndUnbindOnce() = runBlocking {
         val session = RefCountedShizukuSession<String>()
         var bindCount = 0
-        val unbindCalls = mutableListOf<Boolean>()
+        val unboundIds = mutableListOf<String>()
 
         val bind: suspend (() -> Unit) -> ShizukuSessionHandle<String> = {
             val id = "bridge-${++bindCount}"
             ShizukuSessionHandle(
                 bridge = id,
                 isAlive = { true },
-                unbind = { remove -> unbindCalls.add(remove) }
+                unbind = { unboundIds.add(id) }
             )
         }
 
         val result = session.withSession(bind) { outerBridge ->
             val innerBridge = session.withSession(bind) { inner ->
                 assertEquals(1, bindCount)
-                assertEquals(emptyList<Boolean>(), unbindCalls)
+                assertEquals(emptyList<String>(), unboundIds)
                 inner
             }
             assertSame(outerBridge, innerBridge)
             // Still inside outer session: must not have unbound yet.
-            assertEquals(emptyList<Boolean>(), unbindCalls)
+            assertEquals(emptyList<String>(), unboundIds)
             outerBridge
         }
 
         assertEquals("bridge-1", result)
         assertEquals(1, bindCount)
-        assertEquals(listOf(true), unbindCalls)
+        assertEquals(listOf("bridge-1"), unboundIds)
     }
 
     @Test
     fun refCountedSession_concurrentOverlappingCallsShareAndUnbindAfterLastCompletes() = runBlocking {
         val session = RefCountedShizukuSession<String>()
         var bindCount = 0
-        val unbindCalls = mutableListOf<Boolean>()
+        val unboundIds = mutableListOf<String>()
         val firstEntered = CompletableDeferred<Unit>()
         val allowFirstToFinish = CompletableDeferred<Unit>()
 
@@ -88,7 +88,7 @@ class ShizukuUserServiceDestroyTest {
             ShizukuSessionHandle(
                 bridge = id,
                 isAlive = { true },
-                unbind = { remove -> unbindCalls.add(remove) }
+                unbind = { unboundIds.add(id) }
             )
         }
 
@@ -105,19 +105,19 @@ class ShizukuUserServiceDestroyTest {
         val secondBridge = session.withSession(bind) { bridge -> bridge }
         assertEquals("bridge-1", secondBridge)
         assertEquals(1, bindCount)
-        assertEquals(emptyList<Boolean>(), unbindCalls)
+        assertEquals(emptyList<String>(), unboundIds)
 
         allowFirstToFinish.complete(Unit)
         assertEquals("bridge-1", first.await())
         assertEquals(1, bindCount)
-        assertEquals(listOf(true), unbindCalls)
+        assertEquals(listOf("bridge-1"), unboundIds)
     }
 
     @Test
-    fun refCountedSession_rebindsAfterDisconnectWithoutRemovingReplacement() = runBlocking {
+    fun refCountedSession_rebindsAfterDisconnectAndSkipsUnbindOnSupersededSession() = runBlocking {
         val session = RefCountedShizukuSession<String>()
         var bindCount = 0
-        val unbindCalls = mutableListOf<Pair<String, Boolean>>()
+        val unboundIds = mutableListOf<String>()
         val disconnectCallbacks = mutableListOf<() -> Unit>()
         val firstEntered = CompletableDeferred<Unit>()
         val allowFirstToFinish = CompletableDeferred<Unit>()
@@ -128,7 +128,7 @@ class ShizukuUserServiceDestroyTest {
             ShizukuSessionHandle(
                 bridge = id,
                 isAlive = { true },
-                unbind = { remove -> unbindCalls.add(id to remove) }
+                unbind = { unboundIds.add(id) }
             )
         }
 
@@ -157,14 +157,14 @@ class ShizukuUserServiceDestroyTest {
         secondEntered.await()
         assertEquals(2, bindCount)
 
-        // First caller finishes on the dead session: unbinds with remove = false so bridge-2 stays alive.
+        // First caller finishes on the dead/superseded session: must NOT call unbind at all.
         allowFirstToFinish.complete(Unit)
         assertEquals("bridge-1", first.await())
-        assertEquals(listOf("bridge-1" to false), unbindCalls)
+        assertEquals(emptyList<String>(), unboundIds)
 
-        // Second caller finishes: unbinds bridge-2 with remove = true.
+        // Second caller finishes: unbinds active bridge-2 cleanly.
         allowSecondToFinish.complete(Unit)
         assertEquals("bridge-2", second.await())
-        assertEquals(listOf("bridge-1" to false, "bridge-2" to true), unbindCalls)
+        assertEquals(listOf("bridge-2"), unboundIds)
     }
 }
