@@ -17,7 +17,6 @@ import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Bolt
-import androidx.compose.material.icons.outlined.FolderSpecial
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.ListItemDefaults
 import io.github.hddq.restoid.R
@@ -33,7 +32,6 @@ import io.github.hddq.restoid.ui.settings.SettingsViewModel
 fun OptionsSettings(viewModel: SettingsViewModel) {
     val requireAppUnlock by viewModel.requireAppUnlock.collectAsStateWithLifecycle()
     val allowExternalIntents by viewModel.allowExternalIntents.collectAsStateWithLifecycle()
-    val includeNoBackupData by viewModel.includeNoBackupData.collectAsStateWithLifecycle()
     val deviceHostname by viewModel.deviceHostname.collectAsStateWithLifecycle()
     val customDeviceHostname by viewModel.customDeviceHostname.collectAsStateWithLifecycle()
     val context = LocalContext.current
@@ -54,7 +52,6 @@ fun OptionsSettings(viewModel: SettingsViewModel) {
     OptionsSettingsContent(
         requireAppUnlock = requireAppUnlock,
         allowExternalIntents = allowExternalIntents,
-        includeNoBackupData = includeNoBackupData,
         deviceHostname = deviceHostname,
         onRequireAppUnlockChange = { required ->
             if (required) {
@@ -92,7 +89,6 @@ fun OptionsSettings(viewModel: SettingsViewModel) {
             }
         },
         onAllowExternalIntentsChange = viewModel::onAllowExternalIntentsChanged,
-        onIncludeNoBackupDataChange = viewModel::onIncludeNoBackupDataChanged,
         onEditHostnameClick = { showEditHostnameDialog = true }
     )
 }
@@ -103,10 +99,8 @@ internal fun OptionsSettingsContent(
     requireAppUnlock: Boolean,
     allowExternalIntents: Boolean,
     deviceHostname: String,
-    includeNoBackupData: Boolean = false,
     onRequireAppUnlockChange: (Boolean) -> Unit = {},
     onAllowExternalIntentsChange: (Boolean) -> Unit = {},
-    onIncludeNoBackupDataChange: (Boolean) -> Unit = {},
     onEditHostnameClick: () -> Unit = {}
 ) {
     Column(modifier = Modifier.fillMaxWidth()) {
@@ -114,27 +108,19 @@ internal fun OptionsSettingsContent(
         ExpressiveCardGroup {
             AppUnlockOnStartRow(
                 enabled = requireAppUnlock,
-                shapes = ListItemDefaults.segmentedShapes(index = 0, count = 4),
+                shapes = ListItemDefaults.segmentedShapes(index = 0, count = 3),
                 onCheckedChange = onRequireAppUnlockChange
             )
             SettingsToggleRow(
                 title = stringResource(R.string.allow_external_intents),
                 icon = Icons.Outlined.Bolt,
                 enabled = allowExternalIntents,
-                shapes = ListItemDefaults.segmentedShapes(index = 1, count = 4),
+                shapes = ListItemDefaults.segmentedShapes(index = 1, count = 3),
                 onCheckedChange = onAllowExternalIntentsChange
-            )
-            SettingsToggleRow(
-                title = stringResource(R.string.include_no_backup_data),
-                supportingText = stringResource(R.string.include_no_backup_data_description),
-                icon = Icons.Outlined.FolderSpecial,
-                enabled = includeNoBackupData,
-                shapes = ListItemDefaults.segmentedShapes(index = 2, count = 4),
-                onCheckedChange = onIncludeNoBackupDataChange
             )
             DeviceHostnameRow(
                 hostname = deviceHostname,
-                shapes = ListItemDefaults.segmentedShapes(index = 3, count = 4),
+                shapes = ListItemDefaults.segmentedShapes(index = 2, count = 3),
                 onClick = onEditHostnameClick
             )
         }

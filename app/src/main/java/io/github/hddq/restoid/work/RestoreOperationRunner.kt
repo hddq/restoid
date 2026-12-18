@@ -19,7 +19,6 @@ import io.github.hddq.restoid.data.MessagesBackupRepository
 import io.github.hddq.restoid.data.MetadataRepository
 import io.github.hddq.restoid.data.NetworkPolicyManagerHelper
 import io.github.hddq.restoid.data.OperationLockManager
-import io.github.hddq.restoid.data.PreferencesRepository
 import io.github.hddq.restoid.data.PrivilegedBridgeClient
 import io.github.hddq.restoid.data.RepositoriesRepository
 import io.github.hddq.restoid.data.RepositoryBackendType
@@ -58,7 +57,6 @@ class RestoreOperationRunner(
     private val resticRepository: ResticRepository,
     private val metadataRepository: MetadataRepository,
     private val operationLockManager: OperationLockManager,
-    private val preferencesRepository: PreferencesRepository = PreferencesRepository(context),
     private val contactsBackupRepository: ContactsBackupRepository = ContactsBackupRepository(context),
     private val callLogsBackupRepository: CallLogsBackupRepository = CallLogsBackupRepository(context),
     private val messagesBackupRepository: MessagesBackupRepository = MessagesBackupRepository(context),
@@ -1109,7 +1107,7 @@ class RestoreOperationRunner(
         var allSucceeded = true
 
         val currentUserId = DeviceUtils.currentUserId()
-        val includeNoBackupData = preferencesRepository.loadIncludeNoBackupData()
+        val includeNoBackupData = types.noBackupData
         val targetDestination = ceDataPath(currentUserId, packageName)
         val deDestination = deDataPath(currentUserId, packageName)
         val externalDestination = externalDataPath(currentUserId, packageName)

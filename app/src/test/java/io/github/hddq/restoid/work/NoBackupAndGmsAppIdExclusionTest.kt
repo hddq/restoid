@@ -3,6 +3,8 @@ package io.github.hddq.restoid.work
 import android.content.ContextWrapper
 import android.content.SharedPreferences
 import io.github.hddq.restoid.data.PreferencesRepository
+import io.github.hddq.restoid.ui.restore.RestoreTypes
+import io.github.hddq.restoid.ui.shared.BackupTypes
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -13,20 +15,25 @@ import java.nio.file.Files
 class NoBackupAndGmsAppIdExclusionTest {
 
     @Test
-    fun preferencesRepository_includeNoBackupData_defaultsFalseAndPersistsToggle() {
+    fun preferencesRepository_noBackupData_defaultsFalseAndPersistsInBackupAndRestoreTypes() {
         val prefs = InMemorySharedPreferences()
         val context = object : ContextWrapper(null) {
             override fun getSharedPreferences(name: String?, mode: Int): SharedPreferences = prefs
         }
         val repository = PreferencesRepository(context)
 
-        assertFalse(repository.loadIncludeNoBackupData())
+        assertFalse(repository.loadBackupTypes().noBackupData)
+        assertFalse(repository.loadRestoreTypes().noBackupData)
 
-        repository.saveIncludeNoBackupData(true)
-        assertTrue(repository.loadIncludeNoBackupData())
+        repository.saveBackupTypes(BackupTypes(noBackupData = true))
+        repository.saveRestoreTypes(RestoreTypes(noBackupData = true))
+        assertTrue(repository.loadBackupTypes().noBackupData)
+        assertTrue(repository.loadRestoreTypes().noBackupData)
 
-        repository.saveIncludeNoBackupData(false)
-        assertFalse(repository.loadIncludeNoBackupData())
+        repository.saveBackupTypes(BackupTypes(noBackupData = false))
+        repository.saveRestoreTypes(RestoreTypes(noBackupData = false))
+        assertFalse(repository.loadBackupTypes().noBackupData)
+        assertFalse(repository.loadRestoreTypes().noBackupData)
     }
 
     @Test

@@ -22,7 +22,6 @@ class PreferencesRepository(private val context: Context) {
     private companion object {
         const val KEY_REQUIRE_APP_UNLOCK = "require_app_unlock"
         const val KEY_ALLOW_EXTERNAL_INTENTS = "allow_external_intents"
-        const val KEY_INCLUDE_NO_BACKUP_DATA = "include_no_backup_data"
         const val KEY_DEVICE_HOSTNAME = "device_hostname"
         const val KEY_HAS_ROOT = "has_root"
         const val KEY_ONBOARDING_COMPLETED = "onboarding_completed"
@@ -345,6 +344,7 @@ class PreferencesRepository(private val context: Context) {
             putBoolean("backup_apk", types.apk)
             putBoolean("backup_data", types.data)
             putBoolean("backup_deviceProtectedData", types.deviceProtectedData)
+            putBoolean("backup_noBackupData", types.noBackupData)
             putBoolean("backup_externalData", types.externalData)
             putBoolean("backup_obb", types.obb)
             putBoolean("backup_media", types.media)
@@ -362,6 +362,7 @@ class PreferencesRepository(private val context: Context) {
             apk = prefs.getBoolean("backup_apk", true),
             data = prefs.getBoolean("backup_data", true),
             deviceProtectedData = prefs.getBoolean("backup_deviceProtectedData", true),
+            noBackupData = prefs.getBoolean("backup_noBackupData", false),
             externalData = prefs.getBoolean("backup_externalData", false),
             obb = prefs.getBoolean("backup_obb", false),
             media = prefs.getBoolean("backup_media", false),
@@ -379,6 +380,7 @@ class PreferencesRepository(private val context: Context) {
             putBoolean("restore_apk", types.apk)
             putBoolean("restore_data", types.data)
             putBoolean("restore_deviceProtectedData", types.deviceProtectedData)
+            putBoolean("restore_noBackupData", types.noBackupData)
             putBoolean("restore_externalData", types.externalData)
             putBoolean("restore_obb", types.obb)
             putBoolean("restore_media", types.media)
@@ -396,6 +398,7 @@ class PreferencesRepository(private val context: Context) {
             apk = prefs.getBoolean("restore_apk", true),
             data = prefs.getBoolean("restore_data", true),
             deviceProtectedData = prefs.getBoolean("restore_deviceProtectedData", true),
+            noBackupData = prefs.getBoolean("restore_noBackupData", false),
             externalData = prefs.getBoolean("restore_externalData", false),
             obb = prefs.getBoolean("restore_obb", false),
             media = prefs.getBoolean("restore_media", false),
@@ -438,14 +441,6 @@ class PreferencesRepository(private val context: Context) {
 
     fun loadAllowExternalIntents(): Boolean {
         return prefs.getBoolean(KEY_ALLOW_EXTERNAL_INTENTS, false)
-    }
-
-    fun saveIncludeNoBackupData(include: Boolean) {
-        prefs.edit().putBoolean(KEY_INCLUDE_NO_BACKUP_DATA, include).apply()
-    }
-
-    fun loadIncludeNoBackupData(): Boolean {
-        return prefs.getBoolean(KEY_INCLUDE_NO_BACKUP_DATA, false)
     }
 
     fun loadHasRoot(): Boolean {
