@@ -584,13 +584,9 @@ class BackupOperationRunner(
             val existingAppPaths = appPaths.filter { Shell.cmd("[ -e ${shellQuote(it)} ]").exec().isSuccess }
             pathsToBackup.addAll(existingAppPaths)
 
-            if (effectiveBackupTypes.data) {
-                excludePatterns.add("/data/user/$currentUserId/${app.packageName}/cache")
-                excludePatterns.add("/data/user/$currentUserId/${app.packageName}/code_cache")
-            }
-            if (effectiveBackupTypes.externalData) {
-                excludePatterns.add("/storage/emulated/$currentUserId/Android/data/${app.packageName}/cache")
-            }
+            excludePatterns.addAll(
+                buildDefaultAppExcludePatterns(app.packageName, effectiveBackupTypes, currentUserId)
+            )
             val resolvedAppExclusions = appExcludedPaths[app.packageName].orEmpty().map { excludedPath ->
                 throwIfCancelled()
                 val realPath = io.github.hddq.restoid.util.StorageUtils.resolveCustomDirectoryPath(excludedPath) ?: excludedPath
@@ -938,6 +934,24 @@ internal fun filterActiveAppExclusions(
         } else {
             null
         }
+    }
+}
+
+internal fun buildDefaultAppExcludePatterns(
+    packageName: String,
+    backupTypes: BackupTypeSelection,
+    currentUserId: Int
+): List<String> = buildList {
+    if (backupTypes.data) {
+        add("/data/user/$currentUserId/$packageName/cache")
+        add("/data/user/$currentUserId/$packageName/code_cache")
+    }
+    if (backupTypes.deviceProtectedData) {
+        add("/data/user_de/$currentUserId/$packageName/cache")
+        add("/data/user_de/$currentUserId/$packageName/code_cache")
+    }
+    if (backupTypes.externalData) {
+        add("/storage/emulated/$currentUserId/Android/data/$packageName/cache")
     }
 }
 
