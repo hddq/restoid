@@ -152,53 +152,155 @@ class DefaultPrivilegedBridgeClient(
     }
 
     private suspend fun <T> withShizukuBridge(block: suspend (IPrivilegedBridge) -> T): T =
-        shizukuSessionMutex.withLock {
-            val connected = CompletableDeferred<IPrivilegedBridge>()
-            val connection = object : ServiceConnection {
-                override fun onServiceConnected(name: ComponentName?, service: IBinder?) {
-                    val bridge = IPrivilegedBridge.Stub.asInterface(service)
-                    if (bridge != null) {
-                        connected.complete(bridge)
-                    } else {
-                        connected.completeExceptionally(
-                            IllegalStateException("Failed to bind PrivilegedShizukuService")
-                        )
-                    }
-                }
-
-                override fun onServiceDisconnected(name: ComponentName?) {
-                    if (!connected.isCompleted) {
-                        connected.completeExceptionally(
-                            IllegalStateException("PrivilegedShizukuService disconnected before binding")
-                        )
-                    }
-                }
-            }
-
-            val args = Shizuku.UserServiceArgs(
-                ComponentName(context.packageName, PrivilegedShizukuService::class.java.name)
-            )
-                .daemon(false)
-                .processNameSuffix("privileged")
-                .debuggable(BuildConfig.DEBUG)
-                .version(BuildConfig.VERSION_CODE)
-
-            var bindRequested = false
-            try {
-                withContext(Dispatchers.Main) {
-                    bindRequested = true
-                    Shizuku.bindUserService(args, connection)
-                }
-                val bridge = withTimeoutOrNull(BIND_TIMEOUT_MS) { connected.await() }
-                    ?: throw IllegalStateException("Timed out binding PrivilegedShizukuService")
+        shizukuSession.withSession(
+            bind = { onDisconnect -> bindShizukuBridge(onDisconnect) },
+            block = { bridge ->
                 withContext(Dispatchers.IO) {
                     block(bridge)
                 }
-            } finally {
-                if (bindRequested) {
+            }
+        )
+
+    private suspend fun bindShizukuBridge(
+        onDisconnect: () -> Unit
+    ): ShizukuSessionHandle<IPrivilegedBridge> {
+        val connected = CompletableDeferred<IPrivilegedBridge>()
+        val connection = object : ServiceConnection {
+            override fun onServiceConnected(name: ComponentName?, service: IBinder?) {
+                val bridge = IPrivilegedBridge.Stub.asInterface(service)
+                if (bridge != null) {
+                    connected.complete(bridge)
+                } else {
+                    connected.completeExceptionally(
+                        IllegalStateException("Failed to bind PrivilegedShizukuService")
+                    )
+                }
+            }
+
+            override fun onServiceDisconnected(name: ComponentName?) {
+                onDisconnect()
+                if (!connected.isCompleted) {
+                    connected.completeExceptionally(
+                        IllegalStateException("PrivilegedShizukuService disconnected before binding")
+                    )
+                }
+            }
+        }
+
+        val args = Shizuku.UserServiceArgs(
+            ComponentName(context.packageName, PrivilegedShizukuService::class.java.name)
+        )
+            .daemon(false)
+            .processNameSuffix("privileged")
+            .debuggable(BuildConfig.DEBUG)
+            .version(BuildConfig.VERSION_CODE)
+
+        var bindRequested = false
+        return try {
+            withContext(Dispatchers.Main) {
+                bindRequested = true
+                Shizuku.bindUserService(args, connection)
+            }
+            val bridge = withTimeoutOrNull(BIND_TIMEOUT_MS) { connected.await() }
+                ?: throw IllegalStateException("Timed out binding PrivilegedShizukuService")
+            ShizukuSessionHandle(
+                bridge = bridge,
+                isAlive = { bridge.asBinder()?.isBinderAlive == true },
+                unbind = { remove ->
                     withContext(Dispatchers.Main + NonCancellable) {
                         try {
-                            Shizuku.unbindUserService(args, connection, true)
+                            Shizuku.unbindUserService(args, connection, remove)
+                        } catch (_: Throwable) {
+                            // Ignore unbind errors on teardown.
+                        }
+                    }
+                }
+            )
+        } catch (t: Throwable) {
+            if (bindRequested) {
+                withContext(Dispatchers.Main + NonCancellable) {
+                    runCatching { Shizuku.unbindUserService(args, connection, true) }
+                }
+            }
+            throw t
+        }
+    }
+
+    companion object {
+        private const val BIND_TIMEOUT_MS = 15_000L
+        private val shizukuSession = RefCountedShizukuSession<IPrivilegedBridge>()
+    }
+}
+
+internal class ShizukuSessionHandle<B>(
+    val bridge: B,
+    val isAlive: () -> Boolean,
+    val unbind: suspend (remove: Boolean) -> Unit
+)
+
+/**
+ * Process-wide ref-counted Shizuku UserService session.
+ *
+ * The mutex is held only during acquire (bind/reuse) and release (unbind when the last caller
+ * finishes), never while [block] runs. This allows nested re-entrant and concurrent callers to
+ * share the active UserService without deadlocking or prematurely tearing down another caller's
+ * in-flight operation.
+ */
+internal class RefCountedShizukuSession<B> {
+    private class ActiveSession<B>(
+        val handle: ShizukuSessionHandle<B>,
+        var refCount: Int = 0
+    ) {
+        @Volatile
+        var disconnected: Boolean = false
+    }
+
+    private val mutex = Mutex()
+    private var active: ActiveSession<B>? = null
+
+    suspend fun <T> withSession(
+        bind: suspend (onDisconnect: () -> Unit) -> ShizukuSessionHandle<B>,
+        block: suspend (B) -> T
+    ): T {
+        val session = mutex.withLock {
+            val current = active
+            if (current != null && !current.disconnected && current.handle.isAlive()) {
+                current.refCount++
+                current
+            } else {
+                if (current != null) {
+                    active = null
+                }
+                var created: ActiveSession<B>? = null
+                var disconnectedDuringBind = false
+                val handle = bind {
+                    disconnectedDuringBind = true
+                    created?.disconnected = true
+                }
+                ActiveSession(handle, refCount = 1).also {
+                    it.disconnected = disconnectedDuringBind
+                    created = it
+                    if (!disconnectedDuringBind) {
+                        active = it
+                    }
+                }
+            }
+        }
+
+        return try {
+            block(session.handle.bridge)
+        } finally {
+            withContext(NonCancellable) {
+                mutex.withLock {
+                    session.refCount--
+                    if (session.refCount == 0) {
+                        val isStillActive = active === session
+                        if (isStillActive) {
+                            active = null
+                        }
+                        val remove = isStillActive && !session.disconnected
+                        try {
+                            session.handle.unbind(remove)
                         } catch (_: Throwable) {
                             // Ignore unbind errors on teardown.
                         }
@@ -206,10 +308,6 @@ class DefaultPrivilegedBridgeClient(
                 }
             }
         }
-
-    companion object {
-        private const val BIND_TIMEOUT_MS = 15_000L
-        private val shizukuSessionMutex = Mutex()
     }
 }
 
