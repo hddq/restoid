@@ -22,6 +22,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import rikka.shizuku.Shizuku
@@ -149,63 +151,65 @@ class DefaultPrivilegedBridgeClient(
         }
     }
 
-    private suspend fun <T> withShizukuBridge(block: suspend (IPrivilegedBridge) -> T): T {
-        val connected = CompletableDeferred<IPrivilegedBridge>()
-        val connection = object : ServiceConnection {
-            override fun onServiceConnected(name: ComponentName?, service: IBinder?) {
-                val bridge = IPrivilegedBridge.Stub.asInterface(service)
-                if (bridge != null) {
-                    connected.complete(bridge)
-                } else {
-                    connected.completeExceptionally(
-                        IllegalStateException("Failed to bind PrivilegedShizukuService")
-                    )
+    private suspend fun <T> withShizukuBridge(block: suspend (IPrivilegedBridge) -> T): T =
+        shizukuSessionMutex.withLock {
+            val connected = CompletableDeferred<IPrivilegedBridge>()
+            val connection = object : ServiceConnection {
+                override fun onServiceConnected(name: ComponentName?, service: IBinder?) {
+                    val bridge = IPrivilegedBridge.Stub.asInterface(service)
+                    if (bridge != null) {
+                        connected.complete(bridge)
+                    } else {
+                        connected.completeExceptionally(
+                            IllegalStateException("Failed to bind PrivilegedShizukuService")
+                        )
+                    }
+                }
+
+                override fun onServiceDisconnected(name: ComponentName?) {
+                    if (!connected.isCompleted) {
+                        connected.completeExceptionally(
+                            IllegalStateException("PrivilegedShizukuService disconnected before binding")
+                        )
+                    }
                 }
             }
 
-            override fun onServiceDisconnected(name: ComponentName?) {
-                if (!connected.isCompleted) {
-                    connected.completeExceptionally(
-                        IllegalStateException("PrivilegedShizukuService disconnected before binding")
-                    )
+            val args = Shizuku.UserServiceArgs(
+                ComponentName(context.packageName, PrivilegedShizukuService::class.java.name)
+            )
+                .daemon(false)
+                .processNameSuffix("privileged")
+                .debuggable(BuildConfig.DEBUG)
+                .version(BuildConfig.VERSION_CODE)
+
+            var bindRequested = false
+            try {
+                withContext(Dispatchers.Main) {
+                    bindRequested = true
+                    Shizuku.bindUserService(args, connection)
                 }
-            }
-        }
-
-        val args = Shizuku.UserServiceArgs(
-            ComponentName(context.packageName, PrivilegedShizukuService::class.java.name)
-        )
-            .daemon(false)
-            .processNameSuffix("privileged")
-            .debuggable(BuildConfig.DEBUG)
-            .version(BuildConfig.VERSION_CODE)
-
-        var bindRequested = false
-        return try {
-            withContext(Dispatchers.Main) {
-                bindRequested = true
-                Shizuku.bindUserService(args, connection)
-            }
-            val bridge = withTimeoutOrNull(BIND_TIMEOUT_MS) { connected.await() }
-                ?: throw IllegalStateException("Timed out binding PrivilegedShizukuService")
-            withContext(Dispatchers.IO) {
-                block(bridge)
-            }
-        } finally {
-            if (bindRequested) {
-                withContext(Dispatchers.Main + NonCancellable) {
-                    try {
-                        Shizuku.unbindUserService(args, connection, true)
-                    } catch (_: Throwable) {
-                        // Ignore unbind errors on teardown.
+                val bridge = withTimeoutOrNull(BIND_TIMEOUT_MS) { connected.await() }
+                    ?: throw IllegalStateException("Timed out binding PrivilegedShizukuService")
+                withContext(Dispatchers.IO) {
+                    block(bridge)
+                }
+            } finally {
+                if (bindRequested) {
+                    withContext(Dispatchers.Main + NonCancellable) {
+                        try {
+                            Shizuku.unbindUserService(args, connection, true)
+                        } catch (_: Throwable) {
+                            // Ignore unbind errors on teardown.
+                        }
                     }
                 }
             }
         }
-    }
 
     companion object {
         private const val BIND_TIMEOUT_MS = 15_000L
+        private val shizukuSessionMutex = Mutex()
     }
 }
 

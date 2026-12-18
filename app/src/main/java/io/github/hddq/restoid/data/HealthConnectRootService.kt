@@ -15,6 +15,8 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import rikka.shizuku.Shizuku
@@ -85,10 +87,12 @@ class DefaultHealthConnectBridgeClient(
             }
         }
         val runShizuku: suspend (suspend (IHealthConnectBackupBridge) -> T) -> T = { b ->
-            if (shizukuInvoker != null) {
-                shizukuInvoker.invoke { bridge -> b(bridge) } as T
-            } else {
-                withShizukuBridge(b)
+            shizukuSessionMutex.withLock {
+                if (shizukuInvoker != null) {
+                    shizukuInvoker.invoke { bridge -> b(bridge) } as T
+                } else {
+                    withShizukuBridge(b)
+                }
             }
         }
 
@@ -212,5 +216,6 @@ class DefaultHealthConnectBridgeClient(
 
     companion object {
         private const val BIND_TIMEOUT_MS = 15_000L
+        private val shizukuSessionMutex = Mutex()
     }
 }

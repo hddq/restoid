@@ -5,6 +5,10 @@ import android.content.ContextWrapper
 import android.content.Intent
 import android.os.IBinder
 import io.github.hddq.restoid.healthconnect.IHealthConnectBackupBridge
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.int
@@ -126,6 +130,46 @@ class HealthConnectShizukuBridgeTest {
 
         assertTrue(shizukuUsed)
         assertFalse(isRoot)
+    }
+
+    @Test
+    fun withBridge_serializesConcurrentShizukuSessionsAcrossClientInstances() = runBlocking {
+        val shizukuBridge = fakeBridge(root = false)
+        val firstEntered = CompletableDeferred<Unit>()
+        val allowFirstToFinish = CompletableDeferred<Unit>()
+        val events = java.util.Collections.synchronizedList(mutableListOf<String>())
+
+        fun clientFor(name: String): DefaultHealthConnectBridgeClient = DefaultHealthConnectBridgeClient(
+            context = testContext(),
+            hasRootProvider = { false },
+            hasShizukuProvider = { true },
+            shizukuInvoker = { block ->
+                events.add("enter:$name")
+                val result = block(shizukuBridge)
+                events.add("exit:$name")
+                result
+            }
+        )
+
+        val first = async(Dispatchers.Default) {
+            clientFor("first").withBridge {
+                firstEntered.complete(Unit)
+                allowFirstToFinish.await()
+            }
+        }
+        firstEntered.await()
+
+        val second = async(Dispatchers.Default) {
+            clientFor("second").withBridge { }
+        }
+        delay(50L)
+        assertEquals(listOf("enter:first"), events.toList())
+
+        allowFirstToFinish.complete(Unit)
+        first.await()
+        second.await()
+
+        assertEquals(listOf("enter:first", "exit:first", "enter:second", "exit:second"), events.toList())
     }
 
     @Test
