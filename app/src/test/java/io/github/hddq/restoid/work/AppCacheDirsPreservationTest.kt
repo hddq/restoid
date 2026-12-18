@@ -38,6 +38,7 @@ class AppCacheDirsPreservationTest {
             listOf(
                 "/data/user/0/com.example.app/cache",
                 "/data/user/0/com.example.app/code_cache",
+                "/data/user/0/com.example.app/lib",
                 "/data/user_de/0/com.example.app/cache",
                 "/data/user_de/0/com.example.app/code_cache",
                 "/storage/emulated/0/Android/data/com.example.app/cache"
@@ -50,7 +51,7 @@ class AppCacheDirsPreservationTest {
     fun buildAppDataClearCommand_privateAppData_skipsCacheDirs() {
         val cmd = buildAppDataClearCommand("/data/user/0/com.example.app", isPrivateAppData = true)
         assertEquals(
-            "find '/data/user/0/com.example.app' -mindepth 1 -maxdepth 1 ! -name 'cache' ! -name 'code_cache' -exec rm -rf '{}' '+'",
+            "find '/data/user/0/com.example.app' -mindepth 1 -maxdepth 1 ! -name 'cache' ! -name 'code_cache' ! -name 'lib' -exec rm -rf '{}' '+'",
             cmd
         )
     }
@@ -72,7 +73,7 @@ class AppCacheDirsPreservationTest {
             isPrivateAppData = true
         )
         assertEquals(
-            "find '/tmp/restore/data/user_de/0/com.example.app' -mindepth 1 -maxdepth 1 ! -name 'cache' ! -name 'code_cache' -exec cp -a '{}' '/data/user_de/0/com.example.app' ';'",
+            "find '/tmp/restore/data/user_de/0/com.example.app' -mindepth 1 -maxdepth 1 ! -name 'cache' ! -name 'code_cache' ! -name 'lib' -exec cp -a '{}' '/data/user_de/0/com.example.app' ';'",
             cmd
         )
     }
@@ -82,7 +83,7 @@ class AppCacheDirsPreservationTest {
         val cmd = buildPrivateAppDataChownCommand("/data/user/0/com.example.app", "10123:10123")
         assertEquals(
             "chown '10123:10123' '/data/user/0/com.example.app' && " +
-                "find '/data/user/0/com.example.app' -mindepth 1 -maxdepth 1 ! -name 'cache' ! -name 'code_cache' -exec chown -hR '10123:10123' '{}' '+'",
+                "find '/data/user/0/com.example.app' -mindepth 1 -maxdepth 1 ! -name 'cache' ! -name 'code_cache' ! -name 'lib' -exec chown -hR '10123:10123' '{}' '+'",
             cmd
         )
     }
@@ -95,7 +96,7 @@ class AppCacheDirsPreservationTest {
         )
         assertEquals(
             "chcon -h 'u:object_r:app_data_file:s0:c123,c256,c512,c768' '/data/user/0/com.example.app' && " +
-                "find '/data/user/0/com.example.app' -mindepth 1 -maxdepth 1 ! -name 'cache' ! -name 'code_cache' -exec chcon -h -R 'u:object_r:app_data_file:s0:c123,c256,c512,c768' '{}' '+'",
+                "find '/data/user/0/com.example.app' -mindepth 1 -maxdepth 1 ! -name 'cache' ! -name 'code_cache' ! -name 'lib' -exec chcon -h -R 'u:object_r:app_data_file:s0:c123,c256,c512,c768' '{}' '+'",
             cmd
         )
     }
@@ -108,7 +109,7 @@ class AppCacheDirsPreservationTest {
         )
         assertEquals(
             "restorecon -F '/data/user_de/0/com.example.app' && " +
-                "find '/data/user_de/0/com.example.app' -mindepth 1 -maxdepth 1 ! -name 'cache' ! -name 'code_cache' -exec restorecon -RF '{}' '+'",
+                "find '/data/user_de/0/com.example.app' -mindepth 1 -maxdepth 1 ! -name 'cache' ! -name 'code_cache' ! -name 'lib' -exec restorecon -RF '{}' '+'",
             cmd
         )
     }

@@ -1368,13 +1368,13 @@ internal fun createInstallSession(
     return null
 }
 
-private const val PRIVATE_CACHE_EXCLUDE_CLAUSE = " ! -name 'cache' ! -name 'code_cache'"
+private const val PRIVATE_PRESERVED_ENTRIES_EXCLUDE_CLAUSE = " ! -name 'cache' ! -name 'code_cache' ! -name 'lib'"
 
 internal fun buildAppDataClearCommand(
     destination: String,
     isPrivateAppData: Boolean
 ): String {
-    val excludeClause = if (isPrivateAppData) PRIVATE_CACHE_EXCLUDE_CLAUSE else ""
+    val excludeClause = if (isPrivateAppData) PRIVATE_PRESERVED_ENTRIES_EXCLUDE_CLAUSE else ""
     return "find ${shellQuote(destination)} -mindepth 1 -maxdepth 1$excludeClause -exec rm -rf '{}' '+'"
 }
 
@@ -1383,7 +1383,7 @@ internal fun buildAppDataCopyCommand(
     destination: String,
     isPrivateAppData: Boolean
 ): String {
-    val excludeClause = if (isPrivateAppData) PRIVATE_CACHE_EXCLUDE_CLAUSE else ""
+    val excludeClause = if (isPrivateAppData) PRIVATE_PRESERVED_ENTRIES_EXCLUDE_CLAUSE else ""
     return "find ${shellQuote(sourcePath)} -mindepth 1 -maxdepth 1$excludeClause -exec cp -a '{}' ${shellQuote(destination)} ';'"
 }
 
@@ -1393,7 +1393,7 @@ internal fun buildPrivateAppDataChownCommand(
 ): String {
     val quotedDest = shellQuote(destination)
     val quotedOwner = shellQuote(owner)
-    return "chown $quotedOwner $quotedDest && find $quotedDest -mindepth 1 -maxdepth 1$PRIVATE_CACHE_EXCLUDE_CLAUSE -exec chown -hR $quotedOwner '{}' '+'"
+    return "chown $quotedOwner $quotedDest && find $quotedDest -mindepth 1 -maxdepth 1$PRIVATE_PRESERVED_ENTRIES_EXCLUDE_CLAUSE -exec chown -hR $quotedOwner '{}' '+'"
 }
 
 internal fun buildPrivateAppDataRelabelCommand(
@@ -1403,9 +1403,9 @@ internal fun buildPrivateAppDataRelabelCommand(
     val quotedDest = shellQuote(destination)
     return if (destinationContext != null) {
         val quotedContext = shellQuote(destinationContext)
-        "chcon -h $quotedContext $quotedDest && find $quotedDest -mindepth 1 -maxdepth 1$PRIVATE_CACHE_EXCLUDE_CLAUSE -exec chcon -h -R $quotedContext '{}' '+'"
+        "chcon -h $quotedContext $quotedDest && find $quotedDest -mindepth 1 -maxdepth 1$PRIVATE_PRESERVED_ENTRIES_EXCLUDE_CLAUSE -exec chcon -h -R $quotedContext '{}' '+'"
     } else {
-        "restorecon -F $quotedDest && find $quotedDest -mindepth 1 -maxdepth 1$PRIVATE_CACHE_EXCLUDE_CLAUSE -exec restorecon -RF '{}' '+'"
+        "restorecon -F $quotedDest && find $quotedDest -mindepth 1 -maxdepth 1$PRIVATE_PRESERVED_ENTRIES_EXCLUDE_CLAUSE -exec restorecon -RF '{}' '+'"
     }
 }
 
