@@ -13,7 +13,24 @@ class InstallSourceRestoreTest {
     private val json = Json { ignoreUnknownKeys = true }
 
     @Test
-    fun buildInstallCreateCommands_disabledOption_usesBaseCommandOnly() {
+    fun buildInstallCreateCommands_disabledOption_api33_usesBaseCommandOnly() {
+        val commands = buildInstallCreateCommands(
+            targetUserId = 0,
+            allowDowngrade = true,
+            restoreInstallSource = false,
+            installerPackageName = "com.android.vending",
+            packageSource = 2,
+            sdkInt = 33
+        )
+
+        assertEquals(
+            listOf("pm install-create --user 0 -r -d"),
+            commands
+        )
+    }
+
+    @Test
+    fun buildInstallCreateCommands_disabledOption_api34Plus_includesBypassFlagWithFallback() {
         val commands = buildInstallCreateCommands(
             targetUserId = 0,
             allowDowngrade = true,
@@ -24,13 +41,16 @@ class InstallSourceRestoreTest {
         )
 
         assertEquals(
-            listOf("pm install-create --user 0 -r -d"),
+            listOf(
+                "pm install-create --user 0 -r -d --bypass-low-target-sdk-block",
+                "pm install-create --user 0 -r -d"
+            ),
             commands
         )
     }
 
     @Test
-    fun buildInstallCreateCommands_api33Plus_includesPackageSourceAndFallbacks() {
+    fun buildInstallCreateCommands_api33_includesPackageSourceAndFallbacksWithoutBypassFlag() {
         val commands = buildInstallCreateCommands(
             targetUserId = 10,
             allowDowngrade = false,
@@ -42,6 +62,30 @@ class InstallSourceRestoreTest {
 
         assertEquals(
             listOf(
+                "pm install-create --user 10 -r -i 'com.android.vending' --package-source 2",
+                "pm install-create --user 10 -r -i 'com.android.vending'",
+                "pm install-create --user 10 -r"
+            ),
+            commands
+        )
+    }
+
+    @Test
+    fun buildInstallCreateCommands_api34Plus_includesBypassFlagBeforeNonBypassFallbacks() {
+        val commands = buildInstallCreateCommands(
+            targetUserId = 10,
+            allowDowngrade = false,
+            restoreInstallSource = true,
+            installerPackageName = "com.android.vending",
+            packageSource = 2,
+            sdkInt = 34
+        )
+
+        assertEquals(
+            listOf(
+                "pm install-create --user 10 -r --bypass-low-target-sdk-block -i 'com.android.vending' --package-source 2",
+                "pm install-create --user 10 -r --bypass-low-target-sdk-block -i 'com.android.vending'",
+                "pm install-create --user 10 -r --bypass-low-target-sdk-block",
                 "pm install-create --user 10 -r -i 'com.android.vending' --package-source 2",
                 "pm install-create --user 10 -r -i 'com.android.vending'",
                 "pm install-create --user 10 -r"
@@ -71,7 +115,7 @@ class InstallSourceRestoreTest {
     }
 
     @Test
-    fun buildInstallCreateCommands_blankInstallerAndUnspecifiedSource_usesBaseCommandOnly() {
+    fun buildInstallCreateCommands_blankInstallerAndUnspecifiedSource_api35_usesBypassAndBaseFallback() {
         val commands = buildInstallCreateCommands(
             targetUserId = 0,
             allowDowngrade = false,
@@ -82,7 +126,10 @@ class InstallSourceRestoreTest {
         )
 
         assertEquals(
-            listOf("pm install-create --user 0 -r"),
+            listOf(
+                "pm install-create --user 0 -r --bypass-low-target-sdk-block",
+                "pm install-create --user 0 -r"
+            ),
             commands
         )
     }
@@ -186,5 +233,34 @@ class InstallSourceRestoreTest {
 
         assertNull(sessionId)
         assertEquals(commands, executed)
+    }
+
+    @Test
+    fun createInstallSession_bypassFlagRejected_fallsBackToNonBypassCommandWithInstallSource() {
+        val commands = buildInstallCreateCommands(
+            targetUserId = 0,
+            allowDowngrade = false,
+            restoreInstallSource = true,
+            installerPackageName = "com.android.vending",
+            packageSource = 2,
+            sdkInt = 34
+        )
+        val executed = mutableListOf<String>()
+
+        val sessionId = createInstallSession(commands, "com.example.app") { cmd ->
+            executed.add(cmd)
+            if (cmd.contains("--bypass-low-target-sdk-block")) {
+                false to listOf("Error: unknown option --bypass-low-target-sdk-block")
+            } else {
+                true to listOf("Success: created install session [54321]")
+            }
+        }
+
+        assertEquals("54321", sessionId)
+        assertEquals(commands.take(4), executed)
+        assertEquals(
+            "pm install-create --user 0 -r -i 'com.android.vending' --package-source 2",
+            executed.last()
+        )
     }
 }
