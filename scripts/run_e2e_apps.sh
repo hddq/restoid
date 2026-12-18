@@ -312,6 +312,9 @@ run_instrumentation() {
     adb pull "$audit_device_path" "$E2E_ARTIFACT_DIR/" >/dev/null 2>&1 || true
   fi
   if [[ "$inst_rc" -ne 0 ]] || grep -q "FAILURES!!!" "$out_file" || ! grep -q "OK (1 test)" "$out_file"; then
+    if [[ -n "$E2E_ARTIFACT_DIR" ]]; then
+      adb logcat -d -v time > "$E2E_ARTIFACT_DIR/logcat-${test_method}.txt" 2>&1 || true
+    fi
     echo "Error: instrumentation test $test_method failed (exit=$inst_rc)" >&2
     exit 1
   fi

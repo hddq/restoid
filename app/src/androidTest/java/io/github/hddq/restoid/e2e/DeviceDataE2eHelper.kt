@@ -35,6 +35,7 @@ internal class E2eAuditLog(private val stageName: String) {
     fun log(section: String, message: String) {
         val line = "[$stageName][$section] $message"
         lines.add(line)
+        android.util.Log.i("RestoidE2E", line)
         println(line)
     }
 
