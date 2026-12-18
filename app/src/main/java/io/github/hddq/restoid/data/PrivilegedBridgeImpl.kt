@@ -603,12 +603,10 @@ class PrivilegedBridgeImpl : IPrivilegedBridge.Stub() {
 
             val constants = NetworkPolicyCodec.readDevicePolicyConstants()
             val decoded = NetworkPolicyCodec.decodePolicyFlags(flags, constants)
-            if (decoded.bitmask == 0) {
+            if (decoded.bitmask == 0 && decoded.unsupportedFlags.isNotEmpty()) {
                 return JSONObject().apply {
-                    put("ok", decoded.unsupportedFlags.isEmpty())
-                    if (decoded.unsupportedFlags.isNotEmpty()) {
-                        put("unsupported", JSONArray(decoded.unsupportedFlags))
-                    }
+                    put("ok", false)
+                    put("unsupported", JSONArray(decoded.unsupportedFlags))
                 }.toString()
             }
 

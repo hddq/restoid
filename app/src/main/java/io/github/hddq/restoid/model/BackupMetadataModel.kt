@@ -183,7 +183,7 @@ data class AppMetadata(
 
     fun hasAccessibilityBackup(): Boolean = enabledAccessibilityServices.isNotEmpty()
 
-    fun hasNetworkPolicyBackup(): Boolean = networkPolicies.isNotEmpty()
+    fun hasNetworkPolicyBackup(): Boolean = "network_policy" in types || networkPolicies.isNotEmpty()
 
     fun hasSsaidBackup(): Boolean = !ssaid.isNullOrBlank()
 

@@ -300,6 +300,7 @@ class SelectAllAppsBackupTest {
         // Saved preset with an override for com.temp.uninstalled and an exclusion for com.big.game
         val savedConfig = RunTasksConfig(
             backupEnabled = true,
+            backupTypes = defaultTypes.toSelection(),
             selectAllApps = true,
             excludedPackageNames = listOf("com.big.game"),
             appBackupTypes = mapOf(

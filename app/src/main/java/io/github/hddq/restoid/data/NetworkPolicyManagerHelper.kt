@@ -189,7 +189,6 @@ class NetworkPolicyManagerHelper(
      * matching [SpecialPermissionsManager]'s contract for `restoreMetadataGrant`.
      */
     suspend fun restoreNetworkPolicy(packageName: String, flags: List<String>): List<String> {
-        if (flags.isEmpty()) return emptyList()
         val uid = resolvePackageUid(packageName) ?: return listOf("package UID not found")
 
         val payloadJson = JSONObject().apply {

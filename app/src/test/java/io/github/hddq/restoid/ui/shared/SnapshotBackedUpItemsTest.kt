@@ -121,6 +121,21 @@ class SnapshotBackedUpItemsTest {
     }
 
     @Test
+    fun resolve_recognizesCapturedZeroNetworkPolicyFromRecordedType() {
+        val resolver = createResolver(emptyList())
+        val capturedZero = AppMetadata(
+            size = 0L,
+            types = listOf("network_policy"),
+            versionCode = 1L,
+            versionName = "1.0"
+        )
+        val uncaptured = emptyAppMeta()
+
+        assertEquals(listOf("Network Policy"), resolver.resolve("com.example.app", capturedZero))
+        assertEquals(listOf("Unknown"), resolver.resolve("com.example.app", uncaptured))
+    }
+
+    @Test
     fun resolve_fallsBackToUnknownWhenNothingMatches() {
         val resolver = createResolver(listOf("/storage/emulated/0/Documents"))
 

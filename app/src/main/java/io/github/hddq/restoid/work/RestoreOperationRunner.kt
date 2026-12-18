@@ -519,8 +519,10 @@ class RestoreOperationRunner(
                     } else {
                         emptyList()
                     }
-                    val networkPoliciesToRestore = if (appRestoreTypes.networkPolicy) {
-                        appMeta?.networkPolicies.orEmpty()
+                    val shouldRestoreNetworkPolicy = appRestoreTypes.networkPolicy &&
+                        appMeta?.hasNetworkPolicyBackup() == true
+                    val networkPoliciesToRestore = if (shouldRestoreNetworkPolicy) {
+                        appMeta.networkPolicies
                     } else {
                         emptyList()
                     }
@@ -530,13 +532,13 @@ class RestoreOperationRunner(
                         null
                     }
 
-                    if (permissionsToRestore.isNotEmpty() || specialAccessToRestore != null || accessibilityToRestore.isNotEmpty() || networkPoliciesToRestore.isNotEmpty() || ssaidToRestore != null) {
+                    if (permissionsToRestore.isNotEmpty() || specialAccessToRestore != null || accessibilityToRestore.isNotEmpty() || shouldRestoreNetworkPolicy || ssaidToRestore != null) {
                         val specialPermissionsManager = if (specialAccessToRestore != null || accessibilityToRestore.isNotEmpty()) {
                             SpecialPermissionsManager(context, commandRunner)
                         } else {
                             null
                         }
-                        val networkPolicyHelper = if (networkPoliciesToRestore.isNotEmpty()) {
+                        val networkPolicyHelper = if (shouldRestoreNetworkPolicy) {
                             NetworkPolicyManagerHelper(
                                 context = context,
                                 privilegedBridgeClient = privilegedBridgeClient,
@@ -593,7 +595,7 @@ class RestoreOperationRunner(
                         if (!restoreMetadataGrant(
                                 installed = installed,
                                 appName = appName,
-                                shouldRestore = networkPoliciesToRestore.isNotEmpty(),
+                                shouldRestore = shouldRestoreNetworkPolicy,
                                 notInstalledResId = R.string.restore_failure_network_policy_app_not_installed,
                                 partialFailureResId = R.string.restore_failure_network_policy_partial,
                                 failureDetails = failureDetails

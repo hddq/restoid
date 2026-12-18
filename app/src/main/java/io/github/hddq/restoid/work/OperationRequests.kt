@@ -14,7 +14,9 @@ data class BackupTypeSelection(
     val permissions: Boolean = true,
     val specialAccess: Boolean = true,
     val accessibility: Boolean = true,
-    val networkPolicy: Boolean = true,
+    // Backwards compatibility: existing serialized presets/schedules omit this field and must not
+    // suddenly require Root/Shizuku on rootless setups. New UI selections default to true via BackupTypes.
+    val networkPolicy: Boolean = false,
     val ssaid: Boolean = true
 )
 

@@ -79,6 +79,7 @@ class TaskExecutionPreflightTest {
         val config = RunTasksConfig(
             backupEnabled = true,
             selectAllApps = true,
+            backupTypes = BackupTypeSelection(networkPolicy = true),
             deviceData = DeviceDataBackupSelection(
                 contacts = true,
                 androidSettings = true,
