@@ -20,7 +20,10 @@ class AppCacheDirsPreservationTest {
         assertEquals(
             listOf(
                 "/data/user_de/10/com.example.app/cache",
-                "/data/user_de/10/com.example.app/code_cache"
+                "/data/user_de/10/com.example.app/code_cache",
+                "/data/user_de/10/com.example.app/shared_prefs/com.google.android.gms.appid.xml",
+                "/data/user_de/10/com.example.app/shared_prefs/com.google.android.gms.appid.xml.bak",
+                "/data/user_de/10/com.example.app/no_backup"
             ),
             patterns
         )
@@ -39,8 +42,14 @@ class AppCacheDirsPreservationTest {
                 "/data/user/0/com.example.app/cache",
                 "/data/user/0/com.example.app/code_cache",
                 "/data/user/0/com.example.app/lib",
+                "/data/user/0/com.example.app/shared_prefs/com.google.android.gms.appid.xml",
+                "/data/user/0/com.example.app/shared_prefs/com.google.android.gms.appid.xml.bak",
+                "/data/user/0/com.example.app/no_backup",
                 "/data/user_de/0/com.example.app/cache",
                 "/data/user_de/0/com.example.app/code_cache",
+                "/data/user_de/0/com.example.app/shared_prefs/com.google.android.gms.appid.xml",
+                "/data/user_de/0/com.example.app/shared_prefs/com.google.android.gms.appid.xml.bak",
+                "/data/user_de/0/com.example.app/no_backup",
                 "/storage/emulated/0/Android/data/com.example.app/cache"
             ),
             patterns
@@ -51,7 +60,7 @@ class AppCacheDirsPreservationTest {
     fun buildAppDataClearCommand_privateAppData_skipsCacheDirs() {
         val cmd = buildAppDataClearCommand("/data/user/0/com.example.app", isPrivateAppData = true)
         assertEquals(
-            "find '/data/user/0/com.example.app' -mindepth 1 -maxdepth 1 ! -name 'cache' ! -name 'code_cache' ! -name 'lib' -exec rm -rf '{}' '+'",
+            "find '/data/user/0/com.example.app' -mindepth 1 -maxdepth 1 ! -name 'cache' ! -name 'code_cache' ! -name 'lib' ! -name 'no_backup' -exec rm -rf '{}' '+'",
             cmd
         )
     }
@@ -72,9 +81,10 @@ class AppCacheDirsPreservationTest {
             destination = "/data/user_de/0/com.example.app",
             isPrivateAppData = true
         )
-        assertEquals(
-            "find '/tmp/restore/data/user_de/0/com.example.app' -mindepth 1 -maxdepth 1 ! -name 'cache' ! -name 'code_cache' ! -name 'lib' -exec cp -a '{}' '/data/user_de/0/com.example.app' ';'",
-            cmd
+        assertTrue(
+            cmd.endsWith(
+                "find '/tmp/restore/data/user_de/0/com.example.app' -mindepth 1 -maxdepth 1 ! -name 'cache' ! -name 'code_cache' ! -name 'lib' ! -name 'no_backup' -exec cp -a '{}' '/data/user_de/0/com.example.app' ';'"
+            )
         )
     }
 

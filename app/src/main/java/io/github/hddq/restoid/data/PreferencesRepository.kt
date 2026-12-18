@@ -22,6 +22,7 @@ class PreferencesRepository(private val context: Context) {
     private companion object {
         const val KEY_REQUIRE_APP_UNLOCK = "require_app_unlock"
         const val KEY_ALLOW_EXTERNAL_INTENTS = "allow_external_intents"
+        const val KEY_INCLUDE_NO_BACKUP_DATA = "include_no_backup_data"
         const val KEY_DEVICE_HOSTNAME = "device_hostname"
         const val KEY_HAS_ROOT = "has_root"
         const val KEY_ONBOARDING_COMPLETED = "onboarding_completed"
@@ -433,6 +434,14 @@ class PreferencesRepository(private val context: Context) {
 
     fun loadAllowExternalIntents(): Boolean {
         return prefs.getBoolean(KEY_ALLOW_EXTERNAL_INTENTS, false)
+    }
+
+    fun saveIncludeNoBackupData(include: Boolean) {
+        prefs.edit().putBoolean(KEY_INCLUDE_NO_BACKUP_DATA, include).apply()
+    }
+
+    fun loadIncludeNoBackupData(): Boolean {
+        return prefs.getBoolean(KEY_INCLUDE_NO_BACKUP_DATA, false)
     }
 
     fun loadHasRoot(): Boolean {
