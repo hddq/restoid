@@ -16,7 +16,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        mode: [root]
+        mode: [root, shizuku]
     env:
       JAVA_VERSION: "21"
       ANDROID_USER_HOME: /tmp/restoid-android
@@ -105,16 +105,29 @@ jobs:
             :app:assembleStandardDebug \
             :app:assembleStandardDebugAndroidTest \
             :e2e-fixture:assembleDebug
-          GOOS=android GOARCH=amd64 CGO_ENABLED=1 \
-            CC="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/x86_64-linux-android29-clang" \
-            go build -ldflags="-s -w" \
-            -o "$RUNNER_TEMP/e2e-su-bridge" \
-            ./scripts/e2e-su-bridge/main.go
+          if [[ "${{ matrix.mode }}" == "root" ]]; then
+            GOOS=android GOARCH=amd64 CGO_ENABLED=1 \
+              CC="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/x86_64-linux-android29-clang" \
+              go build -ldflags="-s -w" \
+              -o "$RUNNER_TEMP/e2e-su-bridge" \
+              ./scripts/e2e-su-bridge/main.go
+          fi
+
+      - name: Download and verify pinned Shizuku-Next APK
+        if: matrix.mode == 'shizuku'
+        run: |
+          set -euo pipefail
+          SHIZUKU_URL="https://github.com/rushiranpise/Shizuku-Next/releases/download/v14.0.46-next/shizuku-v14.0.46-next.apk"
+          SHIZUKU_SHA256="6f1d61bbf6db91e48edc69220c6d2b877a92d4c8efb08f3dc8ef5242c769336b"
+          curl -fsSL "$SHIZUKU_URL" -o "$RUNNER_TEMP/shizuku.apk"
+          echo "${SHIZUKU_SHA256}  $RUNNER_TEMP/shizuku.apk" | sha256sum -c -
 
       - name: Run two-VM backup & restore E2E suite (${{ matrix.mode }})
         env:
+          E2E_MODE: ${{ matrix.mode }}
           AVD_NAME: restoid_e2e
-          E2E_SU_BIN: ${{ runner.temp }}/e2e-su-bridge
+          E2E_SU_BIN: ${{ matrix.mode == 'root' && format('{0}/e2e-su-bridge', runner.temp) || '' }}
+          SHIZUKU_APK: ${{ matrix.mode == 'shizuku' && format('{0}/shizuku.apk', runner.temp) || '' }}
           E2E_ARTIFACT_DIR: ${{ runner.temp }}/e2e-artifacts
         run: bash scripts/run_e2e_apps.sh
 

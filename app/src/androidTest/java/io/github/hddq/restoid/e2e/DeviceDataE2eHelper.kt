@@ -14,8 +14,10 @@ import android.provider.CallLog
 import android.provider.ContactsContract
 import android.provider.Telephony
 import com.topjohnwu.superuser.Shell
+import io.github.hddq.restoid.data.DefaultPrivilegedBridgeClient
 import io.github.hddq.restoid.data.HealthConnectBackupBridgeImpl
 import io.github.hddq.restoid.util.shellQuote
+import kotlinx.coroutines.runBlocking
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -132,11 +134,38 @@ internal data class DeviceDataSeedManifest(
     }
 }
 
+internal data class PrivilegedCmdResult(
+    val code: Int,
+    val out: List<String>,
+    val err: List<String>
+) {
+    val isSuccess: Boolean get() = code == 0
+}
+
 internal object DeviceDataE2eHelper {
 
     const val CUSTOM_STORAGE_DIR = "/storage/emulated/0/restoid-e2e-custom"
     const val CUSTOM_STORAGE_EXCLUDED_DIR = "/storage/emulated/0/restoid-e2e-custom/excluded_sub"
     const val CUSTOM_ADB_DIR = "/data/adb/restoid-e2e-test"
+
+    fun execPrivileged(context: Context, command: String): PrivilegedCmdResult {
+        if (Shell.getShell().isRoot) {
+            val res = Shell.cmd(command).exec()
+            return PrivilegedCmdResult(res.code, res.out, res.err)
+        }
+        val raw = runBlocking {
+            DefaultPrivilegedBridgeClient(context).withBridge { it.runCommand(command) }
+        }
+        val json = JSONObject(raw)
+        val code = json.optInt("code", -1)
+        val outStr = json.optString("out", "")
+        val errStr = json.optString("err", "")
+        return PrivilegedCmdResult(
+            code = code,
+            out = if (outStr.isEmpty()) emptyList() else outStr.trimEnd('\n').lines(),
+            err = if (errStr.isEmpty()) emptyList() else errStr.trimEnd('\n').lines()
+        )
+    }
 
     private const val CUSTOM_STORAGE_PAYLOAD_REL = "nested/custom_payload.bin"
     private const val CUSTOM_STORAGE_EXCLUDED_REL = "excluded_sub/skip_custom.bin"
@@ -168,7 +197,11 @@ internal object DeviceDataE2eHelper {
     private const val EXTRA_HC_END_MS = "hc_end_ms"
     private const val EXTRA_HC_EXPECT_ABSENT = "hc_expect_absent"
 
-    fun seedAll(context: Context, audit: E2eAuditLog): DeviceDataSeedManifest {
+    fun seedAll(
+        context: Context,
+        audit: E2eAuditLog,
+        includeAdbCustomDir: Boolean = true
+    ): DeviceDataSeedManifest {
         val random = SecureRandom()
         val tokenBytes = ByteArray(4).also(random::nextBytes)
         val token = tokenBytes.joinToString("") { "%02x".format(it) }
@@ -205,7 +238,7 @@ internal object DeviceDataE2eHelper {
         seedCalendar(context, calendarName, eventTitle, eventDescription, eventLocation, eventStartMs, eventEndMs)
         audit.log("SEED", "Calendar: '$calendarName' with recurring event '$eventTitle' + ${REMINDER_MINUTES}m reminder")
 
-        seedSettings()
+        seedSettings(context)
         audit.log(
             "SEED",
             "Settings: system/$SETTING_SYSTEM_KEY=$SETTING_SYSTEM_VAL, " +
@@ -214,17 +247,21 @@ internal object DeviceDataE2eHelper {
 
         val wifiSsid = "RestoidE2E_$token"
         val wifiPassphrase = "Pass_${token}_9876"
-        seedWifiNetwork(wifiSsid, wifiPassphrase)
+        seedWifiNetwork(context, wifiSsid, wifiPassphrase)
         audit.log("SEED", "Wi-Fi: WPA2 network '$wifiSsid'")
 
         val hcSteps = 1000L + random.nextInt(8999)
         val hcEndMs = ((nowMs - 1_800_000L) / 60_000L) * 60_000L
         val hcStartMs = hcEndMs - 600_000L
-        seedHealthConnect(hcSteps, hcStartMs, hcEndMs)
+        seedHealthConnect(context, hcSteps, hcStartMs, hcEndMs)
         audit.log("SEED", "HealthConnect: StepsRecord count=$hcSteps ($hcStartMs..$hcEndMs)")
 
-        val (storageHash, adbHash) = seedCustomDirectories(random)
-        audit.log("SEED", "CustomDirs: $CUSTOM_STORAGE_DIR (sha256=$storageHash) and $CUSTOM_ADB_DIR (sha256=$adbHash, 0600 root:root + symlink)")
+        val (storageHash, adbHash) = seedCustomDirectories(random, includeAdbCustomDir)
+        if (includeAdbCustomDir) {
+            audit.log("SEED", "CustomDirs: $CUSTOM_STORAGE_DIR (sha256=$storageHash) and $CUSTOM_ADB_DIR (sha256=$adbHash, 0600 root:root + symlink)")
+        } else {
+            audit.log("SEED", "CustomDirs: $CUSTOM_STORAGE_DIR (sha256=$storageHash)")
+        }
 
         return DeviceDataSeedManifest(
             token = token,
@@ -256,7 +293,12 @@ internal object DeviceDataE2eHelper {
         )
     }
 
-    fun corruptOrClearAll(context: Context, manifest: DeviceDataSeedManifest, audit: E2eAuditLog) {
+    fun corruptOrClearAll(
+        context: Context,
+        manifest: DeviceDataSeedManifest,
+        audit: E2eAuditLog,
+        includeAdbCustomDir: Boolean = true
+    ) {
         clearContact(context, manifest.contactName)
         assertFalse("Contact '${manifest.contactName}' still present after clear", contactExists(context, manifest.contactName))
 
@@ -269,29 +311,42 @@ internal object DeviceDataE2eHelper {
         clearCalendar(context, manifest.calendarName)
         assertFalse("Calendar event still present after clear", calendarEventExists(context, manifest.eventTitle))
 
-        corruptSettings()
-        assertEquals("system/$SETTING_SYSTEM_KEY not corrupted", SETTING_SYSTEM_CORRUPT, readSetting("system", SETTING_SYSTEM_KEY))
-        assertEquals("secure/$SETTING_SECURE_KEY not corrupted", SETTING_SECURE_CORRUPT, readSetting("secure", SETTING_SECURE_KEY))
-        assertEquals("global/$SETTING_GLOBAL_KEY not corrupted", SETTING_GLOBAL_CORRUPT, readSetting("global", SETTING_GLOBAL_KEY))
+        corruptSettings(context)
+        assertEquals("system/$SETTING_SYSTEM_KEY not corrupted", SETTING_SYSTEM_CORRUPT, readSetting(context, "system", SETTING_SYSTEM_KEY))
+        assertEquals("secure/$SETTING_SECURE_KEY not corrupted", SETTING_SECURE_CORRUPT, readSetting(context, "secure", SETTING_SECURE_KEY))
+        assertEquals("global/$SETTING_GLOBAL_KEY not corrupted", SETTING_GLOBAL_CORRUPT, readSetting(context, "global", SETTING_GLOBAL_KEY))
 
-        forgetWifiNetwork(manifest.wifiSsid)
-        assertFalse("Wi-Fi SSID '${manifest.wifiSsid}' still listed after forget-network", wifiNetworkListed(manifest.wifiSsid))
+        forgetWifiNetwork(context, manifest.wifiSsid)
+        assertFalse("Wi-Fi SSID '${manifest.wifiSsid}' still listed after forget-network", wifiNetworkListed(context, manifest.wifiSsid))
 
-        clearHealthConnect()
-        assertHealthConnectStepsAbsent(manifest)
+        clearHealthConnect(context)
+        assertHealthConnectStepsAbsent(context, manifest)
 
-        corruptCustomDirectories()
-        audit.log("CORRUPT", "Cleared/corrupted and verified absence of all 7 Device Data types and 2 Custom Directories")
+        corruptCustomDirectories(includeAdbCustomDir)
+        audit.log("CORRUPT", "Cleared/corrupted and verified absence of all 7 Device Data types and Custom Directories")
     }
 
-    fun clearForCleanStage2(context: Context, manifest: DeviceDataSeedManifest, audit: E2eAuditLog) {
-        corruptOrClearAll(context, manifest, audit)
-        val rmRes = Shell.cmd("rm -rf ${shellQuote(CUSTOM_STORAGE_DIR)} ${shellQuote(CUSTOM_ADB_DIR)}").exec()
-        assertTrue("Failed to remove custom dirs for clean stage 2: ${rmRes.err}", rmRes.isSuccess)
+    fun clearForCleanStage2(
+        context: Context,
+        manifest: DeviceDataSeedManifest,
+        audit: E2eAuditLog,
+        includeAdbCustomDir: Boolean = true
+    ) {
+        corruptOrClearAll(context, manifest, audit, includeAdbCustomDir)
+        File(CUSTOM_STORAGE_DIR).deleteRecursively()
+        if (includeAdbCustomDir) {
+            val rmRes = Shell.cmd("rm -rf ${shellQuote(CUSTOM_ADB_DIR)}").exec()
+            assertTrue("Failed to remove $CUSTOM_ADB_DIR for clean stage 2: ${rmRes.err}", rmRes.isSuccess)
+        }
         audit.log("CLEAN_STAGE2", "Removed custom directories after stage 1 for single-device stage 2 precheck")
     }
 
-    fun assertAbsentBeforeCleanRestore(context: Context, manifest: DeviceDataSeedManifest, audit: E2eAuditLog) {
+    fun assertAbsentBeforeCleanRestore(
+        context: Context,
+        manifest: DeviceDataSeedManifest,
+        audit: E2eAuditLog,
+        includeAdbCustomDir: Boolean = true
+    ) {
         assertFalse(
             "Contact '${manifest.contactName}' must NOT exist on clean VM before restore",
             contactExists(context, manifest.contactName)
@@ -313,44 +368,56 @@ internal object DeviceDataE2eHelper {
         assertNotEquals(
             "system/$SETTING_SYSTEM_KEY should not already equal seeded value on clean VM",
             SETTING_SYSTEM_VAL,
-            readSetting("system", SETTING_SYSTEM_KEY)
+            readSetting(context, "system", SETTING_SYSTEM_KEY)
         )
         assertNotEquals(
             "secure/$SETTING_SECURE_KEY should not already equal seeded value on clean VM",
             SETTING_SECURE_VAL,
-            readSetting("secure", SETTING_SECURE_KEY)
+            readSetting(context, "secure", SETTING_SECURE_KEY)
         )
         assertNotEquals(
             "global/$SETTING_GLOBAL_KEY should not already equal seeded value on clean VM",
             SETTING_GLOBAL_VAL,
-            readSetting("global", SETTING_GLOBAL_KEY)
+            readSetting(context, "global", SETTING_GLOBAL_KEY)
         )
         assertFalse(
             "Wi-Fi SSID '${manifest.wifiSsid}' must NOT exist on clean VM before restore",
-            wifiNetworkListed(manifest.wifiSsid)
+            wifiNetworkListed(context, manifest.wifiSsid)
         )
-        val preHcRecords = inspectDeviceHealthConnectRecordCount()
-        assertEquals(
-            "Health Connect DB on clean VM must have 0 records before restore",
-            0,
-            preHcRecords
-        )
+        if (Shell.getShell().isRoot) {
+            val preHcRecords = inspectDeviceHealthConnectRecordCount()
+            assertEquals(
+                "Health Connect DB on clean VM must have 0 records before restore",
+                0,
+                preHcRecords
+            )
+        } else {
+            val dumpRes = execPrivileged(context, "dumpsys healthconnect")
+            assertTrue("dumpsys healthconnect failed: ${dumpRes.err}", dumpRes.isSuccess)
+            assertFalse(
+                "Health Connect must not already reference $FIXTURE_PKG on clean VM before restore",
+                dumpRes.out.any { it.contains(FIXTURE_PKG) }
+            )
+        }
         assertFalse(
             "Custom storage dir must NOT exist on clean VM before restore",
-            Shell.cmd("[ -e ${shellQuote(CUSTOM_STORAGE_DIR)} ]").exec().isSuccess
+            File(CUSTOM_STORAGE_DIR).exists()
         )
-        assertFalse(
-            "Custom /data/adb dir must NOT exist on clean VM before restore",
-            Shell.cmd("[ -e ${shellQuote(CUSTOM_ADB_DIR)} ]").exec().isSuccess
-        )
-        audit.log("PRE_CHECK", "Verified ALL 7 Device Data types and 2 Custom Directories are absent on wiped VM #2")
+        if (includeAdbCustomDir) {
+            assertFalse(
+                "Custom /data/adb dir must NOT exist on clean VM before restore",
+                Shell.cmd("[ -e ${shellQuote(CUSTOM_ADB_DIR)} ]").exec().isSuccess
+            )
+        }
+        audit.log("PRE_CHECK", "Verified ALL 7 Device Data types and Custom Directories are absent on wiped VM #2")
     }
 
     fun verifyAllRestored(
         context: Context,
         manifest: DeviceDataSeedManifest,
         expectExcludedCustomFileAbsent: Boolean,
-        audit: E2eAuditLog
+        audit: E2eAuditLog,
+        includeAdbCustomDir: Boolean = true
     ) {
         verifyContact(context, manifest)
         audit.log("VERIFY", "Contacts OK: ${manifest.contactName} (phone, email, note, photo)")
@@ -364,19 +431,23 @@ internal object DeviceDataE2eHelper {
         verifyCalendar(context, manifest)
         audit.log("VERIFY", "Calendar OK: '${manifest.eventTitle}' (description, location, RRULE, reminder)")
 
-        assertEquals("system/$SETTING_SYSTEM_KEY mismatch", SETTING_SYSTEM_VAL, readSetting("system", SETTING_SYSTEM_KEY))
-        assertEquals("secure/$SETTING_SECURE_KEY mismatch", SETTING_SECURE_VAL, readSetting("secure", SETTING_SECURE_KEY))
-        assertEquals("global/$SETTING_GLOBAL_KEY mismatch", SETTING_GLOBAL_VAL, readSetting("global", SETTING_GLOBAL_KEY))
+        assertEquals("system/$SETTING_SYSTEM_KEY mismatch", SETTING_SYSTEM_VAL, readSetting(context, "system", SETTING_SYSTEM_KEY))
+        assertEquals("secure/$SETTING_SECURE_KEY mismatch", SETTING_SECURE_VAL, readSetting(context, "secure", SETTING_SECURE_KEY))
+        assertEquals("global/$SETTING_GLOBAL_KEY mismatch", SETTING_GLOBAL_VAL, readSetting(context, "global", SETTING_GLOBAL_KEY))
         audit.log("VERIFY", "AndroidSettings OK: system/secure/global values restored")
 
-        assertTrue("Wi-Fi SSID '${manifest.wifiSsid}' not found in cmd wifi list-networks", wifiNetworkListed(manifest.wifiSsid))
+        assertTrue("Wi-Fi SSID '${manifest.wifiSsid}' not found in cmd wifi list-networks", wifiNetworkListed(context, manifest.wifiSsid))
         audit.log("VERIFY", "WifiNetworks OK: '${manifest.wifiSsid}' present in saved networks")
 
-        verifyHealthConnect(manifest)
+        verifyHealthConnect(context, manifest)
         audit.log("VERIFY", "HealthConnect OK: StepsRecord count=${manifest.hcSteps} read back via HealthConnectManager")
 
-        verifyCustomDirectories(manifest, expectExcludedCustomFileAbsent)
-        audit.log("VERIFY", "CustomDirs OK: $CUSTOM_STORAGE_DIR + $CUSTOM_ADB_DIR (hashes, 0600 root:root, symlink, exclusion)")
+        verifyCustomDirectories(manifest, expectExcludedCustomFileAbsent, includeAdbCustomDir)
+        if (includeAdbCustomDir) {
+            audit.log("VERIFY", "CustomDirs OK: $CUSTOM_STORAGE_DIR + $CUSTOM_ADB_DIR (hashes, 0600 root:root, symlink, exclusion)")
+        } else {
+            audit.log("VERIFY", "CustomDirs OK: $CUSTOM_STORAGE_DIR (hash, exclusion)")
+        }
     }
 
     // ── Contacts ──────────────────────────────────────────────────────────────
@@ -576,7 +647,7 @@ internal object DeviceDataE2eHelper {
     // ── Messages (SMS) ────────────────────────────────────────────────────────
 
     private fun setAppWriteSmsOp(context: Context, mode: String) {
-        val res = Shell.cmd("cmd appops set --user 0 ${shellQuote(context.packageName)} WRITE_SMS $mode").exec()
+        val res = execPrivileged(context, "cmd appops set --user 0 ${shellQuote(context.packageName)} WRITE_SMS $mode")
         assertTrue("Failed to set WRITE_SMS=$mode: ${res.err}", res.isSuccess)
     }
 
@@ -796,40 +867,40 @@ internal object DeviceDataE2eHelper {
 
     // ── Android Settings ──────────────────────────────────────────────────────
 
-    private fun writeSetting(namespace: String, key: String, value: String) {
-        val res = Shell.cmd("settings put --user 0 $namespace ${shellQuote(key)} ${shellQuote(value)}").exec()
+    private fun writeSetting(context: Context, namespace: String, key: String, value: String) {
+        val res = execPrivileged(context, "settings put --user 0 $namespace ${shellQuote(key)} ${shellQuote(value)}")
         assertTrue("settings put $namespace/$key=$value failed: ${res.err}", res.isSuccess)
     }
 
-    private fun readSetting(namespace: String, key: String): String {
-        val res = Shell.cmd("settings get --user 0 $namespace ${shellQuote(key)}").exec()
+    private fun readSetting(context: Context, namespace: String, key: String): String {
+        val res = execPrivileged(context, "settings get --user 0 $namespace ${shellQuote(key)}")
         assertTrue("settings get $namespace/$key failed: ${res.err}", res.isSuccess)
         return res.out.joinToString("\n").trim()
     }
 
-    private fun seedSettings() {
-        writeSetting("system", SETTING_SYSTEM_KEY, SETTING_SYSTEM_VAL)
-        writeSetting("secure", SETTING_SECURE_KEY, SETTING_SECURE_VAL)
-        writeSetting("global", SETTING_GLOBAL_KEY, SETTING_GLOBAL_VAL)
+    private fun seedSettings(context: Context) {
+        writeSetting(context, "system", SETTING_SYSTEM_KEY, SETTING_SYSTEM_VAL)
+        writeSetting(context, "secure", SETTING_SECURE_KEY, SETTING_SECURE_VAL)
+        writeSetting(context, "global", SETTING_GLOBAL_KEY, SETTING_GLOBAL_VAL)
     }
 
-    private fun corruptSettings() {
-        writeSetting("system", SETTING_SYSTEM_KEY, SETTING_SYSTEM_CORRUPT)
-        writeSetting("secure", SETTING_SECURE_KEY, SETTING_SECURE_CORRUPT)
-        writeSetting("global", SETTING_GLOBAL_KEY, SETTING_GLOBAL_CORRUPT)
+    private fun corruptSettings(context: Context) {
+        writeSetting(context, "system", SETTING_SYSTEM_KEY, SETTING_SYSTEM_CORRUPT)
+        writeSetting(context, "secure", SETTING_SECURE_KEY, SETTING_SECURE_CORRUPT)
+        writeSetting(context, "global", SETTING_GLOBAL_KEY, SETTING_GLOBAL_CORRUPT)
     }
 
     // ── Wi-Fi Networks ────────────────────────────────────────────────────────
 
-    private fun seedWifiNetwork(ssid: String, passphrase: String) {
-        val res = Shell.cmd("cmd wifi add-network ${shellQuote(ssid)} wpa2 ${shellQuote(passphrase)}").exec()
+    private fun seedWifiNetwork(context: Context, ssid: String, passphrase: String) {
+        val res = execPrivileged(context, "cmd wifi add-network ${shellQuote(ssid)} wpa2 ${shellQuote(passphrase)}")
         val combined = (res.out + res.err).joinToString("\n")
         assertTrue("cmd wifi add-network failed: $combined", res.isSuccess)
-        assertTrue("Expected '$ssid' in cmd wifi list-networks after seeding", wifiNetworkListed(ssid))
+        assertTrue("Expected '$ssid' in cmd wifi list-networks after seeding", wifiNetworkListed(context, ssid))
     }
 
-    private fun wifiNetworkListed(ssid: String): Boolean {
-        val res = Shell.cmd("cmd wifi list-networks").exec()
+    private fun wifiNetworkListed(context: Context, ssid: String): Boolean {
+        val res = execPrivileged(context, "cmd wifi list-networks")
         val combined = (res.out + res.err).joinToString("\n")
         assertTrue("cmd wifi list-networks failed (code=${res.code}): $combined", res.isSuccess)
         return res.out.any { line ->
@@ -837,8 +908,8 @@ internal object DeviceDataE2eHelper {
         }
     }
 
-    private fun forgetWifiNetwork(ssid: String) {
-        val res = Shell.cmd("cmd wifi list-networks").exec()
+    private fun forgetWifiNetwork(context: Context, ssid: String) {
+        val res = execPrivileged(context, "cmd wifi list-networks")
         val combined = (res.out + res.err).joinToString("\n")
         assertTrue("cmd wifi list-networks failed before forget (code=${res.code}): $combined", res.isSuccess)
         for (line in res.out) {
@@ -846,18 +917,18 @@ internal object DeviceDataE2eHelper {
             if (cols.getOrNull(1) == ssid) {
                 val netId = cols[0]
                 if (netId.all { it.isDigit() } && netId.isNotEmpty()) {
-                    val forgetRes = Shell.cmd("cmd wifi forget-network $netId").exec()
+                    val forgetRes = execPrivileged(context, "cmd wifi forget-network $netId")
                     val forgetOut = (forgetRes.out + forgetRes.err).joinToString("\n")
                     assertTrue("cmd wifi forget-network $netId failed: $forgetOut", forgetRes.isSuccess)
                 }
             }
         }
-        assertFalse("Wi-Fi SSID '$ssid' remained in saved networks after forget-network", wifiNetworkListed(ssid))
+        assertFalse("Wi-Fi SSID '$ssid' remained in saved networks after forget-network", wifiNetworkListed(context, ssid))
     }
 
     // ── Health Connect (via e2e-fixture) ──────────────────────────────────────
 
-    private fun sendHcBroadcast(action: String, extras: List<String> = emptyList()): Shell.Result {
+    private fun sendHcBroadcast(context: Context, action: String, extras: List<String> = emptyList()): PrivilegedCmdResult {
         val parts = mutableListOf(
             "am", "broadcast",
             "-a", shellQuote(action),
@@ -871,24 +942,25 @@ internal object DeviceDataE2eHelper {
             if (i + 2 < extras.size) parts.add(shellQuote(extras[i + 2]))
             i += 3
         }
-        return Shell.cmd(parts.joinToString(" ")).exec()
+        return execPrivileged(context, parts.joinToString(" "))
     }
 
-    private fun assertHcBroadcastOk(result: Shell.Result, label: String) {
+    private fun assertHcBroadcastOk(result: PrivilegedCmdResult, label: String) {
         val out = (result.out + result.err).joinToString("\n")
         assertTrue("$label broadcast failed (code=${result.code}): $out", result.isSuccess)
         assertTrue("$label did not return RESULT_OK: $out", out.contains("result=${Activity.RESULT_OK}"))
     }
 
-    private fun grantFixtureHealthPermissions() {
-        Shell.cmd("pm grant --user 0 $FIXTURE_PKG android.permission.health.READ_STEPS").exec()
-        Shell.cmd("pm grant --user 0 $FIXTURE_PKG android.permission.health.WRITE_STEPS").exec()
-        Shell.cmd("pm grant --user 0 $FIXTURE_PKG android.permission.health.READ_HEALTH_DATA_IN_BACKGROUND").exec()
+    private fun grantFixtureHealthPermissions(context: Context) {
+        execPrivileged(context, "pm grant --user 0 $FIXTURE_PKG android.permission.health.READ_STEPS")
+        execPrivileged(context, "pm grant --user 0 $FIXTURE_PKG android.permission.health.WRITE_STEPS")
+        execPrivileged(context, "pm grant --user 0 $FIXTURE_PKG android.permission.health.READ_HEALTH_DATA_IN_BACKGROUND")
     }
 
-    private fun seedHealthConnect(steps: Long, startMs: Long, endMs: Long) {
-        grantFixtureHealthPermissions()
+    private fun seedHealthConnect(context: Context, steps: Long, startMs: Long, endMs: Long) {
+        grantFixtureHealthPermissions(context)
         val res = sendHcBroadcast(
+            context,
             ACTION_SEED_HC,
             listOf(
                 "--el", EXTRA_HC_STEPS, steps.toString(),
@@ -899,15 +971,16 @@ internal object DeviceDataE2eHelper {
         assertHcBroadcastOk(res, "ACTION_SEED_HC")
     }
 
-    private fun clearHealthConnect() {
-        grantFixtureHealthPermissions()
-        val res = sendHcBroadcast(ACTION_CLEAR_HC)
+    private fun clearHealthConnect(context: Context) {
+        grantFixtureHealthPermissions(context)
+        val res = sendHcBroadcast(context, ACTION_CLEAR_HC)
         assertHcBroadcastOk(res, "ACTION_CLEAR_HC")
     }
 
-    private fun verifyHealthConnect(manifest: DeviceDataSeedManifest) {
-        grantFixtureHealthPermissions()
+    private fun verifyHealthConnect(context: Context, manifest: DeviceDataSeedManifest) {
+        grantFixtureHealthPermissions(context)
         val res = sendHcBroadcast(
+            context,
             ACTION_VERIFY_HC,
             listOf(
                 "--el", EXTRA_HC_STEPS, manifest.hcSteps.toString(),
@@ -918,9 +991,10 @@ internal object DeviceDataE2eHelper {
         assertHcBroadcastOk(res, "ACTION_VERIFY_HC")
     }
 
-    private fun assertHealthConnectStepsAbsent(manifest: DeviceDataSeedManifest) {
-        grantFixtureHealthPermissions()
+    private fun assertHealthConnectStepsAbsent(context: Context, manifest: DeviceDataSeedManifest) {
+        grantFixtureHealthPermissions(context)
         val res = sendHcBroadcast(
+            context,
             ACTION_VERIFY_HC,
             listOf(
                 "--el", EXTRA_HC_STEPS, manifest.hcSteps.toString(),
@@ -965,8 +1039,11 @@ internal object DeviceDataE2eHelper {
 
     // ── Custom Directories (/storage/emulated/0/... & /data/adb/...) ──────────
 
-    private fun seedCustomDirectories(random: SecureRandom): Pair<String, String> {
-        Shell.cmd("rm -rf ${shellQuote(CUSTOM_STORAGE_DIR)} ${shellQuote(CUSTOM_ADB_DIR)}").exec()
+    private fun seedCustomDirectories(random: SecureRandom, includeAdbCustomDir: Boolean): Pair<String, String> {
+        File(CUSTOM_STORAGE_DIR).deleteRecursively()
+        if (includeAdbCustomDir) {
+            Shell.cmd("rm -rf ${shellQuote(CUSTOM_ADB_DIR)}").exec()
+        }
 
         val storagePayloadBytes = ByteArray(4096).also(random::nextBytes)
         val storagePayloadHash = sha256(storagePayloadBytes)
@@ -978,12 +1055,16 @@ internal object DeviceDataE2eHelper {
         excludedFile.parentFile?.mkdirs()
         excludedFile.writeBytes(ByteArray(1024).also(random::nextBytes))
 
+        if (!includeAdbCustomDir) {
+            return storagePayloadHash to ""
+        }
+
         val adbPayloadBytes = ByteArray(512).also(random::nextBytes)
         val adbPayloadHash = sha256(adbPayloadBytes)
         val tmpAdbFile = File("/data/local/tmp/restoid-e2e-adb-seed.bin")
         val adbConfPath = "$CUSTOM_ADB_DIR/$CUSTOM_ADB_CONF_REL"
         val adbLinkPath = "$CUSTOM_ADB_DIR/$CUSTOM_ADB_SYMLINK_REL"
-        // Write to app-writable temp or push via base64 into root shell so /data/adb stays root:root 0600
+        // Push via base64 into root shell so /data/adb stays root:root 0600
         val adbB64 = android.util.Base64.encodeToString(adbPayloadBytes, android.util.Base64.NO_WRAP)
         val adbSeedRes = Shell.cmd(
             "mkdir -p ${shellQuote(CUSTOM_ADB_DIR)} && " +
@@ -998,26 +1079,33 @@ internal object DeviceDataE2eHelper {
         return storagePayloadHash to adbPayloadHash
     }
 
-    private fun corruptCustomDirectories() {
-        val res = Shell.cmd(
-            "rm -f ${shellQuote("$CUSTOM_STORAGE_DIR/$CUSTOM_STORAGE_PAYLOAD_REL")} " +
-                "${shellQuote("$CUSTOM_ADB_DIR/$CUSTOM_ADB_CONF_REL")} " +
-                "${shellQuote("$CUSTOM_ADB_DIR/$CUSTOM_ADB_SYMLINK_REL")}"
-        ).exec()
-        assertTrue("Failed to corrupt custom dirs: ${res.err}", res.isSuccess)
+    private fun corruptCustomDirectories(includeAdbCustomDir: Boolean) {
+        val storagePayload = File(CUSTOM_STORAGE_DIR, CUSTOM_STORAGE_PAYLOAD_REL)
+        assertTrue("Failed to delete $storagePayload", !storagePayload.exists() || storagePayload.delete())
+        if (includeAdbCustomDir) {
+            val res = Shell.cmd(
+                "rm -f ${shellQuote("$CUSTOM_ADB_DIR/$CUSTOM_ADB_CONF_REL")} " +
+                    "${shellQuote("$CUSTOM_ADB_DIR/$CUSTOM_ADB_SYMLINK_REL")}"
+            ).exec()
+            assertTrue("Failed to corrupt $CUSTOM_ADB_DIR: ${res.err}", res.isSuccess)
+        }
     }
 
-    private fun verifyCustomDirectories(manifest: DeviceDataSeedManifest, expectExcludedAbsent: Boolean) {
-        val storagePayloadPath = "$CUSTOM_STORAGE_DIR/$CUSTOM_STORAGE_PAYLOAD_REL"
-        val storageHashRes = Shell.cmd("sha256sum ${shellQuote(storagePayloadPath)}").exec()
-        assertTrue("Missing restored custom storage payload: ${storageHashRes.err}", storageHashRes.isSuccess)
-        val actualStorageHash = storageHashRes.out.firstOrNull().orEmpty().substringBefore(' ').trim()
-        assertEquals("Custom storage payload hash mismatch", manifest.customStoragePayloadHash, actualStorageHash)
+    private fun verifyCustomDirectories(
+        manifest: DeviceDataSeedManifest,
+        expectExcludedAbsent: Boolean,
+        includeAdbCustomDir: Boolean
+    ) {
+        val storagePayload = File(CUSTOM_STORAGE_DIR, CUSTOM_STORAGE_PAYLOAD_REL)
+        assertTrue("Missing restored custom storage payload: $storagePayload", storagePayload.isFile)
+        assertEquals("Custom storage payload hash mismatch", manifest.customStoragePayloadHash, sha256(storagePayload.readBytes()))
 
         if (expectExcludedAbsent) {
-            val excludedExists = Shell.cmd("[ -e ${shellQuote("$CUSTOM_STORAGE_DIR/$CUSTOM_STORAGE_EXCLUDED_REL")} ]").exec().isSuccess
-            assertFalse("Excluded custom directory file must NOT be restored", excludedExists)
+            val excludedFile = File(CUSTOM_STORAGE_DIR, CUSTOM_STORAGE_EXCLUDED_REL)
+            assertFalse("Excluded custom directory file must NOT be restored", excludedFile.exists())
         }
+
+        if (!includeAdbCustomDir) return
 
         val adbConfPath = "$CUSTOM_ADB_DIR/$CUSTOM_ADB_CONF_REL"
         val adbHashRes = Shell.cmd("sha256sum ${shellQuote(adbConfPath)}").exec()

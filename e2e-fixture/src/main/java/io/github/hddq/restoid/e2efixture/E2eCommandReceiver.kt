@@ -46,7 +46,8 @@ class E2eCommandReceiver : BroadcastReceiver() {
                 }
 
                 ACTION_CORRUPT -> {
-                    corruptAll(context)
+                    val obbOnly = intent.getBooleanExtra(EXTRA_OBB_ONLY, false)
+                    corruptAll(context, obbOnly = obbOnly)
                     setResult(Activity.RESULT_OK, "CORRUPTED", null)
                 }
 
@@ -55,6 +56,7 @@ class E2eCommandReceiver : BroadcastReceiver() {
                         ?: error("Missing $EXTRA_MANIFEST_B64 extra")
                     val checkSsaid = intent.getBooleanExtra(EXTRA_CHECK_SSAID, false)
                     val checkPermissions = intent.getBooleanExtra(EXTRA_CHECK_PERMISSIONS, true)
+                    val obbOnly = intent.getBooleanExtra(EXTRA_OBB_ONLY, false)
                     val manifestJson = String(
                         Base64.decode(manifestB64, Base64.DEFAULT),
                         Charsets.UTF_8
@@ -63,7 +65,8 @@ class E2eCommandReceiver : BroadcastReceiver() {
                         context = context,
                         manifest = JSONObject(manifestJson),
                         checkSsaid = checkSsaid,
-                        checkPermissions = checkPermissions
+                        checkPermissions = checkPermissions,
+                        obbOnly = obbOnly
                     )
                     if (errors.isEmpty()) {
                         setResult(Activity.RESULT_OK, "OK", null)
@@ -218,7 +221,11 @@ class E2eCommandReceiver : BroadcastReceiver() {
         }
     }
 
-    private fun corruptAll(context: Context) {
+    private fun corruptAll(context: Context, obbOnly: Boolean = false) {
+        if (obbOnly) {
+            context.obbDir?.let { File(it, OBB_PAYLOAD_REL).delete() }
+            return
+        }
         File(context.filesDir, CE_PAYLOAD_REL).writeBytes("corrupted".toByteArray())
         File(context.filesDir, CE_SECRET_REL).delete()
         File(context.filesDir, CE_SYMLINK_REL).delete()
@@ -251,7 +258,8 @@ class E2eCommandReceiver : BroadcastReceiver() {
         context: Context,
         manifest: JSONObject,
         checkSsaid: Boolean,
-        checkPermissions: Boolean
+        checkPermissions: Boolean,
+        obbOnly: Boolean = false
     ): List<String> {
         val errors = mutableListOf<String>()
         val hashes = manifest.getJSONObject("hashes")
@@ -271,68 +279,71 @@ class E2eCommandReceiver : BroadcastReceiver() {
             }
         }
 
-        // CE files
-        checkFileHash("ce_payload", File(context.filesDir, CE_PAYLOAD_REL), hashes.getString("ce_payload"))
+        if (!obbOnly) {
+            // CE files
+            checkFileHash("ce_payload", File(context.filesDir, CE_PAYLOAD_REL), hashes.getString("ce_payload"))
 
-        val secretFile = File(context.filesDir, CE_SECRET_REL)
-        checkFileHash("ce_secret", secretFile, hashes.getString("ce_secret"))
-        if (secretFile.exists()) {
-            val mode = Os.stat(secretFile.absolutePath).st_mode and 0x1ff
-            if (mode != 0x180) {
-                errors.add("ce_secret mode expected 0600 got 0${mode.toString(8)}")
-            }
-        }
-
-        val symlinkFile = File(context.filesDir, CE_SYMLINK_REL)
-        val linkTarget = runCatching { Os.readlink(symlinkFile.absolutePath) }.getOrNull()
-        if (linkTarget != CE_PAYLOAD_REL) {
-            errors.add("ce_symlink target expected '$CE_PAYLOAD_REL' got '$linkTarget'")
-        } else {
-            checkFileHash("ce_symlink_content", symlinkFile, hashes.getString("ce_payload"))
-        }
-
-        val excludedFile = File(context.filesDir, CE_EXCLUDED_REL)
-        if (excludedFile.exists()) {
-            errors.add("excluded file should not exist after restore (${excludedFile.absolutePath})")
-        }
-
-        val cePrefActual = context.getSharedPreferences(CE_PREFS_NAME, Context.MODE_PRIVATE)
-            .getString(PREF_KEY_TOKEN, null)
-        if (cePrefActual != hashes.getString("ce_pref_token")) {
-            errors.add("ce_pref_token mismatch (got '$cePrefActual')")
-        }
-
-        val dbFile = context.getDatabasePath(CE_DB_NAME)
-        if (!dbFile.exists()) {
-            errors.add("ce_db missing")
-        } else {
-            val dbActual = SQLiteDatabase.openDatabase(dbFile.absolutePath, null, SQLiteDatabase.OPEN_READONLY).use { db ->
-                db.rawQuery("SELECT v FROM kv WHERE k = 'seed'", null).use { cursor ->
-                    if (cursor.moveToFirst()) cursor.getString(0) else null
+            val secretFile = File(context.filesDir, CE_SECRET_REL)
+            checkFileHash("ce_secret", secretFile, hashes.getString("ce_secret"))
+            if (secretFile.exists()) {
+                val mode = Os.stat(secretFile.absolutePath).st_mode and 0x1ff
+                if (mode != 0x180) {
+                    errors.add("ce_secret mode expected 0600 got 0${mode.toString(8)}")
                 }
             }
-            if (dbActual != hashes.getString("ce_db_value")) {
-                errors.add("ce_db_value mismatch (got '$dbActual')")
+
+            val symlinkFile = File(context.filesDir, CE_SYMLINK_REL)
+            val linkTarget = runCatching { Os.readlink(symlinkFile.absolutePath) }.getOrNull()
+            if (linkTarget != CE_PAYLOAD_REL) {
+                errors.add("ce_symlink target expected '$CE_PAYLOAD_REL' got '$linkTarget'")
+            } else {
+                checkFileHash("ce_symlink_content", symlinkFile, hashes.getString("ce_payload"))
+            }
+
+            val excludedFile = File(context.filesDir, CE_EXCLUDED_REL)
+            if (excludedFile.exists()) {
+                errors.add("excluded file should not exist after restore (${excludedFile.absolutePath})")
+            }
+
+            val cePrefActual = context.getSharedPreferences(CE_PREFS_NAME, Context.MODE_PRIVATE)
+                .getString(PREF_KEY_TOKEN, null)
+            if (cePrefActual != hashes.getString("ce_pref_token")) {
+                errors.add("ce_pref_token mismatch (got '$cePrefActual')")
+            }
+
+            val dbFile = context.getDatabasePath(CE_DB_NAME)
+            if (!dbFile.exists()) {
+                errors.add("ce_db missing")
+            } else {
+                val dbActual = SQLiteDatabase.openDatabase(dbFile.absolutePath, null, SQLiteDatabase.OPEN_READONLY).use { db ->
+                    db.rawQuery("SELECT v FROM kv WHERE k = 'seed'", null).use { cursor ->
+                        if (cursor.moveToFirst()) cursor.getString(0) else null
+                    }
+                }
+                if (dbActual != hashes.getString("ce_db_value")) {
+                    errors.add("ce_db_value mismatch (got '$dbActual')")
+                }
+            }
+
+            // DE files
+            val deContext = context.createDeviceProtectedStorageContext()
+            checkFileHash("de_payload", File(deContext.filesDir, DE_PAYLOAD_REL), hashes.getString("de_payload"))
+            val dePrefActual = deContext.getSharedPreferences(DE_PREFS_NAME, Context.MODE_PRIVATE)
+                .getString(PREF_KEY_TOKEN, null)
+            if (dePrefActual != hashes.getString("de_pref_token")) {
+                errors.add("de_pref_token mismatch (got '$dePrefActual')")
+            }
+
+            // External
+            val extRoot = context.getExternalFilesDir(null)
+            if (extRoot == null) {
+                errors.add("extRoot null")
+            } else {
+                checkFileHash("ext_payload", File(extRoot, EXT_PAYLOAD_REL), hashes.getString("ext_payload"))
             }
         }
 
-        // DE files
-        val deContext = context.createDeviceProtectedStorageContext()
-        checkFileHash("de_payload", File(deContext.filesDir, DE_PAYLOAD_REL), hashes.getString("de_payload"))
-        val dePrefActual = deContext.getSharedPreferences(DE_PREFS_NAME, Context.MODE_PRIVATE)
-            .getString(PREF_KEY_TOKEN, null)
-        if (dePrefActual != hashes.getString("de_pref_token")) {
-            errors.add("de_pref_token mismatch (got '$dePrefActual')")
-        }
-
-        // External, OBB, Media
-        val extRoot = context.getExternalFilesDir(null)
-        if (extRoot == null) {
-            errors.add("extRoot null")
-        } else {
-            checkFileHash("ext_payload", File(extRoot, EXT_PAYLOAD_REL), hashes.getString("ext_payload"))
-        }
-
+        // OBB (supported in both Root and Shizuku/non-root modes)
         val obbRoot = context.obbDir
         if (obbRoot == null) {
             errors.add("obbRoot null")
@@ -340,10 +351,12 @@ class E2eCommandReceiver : BroadcastReceiver() {
             checkFileHash("obb_payload", File(obbRoot, OBB_PAYLOAD_REL), hashes.getString("obb_payload"))
         }
 
-        @Suppress("DEPRECATION")
-        val mediaRoot = context.externalMediaDirs.firstOrNull()
-            ?: File("/storage/emulated/0/Android/media/${context.packageName}")
-        checkFileHash("media_payload", File(mediaRoot, MEDIA_PAYLOAD_REL), hashes.getString("media_payload"))
+        if (!obbOnly) {
+            @Suppress("DEPRECATION")
+            val mediaRoot = context.externalMediaDirs.firstOrNull()
+                ?: File("/storage/emulated/0/Android/media/${context.packageName}")
+            checkFileHash("media_payload", File(mediaRoot, MEDIA_PAYLOAD_REL), hashes.getString("media_payload"))
+        }
 
         // Runtime permissions
         if (checkPermissions) {
@@ -475,6 +488,7 @@ class E2eCommandReceiver : BroadcastReceiver() {
         const val EXTRA_MANIFEST_B64 = "manifest_b64"
         const val EXTRA_CHECK_SSAID = "check_ssaid"
         const val EXTRA_CHECK_PERMISSIONS = "check_permissions"
+        const val EXTRA_OBB_ONLY = "obb_only"
         const val EXTRA_HC_STEPS = "hc_steps"
         const val EXTRA_HC_START_MS = "hc_start_ms"
         const val EXTRA_HC_END_MS = "hc_end_ms"

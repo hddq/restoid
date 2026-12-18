@@ -5,7 +5,9 @@ ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 RESTOID_APK="${RESTOID_APK:-$ROOT_DIR/app/build/outputs/apk/standard/debug/app-standard-x86_64-debug.apk}"
 RESTOID_TEST_APK="${RESTOID_TEST_APK:-$ROOT_DIR/app/build/outputs/apk/androidTest/standard/debug/app-standard-debug-androidTest.apk}"
 FIXTURE_APK="${FIXTURE_APK:-$ROOT_DIR/e2e-fixture/build/outputs/apk/debug/e2e-fixture-debug.apk}"
+E2E_MODE="${E2E_MODE:-root}"
 E2E_SU_BIN="${E2E_SU_BIN:-}"
+SHIZUKU_APK="${SHIZUKU_APK:-}"
 E2E_ARTIFACT_DIR="${E2E_ARTIFACT_DIR:-}"
 AVD_NAME="${AVD_NAME:-}"
 E2E_EMU_PORT="${E2E_EMU_PORT:-5580}"
@@ -16,6 +18,7 @@ EXPECTED_INSTALLER="${EXPECTED_INSTALLER:-com.android.shell}"
 RESTOID_PKG="io.github.hddq.restoid.debug"
 RESTOID_TEST_PKG="io.github.hddq.restoid.debug.test"
 FIXTURE_PKG="io.github.hddq.restoid.e2efixture"
+SHIZUKU_PKG="moe.shizuku.privileged.api"
 DEVICE_REPO_PATH="/storage/emulated/0/restoid-e2e-repo"
 DEVICE_MANIFEST_PATH="/storage/emulated/0/restoid-e2e-device-manifest.json"
 STAGE1_AUDIT_PATH="/storage/emulated/0/restoid-e2e-audit-stage1.txt"
@@ -65,6 +68,14 @@ require_file() {
 require_file "$RESTOID_APK"
 require_file "$RESTOID_TEST_APK"
 require_file "$FIXTURE_APK"
+
+if [[ "$E2E_MODE" != "root" && "$E2E_MODE" != "shizuku" ]]; then
+  echo "Error: E2E_MODE must be 'root' or 'shizuku' (got '$E2E_MODE')" >&2
+  exit 1
+fi
+if [[ "$E2E_MODE" == "shizuku" ]]; then
+  require_file "$SHIZUKU_APK"
+fi
 
 if [[ -z "$AVD_NAME" && "$ALLOW_DEVICE_DATA_MUTATION" != "1" ]]; then
   echo "Error: AVD_NAME is unset. Running this E2E suite without a wiped AVD mutates live device data (Contacts, Call Logs, SMS, Calendar, Settings, Wi-Fi, Health Connect, /data/adb)." >&2
@@ -208,6 +219,67 @@ setup_root_bridge() {
   fi
 }
 
+setup_shizuku() {
+  echo "==> Setting up Shizuku (non-root, shell UID 2000)..."
+  local adb_uid
+  adb_uid="$(timeout 10 adb shell id -u 2>/dev/null | tr -d '\r\n' || true)"
+  if [[ "$adb_uid" == "0" ]]; then
+    adb unroot >/dev/null 2>&1 || true
+    sleep 2
+    timeout 30 adb wait-for-device || true
+    adb_uid="$(timeout 10 adb shell id -u 2>/dev/null | tr -d '\r\n' || true)"
+  fi
+  if [[ "$adb_uid" != "2000" ]]; then
+    echo "Error: expected adbd as shell (uid=2000) for shizuku mode, got '$adb_uid'" >&2
+    exit 1
+  fi
+
+  adb install -r "$SHIZUKU_APK"
+
+  local apk_path apk_dir starter_bin
+  apk_path="$(adb shell pm path "$SHIZUKU_PKG" | head -n 1 | cut -d: -f2 | tr -d '\r\n')"
+  if [[ -z "$apk_path" ]]; then
+    echo "Error: failed to resolve APK path for $SHIZUKU_PKG" >&2
+    exit 1
+  fi
+  apk_dir="$(dirname "$apk_path")"
+  starter_bin="$(adb shell "ls '$apk_dir'/lib/*/libshizuku.so 2>/dev/null | head -n 1" | tr -d '\r\n')"
+  if [[ -z "$starter_bin" ]]; then
+    echo "Error: libshizuku.so not found under $apk_dir/lib" >&2
+    exit 1
+  fi
+
+  echo "==> Starting Shizuku server via $starter_bin..."
+  adb shell "$starter_bin"
+
+  local server_pid=""
+  local attempt
+  for attempt in 1 2 3 4 5 6 7 8 9 10; do
+    server_pid="$(adb shell "ps -A | grep shizuku_server | awk '{print \$2}' | head -n 1" 2>/dev/null | tr -d '\r\n' || true)"
+    if [[ -n "$server_pid" ]]; then
+      break
+    fi
+    sleep 1
+  done
+  if [[ -z "$server_pid" ]]; then
+    echo "Error: shizuku_server did not start" >&2
+    exit 1
+  fi
+  echo "==> shizuku_server running (pid=$server_pid)"
+
+  adb shell "pm grant --user 0 $RESTOID_PKG moe.shizuku.manager.permission.API_V23"
+  # Grant REQUEST_INSTALL_PACKAGES before launching instrumentation so Restoid spawns with ext_obb_rw (GID 1079).
+  adb shell "cmd appops set --user 0 $RESTOID_PKG REQUEST_INSTALL_PACKAGES allow"
+}
+
+setup_privilege_mode() {
+  if [[ "$E2E_MODE" == "shizuku" ]]; then
+    setup_shizuku
+  else
+    setup_root_bridge
+  fi
+}
+
 run_instrumentation() {
   local test_method="$1"
   local audit_device_path="$2"
@@ -217,6 +289,7 @@ run_instrumentation() {
   local inst_rc=0
   adb shell am instrument -w -r \
     -e e2e true \
+    -e e2e_mode "$E2E_MODE" \
     -e repo_path "$DEVICE_REPO_PATH" \
     -e device_manifest_path "$DEVICE_MANIFEST_PATH" \
     -e audit_path "$audit_device_path" \
@@ -274,7 +347,7 @@ adb install -r "$RESTOID_TEST_APK"
 adb uninstall "$FIXTURE_PKG" >/dev/null 2>&1 || true
 adb install -r -i "$EXPECTED_INSTALLER" "$FIXTURE_APK"
 
-setup_root_bridge
+setup_privilege_mode
 grant_restoid_device_data_permissions
 
 echo "==> Configuring runtime permissions, special access, and accessibility on fixture app..."
@@ -335,7 +408,7 @@ echo "==> Installing fresh Restoid and pushing restic repository on VM #2..."
 adb install -r "$RESTOID_APK"
 adb install -r "$RESTOID_TEST_APK"
 
-setup_root_bridge
+setup_privilege_mode
 grant_restoid_device_data_permissions
 
 chmod -R u+rwX "$WORKDIR/repo"
@@ -350,8 +423,10 @@ run_instrumentation stage2_cleanFlashRestore "$STAGE2_AUDIT_PATH" \
   -e manifest_b64 "$MANIFEST_B64" \
   -e expected_installer "$EXPECTED_INSTALLER"
 
-# ── Stage 3: Reboot VM #2 & Verify Restored SSAID ────────────────────────────
-if [[ "$SKIP_REBOOT" != "1" ]]; then
+# ── Stage 3: Reboot VM #2 & Verify Restored SSAID (root only) ────────────────
+if [[ "$E2E_MODE" == "shizuku" ]]; then
+  echo "==> E2E_MODE=shizuku; skipping post-reboot SSAID verification (SSAID is root-only)."
+elif [[ "$SKIP_REBOOT" != "1" ]]; then
   echo "==> Rebooting VM #2 to verify restored SSAID..."
   adb reboot
   wait_for_boot

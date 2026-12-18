@@ -10,7 +10,9 @@ import io.github.hddq.restoid.RestoidApplication
 import io.github.hddq.restoid.data.AddRepositoryState
 import io.github.hddq.restoid.data.HealthConnectBackupBridgeImpl
 import io.github.hddq.restoid.data.RepositoryBackendType
+import io.github.hddq.restoid.data.ShizukuAccessState
 import io.github.hddq.restoid.data.SpecialPermissionsParser
+import io.github.hddq.restoid.util.DeviceUtils
 import io.github.hddq.restoid.util.shellQuote
 import io.github.hddq.restoid.work.BackupOperationRunner
 import io.github.hddq.restoid.work.BackupTypeSelection
@@ -22,6 +24,7 @@ import io.github.hddq.restoid.work.RestoreAppSelection
 import io.github.hddq.restoid.work.RestoreOperationRunner
 import io.github.hddq.restoid.work.RestoreTypeSelection
 import io.github.hddq.restoid.work.RestoreWorkRequest
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -49,25 +52,36 @@ class AppBackupRestoreE2eTest {
         val password = args.getString(ARG_REPO_PASSWORD) ?: DEFAULT_REPO_PASSWORD
         val deviceManifestPath = args.getString(ARG_DEVICE_MANIFEST_PATH) ?: DEFAULT_DEVICE_MANIFEST_PATH
         val auditPath = args.getString(ARG_AUDIT_PATH) ?: DEFAULT_STAGE1_AUDIT_PATH
+        val isShizukuMode = (args.getString(ARG_E2E_MODE) ?: MODE_ROOT) == MODE_SHIZUKU
         val manifestB64 = requireNotNull(args.getString(ARG_MANIFEST_B64)) {
             "Missing instrumentation arg $ARG_MANIFEST_B64"
         }
 
-        val audit = E2eAuditLog("STAGE1")
+        val audit = E2eAuditLog(if (isShizukuMode) "STAGE1_SHIZUKU" else "STAGE1")
         val app = targetApp()
-        assertTrue("E2E test requires root shell", Shell.getShell().isRoot)
+        assertPrivilegeMode(app, isShizukuMode, audit)
         assertTrue("Fixture app must be installed before stage 1", isPackageInstalled(app, FIXTURE_PKG))
 
         val prevSelected = app.repositoriesRepository.selectedRepository.value
         app.repositoriesRepository.deleteRepository(repoPath)
-        Shell.cmd("rm -rf ${shellQuote(repoPath)} && mkdir -p ${shellQuote(repoPath)}").exec()
+        File(repoPath).apply {
+            deleteRecursively()
+            mkdirs()
+        }
         val promptState = addLocalRepo(app, repoPath, password)
         assertTrue("Expected ConfirmInitialize for empty test repo dir: $promptState", promptState is AddRepositoryState.ConfirmInitialize)
         val addState = addLocalRepo(app, repoPath, password, confirmInitialize = true)
         assertTrue("Failed to initialize/add test repo: $addState", addState is AddRepositoryState.Success)
 
         try {
-            val deviceManifest = DeviceDataE2eHelper.seedAll(app, audit)
+            val includeAdbCustomDir = !isShizukuMode
+            val customDirs = if (includeAdbCustomDir) {
+                listOf(DeviceDataE2eHelper.CUSTOM_STORAGE_DIR, DeviceDataE2eHelper.CUSTOM_ADB_DIR)
+            } else {
+                listOf(DeviceDataE2eHelper.CUSTOM_STORAGE_DIR)
+            }
+
+            val deviceManifest = DeviceDataE2eHelper.seedAll(app, audit, includeAdbCustomDir = includeAdbCustomDir)
             File(deviceManifestPath).apply {
                 parentFile?.mkdirs()
                 writeText(deviceManifest.toJson().toString(2))
@@ -83,17 +97,33 @@ class AppBackupRestoreE2eTest {
                 preferencesRepository = app.preferencesRepository
             )
 
+            if (isShizukuMode) {
+                // Verify non-root safety contract: requesting root-only app types must fail explicitly.
+                val rejectedBackup = backupRunner.run(
+                    BackupWorkRequest(
+                        repositoryKey = repoPath,
+                        backupTypes = ALL_APP_BACKUP_TYPES,
+                        selectedPackageNames = listOf(FIXTURE_PKG)
+                    ),
+                    onProgress = {}
+                )
+                assertFalse(
+                    "Requesting root-only backup types without root must fail instead of silently skipping",
+                    rejectedBackup.success
+                )
+                audit.log("NEGATIVE_CHECK", "Root-only backup rejected cleanly without root: ${rejectedBackup.progress.error}")
+            }
+
             val backupRequest = BackupWorkRequest(
                 repositoryKey = repoPath,
-                backupTypes = ALL_APP_BACKUP_TYPES,
+                backupTypes = if (isShizukuMode) SHIZUKU_APP_BACKUP_TYPES else ALL_APP_BACKUP_TYPES,
                 selectedPackageNames = listOf(FIXTURE_PKG),
-                appExcludedPaths = mapOf(
-                    FIXTURE_PKG to listOf("/data/user/0/$FIXTURE_PKG/files/excluded")
-                ),
-                customDirectories = listOf(
-                    DeviceDataE2eHelper.CUSTOM_STORAGE_DIR,
-                    DeviceDataE2eHelper.CUSTOM_ADB_DIR
-                ),
+                appExcludedPaths = if (isShizukuMode) {
+                    emptyMap()
+                } else {
+                    mapOf(FIXTURE_PKG to listOf("/data/user/0/$FIXTURE_PKG/files/excluded"))
+                },
+                customDirectories = customDirs,
                 excludedCustomDirectories = listOf(
                     DeviceDataE2eHelper.CUSTOM_STORAGE_EXCLUDED_DIR
                 ),
@@ -112,14 +142,7 @@ class AppBackupRestoreE2eTest {
 
             // Verify snapshot tree contract directly via restic ls -l
             val resticPath = requireNotNull(app.resticBinaryManager.getBinaryPath())
-            val lsResult = Shell.cmd(
-                "RESTIC_REPOSITORY=${shellQuote(repoPath)} " +
-                    "RESTIC_PASSWORD=${shellQuote(password)} " +
-                    "RESTIC_CACHE_DIR=${shellQuote("${app.cacheDir.absolutePath}/restic")} " +
-                    "${shellQuote(resticPath)} ls -l ${shellQuote(firstSnapshotId)}"
-            ).exec()
-            assertTrue("restic ls -l failed: ${lsResult.err}", lsResult.isSuccess)
-            val lsLines = lsResult.out
+            val lsLines = runResticLs(app, resticPath, repoPath, password, firstSnapshotId)
             audit.log("RESTIC_LS", "Snapshot $firstSnapshotId contains ${lsLines.size} entries")
             lsLines.forEach { audit.log("RESTIC_LS_ENTRY", it) }
 
@@ -139,31 +162,33 @@ class AppBackupRestoreE2eTest {
                 lsLines.any { it.trimEnd().endsWith("/restoid.json") }
             )
             assertTrue(
-                "Expected CE payload in snapshot",
-                lsLines.any { it.trimEnd().endsWith(" /data/user/0/$FIXTURE_PKG/files/nested/payload.bin") }
-            )
-            assertFalse(
-                "Excluded path should not be archived in snapshot",
-                lsLines.any { it.contains("/files/excluded/skip_me.bin") }
-            )
-            assertTrue(
-                "Expected DE payload in snapshot",
-                lsLines.any { it.trimEnd().endsWith(" /data/user_de/0/$FIXTURE_PKG/files/de_nested/de_payload.bin") }
-            )
-            assertTrue(
-                "Expected external payload in snapshot",
-                lsLines.any { it.trimEnd().endsWith(" /storage/emulated/0/Android/data/$FIXTURE_PKG/files/ext_nested/ext_payload.bin") }
-            )
-            assertTrue(
                 "Expected OBB payload in snapshot",
                 lsLines.any { it.trimEnd().endsWith(" /storage/emulated/0/Android/obb/$FIXTURE_PKG/main.1.obb") }
             )
-            assertTrue(
-                "Expected media payload in snapshot",
-                lsLines.any { it.trimEnd().endsWith(" /storage/emulated/0/Android/media/$FIXTURE_PKG/media_nested/media_payload.bin") }
-            )
+            if (!isShizukuMode) {
+                assertTrue(
+                    "Expected CE payload in snapshot",
+                    lsLines.any { it.trimEnd().endsWith(" /data/user/0/$FIXTURE_PKG/files/nested/payload.bin") }
+                )
+                assertFalse(
+                    "Excluded path should not be archived in snapshot",
+                    lsLines.any { it.contains("/files/excluded/skip_me.bin") }
+                )
+                assertTrue(
+                    "Expected DE payload in snapshot",
+                    lsLines.any { it.trimEnd().endsWith(" /data/user_de/0/$FIXTURE_PKG/files/de_nested/de_payload.bin") }
+                )
+                assertTrue(
+                    "Expected external payload in snapshot",
+                    lsLines.any { it.trimEnd().endsWith(" /storage/emulated/0/Android/data/$FIXTURE_PKG/files/ext_nested/ext_payload.bin") }
+                )
+                assertTrue(
+                    "Expected media payload in snapshot",
+                    lsLines.any { it.trimEnd().endsWith(" /storage/emulated/0/Android/media/$FIXTURE_PKG/media_nested/media_payload.bin") }
+                )
+            }
 
-            // Verify all 7 Device Data staging files + 2 Custom Directories in snapshot tree
+            // Verify all 7 Device Data staging files + Custom Directories in snapshot tree
             for (type in DeviceDataType.entries) {
                 val expectedSuffix = "/${type.relativeStagingPath}/${type.fileName}"
                 assertTrue(
@@ -184,11 +209,13 @@ class AppBackupRestoreE2eTest {
                 "Excluded custom directory file must NOT be in snapshot",
                 lsLines.any { it.contains("excluded_sub/skip_custom.bin") }
             )
-            assertTrue(
-                "Expected /data/adb custom payload in snapshot",
-                lsLines.any { it.trimEnd().endsWith(" ${DeviceDataE2eHelper.CUSTOM_ADB_DIR}/secret_module.conf") }
-            )
-            audit.log("SNAPSHOT_CONTRACT", "Verified all app, 7 device-data, and 2 custom-dir entries in restic ls -l")
+            if (includeAdbCustomDir) {
+                assertTrue(
+                    "Expected /data/adb custom payload in snapshot",
+                    lsLines.any { it.trimEnd().endsWith(" ${DeviceDataE2eHelper.CUSTOM_ADB_DIR}/secret_module.conf") }
+                )
+            }
+            audit.log("SNAPSHOT_CONTRACT", "Verified all app, 7 device-data, and custom-dir entries in restic ls -l")
 
             // Verify saved metadata captured all expected app, device-data, and custom-dir properties
             val repoId = requireNotNull(app.repositoriesRepository.getRepositoryByKey(repoPath)?.id)
@@ -199,7 +226,9 @@ class AppBackupRestoreE2eTest {
                 "Expected app metadata for $FIXTURE_PKG"
             }
             assertTrue("Expected non-zero APK size in metadata", (appMeta.detailedSizes["apk"] ?: 0L) > 0L)
-            assertFalse("Expected SSAID in metadata", appMeta.ssaid.isNullOrBlank())
+            if (!isShizukuMode) {
+                assertFalse("Expected SSAID in metadata", appMeta.ssaid.isNullOrBlank())
+            }
             assertTrue(
                 "Expected READ_CONTACTS in backed-up permissions: ${appMeta.grantedRuntimePermissions}",
                 android.Manifest.permission.READ_CONTACTS in appMeta.grantedRuntimePermissions
@@ -228,10 +257,12 @@ class AppBackupRestoreE2eTest {
                 "Expected ${DeviceDataE2eHelper.CUSTOM_STORAGE_DIR} in metadata.customDirectories",
                 DeviceDataE2eHelper.CUSTOM_STORAGE_DIR in savedMeta.customDirectories
             )
-            assertTrue(
-                "Expected ${DeviceDataE2eHelper.CUSTOM_ADB_DIR} in metadata.customDirectories",
-                DeviceDataE2eHelper.CUSTOM_ADB_DIR in savedMeta.customDirectories
-            )
+            if (includeAdbCustomDir) {
+                assertTrue(
+                    "Expected ${DeviceDataE2eHelper.CUSTOM_ADB_DIR} in metadata.customDirectories",
+                    DeviceDataE2eHelper.CUSTOM_ADB_DIR in savedMeta.customDirectories
+                )
+            }
             audit.log(
                 "METADATA",
                 "contacts=${ddMeta.contacts?.count}, calls=${ddMeta.callLogs?.count}, sms=${ddMeta.messages?.smsCount}, " +
@@ -249,8 +280,14 @@ class AppBackupRestoreE2eTest {
             val latestSnapshotId = requireNotNull(secondBackup.progress.snapshotId)
 
             // Corrupt fixture data, device data, and custom dirs and verify in-place restore on VM #1
-            assertBroadcastOk(sendFixtureBroadcast(ACTION_CORRUPT))
-            DeviceDataE2eHelper.corruptOrClearAll(app, deviceManifest, audit)
+            assertBroadcastOk(
+                sendFixtureBroadcast(
+                    app,
+                    ACTION_CORRUPT,
+                    extras = if (isShizukuMode) listOf("--ez", EXTRA_OBB_ONLY, "true") else emptyList()
+                )
+            )
+            DeviceDataE2eHelper.corruptOrClearAll(app, deviceManifest, audit, includeAdbCustomDir = includeAdbCustomDir)
 
             val restoreRunner = RestoreOperationRunner(
                 context = app,
@@ -264,14 +301,11 @@ class AppBackupRestoreE2eTest {
                 request = RestoreWorkRequest(
                     repositoryKey = repoPath,
                     snapshotId = latestSnapshotId,
-                    restoreTypes = ALL_APP_RESTORE_TYPES.copy(ssaid = false),
+                    restoreTypes = if (isShizukuMode) SHIZUKU_APP_RESTORE_TYPES else ALL_APP_RESTORE_TYPES.copy(ssaid = false),
                     allowDowngrade = true,
                     restoreInstallSource = true,
                     selectedApps = listOf(RestoreAppSelection(FIXTURE_PKG, FIXTURE_APP_NAME)),
-                    selectedCustomDirectories = listOf(
-                        DeviceDataE2eHelper.CUSTOM_STORAGE_DIR,
-                        DeviceDataE2eHelper.CUSTOM_ADB_DIR
-                    ),
+                    selectedCustomDirectories = customDirs,
                     deviceData = ALL_DEVICE_DATA_RESTORE
                 ),
                 onProgress = {}
@@ -285,21 +319,26 @@ class AppBackupRestoreE2eTest {
 
             assertBroadcastOk(
                 sendFixtureBroadcast(
+                    app,
                     action = ACTION_VERIFY,
-                    extras = listOf(
-                        "--es", EXTRA_MANIFEST_B64, manifestB64,
-                        "--ez", EXTRA_CHECK_SSAID, "false"
-                    )
+                    extras = buildList {
+                        add("--es"); add(EXTRA_MANIFEST_B64); add(manifestB64)
+                        add("--ez"); add(EXTRA_CHECK_SSAID); add("false")
+                        if (isShizukuMode) {
+                            add("--ez"); add(EXTRA_OBB_ONLY); add("true")
+                        }
+                    }
                 )
             )
             DeviceDataE2eHelper.verifyAllRestored(
                 context = app,
                 manifest = deviceManifest,
                 expectExcludedCustomFileAbsent = false, // Excluded file still exists on VM #1 from initial seed
-                audit = audit
+                audit = audit,
+                includeAdbCustomDir = includeAdbCustomDir
             )
             if (args.getString(ARG_CLEAR_AFTER_STAGE1) == "true") {
-                DeviceDataE2eHelper.clearForCleanStage2(app, deviceManifest, audit)
+                DeviceDataE2eHelper.clearForCleanStage2(app, deviceManifest, audit, includeAdbCustomDir = includeAdbCustomDir)
             }
         } finally {
             try {
@@ -322,18 +361,26 @@ class AppBackupRestoreE2eTest {
         val password = args.getString(ARG_REPO_PASSWORD) ?: DEFAULT_REPO_PASSWORD
         val deviceManifestPath = args.getString(ARG_DEVICE_MANIFEST_PATH) ?: DEFAULT_DEVICE_MANIFEST_PATH
         val auditPath = args.getString(ARG_AUDIT_PATH) ?: DEFAULT_STAGE2_AUDIT_PATH
+        val isShizukuMode = (args.getString(ARG_E2E_MODE) ?: MODE_ROOT) == MODE_SHIZUKU
         val manifestB64 = requireNotNull(args.getString(ARG_MANIFEST_B64)) {
             "Missing instrumentation arg $ARG_MANIFEST_B64"
         }
         val expectedInstaller = args.getString(ARG_EXPECTED_INSTALLER)
 
-        val audit = E2eAuditLog("STAGE2")
+        val audit = E2eAuditLog(if (isShizukuMode) "STAGE2_SHIZUKU" else "STAGE2")
         val app = targetApp()
-        assertTrue("E2E test requires root shell", Shell.getShell().isRoot)
+        assertPrivilegeMode(app, isShizukuMode, audit)
         assertFalse(
             "Fixture app must NOT be installed before clean-flash restore",
             isPackageInstalled(app, FIXTURE_PKG)
         )
+
+        val includeAdbCustomDir = !isShizukuMode
+        val customDirs = if (includeAdbCustomDir) {
+            listOf(DeviceDataE2eHelper.CUSTOM_STORAGE_DIR, DeviceDataE2eHelper.CUSTOM_ADB_DIR)
+        } else {
+            listOf(DeviceDataE2eHelper.CUSTOM_STORAGE_DIR)
+        }
 
         val deviceManifestFile = File(deviceManifestPath)
         assertTrue("Missing device data manifest at $deviceManifestPath", deviceManifestFile.isFile)
@@ -347,7 +394,12 @@ class AppBackupRestoreE2eTest {
 
         try {
             // Strict pre-restore check: prove none of the seeded data exists yet on wiped VM #2
-            DeviceDataE2eHelper.assertAbsentBeforeCleanRestore(app, deviceManifest, audit)
+            DeviceDataE2eHelper.assertAbsentBeforeCleanRestore(
+                app,
+                deviceManifest,
+                audit,
+                includeAdbCustomDir = includeAdbCustomDir
+            )
 
             val snapshots = app.resticRepository.getSnapshots(repoPath, password).getOrThrow()
                 .filter { "backup" in it.tags }
@@ -369,7 +421,6 @@ class AppBackupRestoreE2eTest {
                 recoveredMeta.deviceData
             )
 
-            // Restore all 10 app types + all 7 Device Data types + 2 Custom Directories
             val restoreRunner = RestoreOperationRunner(
                 context = app,
                 repositoriesRepository = app.repositoriesRepository,
@@ -382,14 +433,11 @@ class AppBackupRestoreE2eTest {
                 request = RestoreWorkRequest(
                     repositoryKey = repoPath,
                     snapshotId = latestSnapshot.id,
-                    restoreTypes = ALL_APP_RESTORE_TYPES,
+                    restoreTypes = if (isShizukuMode) SHIZUKU_APP_RESTORE_TYPES else ALL_APP_RESTORE_TYPES,
                     allowDowngrade = true,
                     restoreInstallSource = true,
                     selectedApps = listOf(RestoreAppSelection(FIXTURE_PKG, FIXTURE_APP_NAME)),
-                    selectedCustomDirectories = listOf(
-                        DeviceDataE2eHelper.CUSTOM_STORAGE_DIR,
-                        DeviceDataE2eHelper.CUSTOM_ADB_DIR
-                    ),
+                    selectedCustomDirectories = customDirs,
                     deviceData = ALL_DEVICE_DATA_RESTORE
                 ),
                 onProgress = {}
@@ -412,13 +460,13 @@ class AppBackupRestoreE2eTest {
             }
 
             // Verify special access restoration (AppOps + battery whitelist)
-            val appOpsRes = Shell.cmd("cmd appops get --user 0 ${shellQuote(FIXTURE_PKG)}").exec()
+            val appOpsRes = DeviceDataE2eHelper.execPrivileged(app, "cmd appops get --user 0 ${shellQuote(FIXTURE_PKG)}")
             assertTrue("cmd appops get failed: ${appOpsRes.err}", appOpsRes.isSuccess)
             val restoredOps = SpecialPermissionsParser.parseAppOpsOutput(appOpsRes.out).map { it.op }.toSet()
             assertTrue("MANAGE_EXTERNAL_STORAGE not restored: $restoredOps", "MANAGE_EXTERNAL_STORAGE" in restoredOps)
             assertTrue("GET_USAGE_STATS not restored: $restoredOps", "GET_USAGE_STATS" in restoredOps)
 
-            val idleRes = Shell.cmd("dumpsys deviceidle whitelist").exec()
+            val idleRes = DeviceDataE2eHelper.execPrivileged(app, "dumpsys deviceidle whitelist")
             assertTrue("dumpsys deviceidle whitelist failed", idleRes.isSuccess)
             assertTrue(
                 "Battery optimization whitelist not restored for $FIXTURE_PKG",
@@ -426,7 +474,7 @@ class AppBackupRestoreE2eTest {
             )
 
             // Verify accessibility service restoration
-            val a11yRes = Shell.cmd("settings get --user 0 secure enabled_accessibility_services").exec()
+            val a11yRes = DeviceDataE2eHelper.execPrivileged(app, "settings get --user 0 secure enabled_accessibility_services")
             assertTrue("settings get enabled_accessibility_services failed", a11yRes.isSuccess)
             val a11ySetting = a11yRes.out.joinToString("\n")
             assertTrue(
@@ -434,25 +482,37 @@ class AppBackupRestoreE2eTest {
                 a11ySetting.contains(FIXTURE_PKG) && a11ySetting.contains(ACCESSIBILITY_CLASS_SHORT)
             )
 
-            // Verify CE/DE/external/OBB/media data, 0600 mode, symlink, exclusions, and runtime permissions
-            // Do NOT check SSAID yet — VM #2 must reboot first so SettingsProvider loads patched settings_ssaid.xml.
+            // Verify app data / OBB and runtime permissions
+            // In root mode, do NOT check SSAID yet — VM #2 must reboot first so SettingsProvider loads patched settings_ssaid.xml.
             assertBroadcastOk(
                 sendFixtureBroadcast(
+                    app,
                     action = ACTION_VERIFY,
-                    extras = listOf(
-                        "--es", EXTRA_MANIFEST_B64, manifestB64,
-                        "--ez", EXTRA_CHECK_SSAID, "false"
-                    )
+                    extras = buildList {
+                        add("--es"); add(EXTRA_MANIFEST_B64); add(manifestB64)
+                        add("--ez"); add(EXTRA_CHECK_SSAID); add("false")
+                        if (isShizukuMode) {
+                            add("--ez"); add(EXTRA_OBB_ONLY); add("true")
+                        }
+                    }
                 )
             )
-            audit.log("VERIFY", "App OK: APK, install source, CE/DE/ext/OBB/media, permissions, AppOps, whitelist, a11y")
+            audit.log(
+                "VERIFY",
+                if (isShizukuMode) {
+                    "App OK (Shizuku): APK, install source, OBB, permissions, AppOps, whitelist, a11y"
+                } else {
+                    "App OK: APK, install source, CE/DE/ext/OBB/media, permissions, AppOps, whitelist, a11y"
+                }
+            )
 
-            // Verify all 7 Device Data types and both Custom Directories (including excluded file absence)
+            // Verify all 7 Device Data types and Custom Directories (including excluded file absence)
             DeviceDataE2eHelper.verifyAllRestored(
                 context = app,
                 manifest = deviceManifest,
                 expectExcludedCustomFileAbsent = true,
-                audit = audit
+                audit = audit,
+                includeAdbCustomDir = includeAdbCustomDir
             )
         } finally {
             try {
@@ -513,7 +573,61 @@ class AppBackupRestoreE2eTest {
         false
     }
 
-    private fun sendFixtureBroadcast(action: String, extras: List<String> = emptyList()): Shell.Result {
+    private suspend fun assertPrivilegeMode(app: RestoidApplication, isShizukuMode: Boolean, audit: E2eAuditLog) {
+        if (!isShizukuMode) {
+            assertTrue("E2E test requires root shell", Shell.getShell().isRoot)
+            audit.log("MODE", "root (Shell.isRoot=true)")
+            return
+        }
+        assertFalse("Shizuku E2E test must NOT have root shell", Shell.getShell().isRoot)
+        var state = app.shizukuRepository.refreshStatus()
+        var attempts = 0
+        while (state != ShizukuAccessState.Granted && attempts < 20) {
+            delay(250L)
+            state = app.shizukuRepository.refreshStatus()
+            attempts++
+        }
+        assertEquals("Expected Shizuku permission to be Granted in shizuku E2E mode", ShizukuAccessState.Granted, state)
+        assertTrue("Expected OBB access (ext_obb_rw via REQUEST_INSTALL_PACKAGES) in shizuku E2E mode", DeviceUtils.hasObbAccess())
+        audit.log("MODE", "shizuku (Shell.isRoot=false, Shizuku=$state, hasObbAccess=true)")
+    }
+
+    private fun runResticLs(
+        app: RestoidApplication,
+        resticPath: String,
+        repoPath: String,
+        password: String,
+        snapshotId: String
+    ): List<String> {
+        val cacheDir = "${app.cacheDir.absolutePath}/restic"
+        if (Shell.getShell().isRoot) {
+            val lsResult = Shell.cmd(
+                "RESTIC_REPOSITORY=${shellQuote(repoPath)} " +
+                    "RESTIC_PASSWORD=${shellQuote(password)} " +
+                    "RESTIC_CACHE_DIR=${shellQuote(cacheDir)} " +
+                    "${shellQuote(resticPath)} ls -l ${shellQuote(snapshotId)}"
+            ).exec()
+            assertTrue("restic ls -l failed: ${lsResult.err}", lsResult.isSuccess)
+            return lsResult.out
+        }
+        val pb = ProcessBuilder(resticPath, "ls", "-l", snapshotId).apply {
+            environment()["RESTIC_REPOSITORY"] = repoPath
+            environment()["RESTIC_PASSWORD"] = password
+            environment()["RESTIC_CACHE_DIR"] = cacheDir
+        }
+        val proc = pb.start()
+        val stdout = proc.inputStream.bufferedReader().readLines()
+        val stderr = proc.errorStream.bufferedReader().readText()
+        val code = proc.waitFor()
+        assertEquals("restic ls -l failed (code=$code): $stderr", 0, code)
+        return stdout
+    }
+
+    private fun sendFixtureBroadcast(
+        app: RestoidApplication,
+        action: String,
+        extras: List<String> = emptyList()
+    ): PrivilegedCmdResult {
         val parts = mutableListOf(
             "am", "broadcast",
             "-a", shellQuote(action),
@@ -527,10 +641,10 @@ class AppBackupRestoreE2eTest {
             if (i + 2 < extras.size) parts.add(shellQuote(extras[i + 2]))
             i += 3
         }
-        return Shell.cmd(parts.joinToString(" ")).exec()
+        return DeviceDataE2eHelper.execPrivileged(app, parts.joinToString(" "))
     }
 
-    private fun assertBroadcastOk(result: Shell.Result) {
+    private fun assertBroadcastOk(result: PrivilegedCmdResult) {
         val output = (result.out + result.err).joinToString("\n")
         assertTrue("Broadcast command failed (code=${result.code}): $output", result.isSuccess)
         assertTrue(
@@ -547,6 +661,10 @@ class AppBackupRestoreE2eTest {
         private const val ARG_DEVICE_MANIFEST_PATH = "device_manifest_path"
         private const val ARG_AUDIT_PATH = "audit_path"
         private const val ARG_CLEAR_AFTER_STAGE1 = "clear_after_stage1"
+        private const val ARG_E2E_MODE = "e2e_mode"
+
+        private const val MODE_ROOT = "root"
+        private const val MODE_SHIZUKU = "shizuku"
 
         private const val DEFAULT_REPO_PATH = "/storage/emulated/0/restoid-e2e-repo"
         private const val DEFAULT_REPO_PASSWORD = "restoid-e2e-pass"
@@ -562,6 +680,7 @@ class AppBackupRestoreE2eTest {
         private const val ACTION_VERIFY = "$FIXTURE_PKG.ACTION_VERIFY"
         private const val EXTRA_MANIFEST_B64 = "manifest_b64"
         private const val EXTRA_CHECK_SSAID = "check_ssaid"
+        private const val EXTRA_OBB_ONLY = "obb_only"
 
         private val ALL_APP_BACKUP_TYPES = BackupTypeSelection(
             apk = true,
@@ -587,6 +706,32 @@ class AppBackupRestoreE2eTest {
             specialAccess = true,
             accessibility = true,
             ssaid = true
+        )
+
+        private val SHIZUKU_APP_BACKUP_TYPES = BackupTypeSelection(
+            apk = true,
+            data = false,
+            deviceProtectedData = false,
+            externalData = false,
+            obb = true,
+            media = false,
+            permissions = true,
+            specialAccess = true,
+            accessibility = true,
+            ssaid = false
+        )
+
+        private val SHIZUKU_APP_RESTORE_TYPES = RestoreTypeSelection(
+            apk = true,
+            data = false,
+            deviceProtectedData = false,
+            externalData = false,
+            obb = true,
+            media = false,
+            permissions = true,
+            specialAccess = true,
+            accessibility = true,
+            ssaid = false
         )
 
         private val ALL_DEVICE_DATA_BACKUP = DeviceDataBackupSelection(
