@@ -132,7 +132,7 @@ start_emulator() {
     "${extra_flags[@]}" \
     -no-window -no-audio -no-boot-anim \
     -gpu swiftshader_indirect \
-    -cores 4 -memory 4096 \
+    -cores 4 -memory 6144 \
     -no-snapshot \
     >"$EMU_LOG_FILE" 2>&1 &
   EMU_PID=$!
