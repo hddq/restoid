@@ -141,19 +141,9 @@ class NetworkPolicyManagerHelper(
             put("uids", JSONArray(distinctUids))
         }.toString()
 
-        val responseRaw = withBridge { it.exportNetworkPolicies(requestJson) }
-        val response = JSONObject(responseRaw)
+        val response = JSONObject(withBridge { it.exportNetworkPolicies(requestJson) })
         if (!response.optBoolean("ok", false)) {
             throw IllegalStateException(response.optString("error", "Failed to read network policies"))
-        }
-
-        val constantsObj = response.optJSONObject("constants") ?: JSONObject()
-        val constants = buildMap<String, Int> {
-            val keys = constantsObj.keys()
-            while (keys.hasNext()) {
-                val key = keys.next()
-                put(key, constantsObj.optInt(key, 0))
-            }
         }
 
         val policiesObj = response.optJSONObject("policies") ?: JSONObject()
@@ -162,18 +152,11 @@ class NetworkPolicyManagerHelper(
         while (uidKeys.hasNext()) {
             val uidKey = uidKeys.next()
             val uid = uidKey.toIntOrNull() ?: continue
-            val mask = policiesObj.optInt(uidKey, 0)
-            val flags = NetworkPolicyCodec.encodePolicyMask(mask, constants)
-            if (flags.isNotEmpty()) {
-                flagsByUid[uid] = flags
-            }
+            val arr = policiesObj.optJSONArray(uidKey) ?: continue
+            flagsByUid[uid] = List(arr.length()) { arr.optString(it) }.filter { it.isNotBlank() }
         }
 
-        val result = linkedMapOf<String, List<String>>()
-        for ((pkg, uid) in uidByPackage) {
-            result[pkg] = flagsByUid[uid].orEmpty()
-        }
-        return result
+        return uidByPackage.mapValues { (_, uid) -> flagsByUid[uid].orEmpty() }
     }
 
     /**
