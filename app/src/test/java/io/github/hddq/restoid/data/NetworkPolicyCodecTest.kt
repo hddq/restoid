@@ -1,6 +1,9 @@
 package io.github.hddq.restoid.data
 
+import io.github.hddq.restoid.work.BackupTypeSelection
+import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -77,9 +80,24 @@ class NetworkPolicyCodecTest {
     }
 
     @Test
-    fun decodePolicyFlags_supportsRawHexFallback() {
-        val decoded = NetworkPolicyCodec.decodePolicyFlags(listOf("RAW_0x40000"), stockAospConstants)
+    fun decodePolicyFlags_mapsLegacyLineageIsolatedAlias() {
+        val decoded = NetworkPolicyCodec.decodePolicyFlags(listOf("POLICY_NETWORK_ISOLATED"), lineageConstants)
         assertEquals(0x40000, decoded.bitmask)
         assertTrue(decoded.unsupportedFlags.isEmpty())
+    }
+
+    @Test
+    fun decodePolicyFlags_reportsRawHexAsUnsupportedInsteadOfApplyingBlindly() {
+        val decoded = NetworkPolicyCodec.decodePolicyFlags(listOf("RAW_0x40000"), stockAospConstants)
+        assertEquals(0, decoded.bitmask)
+        assertEquals(listOf("RAW_0x40000"), decoded.unsupportedFlags)
+    }
+
+    @Test
+    fun legacyBackupTypeSelectionJsonWithoutNetworkPolicy_deserializesAsFalse() {
+        val json = Json { ignoreUnknownKeys = true }
+        val legacyJson = """{"apk":true,"data":false,"permissions":true,"specialAccess":false,"accessibility":false,"ssaid":false}"""
+        val decoded = json.decodeFromString(BackupTypeSelection.serializer(), legacyJson)
+        assertFalse(decoded.networkPolicy)
     }
 }

@@ -3,6 +3,7 @@ package io.github.hddq.restoid.data
 import android.content.Context
 import android.os.Process
 import io.github.hddq.restoid.privileged.IPrivilegedBridge
+import kotlinx.coroutines.CancellationException
 import org.json.JSONArray
 import org.json.JSONObject
 import java.lang.reflect.Modifier
@@ -26,7 +27,9 @@ object NetworkPolicyCodec {
         "POLICY_REJECT_ON_DATA" to listOf("POLICY_REJECT_CELLULAR"),
         "POLICY_REJECT_CELLULAR" to listOf("POLICY_REJECT_ON_DATA"),
         "POLICY_REJECT_ON_VPN" to listOf("POLICY_REJECT_VPN"),
-        "POLICY_REJECT_VPN" to listOf("POLICY_REJECT_ON_VPN")
+        "POLICY_REJECT_VPN" to listOf("POLICY_REJECT_ON_VPN"),
+        "POLICY_NETWORK_ISOLATED" to listOf("POLICY_REJECT_ALL"),
+        "POLICY_REJECT_ALL" to listOf("POLICY_NETWORK_ISOLATED")
     )
 
     fun readDevicePolicyConstants(): Map<String, Int> {
@@ -104,14 +107,6 @@ object NetworkPolicyCodec {
                 continue
             }
 
-            if (flag.startsWith(RAW_HEX_PREFIX)) {
-                val parsed = flag.removePrefix(RAW_HEX_PREFIX).toUIntOrNull(16)?.toInt()
-                if (parsed != null && parsed != 0) {
-                    bitmask = bitmask or parsed
-                    continue
-                }
-            }
-
             unsupported.add(flag)
         }
         return DecodedNetworkPolicy(bitmask = bitmask, unsupportedFlags = unsupported)
@@ -176,10 +171,7 @@ class NetworkPolicyManagerHelper(
 
         val result = linkedMapOf<String, List<String>>()
         for ((pkg, uid) in uidByPackage) {
-            val flags = flagsByUid[uid]
-            if (!flags.isNullOrEmpty()) {
-                result[pkg] = flags
-            }
+            result[pkg] = flagsByUid[uid].orEmpty()
         }
         return result
     }
@@ -196,21 +188,27 @@ class NetworkPolicyManagerHelper(
             put("flags", JSONArray(flags))
         }.toString()
 
-        val responseRaw = withBridge { it.importNetworkPolicy(payloadJson) }
-        val response = JSONObject(responseRaw)
-        val failures = mutableListOf<String>()
-        val unsupported = response.optJSONArray("unsupported")
-        if (unsupported != null) {
-            for (i in 0 until unsupported.length()) {
-                val flag = unsupported.optString(i)
-                if (flag.isNotBlank()) failures.add("unsupported flag $flag")
+        return try {
+            val responseRaw = withBridge { it.importNetworkPolicy(payloadJson) }
+            val response = JSONObject(responseRaw)
+            val failures = mutableListOf<String>()
+            val unsupported = response.optJSONArray("unsupported")
+            if (unsupported != null) {
+                for (i in 0 until unsupported.length()) {
+                    val flag = unsupported.optString(i)
+                    if (flag.isNotBlank()) failures.add("unsupported flag $flag")
+                }
             }
+            if (!response.optBoolean("ok", false)) {
+                val err = response.optString("error", "failed to apply network policy")
+                if (err.isNotBlank() && failures.isEmpty()) failures.add(err)
+            }
+            failures
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Throwable) {
+            listOf(e.message ?: e.javaClass.simpleName)
         }
-        if (!response.optBoolean("ok", false)) {
-            val err = response.optString("error", "failed to apply network policy")
-            if (err.isNotBlank()) failures.add(err)
-        }
-        return failures
     }
 
     private fun resolvePackageUid(packageName: String): Int? = runCatching {

@@ -566,15 +566,25 @@ class BackupOperationRunner(
             includeSpecialAccess = anySpecialAccess,
             includeAccessibility = anyAccessibility
         )
+        var networkPolicyCaptureFailed = false
         val networkPoliciesByPackage = if (anyNetworkPolicy) {
             val networkPolicyPackages = selectedApps
                 .filter { (appBackupTypes[it.packageName] ?: backupTypes).networkPolicy }
                 .map { it.packageName }
-            NetworkPolicyManagerHelper(
-                context = context,
-                privilegedBridgeClient = privilegedBridgeClient,
-                existingBridge = bridge
-            ).captureNetworkPolicies(networkPolicyPackages)
+            try {
+                NetworkPolicyManagerHelper(
+                    context = context,
+                    privilegedBridgeClient = privilegedBridgeClient,
+                    existingBridge = bridge
+                ).captureNetworkPolicies(networkPolicyPackages)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                networkPolicyCaptureFailed = true
+                Log.w("BackupOperationRunner", "Failed to capture network policies", e)
+                warnings.add("Network policy backup skipped: ${e.message ?: e.javaClass.simpleName}")
+                emptyMap()
+            }
         } else {
             emptyMap()
         }
@@ -587,6 +597,10 @@ class BackupOperationRunner(
         selectedApps.forEach { app ->
             throwIfCancelled()
             val effectiveBackupTypes = appBackupTypes[app.packageName] ?: backupTypes
+            val networkPolicyCaptured = effectiveBackupTypes.networkPolicy && app.packageName in networkPoliciesByPackage
+            if (effectiveBackupTypes.networkPolicy && !networkPolicyCaptured && !networkPolicyCaptureFailed) {
+                warnings.add("Network policy skipped for ${app.name}: package UID not eligible or unavailable")
+            }
             val backupTypesList = mutableListOf<String>().apply {
                 if (effectiveBackupTypes.apk) add("apk")
                 if (effectiveBackupTypes.data) add("data")
@@ -597,7 +611,7 @@ class BackupOperationRunner(
                 if (effectiveBackupTypes.permissions) add("permissions")
                 if (effectiveBackupTypes.specialAccess) add("special_access")
                 if (effectiveBackupTypes.accessibility) add("accessibility")
-                if (effectiveBackupTypes.networkPolicy) add("network_policy")
+                if (networkPolicyCaptured) add("network_policy")
                 if (effectiveBackupTypes.ssaid) add("ssaid")
             }
             val appPaths = generateFilePathsForApp(app, effectiveBackupTypes)

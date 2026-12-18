@@ -407,7 +407,13 @@ class RestoreOperationRunner(
                 currentStageNum = processingAppsStageIndex + 1
                 val processingStageTitle = context.getString(R.string.restore_stage_processing_template_apps, currentStageNum, totalStages)
 
-                for ((index, packageName) in selectedAppPackages.withIndex()) {
+                val anyNetworkPolicyToRestore = selectedAppPackages.any { pkg ->
+                    (effectiveRestoreTypes[pkg] ?: request.restoreTypes).networkPolicy &&
+                        metadata?.apps?.get(pkg)?.hasNetworkPolicyBackup() == true
+                }
+
+                suspend fun processSelectedApps(networkPolicyBridge: IPrivilegedBridge?) {
+                    for ((index, packageName) in selectedAppPackages.withIndex()) {
                     throwIfCancelled()
                     val appName = selectedAppNames[packageName] ?: packageName
                     var appProcessSuccess = true
@@ -542,7 +548,7 @@ class RestoreOperationRunner(
                             NetworkPolicyManagerHelper(
                                 context = context,
                                 privilegedBridgeClient = privilegedBridgeClient,
-                                existingBridge = bridge
+                                existingBridge = networkPolicyBridge
                             )
                         } else {
                             null
@@ -638,6 +644,27 @@ class RestoreOperationRunner(
                     } else {
                         failures++
                     }
+                    }
+                }
+
+                if (bridge == null && anyNetworkPolicyToRestore) {
+                    var blockStarted = false
+                    try {
+                        privilegedBridgeClient.withBridge { npBridge ->
+                            blockStarted = true
+                            processSelectedApps(npBridge)
+                        }
+                    } catch (e: kotlinx.coroutines.CancellationException) {
+                        throw e
+                    } catch (e: Throwable) {
+                        if (!blockStarted) {
+                            processSelectedApps(null)
+                        } else {
+                            throw e
+                        }
+                    }
+                } else {
+                    processSelectedApps(bridge)
                 }
             } else {
                 successes = selectedAppPackages.size
