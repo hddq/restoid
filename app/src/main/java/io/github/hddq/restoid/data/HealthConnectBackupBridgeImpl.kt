@@ -187,8 +187,8 @@ class HealthConnectBackupBridgeImpl : IHealthConnectBackupBridge.Stub() {
             // configureScheduledExport queues a task on Health Connect's single-threaded internal
             // executor that may delete export_import/health_connect_export.db. If it runs while
             // runImmediateExport copies and reopens that file, Health Connect exports a fresh empty
-            // database. getHealthConnectDataState replies from the same executor, so waiting for it
-            // guarantees the delete has finished before the export starts.
+            // database. getHealthConnectDataState replies from the same executor, so once it replies
+            // the delete has finished.
             awaitInternalTasks(svc)
 
             if (cancelled.get()) return errorJson(ERR_CANCELLED)
@@ -416,15 +416,21 @@ class HealthConnectBackupBridgeImpl : IHealthConnectBackupBridge.Stub() {
     }.getOrNull()
 
     private fun awaitInternalTasks(svc: Any) {
-        runCatching {
+        try {
             invokeServiceWithCallback(
                 svc = svc,
                 methodName = "getHealthConnectDataState",
                 cbInterface = CB_DATA_STATE,
-                resultParcelableClass = null
+                resultParcelableClass = null,
+                timeoutSeconds = CALLBACK_TIMEOUT_SECONDS,
+                abortOnCancel = true
             )
-        }.onFailure { e ->
-            Log.w(TAG, "Unable to wait for Health Connect internal tasks: ${e.message}")
+        } catch (e: NoSuchMethodException) {
+            // Builds without this API keep the previous behavior. Timeouts and Health Connect
+            // errors propagate, because the export would race with the pending delete.
+            Log.w(TAG, "Health Connect internal task wait is unavailable: ${e.message}")
+        } catch (e: ClassNotFoundException) {
+            Log.w(TAG, "Health Connect internal task wait is unavailable: ${e.message}")
         }
     }
 
@@ -433,7 +439,9 @@ class HealthConnectBackupBridgeImpl : IHealthConnectBackupBridge.Stub() {
         svc: Any,
         methodName: String,
         cbInterface: String,
-        resultParcelableClass: String?
+        resultParcelableClass: String?,
+        timeoutSeconds: Long = STATUS_TIMEOUT_SECONDS,
+        abortOnCancel: Boolean = false
     ): Any? {
         val cbClass = Class.forName(cbInterface)
         val withAttribution = runCatching {
@@ -443,7 +451,8 @@ class HealthConnectBackupBridgeImpl : IHealthConnectBackupBridge.Stub() {
         return invokeAidlWithCallback(
             cbInterface = cbInterface,
             resultParcelableClass = resultParcelableClass,
-            timeoutSeconds = STATUS_TIMEOUT_SECONDS
+            timeoutSeconds = timeoutSeconds,
+            abortOnCancel = abortOnCancel
         ) { cb ->
             if (withAttribution != null) {
                 val source = AttributionSource.Builder(Process.myUid())
@@ -552,6 +561,7 @@ class HealthConnectBackupBridgeImpl : IHealthConnectBackupBridge.Stub() {
         timeoutSeconds: Long = CALLBACK_TIMEOUT_SECONDS,
         startupCheckSeconds: Long = 0L,
         onStartupCheck: ((() -> Boolean) -> Unit)? = null,
+        abortOnCancel: Boolean = false,
         invoke: (Any) -> Unit
     ): Any? {
         val out = AtomicReference<Any?>()
@@ -602,6 +612,15 @@ class HealthConnectBackupBridgeImpl : IHealthConnectBackupBridge.Stub() {
                 onStartupCheck { latch.count == 0L }
                 latch.await(timeoutSeconds - startupCheckSeconds, TimeUnit.SECONDS)
             }
+        } else if (abortOnCancel) {
+            // Poll in short slices so cancelCurrentOperation() is honored during long waits.
+            val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(timeoutSeconds)
+            var done = false
+            while (!done && System.nanoTime() < deadline) {
+                if (cancelled.get()) throw IllegalStateException(ERR_CANCELLED)
+                done = latch.await(1, TimeUnit.SECONDS)
+            }
+            done
         } else {
             latch.await(timeoutSeconds, TimeUnit.SECONDS)
         }
