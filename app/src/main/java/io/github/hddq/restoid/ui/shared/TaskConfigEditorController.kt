@@ -8,6 +8,7 @@ import io.github.hddq.restoid.data.AppInfoRepository
 import io.github.hddq.restoid.data.CalendarBackupRepository
 import io.github.hddq.restoid.data.ContactsBackupRepository
 import io.github.hddq.restoid.data.ForgetDryRunResult
+import io.github.hddq.restoid.data.KeystoreScanner
 import io.github.hddq.restoid.data.PreferencesRepository
 import io.github.hddq.restoid.data.RepositoriesRepository
 import io.github.hddq.restoid.data.RepositoryBackendType
@@ -699,6 +700,9 @@ class TaskConfigEditorController(
         scope.launch {
             updateState { it.copy(isLoadingApps = true) }
             val installedApps = appInfoRepository.getInstalledUserApps()
+            val keystorePackages = withContext(Dispatchers.IO) {
+                KeystoreScanner.packagesWithKeys(application, DeviceUtils.currentUserId())
+            }
             if (appsLoadSessionId != sessionId) return@launch
 
             val stateSnapshot = readState()
@@ -715,7 +719,7 @@ class TaskConfigEditorController(
                     stateSnapshot.apps.isNotEmpty() -> currentSelection[app.packageName] ?: false
                     else -> false
                 }
-                app.copy(isSelected = selected)
+                app.copy(isSelected = selected, hasKeystoreKeys = app.packageName in keystorePackages)
             }
             val sortedApps = sortApps(mappedApps, stateSnapshot.appSortOrder)
             val appBackupTypes = resolveEditorAppBackupTypes(

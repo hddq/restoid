@@ -514,6 +514,7 @@ fun SelectAllListItem(
 fun AppListItem(
     app: AppInfo,
     subtitle: String? = null,
+    showKeystoreWarning: Boolean = false,
     onClick: () -> Unit,
     onToggle: () -> Unit,
     shapes: ListItemShapes = ListItemDefaults.segmentedShapes(index = 0, count = 1),
@@ -574,13 +575,36 @@ fun AppListItem(
             }
         },
         content = {
-            Text(
-                text = app.name,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
+            AppNameText(name = app.name, showKeystoreWarning = showKeystoreWarning)
         }
     )
+}
+
+/** App name, followed by a warning icon when the app's data may be encrypted with Android Keystore keys. */
+@Composable
+fun AppNameText(
+    name: String,
+    showKeystoreWarning: Boolean,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true
+) {
+    Row(modifier = modifier, verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            text = name,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f, fill = false)
+        )
+        if (showKeystoreWarning) {
+            Spacer(Modifier.width(6.dp))
+            Icon(
+                imageVector = Icons.Outlined.WarningAmber,
+                contentDescription = stringResource(R.string.app_has_keystore_keys),
+                tint = MaterialTheme.colorScheme.error.copy(alpha = if (enabled) 1f else 0.38f),
+                modifier = Modifier.size(18.dp)
+            )
+        }
+    }
 }
 
 private fun appDataRoots(
@@ -1120,6 +1144,14 @@ fun BackupConfigScreen(
                 val indexOffset = if (isSearching) 0 else 1
                 val totalRows = displayedApps.size + indexOffset
                 if (!isSearching) {
+                    item(key = "keystore_warning", contentType = "keystore_warning") {
+                        KeystoreWarningCard(
+                            visible = apps.any {
+                                it.isSelected && it.hasKeystoreKeys &&
+                                    (appBackupTypes[it.packageName] ?: backupTypes).includesKeystoreData()
+                            }
+                        )
+                    }
                     item(key = "include_new_apps", contentType = "include_new_apps") {
                         TaskRow(
                             title = stringResource(R.string.backup_include_new_apps_title),
@@ -1178,6 +1210,7 @@ fun BackupConfigScreen(
                     AppListItem(
                         app = app,
                         subtitle = itemSubtitle,
+                        showKeystoreWarning = app.hasKeystoreKeys && currentAppBackupTypes.includesKeystoreData(),
                         onClick = { selectedAppPackageName = app.packageName },
                         onToggle = { onToggleAppSelection(app.packageName) },
                         shapes = ListItemDefaults.segmentedShapes(index = index + indexOffset, count = totalRows),
@@ -3052,6 +3085,34 @@ fun ExclusionConflictWarningCard(
                     )
                 }
             }
+        }
+    }
+}
+
+@Composable
+fun KeystoreWarningCard(
+    visible: Boolean,
+    modifier: Modifier = Modifier
+) {
+    val motionScheme = MaterialTheme.motionScheme
+    AnimatedVisibility(
+        visible = visible,
+        enter = fadeIn(motionScheme.fastEffectsSpec()) + expandVertically(motionScheme.defaultSpatialSpec()),
+        exit = fadeOut(motionScheme.fastEffectsSpec()) + shrinkVertically(motionScheme.defaultSpatialSpec()),
+        modifier = modifier
+    ) {
+        ExpressiveCallout(
+            icon = Icons.Outlined.WarningAmber,
+            headline = stringResource(R.string.warning_keystore_header),
+            containerColor = MaterialTheme.colorScheme.tertiaryContainer,
+            contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+            modifier = Modifier.padding(bottom = 16.dp)
+        ) {
+            Text(
+                text = stringResource(R.string.warning_keystore_body),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.9f)
+            )
         }
     }
 }

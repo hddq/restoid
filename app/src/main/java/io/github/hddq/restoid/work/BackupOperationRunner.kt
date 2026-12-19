@@ -25,6 +25,7 @@ import io.github.hddq.restoid.data.ResticBinaryManager
 import io.github.hddq.restoid.data.ResticRepository
 import io.github.hddq.restoid.data.SnapshotInfo
 import io.github.hddq.restoid.data.SpecialPermissionsManager
+import io.github.hddq.restoid.data.KeystoreScanner
 import io.github.hddq.restoid.data.SsaidManager
 import io.github.hddq.restoid.data.WifiNetworksBackupRepository
 import io.github.hddq.restoid.data.bridgeCommandRunner
@@ -592,6 +593,11 @@ class BackupOperationRunner(
         } else {
             emptyMap()
         }
+        val keystorePackages = if (selectedApps.any { (appBackupTypes[it.packageName] ?: backupTypes).let { types -> types.data || types.deviceProtectedData } }) {
+            KeystoreScanner.packagesWithKeys(context, currentUserId)
+        } else {
+            emptySet()
+        }
 
         selectedApps.forEach { app ->
             throwIfCancelled()
@@ -674,6 +680,8 @@ class BackupOperationRunner(
                 enabledAccessibilityServices = accessibilityServices,
                 networkPolicies = networkPolicies,
                 ssaid = ssaid,
+                hasKeystoreKeys = app.packageName in keystorePackages &&
+                    (effectiveBackupTypes.data || effectiveBackupTypes.deviceProtectedData),
                 detailedSizes = emptyMap()
             )
         }

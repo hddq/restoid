@@ -136,6 +136,8 @@ import io.github.hddq.restoid.ui.restore.RestoreUiEvent
 import io.github.hddq.restoid.ui.restore.RestoreUiState
 import io.github.hddq.restoid.ui.restore.RestoreViewModel
 import io.github.hddq.restoid.ui.restore.filterRestoreBackupDetails
+import io.github.hddq.restoid.ui.shared.AppNameText
+import io.github.hddq.restoid.ui.shared.KeystoreWarningCard
 import io.github.hddq.restoid.ui.shared.CalendarOptionsBottomSheet
 import io.github.hddq.restoid.ui.shared.ContactsOptionsBottomSheet
 import io.github.hddq.restoid.ui.shared.MessagesOptionsBottomSheet
@@ -565,6 +567,15 @@ fun RestoreAppsConfigScreen(
                 val indexOffset = if (isSearching) 0 else 1
                 val totalAppRows = displayedDetails.size + indexOffset
                 if (!isSearching) {
+                    item(key = "keystore_warning") {
+                        KeystoreWarningCard(
+                            visible = uiState.backupDetails.any { detail ->
+                                val types = uiState.appRestoreTypes[detail.appInfo.packageName] ?: uiState.restoreTypes
+                                detail.appInfo.isSelected && (uiState.allowDowngrade || !detail.isDowngrade) &&
+                                    detail.appInfo.hasKeystoreKeys && (types.data || types.deviceProtectedData)
+                            }
+                        )
+                    }
                     item(key = "apps_header") {
                         ExpressiveSectionHeader(title = stringResource(R.string.apps_to_restore_title))
                     }
@@ -1639,10 +1650,10 @@ private fun RestoreAppListItem(
             }
         },
         content = {
-            Text(
-                text = app.name,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
+            AppNameText(
+                name = app.name,
+                showKeystoreWarning = app.hasKeystoreKeys && (restoreTypes.data || restoreTypes.deviceProtectedData),
+                enabled = isEnabled
             )
         }
     )

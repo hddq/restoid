@@ -1289,4 +1289,7 @@
     <string name="home_swipe_hint">Swipe %1$s on a snapshot to restore, or %2$s to forget.</string>
     <string name="presets_swipe_hint">Swipe %1$s on a preset to run it now, or %2$s to delete.</string>
     <string name="schedules_swipe_hint">Swipe %1$s on a schedule to run it now, or %2$s to delete.</string>
+    <string name="app_has_keystore_keys">Uses Android Keystore keys. Data encrypted with them may not work after restore.</string>
+    <string name="warning_keystore_header">Apps marked with a warning icon store data encrypted with Android Keystore keys</string>
+    <string name="warning_keystore_body">That data may fail to restore on a new device or in another user profile. If the app has a built-in data export, use it and back up the exported file with Custom Files and Folders. To check what fails, restore the app in a second user profile on this device, which has different keys.</string>
 </resources>

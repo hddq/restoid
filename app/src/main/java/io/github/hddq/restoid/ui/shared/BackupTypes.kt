@@ -39,6 +39,9 @@ data class BackupTypes(
         return apk || data || deviceProtectedData || externalData || obb || media ||
             permissions || specialAccess || accessibility || networkPolicy || ssaid
     }
+
+    /** Keystore-encrypted app data lives in the app's private storage (data and device protected data). */
+    fun includesKeystoreData(): Boolean = data || deviceProtectedData
 }
 
 fun BackupTypeSelection.toUiModel(): BackupTypes {
