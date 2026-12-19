@@ -366,6 +366,9 @@ class AppBackupRestoreE2eTest {
                         add("--ez"); add(EXTRA_CHECK_SSAID); add("false")
                         if (isShizukuMode) {
                             add("--ez"); add(EXTRA_OBB_ONLY); add("true")
+                        } else {
+                            // Same-device restore must keep the app's Keystore keys (no `pm clear`).
+                            add("--ez"); add(EXTRA_CHECK_KEYSTORE); add("true")
                         }
                     }
                 )
@@ -379,13 +382,12 @@ class AppBackupRestoreE2eTest {
             )
             if (liveNoBackupHashes != null) {
                 assertEquals("Opt-in no_backup restore mismatch", liveNoBackupHashes, noBackupHashes(app))
-                // The full restore above runs `pm clear`, which recreates cache dirs, so inode
-                // preservation is only checked across the partial restore below.
+                // Cache dir inode preservation is checked across the partial restore below.
                 val cacheDirsBeforePartial = cacheDirsState(app)
                 audit.log("PRIVATE_STATE", "no_backup restored: $liveNoBackupHashes; cache dirs: $cacheDirsBeforePartial")
 
-                // Partial Data-only restore must skip `pm clear`, so unselected live DE/external/media data
-                // and the existing no_backup files (noBackupData = false) survive.
+                // Partial Data-only restore must keep unselected live DE/external/media data
+                // and the existing no_backup files (noBackupData = false).
                 val partialRestore = restoreRunner.run(
                     request = RestoreWorkRequest(
                         repositoryKey = repoPath,
@@ -405,7 +407,11 @@ class AppBackupRestoreE2eTest {
                     sendFixtureBroadcast(
                         app,
                         action = ACTION_VERIFY,
-                        extras = listOf("--es", EXTRA_MANIFEST_B64, manifestB64, "--ez", EXTRA_CHECK_SSAID, "false")
+                        extras = listOf(
+                            "--es", EXTRA_MANIFEST_B64, manifestB64,
+                            "--ez", EXTRA_CHECK_SSAID, "false",
+                            "--ez", EXTRA_CHECK_KEYSTORE, "true"
+                        )
                     )
                 )
                 assertEquals(
@@ -820,6 +826,7 @@ class AppBackupRestoreE2eTest {
         private const val EXTRA_MANIFEST_B64 = "manifest_b64"
         private const val EXTRA_CHECK_SSAID = "check_ssaid"
         private const val EXTRA_OBB_ONLY = "obb_only"
+        private const val EXTRA_CHECK_KEYSTORE = "check_keystore"
 
         private val ALL_APP_BACKUP_TYPES = BackupTypeSelection(
             apk = true,

@@ -18,11 +18,14 @@ import android.health.connect.datatypes.StepsRecord
 import android.os.Build
 import android.os.OutcomeReceiver
 import android.provider.Settings
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
 import android.system.Os
 import android.util.Base64
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import java.security.KeyStore
 import java.security.MessageDigest
 import java.security.SecureRandom
 import java.time.Instant
@@ -30,6 +33,9 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
+import javax.crypto.Cipher
+import javax.crypto.KeyGenerator
+import javax.crypto.spec.GCMParameterSpec
 
 class E2eCommandReceiver : BroadcastReceiver() {
 
@@ -57,6 +63,7 @@ class E2eCommandReceiver : BroadcastReceiver() {
                     val checkSsaid = intent.getBooleanExtra(EXTRA_CHECK_SSAID, false)
                     val checkPermissions = intent.getBooleanExtra(EXTRA_CHECK_PERMISSIONS, true)
                     val obbOnly = intent.getBooleanExtra(EXTRA_OBB_ONLY, false)
+                    val checkKeystore = intent.getBooleanExtra(EXTRA_CHECK_KEYSTORE, false)
                     val manifestJson = String(
                         Base64.decode(manifestB64, Base64.DEFAULT),
                         Charsets.UTF_8
@@ -66,7 +73,8 @@ class E2eCommandReceiver : BroadcastReceiver() {
                         manifest = JSONObject(manifestJson),
                         checkSsaid = checkSsaid,
                         checkPermissions = checkPermissions,
-                        obbOnly = obbOnly
+                        obbOnly = obbOnly,
+                        checkKeystore = checkKeystore
                     )
                     if (errors.isEmpty()) {
                         setResult(Activity.RESULT_OK, "OK", null)
@@ -146,6 +154,9 @@ class E2eCommandReceiver : BroadcastReceiver() {
             }
             return sha256(bytes)
         }
+
+        // 0. Data encrypted with an Android Keystore key, which never leaves the device
+        seedKeystoreCiphertext(context)
 
         // 1. CE private data: nested binary file, 0600 secret file, symlink, SharedPreferences, SQLite DB, excluded file
         val cePayload = File(context.filesDir, CE_PAYLOAD_REL)
@@ -242,6 +253,7 @@ class E2eCommandReceiver : BroadcastReceiver() {
         }
         File(context.filesDir, CE_PAYLOAD_REL).writeBytes("corrupted".toByteArray())
         File(context.filesDir, CE_SECRET_REL).delete()
+        File(context.filesDir, KEYSTORE_CIPHERTEXT_REL).delete()
         File(context.filesDir, CE_SYMLINK_REL).delete()
         context.getSharedPreferences(CE_PREFS_NAME, Context.MODE_PRIVATE)
             .edit()
@@ -273,7 +285,8 @@ class E2eCommandReceiver : BroadcastReceiver() {
         manifest: JSONObject,
         checkSsaid: Boolean,
         checkPermissions: Boolean,
-        obbOnly: Boolean = false
+        obbOnly: Boolean = false,
+        checkKeystore: Boolean = false
     ): List<String> {
         val errors = mutableListOf<String>()
         val hashes = manifest.getJSONObject("hashes")
@@ -372,6 +385,10 @@ class E2eCommandReceiver : BroadcastReceiver() {
             checkFileHash("media_payload", File(mediaRoot, MEDIA_PAYLOAD_REL), hashes.getString("media_payload"))
         }
 
+        if (checkKeystore) {
+            readKeystoreCiphertext(context).onFailure { errors.add("keystore ciphertext unreadable: $it") }
+        }
+
         // Runtime permissions
         if (checkPermissions) {
             val perms = manifest.getJSONArray("permissions")
@@ -393,6 +410,34 @@ class E2eCommandReceiver : BroadcastReceiver() {
         }
 
         return errors
+    }
+
+    private fun seedKeystoreCiphertext(context: Context) {
+        val keyStore = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+        keyStore.deleteEntry(KEYSTORE_ALIAS)
+        val key = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore").apply {
+            init(
+                KeyGenParameterSpec.Builder(KEYSTORE_ALIAS, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
+                    .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+                    .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+                    .build()
+            )
+        }.generateKey()
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding").apply { init(Cipher.ENCRYPT_MODE, key) }
+        val ciphertext = cipher.doFinal(KEYSTORE_PLAINTEXT)
+        File(context.filesDir, KEYSTORE_CIPHERTEXT_REL).writeBytes(byteArrayOf(cipher.iv.size.toByte()) + cipher.iv + ciphertext)
+    }
+
+    private fun readKeystoreCiphertext(context: Context): Result<Unit> = runCatching {
+        val bytes = File(context.filesDir, KEYSTORE_CIPHERTEXT_REL).readBytes()
+        val ivSize = bytes[0].toInt()
+        val keyStore = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+        val key = keyStore.getKey(KEYSTORE_ALIAS, null) ?: error("key '$KEYSTORE_ALIAS' is missing")
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding").apply {
+            init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(128, bytes, 1, ivSize))
+        }
+        val plaintext = cipher.doFinal(bytes, 1 + ivSize, bytes.size - 1 - ivSize)
+        check(plaintext.contentEquals(KEYSTORE_PLAINTEXT)) { "decrypted value mismatch" }
     }
 
     private fun expectedRuntimePermissions(): List<String> = buildList {
@@ -503,6 +548,7 @@ class E2eCommandReceiver : BroadcastReceiver() {
         const val EXTRA_CHECK_SSAID = "check_ssaid"
         const val EXTRA_CHECK_PERMISSIONS = "check_permissions"
         const val EXTRA_OBB_ONLY = "obb_only"
+        const val EXTRA_CHECK_KEYSTORE = "check_keystore"
         const val EXTRA_HC_STEPS = "hc_steps"
         const val EXTRA_HC_START_MS = "hc_start_ms"
         const val EXTRA_HC_END_MS = "hc_end_ms"
@@ -526,5 +572,9 @@ class E2eCommandReceiver : BroadcastReceiver() {
         private const val MEDIA_PAYLOAD_REL = "media_nested/media_payload.bin"
 
         private const val PREF_KEY_TOKEN = "token"
+
+        private const val KEYSTORE_ALIAS = "e2e_keystore_key"
+        private const val KEYSTORE_CIPHERTEXT_REL = "keystore_ciphertext.bin"
+        private val KEYSTORE_PLAINTEXT = "restoid-e2e-keystore".toByteArray()
     }
 }
