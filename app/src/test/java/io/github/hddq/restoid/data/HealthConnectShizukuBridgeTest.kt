@@ -263,6 +263,50 @@ class HealthConnectShizukuBridgeTest {
     }
 
     @Test
+    fun exportHealthConnect_shizukuEmptyExportWithPopulatedTypes_failsAndDeletesDb() = runBlocking {
+        val outputDir = tempFolder.newFolder("out_empty")
+        val sourceDb = File(tempFolder.root, "hc_empty.db").apply { writeText("empty-db") }
+        var createdTransferZip: File? = null
+
+        fun repoReporting(populatedJson: String) = HealthConnectBackupRepository(
+            context = testContext(tempFolder.newFolder()),
+            bridgeClient = fixedBridgeClient(
+                fakeBridge(
+                    root = false,
+                    onExportContentUri = { _, _ ->
+                        HealthConnectBackupRepository.zipSingleEntry(
+                            sourceFile = sourceDb,
+                            entryName = HealthConnectBackupBridgeImpl.EXPORT_DB_FILE_NAME,
+                            destZip = requireNotNull(createdTransferZip)
+                        )
+                        populatedJson
+                    }
+                )
+            ),
+            inspectDatabase = { 21 to 0 },
+            contentUriProvider = { file ->
+                createdTransferZip = file
+                "content://io.github.hddq.restoid.test.fileprovider/${file.name}"
+            },
+            grantUriPermission = { _, _ -> },
+            revokeUriPermission = { _, _ -> },
+            isEnvironmentSupported = { true },
+            userIdProvider = { 0 }
+        )
+
+        val error = runCatching {
+            repoReporting("""{"ok":true,"populatedRecordTypes":3}""").exportHealthConnect(outputDir)
+        }.exceptionOrNull()
+        assertTrue("Expected empty-export error, got: ${error?.message}", error?.message.orEmpty().contains("empty export"))
+        assertFalse(File(outputDir, HealthConnectBackupBridgeImpl.EXPORT_DB_FILE_NAME).exists())
+        assertFalse(File(outputDir, HealthConnectBackupBridgeImpl.MANIFEST_FILE_NAME).exists())
+
+        // A genuinely empty Health Connect (no populated types) is still a valid backup.
+        val emptyResult = repoReporting("""{"ok":true,"populatedRecordTypes":0}""").exportHealthConnect(outputDir)
+        assertEquals(0, emptyResult.recordCount)
+    }
+
+    @Test
     fun exportHealthConnect_shizukuCancelled_revokesGrantAndDeletesTransferZip() = runBlocking {
         val cacheDir = tempFolder.newFolder("cache_cancel")
         val outputDir = tempFolder.newFolder("out_cancel")

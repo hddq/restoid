@@ -220,6 +220,14 @@ class HealthConnectBackupRepository(
                 destDbFile.delete()
                 throw IllegalStateException(HealthConnectBackupBridgeImpl.ERR_CANCELLED)
             }
+            val populatedRecordTypes = json["populatedRecordTypes"]?.jsonPrimitive?.intOrNull ?: 0
+            if (recordCount == 0 && populatedRecordTypes > 0) {
+                destDbFile.delete()
+                throw IllegalStateException(
+                    "Health Connect produced an empty export although it reports data for " +
+                        "$populatedRecordTypes record type(s)"
+                )
+            }
 
             val manifest = buildJsonObject {
                 put("formatVersion", HealthConnectBackupBridgeImpl.FORMAT_VERSION)
