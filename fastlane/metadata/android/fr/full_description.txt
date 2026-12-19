@@ -1,23 +1,23 @@
-Restoid is a free, open-source backup app for Android built on restic. Backups are encrypted, deduplicated, and stored in a standard restic repository that you can open on any computer with the restic CLI.
+Restoid est une application de sauvegarde open-source gratuite pour Android, propulsée par restic. Les sauvegardes sont chiffrées, dédupliquées et stockées dans un dépôt restic standard que vous pouvez ouvrir sur n'importe quel ordinateur avec la CLI restic.
 
-What you can back up
-• Apps (root): APK, app data, external data, OBB and media, plus permissions and SSAID.
-• Per-app exclusions: skip chosen files and folders inside an app, such as a messenger's media cache, while keeping its databases and settings.
-• Any folder on your device, such as photos, documents or downloads.
-• Contacts, call logs, SMS and MMS, and calendars.
-• Health Connect (Android 16+), Android settings and Wi-Fi networks (root or Shizuku).
+Ce que vous pouvez sauvegarder
+• Applications (root) : APK, données d'application, données externes, OBB et médias, ainsi que les autorisations et le SSAID.
+• Exclusions par application : ignorez certains fichiers et dossiers choisis dans une application, tels que le cache média d'une messagerie, tout en conservant ses bases de données et ses paramètres.
+• N'importe quel dossier sur votre appareil, tel que les photos, documents ou téléchargements.
+• Contacts, journaux d'appels, SMS, MMS et calendriers.
+• Health Connect (Android 16+), paramètres Android et réseaux Wi-Fi (root ou Shizuku).
 
-Root is only needed for app data. Files, contacts, call logs, messages and calendars work without root or Shizuku.
+Le root est uniquement nécessaire pour les données d'application. Les fichiers, contacts, journaux d'appels, messages et calendriers fonctionnent sans root ni Shizuku.
 
-Where backups go
-• Internal storage, SD card or USB drive
-• SFTP, REST server and S3-compatible storage (MinIO, Garage, Backblaze B2, Cloudflare R2, Wasabi)
-• Google Drive, OneDrive, Dropbox, WebDAV, Nextcloud and dozens more through built-in rclone
+Où vont les sauvegardes
+• Stockage interne, carte SD ou clé USB
+• SFTP, serveur REST et stockage compatible S3 (MinIO, Garage, Backblaze B2, Cloudflare R2, Wasabi)
+• Google Drive, OneDrive, Dropbox, WebDAV, Nextcloud et des dizaines d'autres via rclone intégré
 
-How it works
-• Only changed data is uploaded, and snapshots share storage.
-• Presets and schedules run backups automatically, optionally only while charging or on unmetered networks.
-• Restore everything, or just one app's data, one folder or your messages.
-• Retention policies and repository checks keep the repository healthy.
+Comment ça fonctionne
+• Seules les données modifiées sont téléversées et les instantanés partagent le stockage.
+• Les préréglages et planifications exécutent les sauvegardes automatiquement, éventuellement uniquement pendant la charge ou sur des réseaux non mesurés.
+• Restaurez tout, ou simplement les données d'une seule application, un dossier ou vos messages.
+• Les politiques de rétention et les vérifications de dépôt maintiennent le dépôt en bon état.
 
-No ads, analytics or tracking. Licensed under GPLv3.
+Pas de publicité, d'analyses ou de suivi. Sous licence GPLv3.

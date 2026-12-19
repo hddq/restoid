@@ -1,23 +1,23 @@
-Restoid is a free, open-source backup app for Android built on restic. Backups are encrypted, deduplicated, and stored in a standard restic repository that you can open on any computer with the restic CLI.
+Restoid — это бесплатное приложение для резервного копирования с открытым исходным кодом для Android, созданное на базе restic. Резервные копии шифруются, дедуплицируются и хранятся в стандартном репозитории restic, который можно открыть на любом компьютере с помощью консольной утилиты restic.
 
-What you can back up
-• Apps (root): APK, app data, external data, OBB and media, plus permissions and SSAID.
-• Per-app exclusions: skip chosen files and folders inside an app, such as a messenger's media cache, while keeping its databases and settings.
-• Any folder on your device, such as photos, documents or downloads.
-• Contacts, call logs, SMS and MMS, and calendars.
-• Health Connect (Android 16+), Android settings and Wi-Fi networks (root or Shizuku).
+Что можно резервно копировать
+• Приложения (с root): APK, данные приложений, внешние данные, OBB и медиафайлы, а также разрешения и SSAID.
+• Исключения для приложений: пропуск выбранных файлов и папок внутри приложения (например, кэша медиафайлов мессенджера) с сохранением его баз данных и настроек.
+• Любая папка на вашем устройстве, например фотографии, документы или загрузки.
+• Контакты, журнал вызовов, SMS, MMS и календари.
+• Health Connect (Android 16+), настройки Android и сети Wi-Fi (с root или Shizuku).
 
-Root is only needed for app data. Files, contacts, call logs, messages and calendars work without root or Shizuku.
+Root-права требуются только для данных приложений. Файлы, контакты, журнал вызовов, сообщения и календари работают без root и Shizuku.
 
-Where backups go
-• Internal storage, SD card or USB drive
-• SFTP, REST server and S3-compatible storage (MinIO, Garage, Backblaze B2, Cloudflare R2, Wasabi)
-• Google Drive, OneDrive, Dropbox, WebDAV, Nextcloud and dozens more through built-in rclone
+Куда сохраняются бэкапы
+• Внутренняя память, SD-карта или USB-накопитель
+• SFTP, REST-сервер и хранилища, совместимые с S3 (MinIO, Garage, Backblaze B2, Cloudflare R2, Wasabi)
+• Google Диск, OneDrive, Dropbox, WebDAV, Nextcloud и десятки других с помощью встроенного rclone
 
-How it works
-• Only changed data is uploaded, and snapshots share storage.
-• Presets and schedules run backups automatically, optionally only while charging or on unmetered networks.
-• Restore everything, or just one app's data, one folder or your messages.
-• Retention policies and repository checks keep the repository healthy.
+Как это работает
+• Загружаются только измененные данные, а снапшоты разделяют хранилище.
+• Пресеты и расписания запускают бэкапы автоматически, опционально только во время зарядки или в сетях без лимита трафика.
+• Восстанавливайте все целиком, данные только одного приложения, отдельную папку или сообщения.
+• Политики хранения и проверки поддерживают репозиторий в актуальном и исправном состоянии.
 
-No ads, analytics or tracking. Licensed under GPLv3.
+Никакой рекламы, аналитики и трекеров. Распространяется под лицензией GPLv3.

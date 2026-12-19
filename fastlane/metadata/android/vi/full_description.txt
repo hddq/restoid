@@ -1,23 +1,23 @@
-Restoid is a free, open-source backup app for Android built on restic. Backups are encrypted, deduplicated, and stored in a standard restic repository that you can open on any computer with the restic CLI.
+Restoid là một ứng dụng sao lưu mã nguồn mở miễn phí cho Android, được xây dựng dựa trên restic. Các bản sao lưu được mã hóa, khử trùng lặp và lưu trữ trong một kho lưu trữ restic tiêu chuẩn mà bạn có thể mở trên bất kỳ máy tính nào có CLI restic.
 
-What you can back up
-• Apps (root): APK, app data, external data, OBB and media, plus permissions and SSAID.
-• Per-app exclusions: skip chosen files and folders inside an app, such as a messenger's media cache, while keeping its databases and settings.
-• Any folder on your device, such as photos, documents or downloads.
-• Contacts, call logs, SMS and MMS, and calendars.
-• Health Connect (Android 16+), Android settings and Wi-Fi networks (root or Shizuku).
+Những gì bạn có thể sao lưu
+• Ứng dụng (root): APK, dữ liệu ứng dụng, dữ liệu bên ngoài, OBB và phương tiện, cùng với quyền và SSAID.
+• Loại trừ theo từng ứng dụng: bỏ qua các tệp và thư mục đã chọn bên trong ứng dụng, chẳng hạn như bộ nhớ đệm phương tiện của ứng dụng nhắn tin, trong khi vẫn giữ nguyên cơ sở dữ liệu và cài đặt của ứng dụng đó.
+• Bất kỳ thư mục nào trên thiết bị của bạn, chẳng hạn như ảnh, tài liệu hoặc tệp tải xuống.
+• Danh bạ, nhật ký cuộc gọi, SMS và MMS, và lịch.
+• Health Connect (Android 16+), cài đặt Android và mạng Wi-Fi (root hoặc Shizuku).
 
-Root is only needed for app data. Files, contacts, call logs, messages and calendars work without root or Shizuku.
+Root chỉ cần thiết cho dữ liệu ứng dụng. Tệp, danh bạ, nhật ký cuộc gọi, tin nhắn và lịch hoạt động mà không cần root hoặc Shizuku.
 
-Where backups go
-• Internal storage, SD card or USB drive
-• SFTP, REST server and S3-compatible storage (MinIO, Garage, Backblaze B2, Cloudflare R2, Wasabi)
-• Google Drive, OneDrive, Dropbox, WebDAV, Nextcloud and dozens more through built-in rclone
+Nơi lưu trữ bản sao lưu
+• Bộ nhớ trong, thẻ SD hoặc ổ đĩa USB
+• SFTP, máy chủ REST và bộ nhớ tương thích với S3 (MinIO, Garage, Backblaze B2, Cloudflare R2, Wasabi)
+• Google Drive, OneDrive, Dropbox, WebDAV, Nextcloud và nhiều dịch vụ khác thông qua rclone tích hợp
 
-How it works
-• Only changed data is uploaded, and snapshots share storage.
-• Presets and schedules run backups automatically, optionally only while charging or on unmetered networks.
-• Restore everything, or just one app's data, one folder or your messages.
-• Retention policies and repository checks keep the repository healthy.
+Cách hoạt động
+• Chỉ dữ liệu thay đổi mới được tải lên và các bản snapshot dùng chung bộ nhớ.
+• Cài đặt sẵn và lịch trình chạy các bản sao lưu tự động, tùy chọn chỉ khi đang sạc hoặc trên mạng không tính phí theo dung lượng.
+• Khôi phục mọi thứ, hoặc chỉ dữ liệu của một ứng dụng, một thư mục hoặc tin nhắn của bạn.
+• Chính sách giữ lại và kiểm tra kho lưu trữ giúp duy trì kho lưu trữ ở trạng thái tốt.
 
-No ads, analytics or tracking. Licensed under GPLv3.
+Không có quảng cáo, phân tích hoặc theo dõi. Được cấp phép theo GPLv3.

@@ -53,13 +53,7 @@
     <string name="backup_type_special_access_desc">所有文件访问权限、悬浮窗权限、设备管理权限、通知访问权限、不受限制的电池使用权限等。</string>
     <string name="backup_type_accessibility">无障碍功能</string>
     <string name="backup_type_accessibility_desc">已启用的无障碍服务</string>
-    <string name="backup_type_ssaid">SSAID</string>
-    <string name="backup_type_ssaid_desc">Per-app Android ID</string>
-    <string name="restore_type_ssaid_desc">Per-app Android ID (reboot required to take effect)</string>
     <string name="apps_title">应用</string>
-    <string name="search_apps_hint">Search apps</string>
-    <string name="search_apps_empty">No matching apps</string>
-    <string name="cd_clear_search">Clear search</string>
     <string name="toggle_all">全选/反选</string>
     <string name="backup_include_new_apps_title">包含新安装的应用</string>
     <string name="backup_include_new_apps_subtitle">自动备份未来安装的应用</string>
@@ -68,37 +62,11 @@
     <string name="backup_types_mixed">混合</string>
     <string name="restore_options_title">恢复选项</string>
     <string name="allow_downgrade">允许降级</string>
-    <string name="restore_install_source">Restore Install Source</string>
-    <string name="restore_install_source_subtitle">Keep the original installer (e.g. Play Store or F-Droid) when restoring APKs</string>
-    <plurals name="restore_apps_selected_summary">
-        <item quantity="other">%1$d apps selected - %2$s</item>
-    </plurals>
-    <string name="restore_apps_none_selected">No apps selected</string>
-    <plurals name="restore_custom_paths_original">
-        <item quantity="other">%1$d paths · Original location</item>
-    </plurals>
-    <string name="restore_custom_path_to_folder">1 path → %1$s</string>
-    <plurals name="restore_custom_paths_with_custom">
-        <item quantity="other">%1$d paths (%2$d custom)</item>
-    </plurals>
     <string name="apps_to_restore_title">待恢复应用</string>
     <string name="no_app_data_found_in_snapshot">此快照中未找到应用数据。</string>
-    <string name="restore_version_change">%1$s → %2$s</string>
-    <string name="restore_destination_original">Original location</string>
-    <string name="restore_destination_original_bulk_desc">Restore each item to its original path</string>
-    <string name="restore_destination_custom">Custom folder</string>
-    <string name="restore_destination_custom_desc">Choose a folder on this device</string>
-    <string name="restore_destination_target_arrow">→ %1$s</string>
     <string name="run_tasks_applications">应用程序</string>
     <string name="run_tasks_custom_directories">自定义目录</string>
     <string name="run_tasks_custom_directories_subtitle_none">未选择目录</string>
-    <plurals name="run_tasks_custom_directories_subtitle_count">
-        <item quantity="other">%1$d paths selected</item>
-    </plurals>
-    <plurals name="run_tasks_custom_directories_subtitle_with_exclusions">
-        <item quantity="other">%1$d paths selected, %2$d excluded</item>
-    </plurals>
-    <string name="run_tasks_custom_directories_subtitle_exclusions_only">%1$d excluded</string>
     <string name="run_tasks_device_data">设备数据</string>
     <string name="title_device_data">设备数据</string>
     <string name="device_data_contacts">联系人</string>
@@ -116,17 +84,6 @@
     <string name="device_data_contacts_not_in_snapshot">此快照中未包含</string>
     <string name="device_data_call_logs">通话记录</string>
     <string name="device_data_call_logs_permission_required">需要通话记录访问权限</string>
-    <string name="device_data_sms">SMS</string>
-    <string name="device_data_messages">Messages</string>
-    <string name="device_data_messages_include_mms">Include MMS</string>
-    <string name="device_data_messages_include_mms_description">Back up MMS messages and attachments (photos, videos, group chats)</string>
-    <string name="device_data_messages_restore_include_mms_description">Restore MMS messages and attachments from this snapshot</string>
-    <string name="device_data_messages_include_mms_subtitle">SMS &amp; MMS</string>
-    <string name="device_data_messages_sms_only_subtitle">SMS only</string>
-    <string name="device_data_sms_permission_required">SMS permission required</string>
-    <string name="restricted_settings_dialog_title">Allow restricted settings</string>
-    <string name="restricted_settings_dialog_message">Android blocks SMS access for apps installed outside an app store. In App info, tap ⋮ in the top corner, choose Allow restricted settings, then come back to Restoid.</string>
-    <string name="restricted_settings_dialog_open_app_info">Open App info</string>
     <string name="device_data_permissions_required">需要权限</string>
     <string name="device_data_not_in_snapshot">此快照中未包含</string>
     <string name="device_data_none_selected">未选择任何项目</string>
@@ -139,51 +96,18 @@
         <item quantity="other">%1$d 条通话记录</item>
     </plurals>
     <string name="device_data_call_logs_count_size">%1$s - 大小：%2$s</string>
-    <plurals name="device_data_sms_count">
-        <item quantity="other">%1$d messages</item>
-    </plurals>
-    <plurals name="device_data_mms_count">
-        <item quantity="other">%1$d MMS</item>
-    </plurals>
-    <string name="device_data_messages_sms_mms_count">%1$s, %2$s</string>
     <string name="device_data_sms_count_size">%1$s - 大小：%2$s</string>
     <string name="device_data_health_connect">健康数据共享</string>
     <string name="device_data_health_connect_root_required">需要 Root 权限</string>
     <string name="device_data_health_connect_android_14_required">需要 Android 14 或更高版本</string>
-    <string name="device_data_health_connect_android_16_required">Requires Android 16 or newer</string>
     <string name="device_data_health_connect_primary_user_required">仅限主用户使用</string>
     <plurals name="device_data_health_connect_records_count">
         <item quantity="other">%1$d 条记录</item>
     </plurals>
     <string name="device_data_health_connect_count_size">%1$s - 大小：%2$s</string>
-    <string name="device_data_android_settings">Android settings</string>
-    <string name="device_data_android_settings_android_11_required">Requires Android 11 or newer</string>
-    <string name="device_data_wifi_networks">Wi-Fi networks</string>
-    <string name="device_data_privileged_access_required">Root or Shizuku access required</string>
-    <plurals name="device_data_android_settings_count">
-        <item quantity="other">%1$d settings</item>
-    </plurals>
     <string name="device_data_android_settings_count_size">%1$s - 大小：%2$s</string>
-    <plurals name="device_data_wifi_networks_count">
-        <item quantity="other">%1$d networks</item>
-    </plurals>
-    <plurals name="device_data_wifi_networks_skipped_count">
-        <item quantity="other">%1$d unsupported skipped</item>
-    </plurals>
     <string name="device_data_wifi_networks_count_size">%1$s - 大小：%2$s</string>
-    <string name="error_privileged_access_required">Root or Shizuku access is required.</string>
-    <string name="summary_privileged_access_required">Root or Shizuku access required</string>
-    <string name="dialog_missing_permissions_title">Missing permissions</string>
-    <string name="dialog_missing_permissions_skip_message">Some selected items cannot run because required permissions or access are missing:</string>
-    <string name="dialog_missing_permissions_blocked_message">Cannot run because required permissions or access are missing:</string>
-    <string name="dialog_missing_permissions_item_format">• %1$s — %2$s</string>
-    <string name="action_skip_and_run">Skip &amp; run</string>
-    <string name="action_skip_and_restore">Skip &amp; restore</string>
     <string name="permission_reason_all_files_access">需要所有文件访问权限</string>
-    <string name="restore_failure_android_settings">Android settings: Failed to restore %1$d setting(s).</string>
-    <string name="restore_failure_android_settings_missing">Android settings: Backup data was not found in this snapshot.</string>
-    <string name="restore_failure_wifi_networks">Wi-Fi networks: Failed to restore %1$d network(s).</string>
-    <string name="restore_failure_wifi_networks_missing">Wi-Fi networks: Backup data was not found in this snapshot.</string>
     <string name="device_data_calendar">日历</string>
     <string name="device_data_calendar_permission_required">需要日历访问权限</string>
     <string name="device_data_calendar_all">所有日历</string>
@@ -235,10 +159,6 @@
     <string name="custom_directories_section_include">包含</string>
     <string name="custom_directories_section_exclude">排除</string>
     <string name="custom_directories_exclude_description">选择要从备份中排除的子目录或文件。</string>
-    <string name="backup_app_excluded_count">%1$d excluded</string>
-    <string name="backup_app_exclusions_title">Excluded files &amp; folders</string>
-    <string name="backup_app_exclusions_desc">Skip specific files or folders inside this app\'s data, such as downloaded media.</string>
-    <string name="app_exclusion_outside_app_roots">Path must be inside this app\'s data folders.</string>
     <string name="action_exclude_subfolder">排除子文件夹……</string>
     <string name="warning_exclusion_conflict_header">某些排除项可能会排除应用备份中的文件：</string>
     <string name="warning_exclusion_conflict_show_more">显示更多 %1$d 项……</string>
@@ -256,9 +176,6 @@
     <string name="summary_health_connect_root_required">请授予 Root 权限后重试。</string>
     <string name="error_call_logs_read_permission_restore_required">恢复通话记录需要 READ_CALL_LOG 权限。</string>
     <string name="error_call_logs_write_permission_required">恢复通话记录需要通话记录访问权限。</string>
-    <string name="error_sms_read_permission_required">SMS permission is required to back up SMS messages.</string>
-    <string name="summary_sms_read_permission_required">Grant SMS permission, then try again.</string>
-    <string name="error_sms_default_app_required">Restoid must be set as the default SMS app to restore SMS messages.</string>
     <string name="error_calendar_read_permission_required">备份日历需要日历访问权限。</string>
     <string name="summary_calendar_read_permission_required">请授予日历访问权限后重试。</string>
     <string name="error_calendar_none_selected">未选择要备份的日历。</string>
@@ -268,14 +185,8 @@
     <string name="run_tasks_backup_subtitle">已选择 %1$d 个应用 - %2$s</string>
     <string name="run_tasks_backup_subtitle_all_apps">%1$s - %2$s</string>
     <string name="run_tasks_forget_snapshots">移除快照</string>
-    <string name="run_tasks_forget_subtitle">Keep last %1$d, daily %2$d, weekly %3$d, monthly %4$d, yearly %5$d</string>
     <string name="forget_section_retention_policy">保留策略</string>
     <string name="forget_section_hosts">主机</string>
-    <string name="forget_section_grouping">Grouping</string>
-    <string name="forget_group_by_host_title">Group by host</string>
-    <string name="forget_group_by_host_desc">Apply retention rules separately for each device host</string>
-    <string name="forget_group_by_tags_title">Group by tags</string>
-    <string name="forget_group_by_tags_desc">Apply retention rules separately for each tag combination</string>
     <string name="forget_hosts_all_title">所有主机</string>
     <string name="forget_hosts_this_device">此设备</string>
     <string name="forget_hosts_manual_entry">手动添加</string>
@@ -312,8 +223,6 @@
     <string name="forget_dry_run_status_remove">将移除</string>
     <string name="forget_dry_run_status_keep">保留</string>
     <string name="forget_dry_run_status_keep_with_reasons">保留 · %1$s</string>
-    <string name="forget_dry_run_group_all">All snapshots</string>
-    <string name="forget_dry_run_group_untagged">Untagged</string>
     <string name="forget_hosts_sheet_title">选择主机</string>
     <string name="forget_hosts_sheet_empty">暂无可用主机。请刷新主机列表或手动添加主机名。</string>
     <string name="forget_hosts_toggle_all_title">全选/取消全选设备</string>
@@ -329,7 +238,6 @@
     <string name="no_schedules_configured">此存储库未配置定时任务。</string>
     <string name="no_schedules_configured_hint">创建定时任务，以按设定的时间间隔自动运行任务预设。</string>
     <string name="schedule_interval_label">间隔 (小时)</string>
-    <string name="schedule_interval_every">Every %1$s</string>
     <string name="schedule_last_run">上次运行: %1$s (%2$s)</string>
     <string name="schedule_never_run">从未运行</string>
     <string name="dialog_delete_schedule_title">删除定时任务？</string>
@@ -337,11 +245,6 @@
     <string name="dialog_discard_changes_title">放弃更改？</string>
     <string name="dialog_discard_changes_message">你有未保存的更改。确定要放弃吗？</string>
     <string name="action_discard">放弃</string>
-    <string name="dialog_preset_shared_tags_title">Tags already used</string>
-    <string name="dialog_preset_shared_tags_message">Another backup preset uses the same tags. When forgetting snapshots, their backups are counted as one group, so snapshots from one preset can be removed to keep snapshots from the other. Add a unique tag and keep \"Group by tags\" enabled in forget settings to keep them separate.</string>
-    <string name="dialog_preset_untagged_conflict_title">No unique tags set</string>
-    <string name="dialog_preset_untagged_conflict_message">Another backup preset also has no tags. When forgetting snapshots, untagged backups are counted as one group, so snapshots from one preset can be removed to keep snapshots from the other. Add a unique tag and keep \"Group by tags\" enabled in forget settings to keep them separate.</string>
-    <string name="action_continue_anyway">Continue anyway</string>
     <string name="error_with_message">错误: %1$s</string>
     <string name="error_cannot_backup_repo_to_itself">无法将备份仓库本身添加为自定义备份目录。</string>
     <string name="no_snapshots_found_for_repository">所选存储库中未找到快照。</string>
@@ -387,7 +290,6 @@
     <string name="maintenance_keep_daily">保留每天</string>
     <string name="maintenance_keep_weekly">保留每周</string>
     <string name="maintenance_keep_monthly">保留每月</string>
-    <string name="maintenance_keep_yearly">Keep Yearly</string>
     <string name="maintenance_read_all_data">读取所有数据</string>
     <plurals name="snapshot_backed_up_apps_count">
         <item quantity="other">已备份应用 (%1$d)</item>
@@ -409,29 +311,10 @@
     <string name="sort_by_installation_date">安装日期</string>
     <string name="sort_ascending">升序</string>
     <string name="sort_descending">降序</string>
-    <string name="cd_filter_apps">Filter apps</string>
-    <string name="cd_remove_filter">Remove filter</string>
-    <string name="filter_not_installed">Not installed</string>
-    <string name="filter_installed">Installed</string>
-    <string name="filter_selected">Selected</string>
-    <string name="filter_not_selected">Not selected</string>
-    <string name="filter_downgrades">Downgrades</string>
-    <string name="filter_custom_settings">Custom settings</string>
     <string name="filter_clear">清除筛选条件</string>
     <string name="dialog_forget_snapshot_title">移除快照？</string>
     <string name="dialog_forget_snapshot_failed_title">移除快照失败</string>
     <string name="dialog_forget_snapshot_message">这会移除该快照记录。实际数据只有在运行清理 (Prune) 后才会被删除。确定继续？</string>
-    <plurals name="dialog_forget_snapshots_title">
-        <item quantity="other">Forget %1$d snapshots?</item>
-    </plurals>
-    <plurals name="dialog_forget_snapshots_message">
-        <item quantity="other">This will remove %1$d snapshot entries. The actual data will only be deleted after running a prune. Are you sure?</item>
-    </plurals>
-    <string name="action_select_all">Select all</string>
-    <string name="action_clear_selection">Clear selection</string>
-    <plurals name="snapshots_selected_count">
-        <item quantity="other">%1$d selected</item>
-    </plurals>
     <string name="label_password">密码</string>
     <string name="label_repository_password">存储库密码</string>
     <string name="repository_password_explanation">加密和还原此 Restic 仓库所必需。不同于您的 SFTP 登录密码。请妥善保管：一旦丢失，您将无法还原备份。</string>
@@ -449,7 +332,6 @@
     <string name="action_stop">停止</string>
     <string name="action_done">完成</string>
     <string name="action_add">添加</string>
-    <string name="action_edit">Edit</string>
     <string name="action_delete">删除</string>
     <string name="action_restore_metadata">恢复元数据</string>
     <string name="action_change">更改</string>
@@ -470,16 +352,8 @@
     <string name="progress_size">大小</string>
     <string name="progress_processing">正在处理:</string>
     <string name="dialog_add_repository_title">添加存储库</string>
-    <string name="dialog_edit_repository_title">Edit Repository</string>
-    <string name="repo_form_section_connection">Connection</string>
-    <string name="repo_form_section_authentication">Authentication</string>
     <string name="label_repository_type">存储库类型</string>
     <string name="label_repository_specification">存储库规范</string>
-    <string name="label_rest_server_url">REST server URL</string>
-    <string name="label_s3_endpoint_bucket">S3 endpoint &amp; bucket</string>
-    <string name="dialog_init_repo_title">Initialize new repository?</string>
-    <string name="dialog_init_repo_message">No Restic repository was found at:\n%1$s\n\nCreate a new encrypted repository here?</string>
-    <string name="action_initialize">Initialize</string>
     <string name="label_environment_variables">环境变量</string>
     <string name="placeholder_environment_variables">KEY=value (每行一个)</string>
     <string name="label_sftp_authentication_method">身份验证方法</string>
@@ -494,7 +368,6 @@
     <string name="repo_backend_local">本地目录</string>
     <string name="repo_backend_sftp">SFTP (SSH)</string>
     <string name="repo_backend_rest">HTTP REST 服务器</string>
-    <string name="repo_backend_other_rclone">Other (via rclone)</string>
     <string name="rclone_missing_config_title">未找到 rclone.conf</string>
     <string name="rclone_config_title">Rclone 配置</string>
     <string name="rclone_config_subtitle_configured">已加载配置：找到 %1$d 个远程存储 (%2$s)</string>
@@ -506,32 +379,10 @@
     <string name="rclone_config_delete">删除配置</string>
     <string name="rclone_config_saved_success">Rclone 配置已保存。</string>
     <string name="rclone_config_saved_error">保存 Rclone 配置失败。</string>
-    <string name="rclone_config_read_error">Failed to read rclone.conf.</string>
     <string name="rclone_config_import_error">读取所选文件失败。</string>
     <string name="repo_error_rclone_binary_not_ready">Rclone 可执行文件尚未就绪。</string>
     <string name="repo_error_rclone_config_missing">未找到 rclone.conf 配置文件。请先配置 Rclone。</string>
     <string name="rclone_no_remotes_warning">未在 rclone.conf 中检测到远程存储。请确保其中包含有效的 [remote_name] 配置节。</string>
-    <string name="rclone_remotes_title">Rclone remotes</string>
-    <string name="rclone_remotes_empty">No remotes yet</string>
-    <string name="rclone_remotes_section">Remotes</string>
-    <string name="rclone_remote_add">Add remote</string>
-    <string name="rclone_remote_new">New remote</string>
-    <string name="rclone_remote_name">Remote name</string>
-    <string name="rclone_remote_name_taken">A remote with this name already exists</string>
-    <string name="rclone_remote_storage_type">Storage type</string>
-    <string name="rclone_remote_search_providers">Search providers</string>
-    <string name="rclone_remote_delete_title">Delete remote?</string>
-    <string name="rclone_remote_delete_message">%1$s will be removed from rclone.conf. Repositories that use it will stop working.</string>
-    <string name="rclone_remote_password_keep">Leave empty to keep the current value</string>
-    <string name="rclone_remote_auth_waiting">Finish signing in in your browser, then return to Restoid.</string>
-    <string name="rclone_remote_auth_open_browser">Open browser</string>
-    <string name="rclone_remote_testing">Testing connection to %1$s…</string>
-    <string name="rclone_remote_test_failed">Couldn\'t connect to %1$s</string>
-    <string name="rclone_config_file_section">Config file</string>
-    <string name="rclone_config_edit">Edit rclone.conf</string>
-    <string name="rclone_config_edit_subtitle">Edit as text or import a file</string>
-    <string name="rclone_config_delete_title">Delete rclone.conf?</string>
-    <string name="rclone_config_delete_message">All remotes will be removed. Repositories that use them will stop working.</string>
     <string name="action_next">下一步</string>
     <string name="action_back">返回</string>
     <string name="label_sftp_host">主机</string>
@@ -556,25 +407,15 @@
     <string name="root_access_denied">Root 权限被拒绝</string>
     <string name="permissions_and_access_title">权限与访问</string>
     <string name="permissions_summary_root_all_ready">Root 权限已启用 • 核心权限已授予</string>
-    <string name="permissions_summary_shizuku_all_ready">Shizuku active • Core permissions granted</string>
     <string name="permissions_summary_standard_all_ready">标准模式 • 核心权限已授予</string>
     <plurals name="permissions_summary_root_recommended">
         <item quantity="other">Root 权限已启用 • %1$d 项建议授权</item>
-    </plurals>
-    <plurals name="permissions_summary_shizuku_recommended">
-        <item quantity="other">Shizuku active • %1$d recommended</item>
     </plurals>
     <plurals name="permissions_summary_standard_recommended">
         <item quantity="other">标准模式 • %1$d 项建议授权</item>
     </plurals>
     <string name="permissions_mode_root_title">Root 权限已启用</string>
-    <string name="permissions_mode_root_desc">Full access enabled for apps, app data, system settings, and storage.</string>
-    <string name="permissions_mode_shizuku_title">Shizuku access active</string>
-    <string name="permissions_mode_shizuku_desc">Shizuku access is granted for Wi-Fi networks, Android settings, and Health Connect without root.</string>
-    <string name="permissions_mode_shizuku_available_desc">Shizuku is running. Grant it for Wi-Fi, Android settings, and Health Connect, or grant root to also back up apps and app data.</string>
-    <string name="permissions_mode_shizuku_denied_desc">Shizuku access was denied. Allow Restoid in your Shizuku app, then check again.</string>
     <string name="permissions_mode_standard_title">标准模式（无 Root 权限）</string>
-    <string name="permissions_mode_standard_desc">Folders, contacts, call logs, and calendar work without root. Grant root for apps and app data, or Shizuku for Wi-Fi and system settings.</string>
     <string name="permissions_section_device_data">设备数据</string>
     <string name="permissions_status_granted">已授权</string>
     <string name="permissions_status_covered_by_root">已通过 Root 获得权限</string>
@@ -587,13 +428,9 @@
     <string name="permissions_contacts_description">可选。备份和恢复联系人需要此权限。</string>
     <string name="permissions_call_logs_title">通话记录</string>
     <string name="permissions_call_logs_description">可选。备份和恢复通话记录需要此权限。</string>
-    <string name="permissions_sms_title">SMS</string>
-    <string name="permissions_sms_description">Optional. Needed to back up SMS messages.</string>
     <string name="permissions_calendar_title">日历</string>
     <string name="permissions_calendar_description">可选。备份和恢复日历需要此权限。</string>
     <string name="action_check_again">重新检查</string>
-    <string name="action_check_root">Check root</string>
-    <string name="action_grant_shizuku">Grant Shizuku</string>
     <string name="action_allow">允许</string>
     <string name="storage_permission_disabled">需要所有文件访问权限</string>
     <string name="storage_permission_description">在无 Root 权限下备份自定义目录所必需。</string>
@@ -603,9 +440,7 @@
     <string name="open_source_licenses">开源许可证</string>
     <string name="translate">翻译</string>
     <string name="issues_and_feedback">问题与反馈</string>
-    <string name="donate">Donate</string>
     <string name="notifications_enabled">通知已启用</string>
-    <string name="battery_optimization_description">Allow unrestricted background battery use to improve reliability of long operations.</string>
     <string name="require_app_unlock_on_start">启动时要求应用解锁</string>
     <string name="allow_external_intents">允许通过 Intent 触发任务预设</string>
     <string name="intent_error_missing_preset">缺少 preset_name 或 preset_id 附加参数 (Extra)。</string>
@@ -645,13 +480,6 @@
     <string name="action_save_password">保存密码</string>
     <string name="action_save_passwords">保存所有密码</string>
     <string name="action_change_password">更改密码</string>
-    <string name="action_open_shell">Open shell</string>
-    <string name="screen_shell">Shell</string>
-    <string name="shell_command_label">Command</string>
-    <string name="shell_run">Run</string>
-    <string name="shell_exit_code">Exit code %1$d</string>
-    <string name="shell_intro">Simple shell with restic and rclone set up for this repository. Interactive commands and prompts are not supported. Toggle word wrap from the top bar.</string>
-    <string name="shell_word_wrap">Word wrap</string>
     <string name="restic_binary">Restic 二进制文件</string>
     <string name="rclone_binary">Rclone 可执行文件</string>
     <string name="restic_checking_status">正在检查状态…</string>
@@ -674,7 +502,6 @@
     <string name="backup_item_permissions">权限</string>
     <string name="backup_item_special_access">特殊应用权限</string>
     <string name="backup_item_accessibility">无障碍功能</string>
-    <string name="backup_item_ssaid">SSAID</string>
     <string name="backup_item_unknown">未知项目</string>
     <string name="backup_item_obb">OBB</string>
     <string name="backup_item_media">媒体</string>
@@ -685,13 +512,10 @@
     <string name="backup_error_no_files_selected_for_items">未找到所选项对应的备份文件。</string>
     <string name="backup_error_command_failed_with_code">Restic 命令失败，退出代码 %1$d。</string>
     <string name="backup_warning_metadata_not_saved">警告: 无法在本地保存备份元数据文件。</string>
-    <string name="backup_warning_android_settings_partial">Warning: Some Android settings namespaces could not be read (%1$s).</string>
     <plurals name="backup_summary_success_items">
         <item quantity="other">已备份 %1$d 个项目。</item>
     </plurals>
     <string name="error_fatal_with_message">发生致命错误: %1$s</string>
-    <string name="error_low_storage_hint">Storage space appears to be full on the device or repository destination. Free up space and try again.</string>
-    <string name="error_low_storage_hint_with_space">Device storage is critically low (%1$d MB free). Free up space and try again.</string>
     <string name="error_no_items_selected">未选择项目。</string>
     <string name="summary_no_items_selected">未选择任何项目。</string>
     <string name="error_no_backup_types_selected">未选择任何备份类型。</string>
@@ -724,7 +548,6 @@
     <string name="restore_error_calendar_none_selected">未选择要恢复的日历。</string>
     <string name="restore_summary_calendar_none_selected">请至少选择一个要恢复的日历。</string>
     <string name="restore_error_no_restore_types_selected">未选择还原类型。</string>
-    <string name="restore_error_conflicting_destination">Multiple items resolve to the same destination: %1$s</string>
     <string name="restore_error_password_not_found">找不到存储库的密码。</string>
     <string name="restore_error_no_files_found">在快照中未找到所选应用的文件。</string>
     <string name="restore_error_command_failed">Restic 恢复命令失败。</string>
@@ -741,13 +564,8 @@
     <string name="restore_failure_special_access_partial">%1$s：部分特殊访问权限恢复失败：%2$s</string>
     <string name="restore_failure_accessibility_app_not_installed">%1$s：应用未安装，无法恢复无障碍服务。</string>
     <string name="restore_failure_accessibility_partial">%1$s：部分无障碍服务恢复失败：%2$s</string>
-    <string name="restore_failure_ssaid_app_not_installed">%1$s: Failed to restore SSAID because the app is not installed.</string>
-    <string name="restore_failure_ssaid_missing">%1$s: No SSAID found in snapshot.</string>
-    <string name="restore_failure_ssaid_app">%1$s: Failed to restore SSAID (%2$s).</string>
-    <string name="restore_failure_ssaid_batch">Failed to restore SSAIDs: %1$s</string>
     <string name="restore_stage_processing_custom_directories">正在处理自定义目录…</string>
     <string name="restore_failure_custom_directory">无法恢复自定义目录 %1$s</string>
-    <string name="restore_failure_custom_directory_selinux">Failed to restore SELinux labels for %1$s</string>
     <string name="restore_stage_processing_device_data">正在处理设备数据</string>
     <string name="restore_stage_processing_template_device_data">[%1$d/%2$d] 正在处理设备数据</string>
     <string name="restore_failure_contacts">%1$d 个联系人恢复失败。</string>
@@ -757,13 +575,6 @@
     <string name="restore_failure_contacts_selection_not_found">此快照中未找到任何选中的联系人账号。</string>
     <string name="restore_failure_call_logs">%1$d 条通话记录恢复失败。</string>
     <string name="restore_failure_call_logs_missing">快照中未找到通话记录备份数据。</string>
-    <string name="restore_failure_messages">Failed to restore %1$d messages.</string>
-    <string name="restore_failure_messages_missing">Messages backup data not found in snapshot.</string>
-    <string name="action_continue">Continue</string>
-    <string name="dialog_default_sms_restore_title">Set Restoid as default SMS app?</string>
-    <string name="dialog_default_sms_restore_message">Android requires Restoid to temporarily be your default SMS app to restore messages. Switch back to your messaging app after restore completes.</string>
-    <string name="notification_default_sms_warning_title">Restoid is still your default SMS app</string>
-    <string name="notification_default_sms_warning_body">Tap to open Default apps settings and switch back to your messaging app.</string>
     <string name="restore_failure_calendar">%1$d 个日程恢复失败。</string>
     <string name="restore_failure_calendar_missing">快照中未找到日历备份数据。</string>
     <string name="restore_failure_health_connect">%1$d 条健康数据共享记录恢复失败。</string>
@@ -776,7 +587,6 @@
     <plurals name="restore_summary_failed_items">
         <item quantity="other">还原 %1$d 个项目失败。</item>
     </plurals>
-    <string name="restore_summary_ssaid_reboot_required">\n\nReboot required: SSAID was restored. Restart your device before opening restored apps for the change to take effect.</string>
     <string name="restore_summary_details">\n\n详情:\n- %1$s</string>
     <string name="maintenance_task_unlock">解锁</string>
     <string name="maintenance_task_forget">移除</string>
@@ -821,8 +631,6 @@
     <string name="channel_successful_description">当备份或恢复成功完成时发出提醒。</string>
     <string name="channel_failed_operations">失败操作</string>
     <string name="channel_failed_description">当备份或恢复操作失败或遇到错误时发出提醒。</string>
-    <string name="channel_warnings">Warnings</string>
-    <string name="channel_warnings_description">Alerts when Restoid needs you to take action, such as switching the default SMS app back.</string>
     <plurals name="notification_files_progress">
         <item quantity="other">%1$d/%2$d 个文件</item>
     </plurals>
@@ -841,13 +649,11 @@
     <string name="dialog_force_stop_operation_title">强行停止操作？</string>
     <string name="dialog_force_stop_operation_message">是否要强行停止当前操作？任何未完成的工作将被取消，且操作状态将被重置。</string>
     <string name="repo_error_exists">存储库已存在。</string>
-    <string name="repo_error_not_found">Repository no longer exists.</string>
     <string name="repo_error_binary_not_ready">Restic 二进制文件未准备就绪。</string>
     <string name="repo_error_invalid_password_or_corrupted">密码无效或存储库损坏。</string>
     <string name="repo_error_directory_not_repository">目录存在，但不是 restic 存储库。</string>
     <string name="repo_error_failed_create_directory">创建目录失败。</string>
     <string name="repo_error_failed_initialize">初始化存储库失败。</string>
-    <string name="repo_error_failed_verify">Failed to verify repository.</string>
     <string name="repo_error_failed_get_id">Repo 有效，但获取 ID 失败。</string>
     <string name="repo_error_sftp_password_setup_failed">配置 SFTP 身份验证失败。</string>
     <string name="repo_error_sftp_ssh_binary_not_found">在此设备上找不到 SSH 二进制文件。</string>
@@ -991,7 +797,6 @@
     <string name="forget_guide_tags_title">目标标签</string>
     <string name="forget_guide_tags_desc">限定策略适用的快照范围。将目标标签设为“所有标签”时，策略适用于所有备份快照。选择多个标签时，包含其中任意一个标签的快照均符合条件。</string>
     <string name="forget_guide_grouping_title">快照分组</string>
-    <string name="forget_guide_grouping_desc">Controls how matching snapshots are partitioned before retention rules are applied. Enable Group by host to evaluate each device separately, and Group by tags to keep different tag combinations from evicting each other. If you use multiple backup presets with different contents on the same device, assign a distinct tag to each preset so Forget evaluates them separately. Turn both off to evaluate all matching snapshots in a single group.</string>
     <string name="forget_guide_forget_vs_prune_desc">移除 (Forget) 仅从存储库的历史记录中移除快照记录。之后运行清理 (Prune)，才能删除未被引用的数据块，实际释放存储空间。</string>
     <string name="forget_guide_docs_button">Restic 移除 (Forget) 文档</string>
     <!-- Operation Logs -->
@@ -1076,7 +881,6 @@
     <string name="condition_chip_battery">电量充足</string>
     <string name="welcome_title">欢迎使用 Restoid</string>
     <string name="welcome_subtitle">由 Restic 提供支持，为您的设备提供加密、去重备份功能。</string>
-    <string name="welcome_access_mode_hint">You can check for root or Shizuku access now or anytime later in Settings.</string>
     <string name="welcome_permissions_title">选择权限</string>
     <string name="welcome_permissions_subtitle">无需授予任何权限即可继续。请根据您要备份的内容，仅授予所需权限。</string>
     <string name="welcome_repo_title">备份存储库</string>
@@ -1098,11 +902,6 @@
     <string name="dialog_edit_tag_color_title">编辑标签颜色</string>
     <string name="dialog_delete_tag_title">删除“%1$s”？</string>
     <string name="dialog_delete_tag_message">现有快照将保留其标签，但使用此标签的已保存预设将移除该标签。</string>
-    <string name="dialog_delete_tag_message_with_snapshots">Saved presets using this tag will have it removed, and the tag will be removed from all existing snapshots.</string>
-    <string name="dialog_delete_tag_remove_from_snapshots">Also remove from existing snapshots</string>
-    <string name="cd_edit_snapshot_tags">Edit snapshot tags</string>
-    <string name="tag_partial_selected_count">On %1$d of %2$d selected</string>
-    <string name="restic_failure_update_tags">Failed to update snapshot tags</string>
     <string name="tag_name_label">标签名称</string>
     <string name="tag_preview_placeholder">标签预览</string>
     <string name="tag_color_red">红色</string>
@@ -1116,42 +915,7 @@
     <string name="home_no_matching_snapshots_title">没有符合所选标签的快照</string>
     <string name="action_clear_filters">清除筛选条件</string>
     <string name="changelog_dialog_title">v%1$s 版本更新内容</string>
-    <string name="changelog_section_highlights">Highlights</string>
-    <string name="changelog_section_full">Full changelog</string>
     <string name="action_got_it">知道了</string>
-    <string name="action_full_changelog">Full changelog</string>
-    <string name="action_view_on_github">View on GitHub</string>
     <!-- App Updates (standalone flavor) -->
-    <string name="updates_section_title">Updates</string>
-    <string name="updates_check_now">Check for updates</string>
-    <string name="updates_auto_check">Automatic update checks</string>
-    <string name="updates_include_prereleases">Include pre-releases</string>
-    <string name="updates_status_checking">Checking for updates…</string>
-    <string name="updates_status_up_to_date">You are on the latest version</string>
-    <string name="updates_status_available">Update available: v%1$s</string>
-    <string name="updates_status_downloading">Downloading update…</string>
-    <string name="updates_status_verifying">Verifying update…</string>
-    <string name="updates_status_ready">Ready to install v%1$s</string>
-    <string name="updates_dialog_title">Update available</string>
-    <string name="updates_dialog_version_transition">v%1$s → v%2$s</string>
-    <string name="updates_dialog_prerelease_badge">Pre-release</string>
-    <string name="updates_dialog_action_update">Update</string>
-    <string name="updates_dialog_action_install">Install</string>
-    <string name="updates_dialog_action_later">Later</string>
-    <string name="updates_dialog_action_grant_permission">Allow installs</string>
-    <string name="updates_dialog_permission_hint">Allow Restoid to install apps from unknown sources to complete the update.</string>
-    <string name="updates_error_check_failed">Could not check for updates: %1$s</string>
-    <string name="updates_error_download_failed">Download failed: %1$s</string>
-    <string name="updates_error_verification_failed">Checksum verification failed. Update aborted.</string>
-    <string name="updates_error_install_failed">Could not launch package installer.</string>
-    <string name="updates_channel_name">App updates</string>
-    <string name="updates_channel_description">Notifications when a new Restoid version is available</string>
-    <string name="updates_notification_title">Restoid v%1$s available</string>
-    <string name="updates_notification_text">Tap to view release highlights and update.</string>
     <!-- Swipe action hints -->
-    <string name="direction_left">left</string>
-    <string name="direction_right">right</string>
-    <string name="home_swipe_hint">Swipe %1$s on a snapshot to restore, or %2$s to forget.</string>
-    <string name="presets_swipe_hint">Swipe %1$s on a preset to run it now, or %2$s to delete.</string>
-    <string name="schedules_swipe_hint">Swipe %1$s on a schedule to run it now, or %2$s to delete.</string>
 </resources>

@@ -1,23 +1,23 @@
-Restoid is a free, open-source backup app for Android built on restic. Backups are encrypted, deduplicated, and stored in a standard restic repository that you can open on any computer with the restic CLI.
+Restoid ist eine kostenlose Open-Source-Backup-App für Android, basierend auf restic. Backups sind verschlüsselt, dedupliziert und werden in einem Standard-restic-Repository gespeichert, das du auf jedem Computer mit der restic CLI öffnen kannst.
 
-What you can back up
-• Apps (root): APK, app data, external data, OBB and media, plus permissions and SSAID.
-• Per-app exclusions: skip chosen files and folders inside an app, such as a messenger's media cache, while keeping its databases and settings.
-• Any folder on your device, such as photos, documents or downloads.
-• Contacts, call logs, SMS and MMS, and calendars.
-• Health Connect (Android 16+), Android settings and Wi-Fi networks (root or Shizuku).
+Was du sichern kannst
+• Apps (root): APK, App-Daten, externe Daten, OBB und Medien sowie Berechtigungen und SSAID.
+• App-spezifische Ausnahmen: Ausgewählte Dateien und Ordner innerhalb einer App überspringen (wie den Mediencache eines Messengers), während Datenbanken und Einstellungen erhalten bleiben.
+• Beliebte Ordner auf deinem Gerät wie Fotos, Dokumente oder Downloads.
+• Kontakte, Anruflisten, SMS und MMS sowie Kalender.
+• Health Connect (Android 16+), Android-Einstellungen und WLAN-Netzwerke (root oder Shizuku).
 
-Root is only needed for app data. Files, contacts, call logs, messages and calendars work without root or Shizuku.
+Root ist nur für App-Daten erforderlich. Dateien, Kontakte, Anruflisten, Nachrichten und Kalender funktionieren ohne root oder Shizuku.
 
-Where backups go
-• Internal storage, SD card or USB drive
-• SFTP, REST server and S3-compatible storage (MinIO, Garage, Backblaze B2, Cloudflare R2, Wasabi)
-• Google Drive, OneDrive, Dropbox, WebDAV, Nextcloud and dozens more through built-in rclone
+Wohin Backups gehen
+• Interne Speicher, SD-Karte oder USB-Laufwerk
+• SFTP, REST-Server und S3-kompatibler Speicher (MinIO, Garage, Backblaze B2, Cloudflare R2, Wasabi)
+• Google Drive, OneDrive, Dropbox, WebDAV, Nextcloud und viele weitere über integriertes rclone
 
-How it works
-• Only changed data is uploaded, and snapshots share storage.
-• Presets and schedules run backups automatically, optionally only while charging or on unmetered networks.
-• Restore everything, or just one app's data, one folder or your messages.
-• Retention policies and repository checks keep the repository healthy.
+Wie es funktioniert
+• Es werden nur geänderte Daten hochgeladen und Snapshots teilen sich den Speicher.
+• Vorlagen und Zeitpläne führen Backups automatisch aus, optional nur beim Laden oder in ungemessenen Netzwerken.
+• Stelle alles wieder her oder nur die Daten einer App, einen Ordner oder deine Nachrichten.
+• Aufbewahrungsrichtlinien und Repository-Prüfungen halten das Repository gesund.
 
-No ads, analytics or tracking. Licensed under GPLv3.
+Keine Werbung, Analysen oder Tracking. Lizenziert unter der GPLv3.
