@@ -49,6 +49,7 @@ Restoid is a free, open-source backup app for Android built on restic. Backups a
 **What you can back up**
 * **Apps** (root): APK, app data, external data, OBB and media, plus permissions and SSAID.
 * **Per-app exclusions**: skip chosen files and folders inside an app, such as a messenger's media cache, while keeping its databases and settings.
+* **Keystore warnings** (root, Android 12+): apps whose data is encrypted with Android Keystore keys get a warning icon when you back up or restore their data, because that data may not work on a new device or in another user profile.
 * **Files**: any folder on your device, such as photos, documents or downloads.
 * **Personal data**: contacts, call logs, SMS and MMS, and calendars.
 * **System data** (root or Shizuku): Health Connect (Android 16+), Android settings and Wi-Fi networks.

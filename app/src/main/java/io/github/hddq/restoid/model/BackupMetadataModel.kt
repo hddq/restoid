@@ -177,6 +177,8 @@ data class AppMetadata(
     val enabledAccessibilityServices: List<String> = emptyList(),
     val networkPolicies: List<String> = emptyList(),
     val ssaid: String? = null,
+    /** True if the app owned Android Keystore keys at backup time; its encrypted data may not survive a restore. */
+    val hasKeystoreKeys: Boolean = false,
     val detailedSizes: Map<String, Long> = emptyMap()
 ) {
     fun hasSpecialAccessBackup(): Boolean = specialAccess?.isEmpty() == false
