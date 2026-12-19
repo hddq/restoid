@@ -187,8 +187,8 @@ class HealthConnectBackupBridgeImpl : IHealthConnectBackupBridge.Stub() {
             // configureScheduledExport queues a task on Health Connect's single-threaded internal
             // executor that may delete export_import/health_connect_export.db. If it runs while
             // runImmediateExport copies and reopens that file, Health Connect exports a fresh empty
-            // database. getHealthConnectDataState replies from the same executor, so waiting for it
-            // guarantees the delete has finished before the export starts.
+            // database. getHealthConnectDataState replies from the same executor, so once it replies
+            // the delete has finished.
             awaitInternalTasks(svc)
 
             if (cancelled.get()) return errorJson(ERR_CANCELLED)
@@ -416,15 +416,20 @@ class HealthConnectBackupBridgeImpl : IHealthConnectBackupBridge.Stub() {
     }.getOrNull()
 
     private fun awaitInternalTasks(svc: Any) {
-        runCatching {
+        try {
             invokeServiceWithCallback(
                 svc = svc,
                 methodName = "getHealthConnectDataState",
                 cbInterface = CB_DATA_STATE,
-                resultParcelableClass = null
+                resultParcelableClass = null,
+                timeoutSeconds = CALLBACK_TIMEOUT_SECONDS
             )
-        }.onFailure { e ->
-            Log.w(TAG, "Unable to wait for Health Connect internal tasks: ${e.message}")
+        } catch (e: NoSuchMethodException) {
+            // Builds without this API keep the previous behavior. Timeouts and Health Connect
+            // errors propagate, because the export would race with the pending delete.
+            Log.w(TAG, "Health Connect internal task wait is unavailable: ${e.message}")
+        } catch (e: ClassNotFoundException) {
+            Log.w(TAG, "Health Connect internal task wait is unavailable: ${e.message}")
         }
     }
 
@@ -433,7 +438,8 @@ class HealthConnectBackupBridgeImpl : IHealthConnectBackupBridge.Stub() {
         svc: Any,
         methodName: String,
         cbInterface: String,
-        resultParcelableClass: String?
+        resultParcelableClass: String?,
+        timeoutSeconds: Long = STATUS_TIMEOUT_SECONDS
     ): Any? {
         val cbClass = Class.forName(cbInterface)
         val withAttribution = runCatching {
@@ -443,7 +449,7 @@ class HealthConnectBackupBridgeImpl : IHealthConnectBackupBridge.Stub() {
         return invokeAidlWithCallback(
             cbInterface = cbInterface,
             resultParcelableClass = resultParcelableClass,
-            timeoutSeconds = STATUS_TIMEOUT_SECONDS
+            timeoutSeconds = timeoutSeconds
         ) { cb ->
             if (withAttribution != null) {
                 val source = AttributionSource.Builder(Process.myUid())
