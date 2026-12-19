@@ -422,7 +422,8 @@ class HealthConnectBackupBridgeImpl : IHealthConnectBackupBridge.Stub() {
                 methodName = "getHealthConnectDataState",
                 cbInterface = CB_DATA_STATE,
                 resultParcelableClass = null,
-                timeoutSeconds = CALLBACK_TIMEOUT_SECONDS
+                timeoutSeconds = CALLBACK_TIMEOUT_SECONDS,
+                abortOnCancel = true
             )
         } catch (e: NoSuchMethodException) {
             // Builds without this API keep the previous behavior. Timeouts and Health Connect
@@ -439,7 +440,8 @@ class HealthConnectBackupBridgeImpl : IHealthConnectBackupBridge.Stub() {
         methodName: String,
         cbInterface: String,
         resultParcelableClass: String?,
-        timeoutSeconds: Long = STATUS_TIMEOUT_SECONDS
+        timeoutSeconds: Long = STATUS_TIMEOUT_SECONDS,
+        abortOnCancel: Boolean = false
     ): Any? {
         val cbClass = Class.forName(cbInterface)
         val withAttribution = runCatching {
@@ -449,7 +451,8 @@ class HealthConnectBackupBridgeImpl : IHealthConnectBackupBridge.Stub() {
         return invokeAidlWithCallback(
             cbInterface = cbInterface,
             resultParcelableClass = resultParcelableClass,
-            timeoutSeconds = timeoutSeconds
+            timeoutSeconds = timeoutSeconds,
+            abortOnCancel = abortOnCancel
         ) { cb ->
             if (withAttribution != null) {
                 val source = AttributionSource.Builder(Process.myUid())
@@ -558,6 +561,7 @@ class HealthConnectBackupBridgeImpl : IHealthConnectBackupBridge.Stub() {
         timeoutSeconds: Long = CALLBACK_TIMEOUT_SECONDS,
         startupCheckSeconds: Long = 0L,
         onStartupCheck: ((() -> Boolean) -> Unit)? = null,
+        abortOnCancel: Boolean = false,
         invoke: (Any) -> Unit
     ): Any? {
         val out = AtomicReference<Any?>()
@@ -608,6 +612,15 @@ class HealthConnectBackupBridgeImpl : IHealthConnectBackupBridge.Stub() {
                 onStartupCheck { latch.count == 0L }
                 latch.await(timeoutSeconds - startupCheckSeconds, TimeUnit.SECONDS)
             }
+        } else if (abortOnCancel) {
+            // Poll in short slices so cancelCurrentOperation() is honored during long waits.
+            val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(timeoutSeconds)
+            var done = false
+            while (!done && System.nanoTime() < deadline) {
+                if (cancelled.get()) throw IllegalStateException(ERR_CANCELLED)
+                done = latch.await(1, TimeUnit.SECONDS)
+            }
+            done
         } else {
             latch.await(timeoutSeconds, TimeUnit.SECONDS)
         }
