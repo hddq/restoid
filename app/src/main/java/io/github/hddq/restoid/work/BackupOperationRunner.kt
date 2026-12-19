@@ -593,7 +593,11 @@ class BackupOperationRunner(
         } else {
             emptyMap()
         }
-        val keystorePackages = KeystoreScanner.packagesWithKeys(context, currentUserId)
+        val keystorePackages = if (selectedApps.any { (appBackupTypes[it.packageName] ?: backupTypes).let { types -> types.data || types.deviceProtectedData } }) {
+            KeystoreScanner.packagesWithKeys(context, currentUserId)
+        } else {
+            emptySet()
+        }
 
         selectedApps.forEach { app ->
             throwIfCancelled()

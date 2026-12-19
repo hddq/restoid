@@ -7,6 +7,7 @@ import android.os.Process
 import com.topjohnwu.superuser.Shell
 import io.github.hddq.restoid.util.shellQuote
 import java.io.File
+import java.util.UUID
 
 /**
  * Finds apps owning Android Keystore keys. Restored data encrypted with those keys can't be decrypted,
@@ -16,14 +17,19 @@ object KeystoreScanner {
     private const val KEYSTORE_DIR = "/data/misc/keystore"
     private const val DOMAIN_APP = 0
     private const val STATE_LIVE = 1
+    private const val SCAN_DIR_PREFIX = "keystore_scan_"
 
     fun packagesWithKeys(context: Context, userId: Int): Set<String> {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return emptySet()
         if (runCatching { !Shell.getShell().isRoot }.getOrDefault(true)) return emptySet()
 
-        val dir = File(context.cacheDir, "keystore_scan")
+        // Each scan gets its own folder so overlapping scans can't delete each other's copy.
+        // Folders older than a minute are leftovers from a scan whose process was killed.
+        val staleBefore = System.currentTimeMillis() - 60_000L
+        context.cacheDir.listFiles { file -> file.name.startsWith(SCAN_DIR_PREFIX) && file.lastModified() < staleBefore }
+            ?.forEach { it.deleteRecursively() }
+        val dir = File(context.cacheDir, SCAN_DIR_PREFIX + UUID.randomUUID())
         return try {
-            dir.deleteRecursively()
             dir.mkdirs()
             val uid = Process.myUid()
             val target = shellQuote(dir.absolutePath)

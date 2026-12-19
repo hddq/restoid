@@ -571,8 +571,8 @@ fun RestoreAppsConfigScreen(
                         KeystoreWarningCard(
                             visible = uiState.backupDetails.any { detail ->
                                 val types = uiState.appRestoreTypes[detail.appInfo.packageName] ?: uiState.restoreTypes
-                                detail.appInfo.isSelected && detail.appInfo.hasKeystoreKeys &&
-                                    (types.data || types.deviceProtectedData)
+                                detail.appInfo.isSelected && (uiState.allowDowngrade || !detail.isDowngrade) &&
+                                    detail.appInfo.hasKeystoreKeys && (types.data || types.deviceProtectedData)
                             }
                         )
                     }
