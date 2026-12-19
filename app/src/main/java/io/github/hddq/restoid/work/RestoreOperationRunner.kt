@@ -1148,30 +1148,8 @@ class RestoreOperationRunner(
             }
         }
 
+        // No `pm clear`: it deletes the app's Android Keystore keys, which makes restored data encrypted with them unreadable.
         Shell.cmd("am force-stop --user $currentUserId ${shellQuote(packageName)}").exec()
-        val shouldPmClear = shouldRunPmClearBeforeRestore(
-            restoredDestinations = dataMappings.mapTo(mutableSetOf()) { it.second },
-            ceDataPath = targetDestination,
-            deDataPath = deDestination,
-            externalDataPath = externalDestination,
-            mediaDataPath = mediaDestination,
-            hasExistingUnselectedData = { path ->
-                val scope = when {
-                    path.startsWith("/data/user/") || path.startsWith("/data/user_de/") -> PmClearProbeScope.PRIVATE
-                    path == mediaDestination -> PmClearProbeScope.MEDIA
-                    else -> PmClearProbeScope.EXTERNAL_DATA
-                }
-                val result = Shell.cmd(buildHasExistingAppDataCommand(path, scope)).exec()
-                !result.isSuccess || result.out.any { it.isNotBlank() }
-            }
-        )
-        if (shouldPmClear) {
-            val clearPackageResult = Shell.cmd("pm clear --user $currentUserId ${shellQuote(packageName)}").exec()
-            if (!clearPackageResult.isSuccess) {
-                allSucceeded = false
-                Log.w("RestoreOperationRunner", "Failed to clear package data before restoring $packageName")
-            }
-        }
 
         for ((source, destination) in dataMappings) {
             if (Shell.cmd("[ -e ${shellQuote(source.absolutePath)} ]").exec().isSuccess) {
@@ -1190,6 +1168,10 @@ class RestoreOperationRunner(
                     buildAppDataClearCommand(destination, isPrivateAppData, includeNoBackupData)
                 ).exec()
                 if (!clearResult.isSuccess) {
+                    allSucceeded = false
+                    continue
+                }
+                if (isPrivateAppData && !Shell.cmd(buildAppCacheContentsClearCommand(destination)).exec().isSuccess) {
                     allSucceeded = false
                     continue
                 }
@@ -1456,36 +1438,13 @@ internal fun createInstallSession(
 
 private const val PRIVATE_PRESERVED_ENTRIES_EXCLUDE_CLAUSE = " ! -name 'cache' ! -name 'code_cache' ! -name 'lib'"
 
-internal fun shouldRunPmClearBeforeRestore(
-    restoredDestinations: Set<String>,
-    ceDataPath: String,
-    deDataPath: String,
-    externalDataPath: String,
-    mediaDataPath: String,
-    hasExistingUnselectedData: (String) -> Boolean
-): Boolean {
-    val restoringPrivateData = ceDataPath in restoredDestinations || deDataPath in restoredDestinations
-    if (!restoringPrivateData) return false
-
-    val unselectedTargets = listOf(ceDataPath, deDataPath, externalDataPath, mediaDataPath)
-        .filterNot { it in restoredDestinations }
-    return unselectedTargets.none(hasExistingUnselectedData)
-}
-
-internal enum class PmClearProbeScope {
-    PRIVATE,
-    EXTERNAL_DATA,
-    MEDIA
-}
-
-internal fun buildHasExistingAppDataCommand(path: String, scope: PmClearProbeScope): String {
-    val quotedPath = shellQuote(path)
-    val ignoreClause = when (scope) {
-        PmClearProbeScope.PRIVATE -> PRIVATE_PRESERVED_ENTRIES_EXCLUDE_CLAUSE
-        PmClearProbeScope.EXTERNAL_DATA -> " ! -name 'cache'"
-        PmClearProbeScope.MEDIA -> ""
-    }
-    return "if [ -d $quotedPath ]; then find $quotedPath -mindepth 1 -maxdepth 1$ignoreClause; fi"
+/**
+ * Empties `cache` and `code_cache` but keeps the folders, which installd created with the app's cache GID.
+ * Restore never runs `pm clear` (it would delete the app's Keystore keys), so stale cache is removed here instead.
+ */
+internal fun buildAppCacheContentsClearCommand(destination: String): String {
+    val cacheDirs = listOf("cache", "code_cache").joinToString(" ") { shellQuote("${destination.trimEnd('/')}/$it") }
+    return "for d in $cacheDirs; do if [ -d \"\$d\" ] && [ ! -L \"\$d\" ]; then find \"\$d\" -mindepth 1 -maxdepth 1 -exec rm -rf '{}' '+'; fi; done"
 }
 
 internal fun buildAppDataClearCommand(

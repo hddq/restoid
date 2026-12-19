@@ -157,4 +157,25 @@ class AppCacheDirsPreservationTest {
             tempDir.deleteRecursively()
         }
     }
+
+    @Test
+    fun buildAppCacheContentsClearCommand_emptiesCacheDirsButKeepsThem() {
+        val tempDir = Files.createTempDirectory("app_cache_contents_test").toFile()
+        try {
+            val destDir = File(tempDir, "dest").apply { mkdirs() }
+            val destCache = File(destDir, "cache").apply { mkdirs(); File(this, "stale/nested").apply { mkdirs() } }
+            val destCodeCache = File(destDir, "code_cache").apply { mkdirs(); File(this, "stale").writeText("old") }
+            val outside = File(tempDir, "outside").apply { mkdirs(); File(this, "keep").writeText("keep") }
+            File(destDir, "lib").let { java.nio.file.Files.createSymbolicLink(it.toPath(), outside.toPath()) }
+
+            val exit = ProcessBuilder("/bin/sh", "-c", buildAppCacheContentsClearCommand(destDir.absolutePath))
+                .start().waitFor()
+            assertEquals(0, exit)
+            assertTrue(destCache.isDirectory && destCache.list().isNullOrEmpty())
+            assertTrue(destCodeCache.isDirectory && destCodeCache.list().isNullOrEmpty())
+            assertEquals("keep", File(outside, "keep").readText())
+        } finally {
+            tempDir.deleteRecursively()
+        }
+    }
 }
