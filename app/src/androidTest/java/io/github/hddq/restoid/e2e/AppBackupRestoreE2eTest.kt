@@ -200,6 +200,7 @@ class AppBackupRestoreE2eTest {
                     "Expected media payload in snapshot",
                     lsLines.any { it.trimEnd().endsWith(" /storage/emulated/0/Android/media/$FIXTURE_PKG/media_nested/media_payload.bin") }
                 )
+                assertDefaultExclusions(lsLines, expectNoBackup = false)
             }
 
             // Verify all 7 Device Data staging files + Custom Directories in snapshot tree
@@ -284,14 +285,32 @@ class AppBackupRestoreE2eTest {
                     "wifi=${ddMeta.wifiNetworks?.count}, customDirs=${savedMeta.customDirectories.keys}"
             )
 
-            // Run a second incremental backup to exercise parent-snapshot overlap selection
-            val secondBackup = backupRunner.run(backupRequest, onProgress = {})
+            // Run a second incremental backup to exercise parent-snapshot overlap selection.
+            // In root mode it also opts into no_backup data so the restore below can verify the opt-in path.
+            val secondBackup = backupRunner.run(
+                if (isShizukuMode) {
+                    backupRequest
+                } else {
+                    backupRequest.copy(backupTypes = ALL_APP_BACKUP_TYPES.copy(noBackupData = true))
+                },
+                onProgress = {}
+            )
             audit.log("BACKUP_2", "success=${secondBackup.success} snapshot=${secondBackup.progress.snapshotId}")
             assertTrue(
                 "Incremental backup failed: ${secondBackup.progress.error} / ${secondBackup.progress.finalSummary}",
                 secondBackup.success
             )
             val latestSnapshotId = requireNotNull(secondBackup.progress.snapshotId)
+
+            val liveNoBackupHashes = if (isShizukuMode) {
+                null
+            } else {
+                assertDefaultExclusions(
+                    runResticLs(app, resticPath, repoPath, password, latestSnapshotId),
+                    expectNoBackup = true
+                )
+                noBackupHashes(app)
+            }
 
             // Corrupt fixture data, device data, and custom dirs and verify in-place restore on VM #1
             assertBroadcastOk(
@@ -301,6 +320,13 @@ class AppBackupRestoreE2eTest {
                     extras = if (isShizukuMode) listOf("--ez", EXTRA_OBB_ONLY, "true") else emptyList()
                 )
             )
+            if (!isShizukuMode) {
+                val rmNoBackup = DeviceDataE2eHelper.execPrivileged(
+                    app,
+                    "rm -f ${shellQuote(CE_NO_BACKUP_FILE)} ${shellQuote(DE_NO_BACKUP_FILE)}"
+                )
+                assertTrue("Failed to delete no_backup payloads: ${rmNoBackup.err}", rmNoBackup.isSuccess)
+            }
             DeviceDataE2eHelper.corruptOrClearAll(app, deviceManifest, audit, includeAdbCustomDir = includeAdbCustomDir)
 
             val restoreRunner = RestoreOperationRunner(
@@ -315,7 +341,7 @@ class AppBackupRestoreE2eTest {
                 request = RestoreWorkRequest(
                     repositoryKey = repoPath,
                     snapshotId = latestSnapshotId,
-                    restoreTypes = if (isShizukuMode) SHIZUKU_APP_RESTORE_TYPES else ALL_APP_RESTORE_TYPES.copy(ssaid = false),
+                    restoreTypes = if (isShizukuMode) SHIZUKU_APP_RESTORE_TYPES else ALL_APP_RESTORE_TYPES.copy(ssaid = false, noBackupData = true),
                     allowDowngrade = true,
                     restoreInstallSource = true,
                     selectedApps = listOf(RestoreAppSelection(FIXTURE_PKG, FIXTURE_APP_NAME)),
@@ -351,6 +377,48 @@ class AppBackupRestoreE2eTest {
                 audit = audit,
                 includeAdbCustomDir = includeAdbCustomDir
             )
+            if (liveNoBackupHashes != null) {
+                assertEquals("Opt-in no_backup restore mismatch", liveNoBackupHashes, noBackupHashes(app))
+                // The full restore above runs `pm clear`, which recreates cache dirs, so inode
+                // preservation is only checked across the partial restore below.
+                val cacheDirsBeforePartial = cacheDirsState(app)
+                audit.log("PRIVATE_STATE", "no_backup restored: $liveNoBackupHashes; cache dirs: $cacheDirsBeforePartial")
+
+                // Partial Data-only restore must skip `pm clear`, so unselected live DE/external/media data
+                // and the existing no_backup files (noBackupData = false) survive.
+                val partialRestore = restoreRunner.run(
+                    request = RestoreWorkRequest(
+                        repositoryKey = repoPath,
+                        snapshotId = latestSnapshotId,
+                        restoreTypes = DATA_ONLY_RESTORE_TYPES,
+                        allowDowngrade = false,
+                        selectedApps = listOf(RestoreAppSelection(FIXTURE_PKG, FIXTURE_APP_NAME))
+                    ),
+                    onProgress = {}
+                )
+                audit.log("RESTORE_PARTIAL", "success=${partialRestore.success} summary=${partialRestore.progress.finalSummary}")
+                assertTrue(
+                    "Partial restore failed: ${partialRestore.progress.error} / ${partialRestore.progress.finalSummary}",
+                    partialRestore.success
+                )
+                assertBroadcastOk(
+                    sendFixtureBroadcast(
+                        app,
+                        action = ACTION_VERIFY,
+                        extras = listOf("--es", EXTRA_MANIFEST_B64, manifestB64, "--ez", EXTRA_CHECK_SSAID, "false")
+                    )
+                )
+                assertEquals(
+                    "Partial restore must keep live no_backup files (noBackupData = false)",
+                    liveNoBackupHashes,
+                    noBackupHashes(app)
+                )
+                assertEquals(
+                    "Partial restore must keep cache/code_cache inodes+GIDs and the lib symlink",
+                    cacheDirsBeforePartial,
+                    cacheDirsState(app)
+                )
+            }
             if (args.getString(ARG_CLEAR_AFTER_STAGE1) == "true") {
                 DeviceDataE2eHelper.clearForCleanStage2(app, deviceManifest, audit, includeAdbCustomDir = includeAdbCustomDir)
             }
@@ -511,6 +579,17 @@ class AppBackupRestoreE2eTest {
                     }
                 )
             )
+            if (!isShizukuMode) {
+                // The latest snapshot opted into no_backup, but this restore keeps the default noBackupData = false.
+                val noBackupCheck = DeviceDataE2eHelper.execPrivileged(
+                    app,
+                    "ls ${shellQuote(CE_NO_BACKUP_FILE)} ${shellQuote(DE_NO_BACKUP_FILE)} 2>/dev/null"
+                )
+                assertTrue(
+                    "no_backup files must not be restored when noBackupData is off: ${noBackupCheck.out}",
+                    noBackupCheck.out.none { it.isNotBlank() }
+                )
+            }
             audit.log(
                 "VERIFY",
                 if (isShizukuMode) {
@@ -644,6 +723,41 @@ class AppBackupRestoreE2eTest {
         return stdout
     }
 
+    private fun assertDefaultExclusions(lsLines: List<String>, expectNoBackup: Boolean) {
+        val paths = lsLines.map { it.trimEnd().substringAfterLast(' ') }
+        val alwaysExcluded = listOf("$CE_DATA_DIR/lib") + listOf(CE_DATA_DIR, DE_DATA_DIR).flatMap {
+            listOf("$it/cache", "$it/code_cache")
+        }
+        alwaysExcluded.forEach { excluded ->
+            assertFalse(
+                "$excluded must not be archived in snapshot",
+                paths.any { it == excluded || it.startsWith("$excluded/") }
+            )
+        }
+        assertFalse(
+            "GMS app-id prefs must not be archived in snapshot",
+            paths.any { it.contains("/shared_prefs/com.google.android.gms.appid.xml") }
+        )
+        listOf(CE_NO_BACKUP_FILE, DE_NO_BACKUP_FILE).forEach { file ->
+            assertEquals("Unexpected archive state for $file", expectNoBackup, file in paths)
+        }
+    }
+
+    private fun noBackupHashes(app: RestoidApplication): List<String> = DeviceDataE2eHelper.execPrivileged(
+        app,
+        "sha256sum ${shellQuote(CE_NO_BACKUP_FILE)} ${shellQuote(DE_NO_BACKUP_FILE)}; true"
+    ).out
+
+    /** cache/code_cache inode+GID and the lib symlink target, for whichever of them exist. */
+    private fun cacheDirsState(app: RestoidApplication): List<String> {
+        val cacheDirs = listOf(CE_DATA_DIR, DE_DATA_DIR).flatMap { listOf("$it/cache", "$it/code_cache") }
+        return DeviceDataE2eHelper.execPrivileged(
+            app,
+            "stat -c '%n %F %i %g' ${cacheDirs.joinToString(" ") { shellQuote(it) }}; " +
+                "readlink ${shellQuote("$CE_DATA_DIR/lib")}; true"
+        ).out
+    }
+
     private fun sendFixtureBroadcast(
         app: RestoidApplication,
         action: String,
@@ -696,6 +810,10 @@ class AppBackupRestoreE2eTest {
         private const val FIXTURE_PKG = "io.github.hddq.restoid.e2efixture"
         private const val FIXTURE_APP_NAME = "Restoid E2E Fixture"
         private const val ACCESSIBILITY_CLASS_SHORT = "E2eAccessibilityService"
+        private const val CE_DATA_DIR = "/data/user/0/$FIXTURE_PKG"
+        private const val DE_DATA_DIR = "/data/user_de/0/$FIXTURE_PKG"
+        private const val CE_NO_BACKUP_FILE = "$CE_DATA_DIR/no_backup/nb_payload.bin"
+        private const val DE_NO_BACKUP_FILE = "$DE_DATA_DIR/no_backup/nb_payload.bin"
 
         private const val ACTION_CORRUPT = "$FIXTURE_PKG.ACTION_CORRUPT"
         private const val ACTION_VERIFY = "$FIXTURE_PKG.ACTION_VERIFY"
@@ -727,6 +845,16 @@ class AppBackupRestoreE2eTest {
             specialAccess = true,
             accessibility = true,
             ssaid = true
+        )
+
+        private val DATA_ONLY_RESTORE_TYPES = RestoreTypeSelection(
+            apk = false,
+            data = true,
+            deviceProtectedData = false,
+            permissions = false,
+            specialAccess = false,
+            accessibility = false,
+            networkPolicy = false
         )
 
         private val SHIZUKU_APP_BACKUP_TYPES = BackupTypeSelection(
