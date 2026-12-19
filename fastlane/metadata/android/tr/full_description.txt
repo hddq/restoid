@@ -1,23 +1,23 @@
-Restoid is a free, open-source backup app for Android built on restic. Backups are encrypted, deduplicated, and stored in a standard restic repository that you can open on any computer with the restic CLI.
+Restoid, restic tabanlı Android için ücretsiz ve açık kaynaklı bir yedekleme uygulamasıdır. Yedeklemeler şifrelenir, tekilleştirilir ve restic CLI ile herhangi bir bilgisayarda açabileceğiniz standart bir restic deposunda saklanır.
 
-What you can back up
-• Apps (root): APK, app data, external data, OBB and media, plus permissions and SSAID.
-• Per-app exclusions: skip chosen files and folders inside an app, such as a messenger's media cache, while keeping its databases and settings.
-• Any folder on your device, such as photos, documents or downloads.
-• Contacts, call logs, SMS and MMS, and calendars.
-• Health Connect (Android 16+), Android settings and Wi-Fi networks (root or Shizuku).
+Neleri yedekleyebilirsiniz
+• Uygulamalar (root): APK, uygulama verileri, harici veriler, OBB ve medya ile izinler ve SSAID.
+• Uygulama bazlı hariç tutmalar: Veritabanlarını ve ayarlarını korurken, bir mesajlaşma uygulamasının medya önbelleği gibi seçilen dosya ve klasörleri atlayın.
+• Fotoğraflar, belgeler veya indirmeler gibi cihazınızdaki herhangi bir klasör.
+• Kişiler, arama günlükleri, SMS ve MMS ile takvimler.
+• Health Connect (Android 16+), Android ayarları ve Wi-Fi ağları (root veya Shizuku).
 
-Root is only needed for app data. Files, contacts, call logs, messages and calendars work without root or Shizuku.
+Root yalnızca uygulama verileri için gereklidir. Dosyalar, kişiler, arama günlükleri, mesajlar ve takvimler root veya Shizuku olmadan çalışır.
 
-Where backups go
-• Internal storage, SD card or USB drive
-• SFTP, REST server and S3-compatible storage (MinIO, Garage, Backblaze B2, Cloudflare R2, Wasabi)
-• Google Drive, OneDrive, Dropbox, WebDAV, Nextcloud and dozens more through built-in rclone
+Yedeklerin gittiği yer
+• Dahili depolama, SD kart veya USB sürücü
+• SFTP, REST sunucusu ve S3 uyumlu depolama (MinIO, Garage, Backblaze B2, Cloudflare R2, Wasabi)
+• Yerleşik rclone aracılığıyla Google Drive, OneDrive, Dropbox, WebDAV, Nextcloud ve onlarca dahası
 
-How it works
-• Only changed data is uploaded, and snapshots share storage.
-• Presets and schedules run backups automatically, optionally only while charging or on unmetered networks.
-• Restore everything, or just one app's data, one folder or your messages.
-• Retention policies and repository checks keep the repository healthy.
+Nasıl çalışır
+• Yalnızca değiştirilen veriler yüklenir ve anlık görüntüler depolama alanını paylaşır.
+• Ön ayarlar ve zamanlamalar yedeklemeleri otomatik olarak çalıştırır, isteğe bağlı olarak yalnızca şarj olurken veya tarifesiz ağlarda çalışır.
+• Her şeyi veya yalnızca tek bir uygulamanın verilerini, bir klasörü ya da mesajlarınızı geri yükleyin.
+• Saklama ilkeleri ve depo kontrolleri, deponun sağlıklı kalmasını sağlar.
 
-No ads, analytics or tracking. Licensed under GPLv3.
+Reklam, analiz veya izleme yok. GPLv3 lisansıyla lisanslanmıştır.

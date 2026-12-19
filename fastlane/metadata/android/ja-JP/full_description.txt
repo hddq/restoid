@@ -1,23 +1,23 @@
-Restoid is a free, open-source backup app for Android built on restic. Backups are encrypted, deduplicated, and stored in a standard restic repository that you can open on any computer with the restic CLI.
+Restoidは、resticをベースにしたAndroid向けの無料のオープンソースバックアップアプリです。バックアップは暗号化および重複排除され、標準的なresticリポジトリに保存されます。このリポジトリは、restic CLIがインストールされている任意のコンピューターで開くことができます。
 
-What you can back up
-• Apps (root): APK, app data, external data, OBB and media, plus permissions and SSAID.
-• Per-app exclusions: skip chosen files and folders inside an app, such as a messenger's media cache, while keeping its databases and settings.
-• Any folder on your device, such as photos, documents or downloads.
-• Contacts, call logs, SMS and MMS, and calendars.
-• Health Connect (Android 16+), Android settings and Wi-Fi networks (root or Shizuku).
+バックアップできるもの
+• アプリ（root）：APK、アプリデータ、外部データ、OBBおよびメディア、権限、SSAID。
+• アプリごとの除外設定：データベースや設定を保持したまま、メッセンジャーのメディアキャッシュなど、アプリ内の特定のファイルやフォルダーをスキップします。
+• 写真、ドキュメント、ダウンロードなど、デバイス上の任意のフォルダー。
+• 連絡先、通話履歴、SMSおよびMMS、カレンダー。
+• Health Connect（Android 16以上）、Androidの設定、Wi-Fiネットワーク（rootまたはShizukuが必要）。
 
-Root is only needed for app data. Files, contacts, call logs, messages and calendars work without root or Shizuku.
+rootはアプリデータにのみ必要です。ファイル、連絡先、通話履歴、メッセージ、カレンダーは、rootやShizukuなしで機能します。
 
-Where backups go
-• Internal storage, SD card or USB drive
-• SFTP, REST server and S3-compatible storage (MinIO, Garage, Backblaze B2, Cloudflare R2, Wasabi)
-• Google Drive, OneDrive, Dropbox, WebDAV, Nextcloud and dozens more through built-in rclone
+バックアップの保存先
+• 内部ストレージ、SDカード、USBドライブ
+• SFTP、RESTサーバー、S3互換ストレージ（MinIO、Garage、Backblaze B2、Cloudflare R2、Wasabi）
+• 内蔵のrcloneを通じたGoogle Drive、OneDrive、Dropbox、WebDAV、Nextcloudなど多数のサービス
 
-How it works
-• Only changed data is uploaded, and snapshots share storage.
-• Presets and schedules run backups automatically, optionally only while charging or on unmetered networks.
-• Restore everything, or just one app's data, one folder or your messages.
-• Retention policies and repository checks keep the repository healthy.
+仕組み
+• 変更されたデータのみがアップロードされ、スナップショット間でストレージが共有されます。
+• プリセットとスケジュールによりバックアップが自動実行されます。オプションで、充電中または定額制ネットワーク接続時のみ実行するように設定することも可能です。
+• すべてを復元することも、特定のアプリのデータ、1つのフォルダー、メッセージのみを復元することもできます。
+• 保持ポリシーとリポジトリのチェックにより、リポジトリの健全性が維持されます。
 
-No ads, analytics or tracking. Licensed under GPLv3.
+広告、アナリティクス、トラッキングはありません。 GPLv3の下でライセンスされています。

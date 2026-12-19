@@ -1,23 +1,23 @@
-Restoid is a free, open-source backup app for Android built on restic. Backups are encrypted, deduplicated, and stored in a standard restic repository that you can open on any computer with the restic CLI.
+Restoid 是一款基于 restic 构建的免费、开源 Android 备份应用。备份经过加密和去重，并存储在标准的 restic 仓库中，您可以使用任何带有 restic CLI 的计算机打开它。
 
-What you can back up
-• Apps (root): APK, app data, external data, OBB and media, plus permissions and SSAID.
-• Per-app exclusions: skip chosen files and folders inside an app, such as a messenger's media cache, while keeping its databases and settings.
-• Any folder on your device, such as photos, documents or downloads.
-• Contacts, call logs, SMS and MMS, and calendars.
-• Health Connect (Android 16+), Android settings and Wi-Fi networks (root or Shizuku).
+您可以备份的内容
+• 应用（root）：APK、应用数据、外部数据、OBB 和媒体，以及权限和 SSAID。
+• 应用级排除：跳过应用内选定的文件和文件夹（例如聊天软件的媒体缓存），同时保留其数据库和设置。
+• 设备上的任何文件夹，例如照片、文档或下载内容。
+• 联系人、通话记录、短信、彩信和日历。
+• Health Connect（Android 16+）、Android 设置和 Wi-Fi 网络（需要 root 或 Shizuku）。
 
-Root is only needed for app data. Files, contacts, call logs, messages and calendars work without root or Shizuku.
+仅应用数据需要 root 权限。文件、联系人、通话记录、短信和日历无需 root 或 Shizuku 即可工作。
 
-Where backups go
-• Internal storage, SD card or USB drive
-• SFTP, REST server and S3-compatible storage (MinIO, Garage, Backblaze B2, Cloudflare R2, Wasabi)
-• Google Drive, OneDrive, Dropbox, WebDAV, Nextcloud and dozens more through built-in rclone
+备份去向
+• 内部存储、SD 卡或 U 盘
+• SFTP、REST 服务器和兼容 S3 的存储（MinIO、Garage、Backblaze B2、Cloudflare R2、Wasabi）
+• 通过内置的 rclone 支持 Google Drive、OneDrive、Dropbox、WebDAV、Nextcloud 以及其他数十种服务
 
-How it works
-• Only changed data is uploaded, and snapshots share storage.
-• Presets and schedules run backups automatically, optionally only while charging or on unmetered networks.
-• Restore everything, or just one app's data, one folder or your messages.
-• Retention policies and repository checks keep the repository healthy.
+工作原理
+• 仅上传更改的数据，且快照共享存储空间。
+• 预设和计划任务可自动运行备份，可选择仅在充电时或无计费流量网络下运行。
+• 恢复所有内容，或仅恢复单个应用的数据、单个文件夹或您的消息。
+• 保留策略和仓库检查可确保仓库健康。
 
-No ads, analytics or tracking. Licensed under GPLv3.
+无广告、分析或跟踪。采用 GPLv3 许可证授权。

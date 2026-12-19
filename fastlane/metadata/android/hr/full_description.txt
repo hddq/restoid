@@ -1,23 +1,23 @@
-Restoid is a free, open-source backup app for Android built on restic. Backups are encrypted, deduplicated, and stored in a standard restic repository that you can open on any computer with the restic CLI.
+Restoid je besplatna aplikacija otvorenog koda za sigurnosnu kopiju za Android temeljena na alatu restic. Sigurnosne kopije su šifrirane, deduplicirane i pohranjene u standardnom spremištu alata restic koje možete otvoriti na bilo kojem računalu pomoću sučelja naredbenog retka alata restic.
 
-What you can back up
-• Apps (root): APK, app data, external data, OBB and media, plus permissions and SSAID.
-• Per-app exclusions: skip chosen files and folders inside an app, such as a messenger's media cache, while keeping its databases and settings.
-• Any folder on your device, such as photos, documents or downloads.
-• Contacts, call logs, SMS and MMS, and calendars.
-• Health Connect (Android 16+), Android settings and Wi-Fi networks (root or Shizuku).
+Što možete pohraniti u sigurnosnu kopiju
+• Aplikacije (root): APK, podatci aplikacije, vanjski podatci, OBB i mediji, plus dozvole i SSAID.
+• Izuzimanja po aplikaciji: preskočite odabrane datoteke i mape unutar aplikacije, kao što je predmemorija medija aplikacije za poruke, uz zadržavanje njezinih baza podataka i postavki.
+• Bilo koja mapa na vašem uređaju, kao što su fotografije, dokumenti ili preuzimanja.
+• Kontakti, dnevnici poziva, SMS i MMS te kalendari.
+• Health Connect (Android 16+), Android postavke i Wi-Fi mreže (root ili Shizuku).
 
-Root is only needed for app data. Files, contacts, call logs, messages and calendars work without root or Shizuku.
+Root je potreban samo za podatke aplikacija. Datoteke, kontakti, dnevnici poziva, poruke i kalendari rade bez root-a ili Shizukua.
 
-Where backups go
-• Internal storage, SD card or USB drive
-• SFTP, REST server and S3-compatible storage (MinIO, Garage, Backblaze B2, Cloudflare R2, Wasabi)
-• Google Drive, OneDrive, Dropbox, WebDAV, Nextcloud and dozens more through built-in rclone
+Kamo odlaze sigurnosne kopije
+• Interna memorija, SD kartica ili USB pogon
+• SFTP, REST poslužitelj i pohrana kompatibilna s S3 (MinIO, Garage, Backblaze B2, Cloudflare R2, Wasabi)
+• Google Drive, OneDrive, Dropbox, WebDAV, Nextcloud i deseci drugih putem ugrađenog alata rclone
 
-How it works
-• Only changed data is uploaded, and snapshots share storage.
-• Presets and schedules run backups automatically, optionally only while charging or on unmetered networks.
-• Restore everything, or just one app's data, one folder or your messages.
-• Retention policies and repository checks keep the repository healthy.
+Kako to radi
+• Prijenose se samo promijenjeni podatci, a snimke dijele pohranu.
+• Unaprijed postavljene postavke i rasporedi automatski pokreću sigurnosne kopije, prema izboru samo tijekom punjenja ili na mrežama bez ograničenja prometa.
+• Vratite sve ili samo podatke jedne aplikacije, jednu mapu ili svoje poruke.
+• Pravila zadržavanja i provjere spremišta održavaju spremište ispravnim.
 
-No ads, analytics or tracking. Licensed under GPLv3.
+Nema oglasa, analitike ni praćenja. Licencirano pod GPLv3.

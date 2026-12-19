@@ -1,23 +1,23 @@
-Restoid is a free, open-source backup app for Android built on restic. Backups are encrypted, deduplicated, and stored in a standard restic repository that you can open on any computer with the restic CLI.
+Restoid adalah aplikasi cadangan gratis dan bersumber terbuka untuk Android yang dibangun di atas restic. Cadangan dienkripsi, dideduplikasi, dan disimpan dalam repositori restic standar yang dapat Anda buka di komputer mana pun menggunakan CLI restic.
 
-What you can back up
-• Apps (root): APK, app data, external data, OBB and media, plus permissions and SSAID.
-• Per-app exclusions: skip chosen files and folders inside an app, such as a messenger's media cache, while keeping its databases and settings.
-• Any folder on your device, such as photos, documents or downloads.
-• Contacts, call logs, SMS and MMS, and calendars.
-• Health Connect (Android 16+), Android settings and Wi-Fi networks (root or Shizuku).
+Yang dapat Anda cadangkan
+• Aplikasi (root): APK, data aplikasi, data eksternal, OBB dan media, beserta izin dan SSAID.
+• Pengecualian per aplikasi: lewati file dan folder pilihan di dalam aplikasi, seperti cache media aplikasi perpesanan, sambil mempertahankan basis data dan pengaturan aplikasi.
+• Folder apa pun di perangkat Anda, seperti foto, dokumen, atau unduhan.
+• Kontak, riwayat panggilan, SMS dan MMS, serta kalender.
+• Health Connect (Android 16+), pengaturan Android, dan jaringan Wi-Fi (root atau Shizuku).
 
-Root is only needed for app data. Files, contacts, call logs, messages and calendars work without root or Shizuku.
+Root hanya diperlukan untuk data aplikasi. File, kontak, riwayat panggilan, pesan, dan kalender berfungsi tanpa root atau Shizuku.
 
-Where backups go
-• Internal storage, SD card or USB drive
-• SFTP, REST server and S3-compatible storage (MinIO, Garage, Backblaze B2, Cloudflare R2, Wasabi)
-• Google Drive, OneDrive, Dropbox, WebDAV, Nextcloud and dozens more through built-in rclone
+Tempat penyimpanan cadangan
+• Penyimpanan internal, kartu SD, atau drive USB
+• SFTP, server REST, dan penyimpanan yang kompatibel dengan S3 (MinIO, Garage, Backblaze B2, Cloudflare R2, Wasabi)
+• Google Drive, OneDrive, Dropbox, WebDAV, Nextcloud, dan banyak lagi melalui rclone bawaan
 
-How it works
-• Only changed data is uploaded, and snapshots share storage.
-• Presets and schedules run backups automatically, optionally only while charging or on unmetered networks.
-• Restore everything, or just one app's data, one folder or your messages.
-• Retention policies and repository checks keep the repository healthy.
+Cara kerjanya
+• Hanya data yang berubah yang diunggah, dan snapshot berbagi penyimpanan.
+• Preset dan jadwal menjalankan cadangan secara otomatis, secara opsional hanya saat mengisi daya atau menggunakan jaringan tanpa meteran.
+• Pulihkan semuanya, atau hanya data satu aplikasi, satu folder, atau pesan Anda.
+• Kebijakan retensi dan pemeriksaan repositori menjaga kesehatan repositori.
 
-No ads, analytics or tracking. Licensed under GPLv3.
+Tanpa iklan, analitik, atau pelacakan. Berlisensi di bawah GPLv3.

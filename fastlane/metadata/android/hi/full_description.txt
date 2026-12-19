@@ -1,23 +1,23 @@
-Restoid is a free, open-source backup app for Android built on restic. Backups are encrypted, deduplicated, and stored in a standard restic repository that you can open on any computer with the restic CLI.
+Restoid restic पर आधारित Android के लिए एक निःशुल्क, ओपन-सोर्स बैकअप ऐप है। बैकअप एनक्रिप्टेड, डिडुप्लीकेटेड और एक मानक restic रिपॉजिटरी में संग्रहीत होते हैं जिसे आप restic CLI वाले किसी भी कंप्यूटर पर खोल सकते हैं।
 
-What you can back up
-• Apps (root): APK, app data, external data, OBB and media, plus permissions and SSAID.
-• Per-app exclusions: skip chosen files and folders inside an app, such as a messenger's media cache, while keeping its databases and settings.
-• Any folder on your device, such as photos, documents or downloads.
-• Contacts, call logs, SMS and MMS, and calendars.
-• Health Connect (Android 16+), Android settings and Wi-Fi networks (root or Shizuku).
+आप क्या बैकअप ले सकते हैं
+• ऐप्स (root): APK, ऐप डेटा, बाहरी डेटा, OBB और मीडिया, साथ ही अनुमतियाँ और SSAID।
+• प्रति-ऐप बहिष्करण: किसी ऐप के भीतर चुने गए फ़ाइलें और फ़ोल्डर छोड़ें, जैसे मैसेंजर का मीडिया कैश, जबकि इसके डेटाबेस और सेटिंग्स को बनाए रखें।
+• आपके डिवाइस पर कोई भी फ़ोल्डर, जैसे फ़ोटो, दस्तावेज़ या डाउनलोड।
+• संपर्क, कॉल लॉग, SMS और MMS, और कैलेंडर।
+• Health Connect (Android 16+), Android सेटिंग्स और Wi-Fi नेटवर्क (root या Shizuku)।
 
-Root is only needed for app data. Files, contacts, call logs, messages and calendars work without root or Shizuku.
+ऐप डेटा के लिए केवल root की आवश्यकता होती है। फ़ाइलें, संपर्क, कॉल लॉग, संदेश और कैलेंडर root या Shizuku के बिना काम करते हैं।
 
-Where backups go
-• Internal storage, SD card or USB drive
-• SFTP, REST server and S3-compatible storage (MinIO, Garage, Backblaze B2, Cloudflare R2, Wasabi)
-• Google Drive, OneDrive, Dropbox, WebDAV, Nextcloud and dozens more through built-in rclone
+बैकअप कहाँ जाते हैं
+• आंतरिक स्टोरेज, SD कार्ड या USB ड्राइव
+• SFTP, REST सर्वर और S3-संगत स्टोरेज (MinIO, Garage, Backblaze B2, Cloudflare R2, Wasabi)
+• अंतर्निहित rclone के माध्यम से Google Drive, OneDrive, Dropbox, WebDAV, Nextcloud और दर्जनों अन्य
 
-How it works
-• Only changed data is uploaded, and snapshots share storage.
-• Presets and schedules run backups automatically, optionally only while charging or on unmetered networks.
-• Restore everything, or just one app's data, one folder or your messages.
-• Retention policies and repository checks keep the repository healthy.
+यह कैसे काम करता है
+• केवल बदला हुआ डेटा अपलोड किया जाता है, और स्नैपशॉट स्टोरेज साझा करते हैं।
+• प्रीसेट और शेड्यूल स्वचालित रूप से बैकअप चलाते हैं, वैकल्पिक रूप से केवल चार्ज करते समय या अनमीटर्ड नेटवर्क पर।
+• सब कुछ पुनर्स्थापित करें, या केवल एक ऐप का डेटा, एक फ़ोल्डर या आपके संदेश।
+• रिटेंशन नीतियां और रिपॉजिटरी जांच रिपॉजिटरी को स्वस्थ रखती हैं।
 
-No ads, analytics or tracking. Licensed under GPLv3.
+कोई विज्ञापन, एनालिटिक्स या ट्रैकिंग नहीं। GPLv3 के तहत लाइसेंस प्राप्त।

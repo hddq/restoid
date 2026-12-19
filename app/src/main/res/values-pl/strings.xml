@@ -40,6 +40,8 @@
     <string name="backup_type_data_desc">Wewnętrzne dane aplikacji (/data/user/&lt;id&gt;)</string>
     <string name="backup_type_device_protected_data">Dane chronione urządzenia</string>
     <string name="backup_type_device_protected_data_desc">Dane dostępne przed odblokowaniem urządzenia (/data/user_de/&lt;id&gt;)</string>
+    <string name="backup_type_no_backup_data">Dane bez kopii</string>
+    <string name="backup_type_no_backup_data_desc">Katalogi no_backup na urządzeniu (wymaga danych lub danych chronionych urządzenia)</string>
     <string name="backup_type_external_data">Dane zewnętrzne</string>
     <string name="backup_type_external_data_desc">Dane aplikacji w pamięci zewnętrznej (/storage/emulated/&lt;id&gt;/Android/data)</string>
     <string name="backup_type_obb_data">Dane OBB</string>
@@ -53,6 +55,8 @@
     <string name="backup_type_special_access_desc">Dostęp do wszystkich plików, nakładki, administrator urządzenia, dostęp do powiadomień, nieograniczona bateria itp.</string>
     <string name="backup_type_accessibility">Dostępność</string>
     <string name="backup_type_accessibility_desc">Włączone usługi ułatwień dostępu</string>
+    <string name="backup_type_network_policy">Polisa sieciowa</string>
+    <string name="backup_type_network_policy_desc">Ograniczenia dostępu do sieci i danych w tle dla poszczególnych aplikacji</string>
     <string name="backup_type_ssaid">SSAID</string>
     <string name="backup_type_ssaid_desc">Android ID dla aplikacji</string>
     <string name="restore_type_ssaid_desc">Android ID dla aplikacji (wymagany restart)</string>
@@ -214,6 +218,8 @@
     </plurals>
     <string name="device_data_wifi_networks_count_size">%1$s – Rozmiar: %2$s</string>
     <string name="error_privileged_access_required">Wymagany dostęp root lub Shizuku.</string>
+    <string name="error_app_types_access_missing">Brak dostępu dla: %1$s</string>
+    <string name="reason_default_sms_app_required">Wymagana domyślna aplikacja SMS</string>
     <string name="summary_privileged_access_required">Wymagany dostęp root lub Shizuku</string>
     <string name="dialog_missing_permissions_title">Brakujące uprawnienia</string>
     <string name="dialog_missing_permissions_skip_message">Niektóre wybrane elementy nie mogą zostać wykonane, ponieważ brakuje wymaganych uprawnień lub dostępu:</string>
@@ -650,6 +656,13 @@
     <string name="no_repositories_configured">Brak skonfigurowanych repozytoriów. Dodaj jakieś na start.</string>
     <string name="system_title">System</string>
     <string name="root_access_denied">Brak dostępu do roota</string>
+    <string name="obb_install_access_required">Wymagany dostęp \"Instalowanie nieznanych aplikacji\"</string>
+    <string name="obb_install_access_restart_required">Uruchom ponownie Restoid, aby zastosować dostęp \"Instalowanie nieznanych aplikacji\"</string>
+    <string name="obb_restart_dialog_title">Uruchom ponownie Restoid</string>
+    <string name="obb_restart_dialog_message">Restoid może uzyskać dostęp do plików OBB dopiero po ponownym uruchomieniu. Niezapisane zmiany zostaną utracone.</string>
+    <string name="obb_restart_dialog_busy">Restoid może uzyskać dostęp do plików OBB dopiero po ponownym uruchomieniu. Poczekaj na zakończenie bieżącej operacji.</string>
+    <string name="obb_restart_dialog_restart">Uruchom ponownie</string>
+    <string name="obb_restart_dialog_later">Później</string>
     <string name="permissions_and_access_title">Uprawnienia i&amp; dostęp</string>
     <string name="permissions_summary_root_all_ready">Root aktywny • Przyznano główne uprawnienia</string>
     <string name="permissions_summary_shizuku_all_ready">Shizuku aktywny • Przyznano uprawnienia główne</string>
@@ -779,6 +792,7 @@
     <string name="backup_item_permissions">Uprawnienia</string>
     <string name="backup_item_special_access">Specjalny dostęp</string>
     <string name="backup_item_accessibility">Dostępność</string>
+    <string name="backup_item_network_policy">Polisa sieciowa</string>
     <string name="backup_item_ssaid">SSAID</string>
     <string name="backup_item_unknown">Nieznane elementy</string>
     <string name="backup_item_obb">OBB</string>
@@ -849,6 +863,8 @@
     <string name="restore_failure_special_access_partial">%1$s: Nie udało się przywrócić niektórych elementów specjalnego dostępu: %2$s</string>
     <string name="restore_failure_accessibility_app_not_installed">%1$s: Nie udało się przywrócić usług ułatwień dostępu, ponieważ aplikacja nie jest zainstalowana.</string>
     <string name="restore_failure_accessibility_partial">%1$s: Nie udało się przywrócić niektórych usług ułatwień dostępu: %2$s</string>
+    <string name="restore_failure_network_policy_app_not_installed">%1$s: Nie udało się przywrócić polityki sieciowej, ponieważ aplikacja nie jest zainstalowana.</string>
+    <string name="restore_failure_network_policy_partial">%1$s: Nie udało się przywrócić polityki sieciowej: %2$s</string>
     <string name="restore_failure_ssaid_app_not_installed">%1$s: Nie udało się przywrócić SSAID, ponieważ aplikacja nie jest zainstalowana.</string>
     <string name="restore_failure_ssaid_missing">%1$s: Nie znaleziono SSAID w migawce.</string>
     <string name="restore_failure_ssaid_app">%1$s: Nie udało się przywrócić SSAID (%2$s).</string>
@@ -1295,4 +1311,7 @@
     <string name="home_swipe_hint">Przesuń %1$s na snapshot, aby przywrócić, lub %2$s, aby usunąć z pamięci.</string>
     <string name="presets_swipe_hint">Przesuń %1$s na preset, aby uruchomić go teraz, lub %2$s, aby usunąć.</string>
     <string name="schedules_swipe_hint">Przesuń %1$s na harmonogram, aby uruchomić go teraz, lub %2$s, aby usunąć.</string>
+    <string name="app_has_keystore_keys">Używa kluczy Android Keystore. Zaszyfrowane nimi dane mogą nie działać po przywróceniu.</string>
+    <string name="warning_keystore_header">Aplikacje oznaczone ikoną ostrzeżenia przechowują dane zaszyfrowane za pomocą kluczy Android Keystore</string>
+    <string name="warning_keystore_body">Te dane mogą się nie przywrócić na nowym urządzeniu lub w innym profilu użytkownika. Jeśli aplikacja ma wbudowany eksport danych, użyj go i wykonaj kopię zapasową wyeksportowanego pliku za pomocą funkcji Niestandardowe pliki i foldery. Aby sprawdzić, co nie działa, przywróć aplikację w drugim profilu użytkownika na tym urządzeniu, który ma inne klucze.</string>
 </resources>

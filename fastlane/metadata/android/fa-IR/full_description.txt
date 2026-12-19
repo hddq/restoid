@@ -1,23 +1,23 @@
-Restoid is a free, open-source backup app for Android built on restic. Backups are encrypted, deduplicated, and stored in a standard restic repository that you can open on any computer with the restic CLI.
+Restoid یک برنامه پشتیبان‌گیری رایگان و متن‌باز برای اندروید است که بر پایه restic ساخته شده است. پشتیبان‌ها رمزگذاری‌شده، دارای حذف تکرار و در یک مخزن استاندارد restic ذخیره می‌شوند که می‌توانید آن را روی هر کامپیوتری با ابزار خط فرمان restic باز کنید.
 
-What you can back up
-• Apps (root): APK, app data, external data, OBB and media, plus permissions and SSAID.
-• Per-app exclusions: skip chosen files and folders inside an app, such as a messenger's media cache, while keeping its databases and settings.
-• Any folder on your device, such as photos, documents or downloads.
-• Contacts, call logs, SMS and MMS, and calendars.
-• Health Connect (Android 16+), Android settings and Wi-Fi networks (root or Shizuku).
+چه چیزهایی را می‌توانید پشتیبان‌گیری کنید
+• برنامه‌ها (دسترسی root): APK، داده‌های برنامه، داده‌های خارجی، OBB و رسانه، به همراه مجوزها و SSAID.
+• استثناهای هر برنامه: فایل‌ها و پوشه‌های انتخاب‌شده درون یک برنامه (مانند حافظه پنهان رسانه‌ای یک پیام‌رسان) را نادیده بگیرید، در حالی که پایگاه‌های داده و تنظیمات آن حفظ می‌شوند.
+• هر پوشه‌ای روی دستگاه شما، مانند عکس‌ها، اسناد یا فایل‌های دانلودشده.
+• مخاطبین، سیاهه تماس‌ها، پیامک‌ها و MMS، و تقویم‌ها.
+• Health Connect (اندروید ۱۶+)، تنظیمات اندروید و شبکه‌های Wi-Fi (دسترسی root یا Shizuku).
 
-Root is only needed for app data. Files, contacts, call logs, messages and calendars work without root or Shizuku.
+دسترسی root فقط برای داده‌های برنامه مورد نیاز است. فایل‌ها، مخاطبین، سیاهه تماس‌ها، پیام‌ها و تقویم‌ها بدون دسترسی root یا Shizuku کار می‌کنند.
 
-Where backups go
-• Internal storage, SD card or USB drive
-• SFTP, REST server and S3-compatible storage (MinIO, Garage, Backblaze B2, Cloudflare R2, Wasabi)
-• Google Drive, OneDrive, Dropbox, WebDAV, Nextcloud and dozens more through built-in rclone
+پشتیبان‌ها کجا ذخیره می‌شوند
+• حافظه داخلی، کارت SD یا درایو USB
+• SFTP، سرور REST و فضای ذخیره‌سازی سازگار با S3 (MinIO، Garage، Backblaze B2، Cloudflare R2، Wasabi)
+• گوگل درایو، وان‌درایو، دراپ‌باکس، WebDAV، نکست‌کلود و ده‌ها مورد دیگر از طریق rclone داخلی
 
-How it works
-• Only changed data is uploaded, and snapshots share storage.
-• Presets and schedules run backups automatically, optionally only while charging or on unmetered networks.
-• Restore everything, or just one app's data, one folder or your messages.
-• Retention policies and repository checks keep the repository healthy.
+نحوه کارکرد
+• فقط داده‌های تغییریافته آپلود می‌شوند و اسنپ‌شات‌ها فضای ذخیره‌سازی را به اشتراک می‌گذارند.
+• پیش‌فرض‌ها و زمان‌بندی‌ها پشتیبان‌گیری‌ها را به‌صورت خودکار اجرا می‌کنند؛ همچنین به‌صورت اختیاری فقط هنگام شارژ یا اتصال به شبکه‌های بدون محدودیت حجمی.
+• بازیابی همه چیز، یا فقط داده‌های یک برنامه، یک پوشه یا پیام‌های شما.
+• سیاست‌های نگهداری و بررسی‌های مخزن، سلامت مخزن را حفظ می‌کنند.
 
-No ads, analytics or tracking. Licensed under GPLv3.
+بدون تبلیغات، ابزار تحلیل یا ردیابی. دارای مجوز تحت GPLv3.

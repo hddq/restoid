@@ -33,13 +33,16 @@
     <string name="operation_schedule_name">Расписание %1$s</string>
     <string name="operation_restore">Восстановление</string>
     <string name="operation_maintenance">Обслуживание</string>
-    <string name="run_tasks_phase_summary">%1$s:\n%2$s</string>
+    <string name="run_tasks_phase_summary">%1$s:
+%2$s</string>
     <string name="backup_type_apk">APK</string>
     <string name="backup_type_apk_desc">Файл пакета приложения</string>
     <string name="backup_type_data">Данные</string>
     <string name="backup_type_data_desc">Внутренние данные приложения (/data/user/&lt;id&gt;)</string>
     <string name="backup_type_device_protected_data">Защищённые данные</string>
     <string name="backup_type_device_protected_data_desc">Данные до разблокировки устройства (/data/user_de/&lt;id&gt;)</string>
+    <string name="backup_type_no_backup_data">Данные no_backup</string>
+    <string name="backup_type_no_backup_data_desc">Локальные папки no_backup на устройстве (нужны «Данные» или «Защищённые данные»)</string>
     <string name="backup_type_external_data">Внешние данные</string>
     <string name="backup_type_external_data_desc">Данные приложений на внешней памяти (/storage/emulated/&lt;id&gt;/Android/data)</string>
     <string name="backup_type_obb_data">Данные OBB</string>
@@ -53,6 +56,8 @@
     <string name="backup_type_special_access_desc">Доступ ко всем файлам, поверх окон, администратор устройства, уведомления, работа в фоне без ограничений и др.</string>
     <string name="backup_type_accessibility">Спецвозможности</string>
     <string name="backup_type_accessibility_desc">Включённые службы спецвозможностей</string>
+    <string name="backup_type_network_policy">Сетевые ограничения</string>
+    <string name="backup_type_network_policy_desc">Доступ к сети и ограничения фоновых данных для приложений</string>
     <string name="backup_type_ssaid">SSAID</string>
     <string name="backup_type_ssaid_desc">Android ID приложения</string>
     <string name="restore_type_ssaid_desc">Android ID приложения (потребуется перезагрузка)</string>
@@ -169,15 +174,8 @@
         <item quantity="many">%1$d сообщений</item>
         <item quantity="other">%1$d сообщений</item>
     </plurals>
-    <plurals name="device_data_mms_count">
-        <item quantity="one">%1$d MMS</item>
-        <item quantity="few">%1$d MMS</item>
-        <item quantity="many">%1$d MMS</item>
-        <item quantity="other">%1$d MMS</item>
-    </plurals>
     <string name="device_data_messages_sms_mms_count">%1$s, %2$s</string>
     <string name="device_data_sms_count_size">%1$s · Размер: %2$s</string>
-    <string name="device_data_health_connect">Health Connect</string>
     <string name="device_data_health_connect_root_required">Требуется root-доступ</string>
     <string name="device_data_health_connect_android_14_required">Требуется Android 14 или выше</string>
     <string name="device_data_health_connect_android_16_required">Требуется Android 16 или выше</string>
@@ -214,6 +212,8 @@
     </plurals>
     <string name="device_data_wifi_networks_count_size">%1$s · Размер: %2$s</string>
     <string name="error_privileged_access_required">Требуется доступ через Root или Shizuku.</string>
+    <string name="error_app_types_access_missing">Нет доступа: %1$s</string>
+    <string name="reason_default_sms_app_required">Нужно назначить приложением для SMS по умолчанию</string>
     <string name="summary_privileged_access_required">Требуется Root или Shizuku</string>
     <string name="dialog_missing_permissions_title">Не хватает разрешений</string>
     <string name="dialog_missing_permissions_skip_message">Некоторые выбранные пункты нельзя обработать без нужных разрешений или доступа:</string>
@@ -650,6 +650,13 @@
     <string name="no_repositories_configured">Репозитории не настроены. Добавьте хотя бы один.</string>
     <string name="system_title">Система</string>
     <string name="root_access_denied">Нет root-доступа</string>
+    <string name="obb_install_access_required">Требуется разрешение на установку из неизвестных источников</string>
+    <string name="obb_install_access_restart_required">Перезапустите Restoid, чтобы применить разрешение на установку</string>
+    <string name="obb_restart_dialog_title">Перезапустить Restoid</string>
+    <string name="obb_restart_dialog_message">Доступ к файлам OBB появится только после перезапуска Restoid. Несохранённые изменения будут потеряны.</string>
+    <string name="obb_restart_dialog_busy">Доступ к файлам OBB появится только после перезапуска Restoid. Сначала дождитесь завершения текущей операции.</string>
+    <string name="obb_restart_dialog_restart">Перезапустить</string>
+    <string name="obb_restart_dialog_later">Позже</string>
     <string name="permissions_and_access_title">Разрешения и доступ</string>
     <string name="permissions_summary_root_all_ready">Root активен · Основные разрешения выданы</string>
     <string name="permissions_summary_shizuku_all_ready">Shizuku активен · Основные разрешения выданы</string>
@@ -779,6 +786,7 @@
     <string name="backup_item_permissions">Разрешения</string>
     <string name="backup_item_special_access">Специальный доступ</string>
     <string name="backup_item_accessibility">Спецвозможности</string>
+    <string name="backup_item_network_policy">Сетевые ограничения</string>
     <string name="backup_item_ssaid">SSAID</string>
     <string name="backup_item_unknown">Неизвестные элементы</string>
     <string name="backup_item_obb">OBB</string>
@@ -849,6 +857,8 @@
     <string name="restore_failure_special_access_partial">%1$s: часть параметров специального доступа не восстановлена (%2$s)</string>
     <string name="restore_failure_accessibility_app_not_installed">%1$s: не удалось восстановить службы спецвозможностей — приложение не установлено.</string>
     <string name="restore_failure_accessibility_partial">%1$s: часть служб спецвозможностей не восстановлена: %2$s</string>
+    <string name="restore_failure_network_policy_app_not_installed">%1$s: не удалось восстановить сетевые ограничения — приложение не установлено.</string>
+    <string name="restore_failure_network_policy_partial">%1$s: не удалось восстановить сетевые ограничения (%2$s)</string>
     <string name="restore_failure_ssaid_app_not_installed">%1$s: не удалось восстановить SSAID — приложение не установлено.</string>
     <string name="restore_failure_ssaid_missing">%1$s: SSAID не найден в снимке.</string>
     <string name="restore_failure_ssaid_app">%1$s: не удалось восстановить SSAID (%2$s).</string>
