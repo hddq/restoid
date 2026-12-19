@@ -1,0 +1,6 @@
+* Back up and restore apps without root via Shizuku (APK, OBB, permissions)
+* Per-app network policy and opt-in no_backup data backup
+* Warn about apps with Android Keystore-encrypted data
+* Keep Keystore keys on restore, so encrypted app data stays readable
+* Fix restoring old apps on Android 14+ and empty Health Connect exports
+* Complete Russian translation
