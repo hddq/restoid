@@ -57,6 +57,7 @@ import io.github.hddq.restoid.ui.components.ExpressiveTagChip
 import io.github.hddq.restoid.ui.components.TasksGuideBottomSheet
 import io.github.hddq.restoid.ui.shared.ExclusionConflictWarningCard
 import io.github.hddq.restoid.ui.shared.MissingPermissionsDialog
+import io.github.hddq.restoid.ui.shared.SoftkeystoreIdentityTaskRow
 import io.github.hddq.restoid.ui.shared.TaskRow
 import io.github.hddq.restoid.ui.shared.buildBackupSubtitle
 import io.github.hddq.restoid.ui.shared.buildCheckSubtitle
@@ -153,6 +154,7 @@ fun RunTasksScreen(
         onSelectPreset = viewModel::selectPreset,
         onSetBackupEnabled = viewModel::setBackupEnabled,
         onNavigateToBackupConfig = onNavigateToBackupConfig,
+        onSetSoftkeystoreIdentityBackupEnabled = viewModel::setSoftkeystoreIdentityBackupEnabled,
         onSetCustomDirectoriesBackupEnabled = viewModel::setCustomDirectoriesBackupEnabled,
         onNavigateToCustomDirectoriesConfig = onNavigateToCustomDirectoriesConfig,
         onSetDeviceDataBackupEnabled = { enabled ->
@@ -298,6 +300,7 @@ internal fun RunTasksContent(
     onSelectPreset: (String) -> Unit = {},
     onSetBackupEnabled: (Boolean) -> Unit = {},
     onNavigateToBackupConfig: () -> Unit = {},
+    onSetSoftkeystoreIdentityBackupEnabled: (Boolean) -> Unit = {},
     onSetCustomDirectoriesBackupEnabled: (Boolean) -> Unit = {},
     onNavigateToCustomDirectoriesConfig: () -> Unit = {},
     onSetDeviceDataBackupEnabled: (Boolean) -> Unit = {},
@@ -351,6 +354,7 @@ internal fun RunTasksContent(
                 ExpressiveSectionHeader(title = context.getString(R.string.operation_backup))
                 val hasBackupTaskEnabled = editor.backupEnabled ||
                     editor.customDirectoriesBackupEnabled ||
+                    editor.softkeystoreIdentityBackupEnabled ||
                     editor.deviceDataBackupEnabled
                 ExpressiveCardGroup {
                     TaskRow(
@@ -367,7 +371,12 @@ internal fun RunTasksContent(
                         checked = editor.backupEnabled,
                         onCheckedChange = onSetBackupEnabled,
                         onNavigate = onNavigateToBackupConfig,
-                        shapes = ListItemDefaults.segmentedShapes(index = 0, count = 4)
+                        shapes = ListItemDefaults.segmentedShapes(index = 0, count = 5)
+                    )
+                    SoftkeystoreIdentityTaskRow(
+                        checked = editor.softkeystoreIdentityBackupEnabled,
+                        onCheckedChange = onSetSoftkeystoreIdentityBackupEnabled,
+                        shapes = ListItemDefaults.segmentedShapes(index = 1, count = 5)
                     )
                     TaskRow(
                         title = context.getString(R.string.run_tasks_custom_directories),
@@ -376,7 +385,7 @@ internal fun RunTasksContent(
                         checked = editor.customDirectoriesBackupEnabled,
                         onCheckedChange = onSetCustomDirectoriesBackupEnabled,
                         onNavigate = onNavigateToCustomDirectoriesConfig,
-                        shapes = ListItemDefaults.segmentedShapes(index = 1, count = 4)
+                        shapes = ListItemDefaults.segmentedShapes(index = 2, count = 5)
                     )
                     TaskRow(
                         title = stringResource(R.string.run_tasks_device_data),
@@ -401,14 +410,14 @@ internal fun RunTasksContent(
                         checked = editor.deviceDataBackupEnabled,
                         onCheckedChange = onSetDeviceDataBackupEnabled,
                         onNavigate = onNavigateToDeviceDataConfig,
-                        shapes = ListItemDefaults.segmentedShapes(index = 2, count = 4)
+                        shapes = ListItemDefaults.segmentedShapes(index = 3, count = 5)
                     )
                     BackupTagsRow(
                         selectedTags = editor.backupTags,
                         availableTags = editor.availableTags,
                         enabled = hasBackupTaskEnabled,
                         onClick = onOpenTagPicker,
-                        shapes = ListItemDefaults.segmentedShapes(index = 3, count = 4)
+                        shapes = ListItemDefaults.segmentedShapes(index = 4, count = 5)
                     )
                 }
             }

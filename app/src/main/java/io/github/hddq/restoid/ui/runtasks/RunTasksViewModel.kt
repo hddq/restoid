@@ -547,6 +547,7 @@ class RunTasksViewModel(
 
     fun setBackupEnabled(enabled: Boolean) = editorController.setBackupEnabled(enabled)
     fun setCustomDirectoriesBackupEnabled(enabled: Boolean) = editorController.setCustomDirectoriesBackupEnabled(enabled)
+    fun setSoftkeystoreIdentityBackupEnabled(enabled: Boolean) = editorController.setSoftkeystoreIdentityBackupEnabled(enabled)
     fun setDeviceDataBackupEnabled(enabled: Boolean) = editorController.setDeviceDataBackupEnabled(enabled)
     fun toggleAllContactAccounts() = editorController.toggleAllContactAccounts()
     fun toggleContactAccount(selectionKey: String) = editorController.toggleContactAccount(selectionKey)

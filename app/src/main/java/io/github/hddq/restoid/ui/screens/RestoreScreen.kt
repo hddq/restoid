@@ -57,6 +57,7 @@ import androidx.compose.material.icons.outlined.Contacts
 import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.DataUsage
 import androidx.compose.material.icons.outlined.Fingerprint
+import androidx.compose.material.icons.outlined.VpnKey
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.FolderSpecial
 import androidx.compose.material.icons.outlined.History
@@ -114,6 +115,7 @@ import androidx.compose.ui.unit.dp
 import coil.compose.rememberAsyncImagePainter
 import io.github.hddq.restoid.R
 import io.github.hddq.restoid.RestoidApplication
+import io.github.hddq.restoid.data.Softkeystore
 import io.github.hddq.restoid.model.BackupDetail
 import io.github.hddq.restoid.model.CalendarBackupMetadata
 import io.github.hddq.restoid.model.CalendarInfo
@@ -138,6 +140,7 @@ import io.github.hddq.restoid.ui.restore.RestoreViewModel
 import io.github.hddq.restoid.ui.restore.filterRestoreBackupDetails
 import io.github.hddq.restoid.ui.shared.AppNameText
 import io.github.hddq.restoid.ui.shared.KeystoreWarningCard
+import io.github.hddq.restoid.ui.shared.SoftkeystoreIdentityTaskRow
 import io.github.hddq.restoid.ui.shared.CalendarOptionsBottomSheet
 import io.github.hddq.restoid.ui.shared.ContactsOptionsBottomSheet
 import io.github.hddq.restoid.ui.shared.MessagesOptionsBottomSheet
@@ -276,6 +279,7 @@ fun RestoreScreen(
         hasCalendarPermissions = hasCalendarPermissions,
         onRestoreAppsEnabledChange = viewModel::setRestoreAppsEnabled,
         onRestoreCustomDirectoriesEnabledChange = viewModel::setRestoreCustomDirectoriesEnabled,
+        onRestoreSoftkeystoreIdentityEnabledChange = viewModel::setRestoreSoftkeystoreIdentityEnabled,
         onRestoreDeviceDataEnabledChange = { enabled ->
             viewModel.setRestoreDeviceDataEnabled(enabled)
             if (enabled) {
@@ -327,6 +331,7 @@ internal fun RestoreContent(
     hasCalendarPermissions: Boolean,
     onRestoreAppsEnabledChange: (Boolean) -> Unit,
     onRestoreCustomDirectoriesEnabledChange: (Boolean) -> Unit,
+    onRestoreSoftkeystoreIdentityEnabledChange: (Boolean) -> Unit,
     onRestoreDeviceDataEnabledChange: (Boolean) -> Unit,
     onNavigateToAppsConfig: () -> Unit,
     onNavigateToCustomDirectoriesConfig: () -> Unit,
@@ -411,7 +416,13 @@ internal fun RestoreContent(
                         },
                         onNavigate = if (appsAvailable) onNavigateToAppsConfig else null,
                         enabled = appsAvailable || (hasAppsInSnapshot && uiState.restoreAppsEnabled),
-                        shapes = ListItemDefaults.segmentedShapes(index = 0, count = 3)
+                        shapes = ListItemDefaults.segmentedShapes(index = 0, count = 4)
+                    )
+                    SoftkeystoreIdentityTaskRow(
+                        checked = uiState.restoreSoftkeystoreIdentityEnabled,
+                        onCheckedChange = onRestoreSoftkeystoreIdentityEnabledChange,
+                        shapes = ListItemDefaults.segmentedShapes(index = 1, count = 4),
+                        inSnapshot = uiState.hasSoftkeystoreIdentityInSnapshot
                     )
                     TaskRow(
                         title = stringResource(R.string.run_tasks_custom_directories),
@@ -433,7 +444,7 @@ internal fun RestoreContent(
                         },
                         onNavigate = if (hasCustomDirectoriesInSnapshot) onNavigateToCustomDirectoriesConfig else null,
                         enabled = hasCustomDirectoriesInSnapshot,
-                        shapes = ListItemDefaults.segmentedShapes(index = 1, count = 3)
+                        shapes = ListItemDefaults.segmentedShapes(index = 2, count = 4)
                     )
                     TaskRow(
                         title = stringResource(R.string.run_tasks_device_data),
@@ -447,7 +458,7 @@ internal fun RestoreContent(
                         },
                         onNavigate = if (hasDeviceDataInSnapshot) onNavigateToDeviceDataConfig else null,
                         enabled = hasDeviceDataInSnapshot,
-                        shapes = ListItemDefaults.segmentedShapes(index = 2, count = 3)
+                        shapes = ListItemDefaults.segmentedShapes(index = 3, count = 4)
                     )
                 }
             }
@@ -572,7 +583,7 @@ fun RestoreAppsConfigScreen(
                             visible = uiState.backupDetails.any { detail ->
                                 val types = uiState.appRestoreTypes[detail.appInfo.packageName] ?: uiState.restoreTypes
                                 detail.appInfo.isSelected && (uiState.allowDowngrade || !detail.isDowngrade) &&
-                                    detail.appInfo.hasKeystoreKeys && (types.data || types.deviceProtectedData)
+                                    detail.appInfo.keystoreWarning(types.data || types.deviceProtectedData, types.softwareKeys)
                             }
                         )
                     }
@@ -1652,8 +1663,9 @@ private fun RestoreAppListItem(
         content = {
             AppNameText(
                 name = app.name,
-                showKeystoreWarning = app.hasKeystoreKeys && (restoreTypes.data || restoreTypes.deviceProtectedData),
-                enabled = isEnabled
+                showKeystoreWarning = app.keystoreWarning(restoreTypes.data || restoreTypes.deviceProtectedData, restoreTypes.softwareKeys),
+                enabled = isEnabled,
+                showSoftwareKeys = app.softwareKeysBackedUp(restoreTypes.data || restoreTypes.deviceProtectedData, restoreTypes.softwareKeys)
             )
         }
     )
@@ -1670,7 +1682,11 @@ private fun RestoreTypesBottomSheet(
     hasShizuku: Boolean = false
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
-    val access = remember(hasRoot, hasShizuku) { AccessSnapshot.current(context, root = hasRoot, shizuku = hasShizuku) }
+    val softkeystoreAvailable by Softkeystore.available.collectAsStateWithLifecycle()
+    LaunchedEffect(hasRoot) {
+        withContext(Dispatchers.IO) { Softkeystore.refresh() }
+    }
+    val access = remember(hasRoot, hasShizuku, softkeystoreAvailable) { AccessSnapshot.current(context, root = hasRoot, shizuku = hasShizuku) }
     val available = { item: AccessItem -> item.isAvailable(AccessOp.Restore, access) }
     ModalBottomSheet(onDismissRequest = onDismissRequest) {
         Column(
@@ -1692,7 +1708,7 @@ private fun RestoreTypesBottomSheet(
                     enabled = available(AccessItem.Apk),
                     icon = Icons.Outlined.Android,
                     checked = restoreTypes.apk,
-                    shapes = ListItemDefaults.segmentedShapes(index = 0, count = 12)
+                    shapes = ListItemDefaults.segmentedShapes(index = 0, count = 13)
                 ) {
                     onRestoreTypesChange(restoreTypes.copy(apk = it))
                 }
@@ -1702,7 +1718,7 @@ private fun RestoreTypesBottomSheet(
                     enabled = available(AccessItem.Data),
                     icon = Icons.Outlined.Storage,
                     checked = restoreTypes.data,
-                    shapes = ListItemDefaults.segmentedShapes(index = 1, count = 12)
+                    shapes = ListItemDefaults.segmentedShapes(index = 1, count = 13)
                 ) {
                     onRestoreTypesChange(restoreTypes.copy(data = it))
                 }
@@ -1712,7 +1728,7 @@ private fun RestoreTypesBottomSheet(
                     enabled = available(AccessItem.DeviceProtectedData),
                     icon = Icons.Outlined.Shield,
                     checked = restoreTypes.deviceProtectedData,
-                    shapes = ListItemDefaults.segmentedShapes(index = 2, count = 12)
+                    shapes = ListItemDefaults.segmentedShapes(index = 2, count = 13)
                 ) {
                     onRestoreTypesChange(restoreTypes.copy(deviceProtectedData = it))
                 }
@@ -1723,7 +1739,7 @@ private fun RestoreTypesBottomSheet(
                     enabled = canToggleNoBackup,
                     icon = Icons.Outlined.FolderSpecial,
                     checked = restoreTypes.noBackupData && (restoreTypes.data || restoreTypes.deviceProtectedData),
-                    shapes = ListItemDefaults.segmentedShapes(index = 3, count = 12)
+                    shapes = ListItemDefaults.segmentedShapes(index = 3, count = 13)
                 ) {
                     onRestoreTypesChange(restoreTypes.copy(noBackupData = it))
                 }
@@ -1733,14 +1749,14 @@ private fun RestoreTypesBottomSheet(
                     enabled = available(AccessItem.ExternalData),
                     icon = Icons.Outlined.SdCard,
                     checked = restoreTypes.externalData,
-                    shapes = ListItemDefaults.segmentedShapes(index = 4, count = 12)
+                    shapes = ListItemDefaults.segmentedShapes(index = 4, count = 13)
                 ) {
                     onRestoreTypesChange(restoreTypes.copy(externalData = it))
                 }
                 io.github.hddq.restoid.ui.shared.ObbTypeToggle(
                     checked = restoreTypes.obb,
                     available = available(AccessItem.Obb),
-                    shapes = ListItemDefaults.segmentedShapes(index = 5, count = 12)
+                    shapes = ListItemDefaults.segmentedShapes(index = 5, count = 13)
                 ) {
                     onRestoreTypesChange(restoreTypes.copy(obb = it))
                 }
@@ -1750,7 +1766,7 @@ private fun RestoreTypesBottomSheet(
                     enabled = available(AccessItem.Media),
                     icon = Icons.Outlined.PermMedia,
                     checked = restoreTypes.media,
-                    shapes = ListItemDefaults.segmentedShapes(index = 6, count = 12)
+                    shapes = ListItemDefaults.segmentedShapes(index = 6, count = 13)
                 ) {
                     onRestoreTypesChange(restoreTypes.copy(media = it))
                 }
@@ -1760,7 +1776,7 @@ private fun RestoreTypesBottomSheet(
                     enabled = available(AccessItem.Permissions),
                     icon = Icons.Outlined.Key,
                     checked = restoreTypes.permissions,
-                    shapes = ListItemDefaults.segmentedShapes(index = 7, count = 12)
+                    shapes = ListItemDefaults.segmentedShapes(index = 7, count = 13)
                 ) {
                     onRestoreTypesChange(restoreTypes.copy(permissions = it))
                 }
@@ -1770,7 +1786,7 @@ private fun RestoreTypesBottomSheet(
                     enabled = available(AccessItem.SpecialAccess),
                     icon = Icons.Outlined.AdminPanelSettings,
                     checked = restoreTypes.specialAccess,
-                    shapes = ListItemDefaults.segmentedShapes(index = 8, count = 12)
+                    shapes = ListItemDefaults.segmentedShapes(index = 8, count = 13)
                 ) {
                     onRestoreTypesChange(restoreTypes.copy(specialAccess = it))
                 }
@@ -1780,7 +1796,7 @@ private fun RestoreTypesBottomSheet(
                     enabled = available(AccessItem.Accessibility),
                     icon = Icons.Outlined.AccessibilityNew,
                     checked = restoreTypes.accessibility,
-                    shapes = ListItemDefaults.segmentedShapes(index = 9, count = 12)
+                    shapes = ListItemDefaults.segmentedShapes(index = 9, count = 13)
                 ) {
                     onRestoreTypesChange(restoreTypes.copy(accessibility = it))
                 }
@@ -1790,7 +1806,7 @@ private fun RestoreTypesBottomSheet(
                     enabled = available(AccessItem.NetworkPolicy),
                     icon = Icons.Outlined.DataUsage,
                     checked = restoreTypes.networkPolicy,
-                    shapes = ListItemDefaults.segmentedShapes(index = 10, count = 12)
+                    shapes = ListItemDefaults.segmentedShapes(index = 10, count = 13)
                 ) {
                     onRestoreTypesChange(restoreTypes.copy(networkPolicy = it))
                 }
@@ -1800,9 +1816,21 @@ private fun RestoreTypesBottomSheet(
                     enabled = available(AccessItem.Ssaid),
                     icon = Icons.Outlined.Fingerprint,
                     checked = restoreTypes.ssaid,
-                    shapes = ListItemDefaults.segmentedShapes(index = 11, count = 12)
+                    shapes = ListItemDefaults.segmentedShapes(index = 11, count = 13)
                 ) {
                     onRestoreTypesChange(restoreTypes.copy(ssaid = it))
+                }
+                RestoreTypeToggle(
+                    label = stringResource(R.string.backup_type_software_keys),
+                    description = stringResource(
+                        if (available(AccessItem.SoftwareKeys)) R.string.restore_type_software_keys_desc else R.string.softkeystore_module_required
+                    ),
+                    enabled = available(AccessItem.SoftwareKeys),
+                    icon = Icons.Outlined.VpnKey,
+                    checked = restoreTypes.softwareKeys,
+                    shapes = ListItemDefaults.segmentedShapes(index = 12, count = 13)
+                ) {
+                    onRestoreTypesChange(restoreTypes.copy(softwareKeys = it))
                 }
             }
         }
@@ -1838,6 +1866,7 @@ private fun buildRestoreTypesSummary(restoreTypes: RestoreTypes, context: androi
         if (restoreTypes.accessibility) add(context.getString(R.string.backup_type_accessibility))
         if (restoreTypes.networkPolicy) add(context.getString(R.string.backup_type_network_policy))
         if (restoreTypes.ssaid) add(context.getString(R.string.backup_type_ssaid))
+        if (restoreTypes.softwareKeys) add(context.getString(R.string.backup_type_software_keys))
     }.joinToString(", ")
 
     return types.ifBlank { context.getString(R.string.backup_types_none) }

@@ -353,6 +353,7 @@ class PreferencesRepository(private val context: Context) {
             putBoolean("backup_accessibility", types.accessibility)
             putBoolean("backup_networkPolicy", types.networkPolicy)
             putBoolean("backup_ssaid", types.ssaid)
+            putBoolean("backup_softwareKeys", types.softwareKeys)
             apply()
         }
     }
@@ -370,7 +371,8 @@ class PreferencesRepository(private val context: Context) {
             specialAccess = prefs.getBoolean("backup_specialAccess", true),
             accessibility = prefs.getBoolean("backup_accessibility", true),
             networkPolicy = prefs.getBoolean("backup_networkPolicy", true),
-            ssaid = prefs.getBoolean("backup_ssaid", true)
+            ssaid = prefs.getBoolean("backup_ssaid", true),
+            softwareKeys = prefs.getBoolean("backup_softwareKeys", false)
         )
     }
 
@@ -389,6 +391,7 @@ class PreferencesRepository(private val context: Context) {
             putBoolean("restore_accessibility", types.accessibility)
             putBoolean("restore_networkPolicy", types.networkPolicy)
             putBoolean("restore_ssaid", types.ssaid)
+            putBoolean("restore_softwareKeys", types.softwareKeys)
             apply()
         }
     }
@@ -406,7 +409,8 @@ class PreferencesRepository(private val context: Context) {
             specialAccess = prefs.getBoolean("restore_specialAccess", true),
             accessibility = prefs.getBoolean("restore_accessibility", true),
             networkPolicy = prefs.getBoolean("restore_networkPolicy", true),
-            ssaid = prefs.getBoolean("restore_ssaid", false)
+            ssaid = prefs.getBoolean("restore_ssaid", false),
+            softwareKeys = prefs.getBoolean("restore_softwareKeys", false)
         )
     }
 

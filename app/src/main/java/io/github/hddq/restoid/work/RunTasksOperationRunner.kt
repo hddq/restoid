@@ -115,6 +115,7 @@ class RunTasksOperationRunner(
                     customDirectories = request.customDirectories,
                     excludedCustomDirectories = request.excludedCustomDirectories,
                     deviceData = request.deviceData,
+                    softkeystoreIdentity = request.softkeystoreIdentity,
                     backupTags = request.backupTags,
                     requireUnmeteredNetwork = request.requireUnmeteredNetwork
                 )

@@ -113,7 +113,17 @@ data class DeviceDataMetadata(
 data class RestoidMetadata(
     val apps: Map<String, AppMetadata>,
     val customDirectories: Map<String, CustomDirectoryMetadata> = emptyMap(),
-    val deviceData: DeviceDataMetadata? = null
+    val deviceData: DeviceDataMetadata? = null,
+    val softkeystoreIdentity: SoftkeystoreIdentityMetadata? = null
+)
+
+/**
+ * The softkeystore module's identity, which opens every app's backed-up software keys. Kept in its own
+ * snapshot file at [path] (base64), not in restoid.json, because restoid.json is cached on the device.
+ */
+@Serializable
+data class SoftkeystoreIdentityMetadata(
+    val path: String
 )
 
 @Serializable
@@ -177,8 +187,13 @@ data class AppMetadata(
     val enabledAccessibilityServices: List<String> = emptyList(),
     val networkPolicies: List<String> = emptyList(),
     val ssaid: String? = null,
-    /** True if the app owned Android Keystore keys at backup time; its encrypted data may not survive a restore. */
+    /**
+     * True if the app owned Android Keystore keys at backup time whose data may not survive a restore:
+     * hardware keys, or software keys (softkeystore module) that were not backed up.
+     */
     val hasKeystoreKeys: Boolean = false,
+    /** The app's software keys from the softkeystore module, in the module's keys file format. */
+    val softwareKeys: String? = null,
     val detailedSizes: Map<String, Long> = emptyMap()
 ) {
     fun hasSpecialAccessBackup(): Boolean = specialAccess?.isEmpty() == false
@@ -189,13 +204,16 @@ data class AppMetadata(
 
     fun hasSsaidBackup(): Boolean = !ssaid.isNullOrBlank()
 
+    fun hasSoftwareKeysBackup(): Boolean = !softwareKeys.isNullOrBlank()
+
     companion object {
         val METADATA_ONLY_BACKUP_TYPES = setOf(
             "permissions",
             "special_access",
             "accessibility",
             "network_policy",
-            "ssaid"
+            "ssaid",
+            "software_keys"
         )
     }
 }

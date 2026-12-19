@@ -18,8 +18,8 @@ class AccessRequirementsTest {
         healthConnect = true, androidSettings = true, wifiNetworks = true
     )
 
-    private val allBackupTypes = BackupTypeSelection(externalData = true, obb = true, media = true, networkPolicy = true)
-    private val allRestoreTypes = RestoreTypeSelection(externalData = true, obb = true, media = true, ssaid = true)
+    private val allBackupTypes = BackupTypeSelection(externalData = true, obb = true, media = true, networkPolicy = true, softwareKeys = true)
+    private val allRestoreTypes = RestoreTypeSelection(externalData = true, obb = true, media = true, ssaid = true, softwareKeys = true)
 
     private val backupConfig = RunTasksConfig(
         backupEnabled = true,
@@ -27,6 +27,7 @@ class AccessRequirementsTest {
         backupTypes = allBackupTypes,
         customDirectories = listOf("/storage/emulated/0/DCIM"),
         deviceData = everything,
+        softkeystoreIdentity = true,
         checkRepo = true
     )
 
@@ -37,6 +38,7 @@ class AccessRequirementsTest {
         allowDowngrade = false,
         selectedApps = listOf(RestoreAppSelection("a", "A")),
         selectedCustomDirectories = listOf("/storage/emulated/0/DCIM"),
+        softkeystoreIdentity = true,
         deviceData = DeviceDataRestoreSelection(
             contacts = true, callLogs = true, messages = true, calendar = true,
             healthConnect = true, androidSettings = true, wifiNetworks = true
@@ -44,12 +46,12 @@ class AccessRequirementsTest {
     )
 
     /** Every combination of the boolean access fields, with and without runtime permissions. */
-    private val snapshots = (0 until 64).flatMap { bits ->
+    private val snapshots = (0 until 128).flatMap { bits ->
         fun on(bit: Int) = bits and (1 shl bit) != 0
         listOf(emptySet(), allPermissions).map { granted ->
             AccessSnapshot(
                 root = on(0), shizuku = on(1), obbAccess = on(2), allFilesAccess = on(3),
-                defaultSmsApp = on(4), primaryUser = on(5), sdk = 36, grantedPermissions = granted
+                defaultSmsApp = on(4), primaryUser = on(5), softkeystore = on(6), sdk = 36, grantedPermissions = granted
             )
         }
     }
@@ -57,7 +59,7 @@ class AccessRequirementsTest {
     @Test
     fun `full access misses nothing`() {
         val access = AccessSnapshot(
-            root = true, shizuku = false, primaryUser = true, sdk = 36, grantedPermissions = allPermissions
+            root = true, shizuku = false, primaryUser = true, softkeystore = true, sdk = 36, grantedPermissions = allPermissions
         )
         assertEquals(emptyList<MissingAccess>(), backupConfig.missingAccess(access, listOf("a")))
         assertEquals(emptyList<MissingAccess>(), restoreRequest.missingAccess(access))

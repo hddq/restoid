@@ -16,7 +16,8 @@ data class BackupTypes(
     val specialAccess: Boolean = true,
     val accessibility: Boolean = true,
     val networkPolicy: Boolean = true,
-    val ssaid: Boolean = true
+    val ssaid: Boolean = true,
+    val softwareKeys: Boolean = false
 ) {
     fun toSelection(): BackupTypeSelection {
         return BackupTypeSelection(
@@ -31,13 +32,14 @@ data class BackupTypes(
             specialAccess = specialAccess,
             accessibility = accessibility,
             networkPolicy = networkPolicy,
-            ssaid = ssaid
+            ssaid = ssaid,
+            softwareKeys = softwareKeys
         )
     }
 
     fun anyEnabled(): Boolean {
         return apk || data || deviceProtectedData || externalData || obb || media ||
-            permissions || specialAccess || accessibility || networkPolicy || ssaid
+            permissions || specialAccess || accessibility || networkPolicy || ssaid || softwareKeys
     }
 
     /** Keystore-encrypted app data lives in the app's private storage (data and device protected data). */
@@ -57,6 +59,7 @@ fun BackupTypeSelection.toUiModel(): BackupTypes {
         specialAccess = specialAccess,
         accessibility = accessibility,
         networkPolicy = networkPolicy,
-        ssaid = ssaid
+        ssaid = ssaid,
+        softwareKeys = softwareKeys
     )
 }
