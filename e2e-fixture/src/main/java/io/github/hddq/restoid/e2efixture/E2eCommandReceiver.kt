@@ -188,6 +188,14 @@ class E2eCommandReceiver : BroadcastReceiver() {
             .commit()
         hashes.put("de_pref_token", dePrefToken)
 
+        // 2b. no_backup (CE + DE) and GMS app-id prefs, which Restoid excludes by default
+        writeRandom(File(context.noBackupFilesDir, NO_BACKUP_PAYLOAD_REL), 1024)
+        writeRandom(File(deContext.noBackupFilesDir, NO_BACKUP_PAYLOAD_REL), 1024)
+        val sharedPrefsDir = File(context.dataDir, "shared_prefs").apply { mkdirs() }
+        listOf(GMS_APP_ID_PREFS_FILE, "$GMS_APP_ID_PREFS_FILE.bak").forEach {
+            File(sharedPrefsDir, it).writeText("<?xml version='1.0' encoding='utf-8' standalone='yes' ?>\n<map />\n")
+        }
+
         // 3. External app data
         val extRoot = requireNotNull(context.getExternalFilesDir(null)) { "External files dir unavailable" }
         hashes.put("ext_payload", writeRandom(File(extRoot, EXT_PAYLOAD_REL), 4096))
@@ -509,6 +517,9 @@ class E2eCommandReceiver : BroadcastReceiver() {
 
         private const val DE_PAYLOAD_REL = "de_nested/de_payload.bin"
         private const val DE_PREFS_NAME = "e2e_de_prefs"
+
+        private const val NO_BACKUP_PAYLOAD_REL = "nb_payload.bin"
+        private const val GMS_APP_ID_PREFS_FILE = "com.google.android.gms.appid.xml"
 
         private const val EXT_PAYLOAD_REL = "ext_nested/ext_payload.bin"
         private const val OBB_PAYLOAD_REL = "main.1.obb"
