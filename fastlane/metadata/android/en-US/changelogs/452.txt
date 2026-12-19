@@ -3,4 +3,4 @@
 * Warn about apps with Android Keystore-encrypted data
 * Keep Keystore keys on restore, so encrypted app data stays readable
 * Fix restoring old apps on Android 14+ and empty Health Connect exports
-* Complete Russian translation
+* Complete Russian and Italian translations
