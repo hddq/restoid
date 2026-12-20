@@ -32,6 +32,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Label
 import androidx.compose.material.icons.outlined.CalendarMonth
+import androidx.compose.material.icons.outlined.Key
 import androidx.compose.material.icons.outlined.MonitorHeart
 import androidx.compose.material.icons.outlined.Sms
 import androidx.compose.material.icons.outlined.Tune
@@ -344,6 +345,7 @@ internal fun SnapshotDetailsContent(
             snapshot != null -> {
                 val customDirs = metadata?.customDirectories ?: emptyMap()
                 val dirsList = customDirs.toList()
+                val hasSoftkeystoreIdentity = metadata?.softkeystoreIdentity != null
                 val contactsMeta = metadata?.deviceData?.contacts
                 val callLogsMeta = metadata?.deviceData?.callLogs
                 val messagesMeta = metadata?.deviceData?.messages
@@ -397,6 +399,17 @@ internal fun SnapshotDetailsContent(
                             )
                         }
                     }
+                    if (hasSoftkeystoreIdentity) {
+                        item(key = "softkeystore_identity_header", contentType = "softkeystore_identity_header") {
+                            ExpressiveSectionHeader(
+                                title = stringResource(R.string.run_tasks_softkeystore_identity),
+                                modifier = Modifier.padding(top = if (backupDetails.isNotEmpty()) 14.dp else 0.dp)
+                            )
+                        }
+                        item(key = "softkeystore_identity", contentType = "softkeystore_identity") {
+                            BackedUpSoftkeystoreIdentityItem()
+                        }
+                    }
                     if (dirsList.isNotEmpty()) {
                         item(key = "dirs_header", contentType = "dirs_header") {
                             ExpressiveSectionHeader(
@@ -405,7 +418,7 @@ internal fun SnapshotDetailsContent(
                                     dirsList.size,
                                     dirsList.size
                                 ),
-                                modifier = Modifier.padding(top = if (backupDetails.isNotEmpty()) 14.dp else 0.dp)
+                                modifier = Modifier.padding(top = if (backupDetails.isNotEmpty() || hasSoftkeystoreIdentity) 14.dp else 0.dp)
                             )
                         }
                         itemsIndexed(
@@ -425,7 +438,7 @@ internal fun SnapshotDetailsContent(
                             ExpressiveSectionHeader(
                                 title = stringResource(R.string.snapshot_backed_up_device_data),
                                 modifier = Modifier.padding(
-                                    top = if (backupDetails.isNotEmpty() || dirsList.isNotEmpty()) 14.dp else 0.dp
+                                    top = if (backupDetails.isNotEmpty() || hasSoftkeystoreIdentity || dirsList.isNotEmpty()) 14.dp else 0.dp
                                 )
                             )
                         }
@@ -495,7 +508,7 @@ internal fun SnapshotDetailsContent(
                         }
                     }
 
-                    if (backupDetails.isEmpty() && customDirs.isEmpty() && contactsMeta == null && callLogsMeta == null && messagesMeta == null && calendarMeta == null && healthConnectMeta == null && androidSettingsMeta == null && wifiNetworksMeta == null && !isLoading) {
+                    if (backupDetails.isEmpty() && !hasSoftkeystoreIdentity && customDirs.isEmpty() && contactsMeta == null && callLogsMeta == null && messagesMeta == null && calendarMeta == null && healthConnectMeta == null && androidSettingsMeta == null && wifiNetworksMeta == null && !isLoading) {
                         item(key = "empty_metadata", contentType = "empty_metadata") {
                             if (metadata == null) {
                                 Text(
@@ -1226,6 +1239,33 @@ fun BackedUpHealthConnectItem(
             Text(
                 stringResource(R.string.device_data_health_connect),
                 style = MaterialTheme.typography.titleMediumEmphasized
+            )
+        }
+    )
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+fun BackedUpSoftkeystoreIdentityItem(
+    modifier: Modifier = Modifier,
+    shapes: ListItemShapes = ListItemDefaults.segmentedShapes(index = 0, count = 1)
+) {
+    SegmentedListItem(
+        shapes = shapes,
+        modifier = modifier,
+        verticalAlignment = Alignment.CenterVertically,
+        colors = expressiveListItemColors(),
+        leadingContent = {
+            Icon(
+                Icons.Outlined.Key,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary
+            )
+        },
+        content = {
+            Text(
+                stringResource(R.string.run_tasks_softkeystore_identity_subtitle),
+                style = MaterialTheme.typography.bodyMedium
             )
         }
     )
