@@ -203,6 +203,7 @@ import io.github.hddq.restoid.ui.components.ExpressiveCallout
 import io.github.hddq.restoid.ui.components.ExpressiveLabel
 import io.github.hddq.restoid.ui.components.ExpressiveSectionHeader
 import io.github.hddq.restoid.ui.components.PullToRefreshBox
+import io.github.hddq.restoid.ui.components.SoftkeystoreIdentityInfoSheet
 import io.github.hddq.restoid.ui.components.expressiveListItemColors
 import coil.compose.AsyncImage
 import kotlin.math.roundToInt
@@ -219,6 +220,7 @@ fun SoftkeystoreIdentityTaskRow(
     inSnapshot: Boolean = true
 ) {
     val moduleAvailable by Softkeystore.available.collectAsStateWithLifecycle()
+    var showInfoSheet by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(Unit) {
         withContext(Dispatchers.IO) { Softkeystore.refresh() }
     }
@@ -234,9 +236,14 @@ fun SoftkeystoreIdentityTaskRow(
         icon = Icons.Outlined.Key,
         checked = checked && inSnapshot,
         onCheckedChange = onCheckedChange,
-        enabled = inSnapshot && (moduleAvailable || checked),
+        onNavigate = { showInfoSheet = true },
+        enabled = true,
+        switchEnabled = inSnapshot && (moduleAvailable || checked),
         shapes = shapes
     )
+    if (showInfoSheet) {
+        SoftkeystoreIdentityInfoSheet(onDismissRequest = { showInfoSheet = false })
+    }
 }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -249,6 +256,7 @@ fun TaskRow(
     onCheckedChange: (Boolean) -> Unit,
     onNavigate: (() -> Unit)? = null,
     enabled: Boolean = true,
+    switchEnabled: Boolean = enabled,
     modifier: Modifier = Modifier,
     shapes: ListItemShapes = ListItemDefaults.segmentedShapes(index = 0, count = 1),
     subtitleContent: (@Composable () -> Unit)? = null
@@ -267,7 +275,7 @@ fun TaskRow(
                 Icon(
                     imageVector = it,
                     contentDescription = null,
-                    tint = if (checked && enabled) MaterialTheme.colorScheme.primary else LocalContentColor.current
+                    tint = if (checked && switchEnabled) MaterialTheme.colorScheme.primary else LocalContentColor.current
                 )
             }
         },
@@ -310,7 +318,7 @@ fun TaskRow(
                 Switch(
                     checked = checked,
                     onCheckedChange = onCheckedChange,
-                    enabled = enabled,
+                    enabled = switchEnabled,
                     thumbContent = if (checked) {
                         {
                             Icon(
