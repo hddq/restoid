@@ -147,6 +147,7 @@ class RunTasksViewModel(
             appExcludedPaths = preferencesRepository.loadRunTasksAppExcludedPaths(),
             maintenance = preferencesRepository.loadMaintenanceState(),
             customDirectoriesBackupEnabled = preferencesRepository.loadCustomDirectoriesBackupEnabled(),
+            softkeystoreIdentityBackupEnabled = preferencesRepository.loadSoftkeystoreIdentityBackupEnabled(),
             deviceDataBackupEnabled = preferencesRepository.loadDeviceDataBackupEnabled(),
             contactsBackupEnabled = preferencesRepository.loadDeviceDataContactsEnabled(),
             selectAllContactAccounts = preferencesRepository.loadDeviceDataSelectAllContactAccounts(),
@@ -366,6 +367,7 @@ class RunTasksViewModel(
         }
 
         preferencesRepository.saveCustomDirectoriesBackupEnabled(editor.customDirectoriesBackupEnabled)
+        preferencesRepository.saveSoftkeystoreIdentityBackupEnabled(editor.softkeystoreIdentityBackupEnabled)
         preferencesRepository.saveDeviceDataBackupEnabled(editor.deviceDataBackupEnabled)
         preferencesRepository.saveDeviceDataContactsEnabled(editor.contactsBackupEnabled)
         preferencesRepository.saveDeviceDataContactAccountSelection(
@@ -419,6 +421,7 @@ class RunTasksViewModel(
         val hasShizuku = shizukuAccessState.value == ShizukuAccessState.Granted
         val config = state.editor.toRunTasksConfig()
         val hasAnyTask = config.backupEnabled ||
+            config.softkeystoreIdentity ||
             config.customDirectories.isNotEmpty() ||
             config.deviceData.anyEnabled() ||
             config.unlockRepo ||
@@ -547,6 +550,7 @@ class RunTasksViewModel(
 
     fun setBackupEnabled(enabled: Boolean) = editorController.setBackupEnabled(enabled)
     fun setCustomDirectoriesBackupEnabled(enabled: Boolean) = editorController.setCustomDirectoriesBackupEnabled(enabled)
+    fun setSoftkeystoreIdentityBackupEnabled(enabled: Boolean) = editorController.setSoftkeystoreIdentityBackupEnabled(enabled)
     fun setDeviceDataBackupEnabled(enabled: Boolean) = editorController.setDeviceDataBackupEnabled(enabled)
     fun toggleAllContactAccounts() = editorController.toggleAllContactAccounts()
     fun toggleContactAccount(selectionKey: String) = editorController.toggleContactAccount(selectionKey)

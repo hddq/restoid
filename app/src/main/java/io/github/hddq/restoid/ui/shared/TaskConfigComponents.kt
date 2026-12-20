@@ -84,6 +84,7 @@ import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.Dns
 import androidx.compose.material.icons.outlined.Event
 import androidx.compose.material.icons.outlined.Fingerprint
+import androidx.compose.material.icons.outlined.VpnKey
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.FolderOff
 import androidx.compose.material.icons.outlined.FolderSpecial
@@ -178,6 +179,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.hddq.restoid.LocalAppBarActions
 import io.github.hddq.restoid.R
 import io.github.hddq.restoid.data.ForgetDryRunResult
+import io.github.hddq.restoid.data.Softkeystore
 import io.github.hddq.restoid.data.RestrictedSettingsManager
 import io.github.hddq.restoid.data.SnapshotInfo
 import io.github.hddq.restoid.ui.components.AppSearchBar
@@ -204,6 +206,38 @@ import io.github.hddq.restoid.ui.components.PullToRefreshBox
 import io.github.hddq.restoid.ui.components.expressiveListItemColors
 import coil.compose.AsyncImage
 import kotlin.math.roundToInt
+
+/**
+ * Backup or restore of the softkeystore identity, which opens backed-up software keys. Needs the module;
+ * [inSnapshot] is false on restore when the snapshot has no identity.
+ */
+@Composable
+fun SoftkeystoreIdentityTaskRow(
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    shapes: ListItemShapes,
+    inSnapshot: Boolean = true
+) {
+    val moduleAvailable by Softkeystore.available.collectAsStateWithLifecycle()
+    LaunchedEffect(Unit) {
+        withContext(Dispatchers.IO) { Softkeystore.refresh() }
+    }
+    TaskRow(
+        title = stringResource(R.string.run_tasks_softkeystore_identity),
+        subtitle = stringResource(
+            when {
+                !inSnapshot -> R.string.device_data_not_in_snapshot
+                !moduleAvailable -> R.string.softkeystore_module_required
+                else -> R.string.run_tasks_softkeystore_identity_subtitle
+            }
+        ),
+        icon = Icons.Outlined.Key,
+        checked = checked && inSnapshot,
+        onCheckedChange = onCheckedChange,
+        enabled = inSnapshot && (moduleAvailable || checked),
+        shapes = shapes
+    )
+}
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -515,6 +549,7 @@ fun AppListItem(
     app: AppInfo,
     subtitle: String? = null,
     showKeystoreWarning: Boolean = false,
+    showSoftwareKeys: Boolean = false,
     onClick: () -> Unit,
     onToggle: () -> Unit,
     shapes: ListItemShapes = ListItemDefaults.segmentedShapes(index = 0, count = 1),
@@ -575,18 +610,22 @@ fun AppListItem(
             }
         },
         content = {
-            AppNameText(name = app.name, showKeystoreWarning = showKeystoreWarning)
+            AppNameText(name = app.name, showKeystoreWarning = showKeystoreWarning, showSoftwareKeys = showSoftwareKeys)
         }
     )
 }
 
-/** App name, followed by a warning icon when the app's data may be encrypted with Android Keystore keys. */
+/**
+ * App name, followed by a warning icon when the app's data may be encrypted with Android Keystore keys, or a key
+ * icon when its keys are software keys (softkeystore module) that are backed up with it.
+ */
 @Composable
 fun AppNameText(
     name: String,
     showKeystoreWarning: Boolean,
     modifier: Modifier = Modifier,
-    enabled: Boolean = true
+    enabled: Boolean = true,
+    showSoftwareKeys: Boolean = false
 ) {
     Row(modifier = modifier, verticalAlignment = Alignment.CenterVertically) {
         Text(
@@ -601,6 +640,15 @@ fun AppNameText(
                 imageVector = Icons.Outlined.WarningAmber,
                 contentDescription = stringResource(R.string.app_has_keystore_keys),
                 tint = MaterialTheme.colorScheme.error.copy(alpha = if (enabled) 1f else 0.38f),
+                modifier = Modifier.size(18.dp)
+            )
+        }
+        if (showSoftwareKeys && !showKeystoreWarning) {
+            Spacer(Modifier.width(6.dp))
+            Icon(
+                imageVector = Icons.Outlined.VpnKey,
+                contentDescription = stringResource(R.string.app_has_software_keys),
+                tint = MaterialTheme.colorScheme.primary.copy(alpha = if (enabled) 1f else 0.38f),
                 modifier = Modifier.size(18.dp)
             )
         }
@@ -735,7 +783,11 @@ fun BackupTypesBottomSheet(
     onRemoveExclusion: ((String) -> Unit)? = null
 ) {
     val context = LocalContext.current
-    val access = remember(hasRoot, hasShizuku) { AccessSnapshot.current(context, root = hasRoot, shizuku = hasShizuku) }
+    val softkeystoreAvailable by Softkeystore.available.collectAsStateWithLifecycle()
+    LaunchedEffect(hasRoot) {
+        withContext(Dispatchers.IO) { Softkeystore.refresh() }
+    }
+    val access = remember(hasRoot, hasShizuku, softkeystoreAvailable) { AccessSnapshot.current(context, root = hasRoot, shizuku = hasShizuku) }
     val available = { item: AccessItem -> item.isAvailable(AccessOp.Backup, access) }
     ModalBottomSheet(onDismissRequest = onDismissRequest) {
         Column(
@@ -757,7 +809,7 @@ fun BackupTypesBottomSheet(
                     enabled = available(AccessItem.Apk),
                     icon = Icons.Outlined.Android,
                     checked = backupTypes.apk,
-                    shapes = ListItemDefaults.segmentedShapes(index = 0, count = 12)
+                    shapes = ListItemDefaults.segmentedShapes(index = 0, count = 13)
                 ) {
                     onBackupTypesChange(backupTypes.copy(apk = it))
                 }
@@ -767,7 +819,7 @@ fun BackupTypesBottomSheet(
                     enabled = available(AccessItem.Data),
                     icon = Icons.Outlined.Storage,
                     checked = backupTypes.data,
-                    shapes = ListItemDefaults.segmentedShapes(index = 1, count = 12)
+                    shapes = ListItemDefaults.segmentedShapes(index = 1, count = 13)
                 ) {
                     onBackupTypesChange(backupTypes.copy(data = it))
                 }
@@ -777,7 +829,7 @@ fun BackupTypesBottomSheet(
                     enabled = available(AccessItem.DeviceProtectedData),
                     icon = Icons.Outlined.Shield,
                     checked = backupTypes.deviceProtectedData,
-                    shapes = ListItemDefaults.segmentedShapes(index = 2, count = 12)
+                    shapes = ListItemDefaults.segmentedShapes(index = 2, count = 13)
                 ) {
                     onBackupTypesChange(backupTypes.copy(deviceProtectedData = it))
                 }
@@ -788,7 +840,7 @@ fun BackupTypesBottomSheet(
                     enabled = canToggleNoBackup,
                     icon = Icons.Outlined.FolderSpecial,
                     checked = backupTypes.noBackupData && (backupTypes.data || backupTypes.deviceProtectedData),
-                    shapes = ListItemDefaults.segmentedShapes(index = 3, count = 12)
+                    shapes = ListItemDefaults.segmentedShapes(index = 3, count = 13)
                 ) {
                     onBackupTypesChange(backupTypes.copy(noBackupData = it))
                 }
@@ -798,14 +850,14 @@ fun BackupTypesBottomSheet(
                     enabled = available(AccessItem.ExternalData),
                     icon = Icons.Outlined.SdCard,
                     checked = backupTypes.externalData,
-                    shapes = ListItemDefaults.segmentedShapes(index = 4, count = 12)
+                    shapes = ListItemDefaults.segmentedShapes(index = 4, count = 13)
                 ) {
                     onBackupTypesChange(backupTypes.copy(externalData = it))
                 }
                 ObbTypeToggle(
                     checked = backupTypes.obb,
                     available = available(AccessItem.Obb),
-                    shapes = ListItemDefaults.segmentedShapes(index = 5, count = 12)
+                    shapes = ListItemDefaults.segmentedShapes(index = 5, count = 13)
                 ) {
                     onBackupTypesChange(backupTypes.copy(obb = it))
                 }
@@ -815,7 +867,7 @@ fun BackupTypesBottomSheet(
                     enabled = available(AccessItem.Media),
                     icon = Icons.Outlined.PermMedia,
                     checked = backupTypes.media,
-                    shapes = ListItemDefaults.segmentedShapes(index = 6, count = 12)
+                    shapes = ListItemDefaults.segmentedShapes(index = 6, count = 13)
                 ) {
                     onBackupTypesChange(backupTypes.copy(media = it))
                 }
@@ -825,7 +877,7 @@ fun BackupTypesBottomSheet(
                     enabled = available(AccessItem.Permissions),
                     icon = Icons.Outlined.Key,
                     checked = backupTypes.permissions,
-                    shapes = ListItemDefaults.segmentedShapes(index = 7, count = 12)
+                    shapes = ListItemDefaults.segmentedShapes(index = 7, count = 13)
                 ) {
                     onBackupTypesChange(backupTypes.copy(permissions = it))
                 }
@@ -835,7 +887,7 @@ fun BackupTypesBottomSheet(
                     enabled = available(AccessItem.SpecialAccess),
                     icon = Icons.Outlined.AdminPanelSettings,
                     checked = backupTypes.specialAccess,
-                    shapes = ListItemDefaults.segmentedShapes(index = 8, count = 12)
+                    shapes = ListItemDefaults.segmentedShapes(index = 8, count = 13)
                 ) {
                     onBackupTypesChange(backupTypes.copy(specialAccess = it))
                 }
@@ -845,7 +897,7 @@ fun BackupTypesBottomSheet(
                     enabled = available(AccessItem.Accessibility),
                     icon = Icons.Outlined.AccessibilityNew,
                     checked = backupTypes.accessibility,
-                    shapes = ListItemDefaults.segmentedShapes(index = 9, count = 12)
+                    shapes = ListItemDefaults.segmentedShapes(index = 9, count = 13)
                 ) {
                     onBackupTypesChange(backupTypes.copy(accessibility = it))
                 }
@@ -855,7 +907,7 @@ fun BackupTypesBottomSheet(
                     enabled = available(AccessItem.NetworkPolicy),
                     icon = Icons.Outlined.DataUsage,
                     checked = backupTypes.networkPolicy,
-                    shapes = ListItemDefaults.segmentedShapes(index = 10, count = 12)
+                    shapes = ListItemDefaults.segmentedShapes(index = 10, count = 13)
                 ) {
                     onBackupTypesChange(backupTypes.copy(networkPolicy = it))
                 }
@@ -865,9 +917,21 @@ fun BackupTypesBottomSheet(
                     enabled = available(AccessItem.Ssaid),
                     icon = Icons.Outlined.Fingerprint,
                     checked = backupTypes.ssaid,
-                    shapes = ListItemDefaults.segmentedShapes(index = 11, count = 12)
+                    shapes = ListItemDefaults.segmentedShapes(index = 11, count = 13)
                 ) {
                     onBackupTypesChange(backupTypes.copy(ssaid = it))
+                }
+                BackupTypeToggle(
+                    label = stringResource(R.string.backup_type_software_keys),
+                    description = stringResource(
+                        if (available(AccessItem.SoftwareKeys)) R.string.backup_type_software_keys_desc else R.string.softkeystore_module_required
+                    ),
+                    enabled = available(AccessItem.SoftwareKeys),
+                    icon = Icons.Outlined.VpnKey,
+                    checked = backupTypes.softwareKeys,
+                    shapes = ListItemDefaults.segmentedShapes(index = 12, count = 13)
+                ) {
+                    onBackupTypesChange(backupTypes.copy(softwareKeys = it))
                 }
             }
 
@@ -1147,8 +1211,9 @@ fun BackupConfigScreen(
                     item(key = "keystore_warning", contentType = "keystore_warning") {
                         KeystoreWarningCard(
                             visible = apps.any {
-                                it.isSelected && it.hasKeystoreKeys &&
-                                    (appBackupTypes[it.packageName] ?: backupTypes).includesKeystoreData()
+                                it.isSelected && (appBackupTypes[it.packageName] ?: backupTypes).let { types ->
+                                    it.keystoreWarning(types.includesKeystoreData(), types.softwareKeys)
+                                }
                             }
                         )
                     }
@@ -1210,7 +1275,8 @@ fun BackupConfigScreen(
                     AppListItem(
                         app = app,
                         subtitle = itemSubtitle,
-                        showKeystoreWarning = app.hasKeystoreKeys && currentAppBackupTypes.includesKeystoreData(),
+                        showKeystoreWarning = app.keystoreWarning(currentAppBackupTypes.includesKeystoreData(), currentAppBackupTypes.softwareKeys),
+                        showSoftwareKeys = app.softwareKeysBackedUp(currentAppBackupTypes.includesKeystoreData(), currentAppBackupTypes.softwareKeys),
                         onClick = { selectedAppPackageName = app.packageName },
                         onToggle = { onToggleAppSelection(app.packageName) },
                         shapes = ListItemDefaults.segmentedShapes(index = index + indexOffset, count = totalRows),
@@ -2544,6 +2610,7 @@ fun buildBackupTypesSummary(backupTypes: BackupTypes, context: android.content.C
         if (backupTypes.accessibility) add(context.getString(R.string.backup_type_accessibility))
         if (backupTypes.networkPolicy) add(context.getString(R.string.backup_type_network_policy))
         if (backupTypes.ssaid) add(context.getString(R.string.backup_type_ssaid))
+        if (backupTypes.softwareKeys) add(context.getString(R.string.backup_type_software_keys))
     }.joinToString(", ")
 
     return types.ifBlank { context.getString(R.string.backup_types_none) }
@@ -3112,6 +3179,12 @@ fun KeystoreWarningCard(
                 text = stringResource(R.string.warning_keystore_body),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.9f)
+            )
+            Text(
+                text = stringResource(R.string.warning_keystore_software_keys),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.9f),
+                modifier = Modifier.padding(top = 8.dp)
             )
         }
     }

@@ -28,6 +28,8 @@ enum class AccessItem(val labelRes: Int) {
     Accessibility(R.string.backup_type_accessibility),
     NetworkPolicy(R.string.backup_type_network_policy),
     Ssaid(R.string.backup_type_ssaid),
+    SoftwareKeys(R.string.backup_type_software_keys),
+    SoftkeystoreIdentity(R.string.run_tasks_softkeystore_identity),
     CustomFolders(R.string.run_tasks_custom_directories),
     Contacts(R.string.device_data_contacts),
     CallLogs(R.string.device_data_call_logs),
@@ -47,6 +49,8 @@ data class AccessSnapshot(
     val grantedPermissions: Set<String> = emptySet(),
     val defaultSmsApp: Boolean = false,
     val primaryUser: Boolean = false,
+    /** The softkeystore module is installed and enabled (see [io.github.hddq.restoid.data.Softkeystore]). */
+    val softkeystore: Boolean = false,
     val sdk: Int = Build.VERSION.SDK_INT
 ) {
     companion object {
@@ -66,7 +70,9 @@ data class AccessSnapshot(
                 context.checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED
             },
             defaultSmsApp = context.getSystemService(RoleManager::class.java)?.isRoleHeld(RoleManager.ROLE_SMS) == true,
-            primaryUser = DeviceUtils.currentUserId() == 0
+            primaryUser = DeviceUtils.currentUserId() == 0,
+            // Cached: checking needs a root shell, which must not run on the main thread.
+            softkeystore = root && io.github.hddq.restoid.data.Softkeystore.available.value
         )
     }
 }
@@ -79,6 +85,7 @@ private val RootOrObbAccess = Need(R.string.obb_install_access_required) { it.ro
 private val RootOrAllFiles = Need(R.string.permission_reason_all_files_access) { it.root || it.allFilesAccess }
 private val SmsWrite = Need(R.string.reason_default_sms_app_required) { it.root || it.shizuku || it.defaultSmsApp }
 private val PrimaryUser = Need(R.string.device_data_health_connect_primary_user_required) { it.primaryUser }
+private val SoftkeystoreModule = Need(R.string.softkeystore_module_required) { it.root && it.softkeystore }
 private fun minSdk(sdk: Int, reasonRes: Int) = Need(reasonRes) { it.sdk >= sdk }
 private fun granted(reasonRes: Int, vararg names: String) = Need(reasonRes) { access -> names.all { it in access.grantedPermissions } }
 
@@ -88,6 +95,7 @@ fun AccessItem.needs(op: AccessOp): List<Need> {
     return when (this) {
         AccessItem.Apk, AccessItem.Permissions -> if (backup) emptyList() else listOf(RootOrShizuku)
         AccessItem.Data, AccessItem.DeviceProtectedData, AccessItem.ExternalData, AccessItem.Media, AccessItem.Ssaid -> listOf(Root)
+        AccessItem.SoftwareKeys, AccessItem.SoftkeystoreIdentity -> listOf(SoftkeystoreModule)
         AccessItem.Obb -> listOf(RootOrObbAccess)
         AccessItem.SpecialAccess, AccessItem.Accessibility, AccessItem.NetworkPolicy, AccessItem.WifiNetworks -> listOf(RootOrShizuku)
         AccessItem.CustomFolders -> listOf(RootOrAllFiles)
@@ -127,14 +135,14 @@ private fun missingAccess(items: Set<AccessItem>, op: AccessOp, access: AccessSn
 private fun appItems(vararg on: Boolean): List<AccessItem> = listOf(
     AccessItem.Apk, AccessItem.Data, AccessItem.DeviceProtectedData, AccessItem.ExternalData, AccessItem.Obb,
     AccessItem.Media, AccessItem.Permissions, AccessItem.SpecialAccess, AccessItem.Accessibility,
-    AccessItem.NetworkPolicy, AccessItem.Ssaid
+    AccessItem.NetworkPolicy, AccessItem.Ssaid, AccessItem.SoftwareKeys
 ).filterIndexed { index, _ -> on[index] }
 
 private fun BackupTypeSelection.items() =
-    appItems(apk, data, deviceProtectedData, externalData, obb, media, permissions, specialAccess, accessibility, networkPolicy, ssaid)
+    appItems(apk, data, deviceProtectedData, externalData, obb, media, permissions, specialAccess, accessibility, networkPolicy, ssaid, softwareKeys)
 
 private fun RestoreTypeSelection.items() =
-    appItems(apk, data, deviceProtectedData, externalData, obb, media, permissions, specialAccess, accessibility, networkPolicy, ssaid)
+    appItems(apk, data, deviceProtectedData, externalData, obb, media, permissions, specialAccess, accessibility, networkPolicy, ssaid, softwareKeys)
 
 private fun BackupTypeSelection.without(items: Set<AccessItem>) = copy(
     apk = apk && AccessItem.Apk !in items, data = data && AccessItem.Data !in items,
@@ -144,7 +152,8 @@ private fun BackupTypeSelection.without(items: Set<AccessItem>) = copy(
     specialAccess = specialAccess && AccessItem.SpecialAccess !in items,
     accessibility = accessibility && AccessItem.Accessibility !in items,
     networkPolicy = networkPolicy && AccessItem.NetworkPolicy !in items,
-    ssaid = ssaid && AccessItem.Ssaid !in items
+    ssaid = ssaid && AccessItem.Ssaid !in items,
+    softwareKeys = softwareKeys && AccessItem.SoftwareKeys !in items
 )
 
 private fun RestoreTypeSelection.without(items: Set<AccessItem>) = copy(
@@ -155,7 +164,8 @@ private fun RestoreTypeSelection.without(items: Set<AccessItem>) = copy(
     specialAccess = specialAccess && AccessItem.SpecialAccess !in items,
     accessibility = accessibility && AccessItem.Accessibility !in items,
     networkPolicy = networkPolicy && AccessItem.NetworkPolicy !in items,
-    ssaid = ssaid && AccessItem.Ssaid !in items
+    ssaid = ssaid && AccessItem.Ssaid !in items,
+    softwareKeys = softwareKeys && AccessItem.SoftwareKeys !in items
 )
 
 private fun DeviceDataType.item() = when (this) {
@@ -187,8 +197,10 @@ private fun DeviceDataRestoreSelection.without(items: Set<AccessItem>) = copy(
 private fun backupItems(
     appTypes: List<BackupTypeSelection>,
     customFolders: List<String>,
-    deviceData: DeviceDataBackupSelection
+    deviceData: DeviceDataBackupSelection,
+    softkeystoreIdentity: Boolean
 ): Set<AccessItem> = buildSet {
+    if (softkeystoreIdentity) add(AccessItem.SoftkeystoreIdentity)
     appTypes.forEach { addAll(it.items()) }
     if (customFolders.isNotEmpty()) add(AccessItem.CustomFolders)
     deviceData.enabledTypes().forEach { add(it.item()) }
@@ -205,11 +217,11 @@ fun BackupWorkRequest.missingAccess(access: AccessSnapshot, installedPackageName
     val appTypes = selectedAppBackupTypes(
         selectAllApps, selectedPackageNames, excludedPackageNames, installedPackageNames, backupTypes, appBackupTypes
     )
-    return missingAccess(backupItems(appTypes, customDirectories, deviceData), AccessOp.Backup, access)
+    return missingAccess(backupItems(appTypes, customDirectories, deviceData, softkeystoreIdentity), AccessOp.Backup, access)
 }
 
 fun RunTasksConfig.missingAccess(access: AccessSnapshot, installedPackageNames: List<String>): List<MissingAccess> =
-    missingAccess(backupItems(targetAppTypes(installedPackageNames), customDirectories, deviceData), AccessOp.Backup, access)
+    missingAccess(backupItems(targetAppTypes(installedPackageNames), customDirectories, deviceData, softkeystoreIdentity), AccessOp.Backup, access)
 
 /** Removes [missing] items after the user confirmed the skip prompt; apps with nothing left are not backed up. */
 fun RunTasksConfig.without(missing: List<MissingAccess>, installedPackageNames: List<String>): RunTasksConfig {
@@ -220,7 +232,8 @@ fun RunTasksConfig.without(missing: List<MissingAccess>, installedPackageNames: 
         appBackupTypes = appBackupTypes.mapValues { it.value.without(items) },
         customDirectories = if (AccessItem.CustomFolders in items) emptyList() else customDirectories,
         excludedCustomDirectories = if (AccessItem.CustomFolders in items) emptyList() else excludedCustomDirectories,
-        deviceData = deviceData.without(items)
+        deviceData = deviceData.without(items),
+        softkeystoreIdentity = softkeystoreIdentity && AccessItem.SoftkeystoreIdentity !in items
     )
     val appTypes = filtered.targetAppTypes(installedPackageNames)
     if (appTypes.isEmpty() || appTypes.any { it.anyEnabled() }) return filtered
@@ -237,6 +250,7 @@ fun RestoreWorkRequest.missingAccess(access: AccessSnapshot): List<MissingAccess
         appTypes().forEach { addAll(it.items()) }
         if (selectedCustomDirectories.isNotEmpty()) add(AccessItem.CustomFolders)
         deviceData.enabledTypes().forEach { add(it.item()) }
+        if (softkeystoreIdentity) add(AccessItem.SoftkeystoreIdentity)
     }
     return missingAccess(items, AccessOp.Restore, access)
 }
@@ -253,6 +267,7 @@ fun RestoreWorkRequest.without(missing: List<MissingAccess>): RestoreWorkRequest
         appRestoreTypes = types.filterValues { it.anyEnabled() },
         selectedCustomDirectories = if (dropFolders) emptyList() else selectedCustomDirectories,
         customDirectoryDestinations = if (dropFolders) emptyMap() else customDirectoryDestinations,
-        deviceData = deviceData.without(items)
+        deviceData = deviceData.without(items),
+        softkeystoreIdentity = softkeystoreIdentity && AccessItem.SoftkeystoreIdentity !in items
     )
 }

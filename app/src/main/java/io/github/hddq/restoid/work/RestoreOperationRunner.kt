@@ -26,6 +26,7 @@ import io.github.hddq.restoid.data.ResticBinaryManager
 import io.github.hddq.restoid.data.ResticRepository
 import io.github.hddq.restoid.data.SnapshotInfo
 import io.github.hddq.restoid.data.SpecialPermissionsManager
+import io.github.hddq.restoid.data.Softkeystore
 import io.github.hddq.restoid.data.SsaidManager
 import io.github.hddq.restoid.data.WifiNetworksBackupRepository
 import io.github.hddq.restoid.data.runPrivilegedBridgeCallWithCancellation
@@ -73,6 +74,7 @@ class RestoreOperationRunner(
         shouldStop: () -> Boolean = { false }
     ): OperationRunResult {
         val hasRoot = Shell.getShell().isRoot
+        Softkeystore.refresh()
         val access = AccessSnapshot.current(context, root = hasRoot, shizuku = !hasRoot && privilegedBridgeClient.isAvailable())
         val missing = request.missingAccess(access)
         if (missing.isNotEmpty()) return missingAccessResult(context, missing)
@@ -124,11 +126,12 @@ class RestoreOperationRunner(
         val apkRestoreSelected = effectiveRestoreTypes.values.any { it.apk }
         val anyDataRestoreSelected = effectiveRestoreTypes.values.any { it.data || it.deviceProtectedData || it.externalData || it.obb || it.media }
         val metadataRestoreSelected = effectiveRestoreTypes.values.any {
-            it.permissions || it.specialAccess || it.accessibility || it.networkPolicy || it.ssaid
+            it.permissions || it.specialAccess || it.accessibility || it.networkPolicy || it.ssaid || it.softwareKeys
         }
         val deviceDataTypes = request.deviceData.enabledTypes()
         val deviceDataItemCount = deviceDataTypes.size
-        val totalRestoreItems = selectedAppPackages.size + request.selectedCustomDirectories.size + deviceDataItemCount
+        val totalRestoreItems = selectedAppPackages.size + request.selectedCustomDirectories.size + deviceDataItemCount +
+            (if (request.softkeystoreIdentity) 1 else 0)
 
         val stageList = mutableListOf(context.getString(R.string.restore_stage_restore_files))
         if (apkRestoreSelected || anyDataRestoreSelected || metadataRestoreSelected) stageList.add(context.getString(R.string.restore_stage_processing_apps))
@@ -148,7 +151,7 @@ class RestoreOperationRunner(
                 throw IllegalStateException(context.getString(R.string.restore_error_preflight_failed))
             }
 
-            if (selectedAppPackages.isEmpty() && request.selectedCustomDirectories.isEmpty() && !request.deviceData.anyEnabled()) {
+            if (selectedAppPackages.isEmpty() && request.selectedCustomDirectories.isEmpty() && !request.deviceData.anyEnabled() && !request.softkeystoreIdentity) {
                 throw IllegalStateException(context.getString(R.string.restore_error_no_items_selected))
             }
 
@@ -245,8 +248,52 @@ class RestoreOperationRunner(
                 }
             }
 
+            // The identity goes first: the software keys of the apps below only open with it. Nothing has
+            // been restored yet, so if it fails the whole restore stops here instead of restoring apps
+            // whose keys could never open.
+            if (request.softkeystoreIdentity) {
+                throwIfCancelled()
+                val identityPath = metadata?.softkeystoreIdentity?.path
+                    ?: getSnapshotPaths()?.firstOrNull { it.endsWith("/$SOFTKEYSTORE_IDENTITY_STAGING_PATH") }
+                    ?: throw IllegalStateException(context.getString(R.string.restore_failure_softkeystore_identity_missing))
+                try {
+                    val identity = resticRepository.dump(
+                        repoPath = selectedRepoPath,
+                        password = password,
+                        snapshotId = currentSnapshot.id,
+                        filePath = identityPath,
+                        environmentVariables = repositoriesRepository.getExecutionEnvironmentVariables(request.repositoryKey),
+                        resticOptions = repositoriesRepository.getExecutionResticOptions(request.repositoryKey)
+                    ).getOrThrow()
+                    Softkeystore.importIdentity(context, identity.trim())
+                } catch (e: Softkeystore.IdentityConflictException) {
+                    val holders = runCatching { Softkeystore.keyCounts(DeviceUtils.currentUserId()) }.getOrDefault(emptyMap())
+                        .filterValues { it.software > 0 }.keys
+                        .map { pkg ->
+                            runCatching {
+                                context.packageManager.getApplicationLabel(context.packageManager.getApplicationInfo(pkg, 0)).toString()
+                            }.getOrDefault(pkg)
+                        }
+                        .sorted()
+                    throw IllegalStateException(
+                        if (holders.isEmpty()) {
+                            context.getString(R.string.restore_failure_softkeystore_identity_conflict)
+                        } else {
+                            context.getString(R.string.restore_failure_softkeystore_identity_conflict_apps, holders.joinToString(", "))
+                        }
+                    )
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (e: OperationCancelledException) {
+                    throw e
+                } catch (e: Exception) {
+                    throw IllegalStateException(context.getString(R.string.restore_failure_softkeystore_identity, e.message.orEmpty()))
+                }
+                successes++
+            }
+
             val pathsToRestore = standardPathsToRestore + selinuxCustomPaths
-            if (pathsToRestore.isEmpty() && !metadataRestoreSelected) {
+            if (pathsToRestore.isEmpty() && !metadataRestoreSelected && !request.softkeystoreIdentity) {
                 throw IllegalStateException(context.getString(R.string.restore_error_no_files_found))
             }
 
@@ -424,8 +471,8 @@ class RestoreOperationRunner(
                         isStageIndeterminate = false,
                         isOverallIndeterminate = false,
                         currentFile = appName,
-                        filesProcessed = index + 1,
-                        totalFiles = selectedAppPackages.size + request.selectedCustomDirectories.size,
+                        filesProcessed = index + 1 + (if (request.softkeystoreIdentity) 1 else 0),
+                        totalFiles = totalRestoreItems,
                         isFinished = false,
                         elapsedTime = (SystemClock.elapsedRealtime() - startTime) / 1000
                     )
@@ -501,6 +548,31 @@ class RestoreOperationRunner(
                         }
                     }
 
+                    // Keys go in before the data, while the app is stopped, so it never starts without them.
+                    val softwareKeysToRestore = if (appRestoreTypes.softwareKeys) {
+                        appMeta?.softwareKeys?.takeIf { it.isNotBlank() }
+                    } else {
+                        null
+                    }
+                    var softwareKeysFailed = false
+                    if (appProcessSuccess && softwareKeysToRestore != null) {
+                        throwIfCancelled()
+                        if (!isPackageInstalled(packageName)) {
+                            softwareKeysFailed = true
+                            failureDetails.add(context.getString(R.string.restore_failure_software_keys_app_not_installed, appName))
+                        } else {
+                            val userId = DeviceUtils.currentUserId()
+                            Shell.cmd("am force-stop --user $userId ${shellQuote(packageName)}").exec()
+                            runCatching { Softkeystore.importKeys(context, packageName, softwareKeysToRestore, userId) }
+                                .onFailure {
+                                    softwareKeysFailed = true
+                                    failureDetails.add(context.getString(R.string.restore_failure_software_keys, appName, it.message.orEmpty()))
+                                }
+                        }
+                    }
+
+                    // Data without its keys can't be read: keep the app's current data instead of replacing it.
+                    if (softwareKeysFailed) appProcessSuccess = false
                     if (appProcessSuccess && with(appRestoreTypes) { data || deviceProtectedData || externalData || obb || media }) {
                         if (!moveRestoredDataAndFixPerms(packageName, tempRestoreDir, appRestoreTypes)) {
                             appProcessSuccess = false
@@ -665,7 +737,7 @@ class RestoreOperationRunner(
                     processSelectedApps(bridge)
                 }
             } else {
-                successes = selectedAppPackages.size
+                successes += selectedAppPackages.size
             }
 
             val customDirsStageIndex = stageList.indexOf(context.getString(R.string.restore_stage_processing_custom_directories))
@@ -686,7 +758,7 @@ class RestoreOperationRunner(
                         isOverallIndeterminate = false,
                         currentFile = path.substringAfterLast("/").ifEmpty { path },
                         filesProcessed = successes + 1,
-                        totalFiles = selectedAppPackages.size + request.selectedCustomDirectories.size,
+                        totalFiles = totalRestoreItems,
                         isFinished = false,
                         elapsedTime = (SystemClock.elapsedRealtime() - startTime) / 1000
                     )

@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import io.github.hddq.restoid.R
 import io.github.hddq.restoid.data.AppInfoRepository
 import io.github.hddq.restoid.data.CalendarBackupRepository
+import io.github.hddq.restoid.data.Softkeystore
 import io.github.hddq.restoid.data.ContactsBackupRepository
 import io.github.hddq.restoid.data.MetadataRepository
 import io.github.hddq.restoid.data.OperationType
@@ -75,7 +76,8 @@ data class RestoreTypes(
     val specialAccess: Boolean = true,
     val accessibility: Boolean = true,
     val networkPolicy: Boolean = true,
-    val ssaid: Boolean = false
+    val ssaid: Boolean = false,
+    val softwareKeys: Boolean = false
 ) {
     fun toSelection(): RestoreTypeSelection {
         return RestoreTypeSelection(
@@ -90,13 +92,14 @@ data class RestoreTypes(
             specialAccess = specialAccess,
             accessibility = accessibility,
             networkPolicy = networkPolicy,
-            ssaid = ssaid
+            ssaid = ssaid,
+            softwareKeys = softwareKeys
         )
     }
 
     fun anyEnabled(): Boolean {
         return apk || data || deviceProtectedData || externalData || obb || media ||
-            permissions || specialAccess || accessibility || networkPolicy || ssaid
+            permissions || specialAccess || accessibility || networkPolicy || ssaid || softwareKeys
     }
 }
 
@@ -113,7 +116,8 @@ fun RestoreTypeSelection.toUiModel(): RestoreTypes {
         specialAccess = specialAccess,
         accessibility = accessibility,
         networkPolicy = networkPolicy,
-        ssaid = ssaid
+        ssaid = ssaid,
+        softwareKeys = softwareKeys
     )
 }
 
@@ -161,6 +165,7 @@ internal fun applyLoadedSnapshotToState(
         customDirectoryDestinations = state.customDirectoryDestinations.filterKeys { it in customDirectories },
         restoreAppsEnabled = details.isNotEmpty(),
         restoreCustomDirectoriesEnabled = customDirectories.isNotEmpty(),
+        restoreSoftkeystoreIdentityEnabled = metadata?.softkeystoreIdentity != null && Softkeystore.available.value,
         restoreContactsEnabled = hasContacts,
         restoreCallLogsEnabled = hasCallLogs,
         restoreMessagesEnabled = hasMessages,
@@ -200,6 +205,7 @@ internal fun RestoreUiState.toRestoreRequest(repositoryKey: String, snapshotId: 
         },
         selectedCustomDirectories = folders,
         customDirectoryDestinations = customDirectoryDestinations.filterKeys { it in folders },
+        softkeystoreIdentity = restoreSoftkeystoreIdentityEnabled && hasSoftkeystoreIdentityInSnapshot,
         deviceData = DeviceDataRestoreSelection(
             contacts = device && contactsMetadata != null && restoreContactsEnabled,
             selectAllContactAccounts = contactAccounts.selectAll,
@@ -218,7 +224,7 @@ internal fun RestoreUiState.toRestoreRequest(repositoryKey: String, snapshotId: 
 }
 
 internal fun RestoreWorkRequest.hasItems() =
-    selectedApps.isNotEmpty() || selectedCustomDirectories.isNotEmpty() || deviceData.anyEnabled()
+    selectedApps.isNotEmpty() || selectedCustomDirectories.isNotEmpty() || deviceData.anyEnabled() || softkeystoreIdentity
 
 enum class RestoreInstallFilter {
     NOT_INSTALLED,
@@ -326,6 +332,7 @@ data class RestoreUiState(
     val restoreInstallSource: Boolean = true,
     val restoreAppsEnabled: Boolean = false,
     val restoreCustomDirectoriesEnabled: Boolean = false,
+    val restoreSoftkeystoreIdentityEnabled: Boolean = false,
     val restoreDeviceDataEnabled: Boolean = false,
     val restoreContactsEnabled: Boolean = false,
     val restoreCallLogsEnabled: Boolean = false,
@@ -349,6 +356,7 @@ data class RestoreUiState(
     val wifiNetworksMetadata: WifiNetworksBackupMetadata? get() = metadata?.deviceData?.wifiNetworks
     val hasAppsInSnapshot: Boolean get() = backupDetails.isNotEmpty()
     val hasCustomDirectoriesInSnapshot: Boolean get() = customDirectories.isNotEmpty()
+    val hasSoftkeystoreIdentityInSnapshot: Boolean get() = metadata?.softkeystoreIdentity != null
     val hasDeviceDataInSnapshot: Boolean get() = contactsMetadata != null ||
         callLogsMetadata != null ||
         messagesMetadata != null ||
@@ -536,11 +544,12 @@ class RestoreViewModel(
                         firstInstallTime = 0L
                     )
 
-                    BackupDetail(finalAppInfo.copy(hasKeystoreKeys = appMeta.hasKeystoreKeys), items, appMeta.versionName, appMeta.versionCode, appMeta.size, isDowngrade, isInstalled, appMeta.detailedSizes)
+                    BackupDetail(finalAppInfo.copy(hasKeystoreKeys = appMeta.hasKeystoreKeys, hasSoftwareKeys = appMeta.hasSoftwareKeysBackup()), items, appMeta.versionName, appMeta.versionCode, appMeta.size, isDowngrade, isInstalled, appMeta.detailedSizes)
                 }
             }
         }
 
+        if (metadata?.softkeystoreIdentity != null) withContext(Dispatchers.IO) { Softkeystore.refresh() }
         _uiState.update { state -> applyLoadedSnapshotToState(state, metadata, details) }
         contactAccountsLoader.reset(metadata)
         calendarsLoader.reset(metadata)
@@ -574,6 +583,9 @@ class RestoreViewModel(
     }
     fun setRestoreDeviceDataEnabled(enabled: Boolean) = _uiState.update {
         it.copy(restoreDeviceDataEnabled = enabled && it.hasDeviceDataInSnapshot)
+    }
+    fun setRestoreSoftkeystoreIdentityEnabled(enabled: Boolean) = _uiState.update {
+        it.copy(restoreSoftkeystoreIdentityEnabled = enabled && it.hasSoftkeystoreIdentityInSnapshot)
     }
     fun setRestoreContactsEnabled(enabled: Boolean) = _uiState.update { it.copy(restoreContactsEnabled = enabled) }
     fun setRestoreCallLogsEnabled(enabled: Boolean) = _uiState.update { it.copy(restoreCallLogsEnabled = enabled) }

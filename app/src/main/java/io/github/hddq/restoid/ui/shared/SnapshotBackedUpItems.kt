@@ -113,6 +113,7 @@ internal class SnapshotBackedUpItemsResolver(
     private val accessibilityLabel: String,
     private val networkPolicyLabel: String,
     private val ssaidLabel: String,
+    private val softwareKeysLabel: String,
     private val unknownLabel: String
 ) {
     private val pathItemsByPackage: Map<String, Set<SnapshotPathItemType>> =
@@ -131,6 +132,7 @@ internal class SnapshotBackedUpItemsResolver(
         accessibilityLabel = context.getString(R.string.backup_item_accessibility),
         networkPolicyLabel = context.getString(R.string.backup_item_network_policy),
         ssaidLabel = context.getString(R.string.backup_item_ssaid),
+        softwareKeysLabel = context.getString(R.string.backup_item_software_keys),
         unknownLabel = context.getString(R.string.backup_item_unknown)
     )
 
@@ -153,6 +155,7 @@ internal class SnapshotBackedUpItemsResolver(
         if (appMeta.hasAccessibilityBackup()) items.add(accessibilityLabel)
         if (appMeta.hasNetworkPolicyBackup()) items.add(networkPolicyLabel)
         if (appMeta.hasSsaidBackup()) items.add(ssaidLabel)
+        if (appMeta.hasSoftwareKeysBackup()) items.add(softwareKeysLabel)
         return if (items.isNotEmpty()) items else listOf(unknownLabel)
     }
 }

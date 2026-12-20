@@ -18,7 +18,9 @@ data class BackupTypeSelection(
     // Backwards compatibility: existing serialized presets/schedules omit this field and must not
     // suddenly require Root/Shizuku on rootless setups. New UI selections default to true via BackupTypes.
     val networkPolicy: Boolean = false,
-    val ssaid: Boolean = true
+    val ssaid: Boolean = true,
+    // Off unless chosen: it needs the optional softkeystore module, and older saved selections lack it.
+    val softwareKeys: Boolean = false
 )
 
 @Serializable
@@ -34,14 +36,15 @@ data class RestoreTypeSelection(
     val specialAccess: Boolean = true,
     val accessibility: Boolean = true,
     val networkPolicy: Boolean = true,
-    val ssaid: Boolean = false
+    val ssaid: Boolean = false,
+    val softwareKeys: Boolean = false
 )
 
 fun BackupTypeSelection.anyEnabled() =
-    apk || data || deviceProtectedData || externalData || obb || media || permissions || specialAccess || accessibility || networkPolicy || ssaid
+    apk || data || deviceProtectedData || externalData || obb || media || permissions || specialAccess || accessibility || networkPolicy || ssaid || softwareKeys
 
 fun RestoreTypeSelection.anyEnabled() =
-    apk || data || deviceProtectedData || externalData || obb || media || permissions || specialAccess || accessibility || networkPolicy || ssaid
+    apk || data || deviceProtectedData || externalData || obb || media || permissions || specialAccess || accessibility || networkPolicy || ssaid || softwareKeys
 
 @Serializable
 data class DeviceDataBackupSelection(
@@ -102,7 +105,8 @@ data class BackupWorkRequest(
     val excludedCustomDirectories: List<String> = emptyList(),
     val deviceData: DeviceDataBackupSelection = DeviceDataBackupSelection(),
     val backupTags: List<String> = emptyList(),
-    val requireUnmeteredNetwork: Boolean = false
+    val requireUnmeteredNetwork: Boolean = false,
+    val softkeystoreIdentity: Boolean = false
 )
 
 @Serializable
@@ -116,7 +120,8 @@ data class RestoreWorkRequest(
     val appRestoreTypes: Map<String, RestoreTypeSelection> = emptyMap(),
     val selectedCustomDirectories: List<String> = emptyList(),
     val customDirectoryDestinations: Map<String, String> = emptyMap(),
-    val deviceData: DeviceDataRestoreSelection = DeviceDataRestoreSelection()
+    val deviceData: DeviceDataRestoreSelection = DeviceDataRestoreSelection(),
+    val softkeystoreIdentity: Boolean = false
 )
 
 @Serializable
@@ -151,6 +156,7 @@ data class RunTasksConfig(
     val customDirectories: List<String> = emptyList(),
     val excludedCustomDirectories: List<String> = emptyList(),
     val deviceData: DeviceDataBackupSelection = DeviceDataBackupSelection(),
+    val softkeystoreIdentity: Boolean = false,
     val backupTags: List<String> = emptyList(),
     val unlockRepo: Boolean = false,
     val forgetSnapshots: Boolean = false,
@@ -182,6 +188,7 @@ data class RunTasksWorkRequest(
     val customDirectories: List<String> = emptyList(),
     val excludedCustomDirectories: List<String> = emptyList(),
     val deviceData: DeviceDataBackupSelection = DeviceDataBackupSelection(),
+    val softkeystoreIdentity: Boolean = false,
     val backupTags: List<String> = emptyList(),
     val unlockRepo: Boolean,
     val forgetSnapshots: Boolean,
@@ -220,7 +227,7 @@ fun RunTasksConfig.toWorkRequest(
     }
     return RunTasksWorkRequest(
         repositoryKey = repositoryKey,
-        backupEnabled = backupAppsEnabled || hasCustomDirectories || hasDeviceData,
+        backupEnabled = backupAppsEnabled || hasCustomDirectories || hasDeviceData || softkeystoreIdentity,
         backupTypes = backupTypes,
         selectedPackageNames = if (backupAppsEnabled && !effectiveSelectAllApps) selectedPackageNames else emptyList(),
         selectAllApps = effectiveSelectAllApps,
@@ -230,6 +237,7 @@ fun RunTasksConfig.toWorkRequest(
         customDirectories = customDirectories,
         excludedCustomDirectories = excludedCustomDirectories,
         deviceData = deviceData,
+        softkeystoreIdentity = softkeystoreIdentity,
         backupTags = BackupTagRules.sanitizeBackupTags(backupTags),
         unlockRepo = unlockRepo,
         forgetSnapshots = forgetSnapshots,

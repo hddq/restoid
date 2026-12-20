@@ -26,6 +26,7 @@ import io.github.hddq.restoid.data.ResticRepository
 import io.github.hddq.restoid.data.SnapshotInfo
 import io.github.hddq.restoid.data.SpecialPermissionsManager
 import io.github.hddq.restoid.data.KeystoreScanner
+import io.github.hddq.restoid.data.Softkeystore
 import io.github.hddq.restoid.data.SsaidManager
 import io.github.hddq.restoid.data.WifiNetworksBackupRepository
 import io.github.hddq.restoid.data.bridgeCommandRunner
@@ -34,6 +35,7 @@ import io.github.hddq.restoid.model.AndroidSettingsBackupMetadata
 import io.github.hddq.restoid.privileged.IPrivilegedBridge
 import io.github.hddq.restoid.model.AppInfo
 import io.github.hddq.restoid.model.AppMetadata
+import io.github.hddq.restoid.model.SoftkeystoreIdentityMetadata
 import io.github.hddq.restoid.model.BackupTagRules
 import io.github.hddq.restoid.model.CalendarBackupMetadata
 import io.github.hddq.restoid.model.CallLogsBackupMetadata
@@ -88,6 +90,7 @@ class BackupOperationRunner(
         )
     ): OperationRunResult {
         val hasRoot = Shell.getShell().isRoot
+        Softkeystore.refresh()
         val access = AccessSnapshot.current(context, root = hasRoot, shizuku = !hasRoot && privilegedBridgeClient.isAvailable())
         val installed = if (request.selectAllApps) appInfoRepository.getInstalledUserPackageNames() else emptyList()
         val missing = request.missingAccess(access, installed)
@@ -129,6 +132,7 @@ class BackupOperationRunner(
         var restoidMetadataFile: File? = null
         var stagingRoot: File? = null
         var deviceDataStagingDirs: List<File> = emptyList()
+        var identityStagingFile: File? = null
         var isSuccess = false
         var summary = ""
         var finalSummaryProgress: OperationProgress? = null
@@ -199,7 +203,7 @@ class BackupOperationRunner(
             val stagingBaseDir = prepareCleanStagingBaseDir(context)
             val backupWarnings = mutableListOf<String>()
             deviceDataStagingDirs = request.deviceData.enabledTypes().map { File(stagingBaseDir, it.relativeStagingPath) }
-            val (pathsToBackup, excludePatterns, metadata) = prepareBackupData(
+            val (pathsToBackup, excludePatterns, preparedMetadata) = prepareBackupData(
                 selectedApps,
                 request.backupTypes,
                 request.appBackupTypes,
@@ -213,6 +217,18 @@ class BackupOperationRunner(
                 bridge,
                 backupWarnings
             )
+            // The identity gets its own staged file: restoid.json is cached on the device, the identity must not be.
+            val identityMetadata = if (request.softkeystoreIdentity) {
+                val identityFile = File(stagingBaseDir, SOFTKEYSTORE_IDENTITY_STAGING_PATH)
+                identityStagingFile = identityFile
+                identityFile.parentFile?.mkdirs()
+                identityFile.writeText(Softkeystore.exportIdentity(context))
+                pathsToBackup.add(identityFile.absolutePath)
+                SoftkeystoreIdentityMetadata(path = identityFile.absolutePath)
+            } else {
+                null
+            }
+            val metadata = preparedMetadata.copy(softkeystoreIdentity = identityMetadata)
             restoidMetadataFile = File(stagingBaseDir, "restoid.json")
             val json = Json { prettyPrint = true }
             restoidMetadataFile.writeText(json.encodeToString(metadata))
@@ -222,7 +238,8 @@ class BackupOperationRunner(
             if (pathsToBackup.size <= 1 &&
                 metadata.apps.values.none { it.types.any { type -> type in AppMetadata.METADATA_ONLY_BACKUP_TYPES } } &&
                 metadata.customDirectories.isEmpty() &&
-                !hasDeviceDataBackup
+                !hasDeviceDataBackup &&
+                identityMetadata == null
             ) {
                 throw IllegalStateException(context.getString(R.string.backup_error_no_files_selected_for_items))
             }
@@ -491,6 +508,7 @@ class BackupOperationRunner(
             }
             fileList?.delete()
             restoidMetadataFile?.delete()
+            identityStagingFile?.let { it.delete(); it.parentFile?.delete() }
             stagingRoot?.let(::removeStagingDir)
             deviceDataStagingDirs.forEach(::removeStagingDir)
             chownResticCacheToApp(context.cacheDir)
@@ -593,10 +611,30 @@ class BackupOperationRunner(
         } else {
             emptyMap()
         }
-        val keystorePackages = if (selectedApps.any { (appBackupTypes[it.packageName] ?: backupTypes).let { types -> types.data || types.deviceProtectedData } }) {
-            KeystoreScanner.packagesWithKeys(context, currentUserId)
+        val anyKeystoreData = selectedApps.any { (appBackupTypes[it.packageName] ?: backupTypes).let { types -> types.data || types.deviceProtectedData } }
+        val anySoftwareKeys = selectedApps.any { (appBackupTypes[it.packageName] ?: backupTypes).softwareKeys }
+        // With the softkeystore module, key counts tell software keys (which can be backed up) from hardware keys.
+        val keyCounts = if ((anyKeystoreData || anySoftwareKeys) && Softkeystore.available.value) {
+            runCatching { Softkeystore.keyCounts(currentUserId) }
+                .onFailure { warnings.add(context.getString(R.string.backup_warning_softkeystore_status, it.message.orEmpty())) }
+                .getOrNull()
         } else {
-            emptySet()
+            null
+        }
+        val keystorePackages = when {
+            !anyKeystoreData -> emptySet()
+            keyCounts != null -> keyCounts.keys
+            else -> KeystoreScanner.packagesWithKeys(context, currentUserId)
+        }
+        val softwareKeysByPackage = if (anySoftwareKeys && keyCounts != null) {
+            val packages = selectedApps.map { it.packageName }.filter { pkg ->
+                (appBackupTypes[pkg] ?: backupTypes).softwareKeys && (keyCounts[pkg]?.software ?: 0) > 0
+            }
+            runCatching { Softkeystore.exportKeys(context, packages, currentUserId) }
+                .onFailure { warnings.add(context.getString(R.string.backup_warning_software_keys_export, it.message.orEmpty())) }
+                .getOrDefault(emptyMap())
+        } else {
+            emptyMap()
         }
 
         selectedApps.forEach { app ->
@@ -618,6 +656,7 @@ class BackupOperationRunner(
                 if (effectiveBackupTypes.accessibility) add("accessibility")
                 if (networkPolicyCaptured) add("network_policy")
                 if (effectiveBackupTypes.ssaid) add("ssaid")
+                if (app.packageName in softwareKeysByPackage) add("software_keys")
             }
             val appPaths = generateFilePathsForApp(app, effectiveBackupTypes)
             val existingAppPaths = appPaths.filter { Shell.cmd("[ -e ${shellQuote(it)} ]").exec().isSuccess }
@@ -681,7 +720,12 @@ class BackupOperationRunner(
                 networkPolicies = networkPolicies,
                 ssaid = ssaid,
                 hasKeystoreKeys = app.packageName in keystorePackages &&
-                    (effectiveBackupTypes.data || effectiveBackupTypes.deviceProtectedData),
+                    (effectiveBackupTypes.data || effectiveBackupTypes.deviceProtectedData) &&
+                    keyCounts?.get(app.packageName).let { counts ->
+                        // Without the module every key counts; with it, only keys that won't be in the snapshot.
+                        counts == null || counts.hardware > 0 || app.packageName !in softwareKeysByPackage
+                    },
+                softwareKeys = softwareKeysByPackage[app.packageName],
                 detailedSizes = emptyMap()
             )
         }
@@ -840,7 +884,7 @@ class BackupOperationRunner(
         request: BackupWorkRequest,
         selectedApps: List<AppInfo>
     ): OperationProgress? {
-        if (selectedApps.isEmpty() && request.customDirectories.isEmpty() && !request.deviceData.anyEnabled()) {
+        if (selectedApps.isEmpty() && request.customDirectories.isEmpty() && !request.deviceData.anyEnabled() && !request.softkeystoreIdentity) {
             return OperationProgress(
                 isFinished = true,
                 error = context.getString(R.string.error_no_items_selected),
@@ -876,8 +920,9 @@ class BackupOperationRunner(
                     backupOptions.specialAccess ||
                     backupOptions.accessibility ||
                     backupOptions.networkPolicy ||
-                    backupOptions.ssaid
-        } || request.customDirectories.isNotEmpty() || request.deviceData.anyEnabled()
+                    backupOptions.ssaid ||
+                    backupOptions.softwareKeys
+        } || request.customDirectories.isNotEmpty() || request.deviceData.anyEnabled() || request.softkeystoreIdentity
         if (!hasAnyBackupType) {
             return OperationProgress(
                 isFinished = true,
@@ -1121,6 +1166,9 @@ internal fun prepareCleanStagingBaseDir(context: Context): File {
     stagingBaseDir.mkdirs()
     return stagingBaseDir
 }
+
+/** Snapshot layout: where the softkeystore identity (base64) is staged. */
+internal const val SOFTKEYSTORE_IDENTITY_STAGING_PATH = "softkeystore/identity"
 
 internal const val LOW_STORAGE_HINT_THRESHOLD_BYTES = 100L * 1024L * 1024L // 100 MiB
 

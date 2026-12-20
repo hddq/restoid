@@ -101,6 +101,7 @@ import io.github.hddq.restoid.ui.components.expressiveListItemColors
 import io.github.hddq.restoid.ui.components.swipeActionHint
 import io.github.hddq.restoid.ui.shared.ExclusionConflictWarningCard
 import io.github.hddq.restoid.ui.shared.MissingPermissionsDialog
+import io.github.hddq.restoid.ui.shared.SoftkeystoreIdentityTaskRow
 import io.github.hddq.restoid.ui.shared.TaskRow
 import io.github.hddq.restoid.ui.shared.buildBackupSubtitle
 import io.github.hddq.restoid.ui.shared.buildCheckSubtitle
@@ -609,6 +610,7 @@ fun AddEditPresetScreen(
                 ExpressiveSectionHeader(title = stringResource(R.string.operation_backup))
                 val hasBackupTaskEnabled = editor.backupEnabled ||
                     editor.customDirectoriesBackupEnabled ||
+                    editor.softkeystoreIdentityBackupEnabled ||
                     editor.deviceDataBackupEnabled
                 ExpressiveCardGroup {
                     TaskRow(
@@ -625,7 +627,12 @@ fun AddEditPresetScreen(
                         checked = editor.backupEnabled,
                         onCheckedChange = viewModel::setBackupEnabled,
                         onNavigate = onNavigateToBackupConfig,
-                        shapes = ListItemDefaults.segmentedShapes(index = 0, count = 4)
+                        shapes = ListItemDefaults.segmentedShapes(index = 0, count = 5)
+                    )
+                    SoftkeystoreIdentityTaskRow(
+                        checked = editor.softkeystoreIdentityBackupEnabled,
+                        onCheckedChange = viewModel::setSoftkeystoreIdentityBackupEnabled,
+                        shapes = ListItemDefaults.segmentedShapes(index = 1, count = 5)
                     )
                     TaskRow(
                         title = stringResource(R.string.run_tasks_custom_directories),
@@ -634,7 +641,7 @@ fun AddEditPresetScreen(
                         checked = editor.customDirectoriesBackupEnabled,
                         onCheckedChange = viewModel::setCustomDirectoriesBackupEnabled,
                         onNavigate = onNavigateToCustomDirectoriesConfig,
-                        shapes = ListItemDefaults.segmentedShapes(index = 1, count = 4)
+                        shapes = ListItemDefaults.segmentedShapes(index = 2, count = 5)
                     )
                     TaskRow(
                         title = stringResource(R.string.run_tasks_device_data),
@@ -680,14 +687,14 @@ fun AddEditPresetScreen(
                             }
                         },
                         onNavigate = onNavigateToDeviceDataConfig,
-                        shapes = ListItemDefaults.segmentedShapes(index = 2, count = 4)
+                        shapes = ListItemDefaults.segmentedShapes(index = 3, count = 5)
                     )
                     BackupTagsRow(
                         selectedTags = editor.backupTags,
                         availableTags = editor.availableTags,
                         enabled = hasBackupTaskEnabled,
                         onClick = { showTagPickerSheet = true },
-                        shapes = ListItemDefaults.segmentedShapes(index = 3, count = 4)
+                        shapes = ListItemDefaults.segmentedShapes(index = 4, count = 5)
                     )
                 }
             }

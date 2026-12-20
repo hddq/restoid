@@ -9,6 +9,7 @@ import io.github.hddq.restoid.data.CalendarBackupRepository
 import io.github.hddq.restoid.data.ContactsBackupRepository
 import io.github.hddq.restoid.data.ForgetDryRunResult
 import io.github.hddq.restoid.data.KeystoreScanner
+import io.github.hddq.restoid.data.Softkeystore
 import io.github.hddq.restoid.data.PreferencesRepository
 import io.github.hddq.restoid.data.RepositoriesRepository
 import io.github.hddq.restoid.data.RepositoryBackendType
@@ -150,6 +151,7 @@ data class TaskConfigEditorState(
     val appExcludedPaths: Map<String, List<CustomDirectory>> = emptyMap(),
     val maintenance: MaintenanceConfig = MaintenanceConfig(),
     val customDirectoriesBackupEnabled: Boolean = false,
+    val softkeystoreIdentityBackupEnabled: Boolean = false,
     val deviceDataBackupEnabled: Boolean = false,
     val contactsBackupEnabled: Boolean = false,
     val selectAllContactAccounts: Boolean = true,
@@ -230,6 +232,7 @@ fun inspectTaskExecutionPermissions(
     val missing = config.missingAccess(access, installedPackageNames)
     val filteredConfig = config.without(missing, installedPackageNames)
     val hasRunnableTasks = filteredConfig.backupEnabled ||
+        filteredConfig.softkeystoreIdentity ||
         filteredConfig.customDirectories.isNotEmpty() ||
         filteredConfig.deviceData.anyEnabled() ||
         filteredConfig.unlockRepo ||
@@ -304,6 +307,7 @@ fun TaskConfigEditorState.toRunTasksConfig(): RunTasksConfig {
         appExcludedPaths = selectedAppExcludedPaths,
         customDirectories = if (customDirectoriesBackupEnabled) customDirectories.filter { it.isSelected }.map { it.uri } else emptyList(),
         excludedCustomDirectories = if (customDirectoriesBackupEnabled) excludedCustomDirectories.filter { it.isSelected }.map { it.uri } else emptyList(),
+        softkeystoreIdentity = softkeystoreIdentityBackupEnabled,
         deviceData = DeviceDataBackupSelection(
             contacts = deviceDataBackupEnabled && contactsBackupEnabled,
             selectAllContactAccounts = selectAllContactAccounts,
@@ -434,6 +438,7 @@ fun TaskConfigEditorState.withAppliedRunTasksConfig(
             forgetGroupByTags = config.forgetGroupByTags
         ),
         customDirectoriesBackupEnabled = config.customDirectories.isNotEmpty() || config.excludedCustomDirectories.isNotEmpty(),
+        softkeystoreIdentityBackupEnabled = config.softkeystoreIdentity,
         deviceDataBackupEnabled = config.deviceData.anyEnabled(),
         contactsBackupEnabled = config.deviceData.contacts,
         selectAllContactAccounts = config.deviceData.selectAllContactAccounts,
@@ -466,6 +471,7 @@ fun hasTaskConfigChanges(
         current.apps.associate { it.packageName to it.isSelected } != initial.apps.associate { it.packageName to it.isSelected } ||
         current.maintenance != initial.maintenance ||
         current.customDirectoriesBackupEnabled != initial.customDirectoriesBackupEnabled ||
+        current.softkeystoreIdentityBackupEnabled != initial.softkeystoreIdentityBackupEnabled ||
         current.deviceDataBackupEnabled != initial.deviceDataBackupEnabled ||
         current.contactsBackupEnabled != initial.contactsBackupEnabled ||
         current.selectAllContactAccounts != initial.selectAllContactAccounts ||
@@ -700,7 +706,15 @@ class TaskConfigEditorController(
         scope.launch {
             updateState { it.copy(isLoadingApps = true) }
             val installedApps = appInfoRepository.getInstalledUserApps()
-            val keystorePackages = withContext(Dispatchers.IO) {
+            // With the softkeystore module, tell software keys (restorable) from hardware keys.
+            val keyCounts = withContext(Dispatchers.IO) {
+                if (Softkeystore.refresh()) {
+                    runCatching { Softkeystore.keyCounts(DeviceUtils.currentUserId()) }.getOrNull()
+                } else {
+                    null
+                }
+            }
+            val keystorePackages = keyCounts?.filterValues { it.hardware > 0 }?.keys ?: withContext(Dispatchers.IO) {
                 KeystoreScanner.packagesWithKeys(application, DeviceUtils.currentUserId())
             }
             if (appsLoadSessionId != sessionId) return@launch
@@ -719,7 +733,11 @@ class TaskConfigEditorController(
                     stateSnapshot.apps.isNotEmpty() -> currentSelection[app.packageName] ?: false
                     else -> false
                 }
-                app.copy(isSelected = selected, hasKeystoreKeys = app.packageName in keystorePackages)
+                app.copy(
+                    isSelected = selected,
+                    hasKeystoreKeys = app.packageName in keystorePackages,
+                    hasSoftwareKeys = (keyCounts?.get(app.packageName)?.software ?: 0) > 0
+                )
             }
             val sortedApps = sortApps(mappedApps, stateSnapshot.appSortOrder)
             val appBackupTypes = resolveEditorAppBackupTypes(
@@ -758,6 +776,10 @@ class TaskConfigEditorController(
 
     fun setCustomDirectoriesBackupEnabled(enabled: Boolean) {
         mutateConfig { recomputeConflicts(it.copy(customDirectoriesBackupEnabled = enabled)) }
+    }
+
+    fun setSoftkeystoreIdentityBackupEnabled(enabled: Boolean) {
+        mutateConfig { it.copy(softkeystoreIdentityBackupEnabled = enabled) }
     }
 
     fun setDeviceDataBackupEnabled(enabled: Boolean) {
@@ -1453,7 +1475,7 @@ class TaskConfigEditorController(
         val hasDeviceData = config.deviceData.anyEnabled()
         val backupAppsEnabled = config.backupEnabled
 
-        if (!backupAppsEnabled && !hasCustomDirs && !hasDeviceData && !hasMaintenanceTask) {
+        if (!backupAppsEnabled && !hasCustomDirs && !hasDeviceData && !config.softkeystoreIdentity && !hasMaintenanceTask) {
             return OperationProgress(
                 isFinished = true,
                 error = application.getString(R.string.maintenance_error_no_tasks),
@@ -1487,7 +1509,7 @@ class TaskConfigEditorController(
 
         if (backupAppsEnabled) {
             val hasSelectedApps = config.selectAllApps || config.selectedPackageNames.isNotEmpty()
-            if (!hasSelectedApps && !hasCustomDirs && !hasDeviceData) {
+            if (!hasSelectedApps && !hasCustomDirs && !hasDeviceData && !config.softkeystoreIdentity) {
                 return OperationProgress(
                     isFinished = true,
                     error = application.getString(R.string.error_no_items_selected),
@@ -1501,7 +1523,7 @@ class TaskConfigEditorController(
                 config.selectedPackageNames.any { pkg ->
                     (config.appBackupTypes[pkg] ?: config.backupTypes).toUiModel().anyEnabled()
                 }
-            } || hasCustomDirs || hasDeviceData
+            } || hasCustomDirs || hasDeviceData || config.softkeystoreIdentity
             if (!hasSelectedBackupType) {
                 return OperationProgress(
                     isFinished = true,

@@ -21,6 +21,7 @@ class SnapshotBackedUpItemsTest {
         accessibilityLabel = "Accessibility",
         networkPolicyLabel = "Network Policy",
         ssaidLabel = "SSAID",
+        softwareKeysLabel = "Software keys",
         unknownLabel = "Unknown"
     )
 
