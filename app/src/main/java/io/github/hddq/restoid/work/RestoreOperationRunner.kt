@@ -471,8 +471,8 @@ class RestoreOperationRunner(
                         isStageIndeterminate = false,
                         isOverallIndeterminate = false,
                         currentFile = appName,
-                        filesProcessed = index + 1,
-                        totalFiles = selectedAppPackages.size + request.selectedCustomDirectories.size,
+                        filesProcessed = index + 1 + (if (request.softkeystoreIdentity) 1 else 0),
+                        totalFiles = totalRestoreItems,
                         isFinished = false,
                         elapsedTime = (SystemClock.elapsedRealtime() - startTime) / 1000
                     )
@@ -571,13 +571,14 @@ class RestoreOperationRunner(
                         }
                     }
 
+                    // Data without its keys can't be read: keep the app's current data instead of replacing it.
+                    if (softwareKeysFailed) appProcessSuccess = false
                     if (appProcessSuccess && with(appRestoreTypes) { data || deviceProtectedData || externalData || obb || media }) {
                         if (!moveRestoredDataAndFixPerms(packageName, tempRestoreDir, appRestoreTypes)) {
                             appProcessSuccess = false
                             failureDetails.add(context.getString(R.string.restore_failure_data_restore, appName))
                         }
                     }
-                    if (softwareKeysFailed) appProcessSuccess = false
 
                     val permissionsToRestore = if (appRestoreTypes.permissions) {
                         appMeta?.grantedRuntimePermissions.orEmpty()
@@ -757,7 +758,7 @@ class RestoreOperationRunner(
                         isOverallIndeterminate = false,
                         currentFile = path.substringAfterLast("/").ifEmpty { path },
                         filesProcessed = successes + 1,
-                        totalFiles = selectedAppPackages.size + request.selectedCustomDirectories.size,
+                        totalFiles = totalRestoreItems,
                         isFinished = false,
                         elapsedTime = (SystemClock.elapsedRealtime() - startTime) / 1000
                     )

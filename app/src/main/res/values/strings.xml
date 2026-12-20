@@ -844,8 +844,8 @@
     <string name="restore_failure_network_policy_app_not_installed">%1$s: Failed to restore network policy because the app is not installed.</string>
     <string name="restore_failure_network_policy_partial">%1$s: Failed to restore network policy: %2$s</string>
     <string name="restore_failure_ssaid_app_not_installed">%1$s: Failed to restore SSAID because the app is not installed.</string>
-    <string name="restore_failure_software_keys_app_not_installed">%1$s: Failed to restore software keys because the app is not installed.</string>
-    <string name="restore_failure_software_keys">%1$s: Failed to restore software keys: %2$s</string>
+    <string name="restore_failure_software_keys_app_not_installed">%1$s: Failed to restore software keys because the app is not installed. Its data was not restored.</string>
+    <string name="restore_failure_software_keys">%1$s: Failed to restore software keys, so its data was not restored: %2$s</string>
     <string name="restore_failure_softkeystore_identity">Nothing was restored: the softkeystore identity could not be restored: %1$s</string>
     <string name="restore_failure_softkeystore_identity_missing">Nothing was restored: the softkeystore identity is not in this snapshot.</string>
     <string name="restore_failure_softkeystore_identity_conflict">Nothing was restored: this phone already has software keys under another softkeystore identity, so the restored ones couldn’t open. Clear the data of the apps that have software keys, then restore again.</string>
