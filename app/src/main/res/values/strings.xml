@@ -1114,9 +1114,15 @@
     <string name="tasks_guide_forget_vs_prune_title">Forget vs. Prune: What is the difference?</string>
     <string name="tasks_guide_forget_vs_prune_desc">Think of Forget as removing catalog cards from a library index, and Prune as actually removing the unneeded books from the building. You run Forget first to choose what to delete, and Prune afterward to actually free up storage space.</string>
     <string name="tasks_guide_apps_title">Applications</string>
-    <string name="tasks_guide_apps_desc">Backs up installed apps, including APKs, app data, device-protected data, and external storage data.</string>
-    <string name="tasks_guide_files_title">Files &amp; Folders</string>
+    <string name="tasks_guide_apps_desc">Backs up installed apps, including APKs, app data, device-protected data, external and media data, and optional software keys.</string>
+    <string name="tasks_guide_softkeystore_title">Softkeystore identity</string>
+    <string name="tasks_guide_softkeystore_desc">Backs up the identity from the optional softkeystore root module so backed-up app software keys can be unlocked when restoring.</string>
+    <string name="tasks_guide_files_title">Custom directories</string>
     <string name="tasks_guide_files_desc">Backs up custom files and directories selected from device storage.</string>
+    <string name="tasks_guide_device_data_title">Device Data</string>
+    <string name="tasks_guide_device_data_desc">Backs up contacts, call logs, messages, calendars, Health Connect data, Android settings, and Wi-Fi networks.</string>
+    <string name="tasks_guide_tags_title">Backup tags</string>
+    <string name="tasks_guide_tags_desc">Attaches custom tags to snapshots so you can organize backups and target specific groups with Forget retention policies.</string>
     <string name="tasks_guide_docs_button">Official Restic Documentation</string>
     <string name="no_browser_available">No browser found to open link. URL copied to clipboard.</string>
 
