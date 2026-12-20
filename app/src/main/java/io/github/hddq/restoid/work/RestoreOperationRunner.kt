@@ -247,38 +247,46 @@ class RestoreOperationRunner(
                 }
             }
 
-            // The identity goes first: the software keys of the apps below only open with it.
+            // The identity goes first: the software keys of the apps below only open with it. Nothing has
+            // been restored yet, so if it fails the whole restore stops here instead of restoring apps
+            // whose keys could never open.
             if (request.softkeystoreIdentity) {
                 throwIfCancelled()
                 val identityPath = metadata?.softkeystoreIdentity?.path
                     ?: getSnapshotPaths()?.firstOrNull { it.endsWith("/$SOFTKEYSTORE_IDENTITY_STAGING_PATH") }
-                val identityError = if (identityPath == null) {
-                    context.getString(R.string.restore_failure_softkeystore_identity_missing)
-                } else {
-                    runCatching {
-                        val identity = resticRepository.dump(
-                            repoPath = selectedRepoPath,
-                            password = password,
-                            snapshotId = currentSnapshot.id,
-                            filePath = identityPath,
-                            environmentVariables = repositoriesRepository.getExecutionEnvironmentVariables(request.repositoryKey),
-                            resticOptions = repositoriesRepository.getExecutionResticOptions(request.repositoryKey)
-                        ).getOrThrow()
-                        Softkeystore.importIdentity(context, identity.trim())
-                    }.exceptionOrNull()?.let { e ->
-                        if (e is Softkeystore.IdentityConflictException) {
+                    ?: throw IllegalStateException(context.getString(R.string.restore_failure_softkeystore_identity_missing))
+                try {
+                    val identity = resticRepository.dump(
+                        repoPath = selectedRepoPath,
+                        password = password,
+                        snapshotId = currentSnapshot.id,
+                        filePath = identityPath,
+                        environmentVariables = repositoriesRepository.getExecutionEnvironmentVariables(request.repositoryKey),
+                        resticOptions = repositoriesRepository.getExecutionResticOptions(request.repositoryKey)
+                    ).getOrThrow()
+                    Softkeystore.importIdentity(context, identity.trim())
+                } catch (e: Softkeystore.IdentityConflictException) {
+                    val holders = runCatching { Softkeystore.keyCounts(DeviceUtils.currentUserId()) }.getOrDefault(emptyMap())
+                        .filterValues { it.software > 0 }.keys
+                        .map { pkg ->
+                            runCatching {
+                                context.packageManager.getApplicationLabel(context.packageManager.getApplicationInfo(pkg, 0)).toString()
+                            }.getOrDefault(pkg)
+                        }
+                        .sorted()
+                    throw IllegalStateException(
+                        if (holders.isEmpty()) {
                             context.getString(R.string.restore_failure_softkeystore_identity_conflict)
                         } else {
-                            context.getString(R.string.restore_failure_softkeystore_identity, e.message.orEmpty())
+                            context.getString(R.string.restore_failure_softkeystore_identity_conflict_apps, holders.joinToString(", "))
                         }
-                    }
+                    )
+                } catch (e: OperationCancelledException) {
+                    throw e
+                } catch (e: Exception) {
+                    throw IllegalStateException(context.getString(R.string.restore_failure_softkeystore_identity, e.message.orEmpty()))
                 }
-                if (identityError == null) {
-                    successes++
-                } else {
-                    failures++
-                    failureDetails.add(identityError)
-                }
+                successes++
             }
 
             val pathsToRestore = standardPathsToRestore + selinuxCustomPaths

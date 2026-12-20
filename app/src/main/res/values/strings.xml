@@ -846,9 +846,10 @@
     <string name="restore_failure_ssaid_app_not_installed">%1$s: Failed to restore SSAID because the app is not installed.</string>
     <string name="restore_failure_software_keys_app_not_installed">%1$s: Failed to restore software keys because the app is not installed.</string>
     <string name="restore_failure_software_keys">%1$s: Failed to restore software keys: %2$s</string>
-    <string name="restore_failure_softkeystore_identity">Softkeystore identity: %1$s</string>
-    <string name="restore_failure_softkeystore_identity_missing">Softkeystore identity: not found in this snapshot.</string>
-    <string name="restore_failure_softkeystore_identity_conflict">Softkeystore identity: not restored, because this phone already has software keys under another identity. Restored software keys won’t open.</string>
+    <string name="restore_failure_softkeystore_identity">Nothing was restored: the softkeystore identity could not be restored: %1$s</string>
+    <string name="restore_failure_softkeystore_identity_missing">Nothing was restored: the softkeystore identity is not in this snapshot.</string>
+    <string name="restore_failure_softkeystore_identity_conflict">Nothing was restored: this phone already has software keys under another softkeystore identity, so the restored ones couldn’t open. Clear the data of the apps that have software keys, then restore again.</string>
+    <string name="restore_failure_softkeystore_identity_conflict_apps">Nothing was restored: this phone already has software keys under another softkeystore identity, so the restored ones couldn’t open. Clear the data of these apps, then restore again: %1$s</string>
     <string name="restore_failure_ssaid_missing">%1$s: No SSAID found in snapshot.</string>
     <string name="restore_failure_ssaid_app">%1$s: Failed to restore SSAID (%2$s).</string>
     <string name="restore_failure_ssaid_batch">Failed to restore SSAIDs: %1$s</string>
