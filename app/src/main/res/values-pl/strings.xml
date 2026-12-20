@@ -60,6 +60,9 @@
     <string name="backup_type_ssaid">SSAID</string>
     <string name="backup_type_ssaid_desc">Android ID dla aplikacji</string>
     <string name="restore_type_ssaid_desc">Android ID dla aplikacji (wymagany restart)</string>
+    <string name="backup_type_software_keys">Klucze programowe</string>
+    <string name="backup_type_software_keys_desc">Klucze aplikacji przechowywane przez moduł softkeystore (Eksperymentalne)</string>
+    <string name="restore_type_software_keys_desc">Przywraca klucze programowe aplikacji przed jej danymi (Eksperymentalne)</string>
     <string name="apps_title">Aplikacje</string>
     <string name="search_apps_hint">Szukaj aplikacji</string>
     <string name="search_apps_empty">Brak pasujących aplikacji</string>
@@ -119,6 +122,11 @@
     </plurals>
     <string name="run_tasks_custom_directories_subtitle_exclusions_only">{NUM, plural, one {%1$d wykluczony} few {%1$d wykluczone} many {%1$d wykluczonych} other {%1$d wykluczonych}}</string>
     <string name="run_tasks_device_data">Dane urządzenia</string>
+    <string name="run_tasks_softkeystore_identity">Tożsamość softkeystore (Eksperymentalne)</string>
+    <string name="run_tasks_softkeystore_identity_subtitle">Otwiera zarchiwizowane klucze programowe Twoich aplikacji</string>
+    <string name="softkeystore_module_required">Wymaga modułu softkeystore</string>
+    <string name="backup_warning_softkeystore_status">Nie udało się odczytać kluczy programowych: %1$s</string>
+    <string name="backup_warning_software_keys_export">Klucze programowe nie zostały zarchiwizowane: %1$s</string>
     <string name="title_device_data">Dane urządzenia</string>
     <string name="device_data_contacts">Kontakty</string>
     <string name="device_data_contacts_permission_required">Wymagane uprawnienie do kontaktów</string>
@@ -794,6 +802,7 @@
     <string name="backup_item_accessibility">Dostępność</string>
     <string name="backup_item_network_policy">Polisa sieciowa</string>
     <string name="backup_item_ssaid">SSAID</string>
+    <string name="backup_item_software_keys">Klucze programowe</string>
     <string name="backup_item_unknown">Nieznane elementy</string>
     <string name="backup_item_obb">OBB</string>
     <string name="backup_item_media">Multimedia</string>
@@ -866,6 +875,12 @@
     <string name="restore_failure_network_policy_app_not_installed">%1$s: Nie udało się przywrócić polityki sieciowej, ponieważ aplikacja nie jest zainstalowana.</string>
     <string name="restore_failure_network_policy_partial">%1$s: Nie udało się przywrócić polityki sieciowej: %2$s</string>
     <string name="restore_failure_ssaid_app_not_installed">%1$s: Nie udało się przywrócić SSAID, ponieważ aplikacja nie jest zainstalowana.</string>
+    <string name="restore_failure_software_keys_app_not_installed">%1$s: Nie udało się przywrócenia kluczy programowych, ponieważ aplikacja nie jest zainstalowana. Jej dane nie zostały przywrócone.</string>
+    <string name="restore_failure_software_keys">%1$s: Nie udało się przywrócić kluczy programowych, więc jej dane nie zostały przywrócone: %2$s</string>
+    <string name="restore_failure_softkeystore_identity">Nic nie zostało przywrócone: nie udało się przywrócić tożsamości softkeystore: %1$s</string>
+    <string name="restore_failure_softkeystore_identity_missing">Nic nie zostało przywrócone: tożsamość softkeystore nie znajduje się w tym snapshot.</string>
+    <string name="restore_failure_softkeystore_identity_conflict">Nic nie zostało przywrócone: ten telefon ma już klucze programowe w ramach innej tożsamości softkeystore, więc przywrócone klucze nie mogły zostać otwarte. Wyczyść dane aplikacji posiadających klucze programowe, a następnie spróbuj przywrócić ponownie.</string>
+    <string name="restore_failure_softkeystore_identity_conflict_apps">Nic nie zostało przywrócone: ten telefon ma już klucze programowe w ramach innej tożsamości softkeystore, więc przywrócone klucze nie mogły zostać otwarte. Wyczyść dane tych aplikacji, a następnie spróbuj przywrócić ponownie: %1$s</string>
     <string name="restore_failure_ssaid_missing">%1$s: Nie znaleziono SSAID w migawce.</string>
     <string name="restore_failure_ssaid_app">%1$s: Nie udało się przywrócić SSAID (%2$s).</string>
     <string name="restore_failure_ssaid_batch">Nie udało się przywrócić SSAID: %1$s</string>
@@ -1314,4 +1329,6 @@
     <string name="app_has_keystore_keys">Używa kluczy Android Keystore. Zaszyfrowane nimi dane mogą nie działać po przywróceniu.</string>
     <string name="warning_keystore_header">Aplikacje oznaczone ikoną ostrzeżenia przechowują dane zaszyfrowane za pomocą kluczy Android Keystore</string>
     <string name="warning_keystore_body">Te dane mogą się nie przywrócić na nowym urządzeniu lub w innym profilu użytkownika. Jeśli aplikacja ma wbudowany eksport danych, użyj go i wykonaj kopię zapasową wyeksportowanego pliku za pomocą funkcji Niestandardowe pliki i foldery. Aby sprawdzić, co nie działa, przywróć aplikację w drugim profilu użytkownika na tym urządzeniu, który ma inne klucze.</string>
+    <string name="warning_keystore_software_keys">(Eksperymentalne) Aplikacje z ikoną klucza używają kluczy programowych z modułu softkeystore zamiast sprzętowych. Po zarchiwizowaniu kluczy programowych i tożsamości softkeystore można je przywrócić.</string>
+    <string name="app_has_software_keys">Używa kluczy programowych z modułu softkeystore, które można zarchiwizować</string>
 </resources>
