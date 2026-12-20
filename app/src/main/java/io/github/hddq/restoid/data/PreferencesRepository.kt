@@ -190,6 +190,14 @@ class PreferencesRepository(private val context: Context) {
         return prefs.getBoolean("runtasks_custom_directories_enabled", defaultEditorState.customDirectoriesBackupEnabled)
     }
 
+    fun saveSoftkeystoreIdentityBackupEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean("runtasks_softkeystore_identity_enabled", enabled).apply()
+    }
+
+    fun loadSoftkeystoreIdentityBackupEnabled(): Boolean {
+        return prefs.getBoolean("runtasks_softkeystore_identity_enabled", defaultEditorState.softkeystoreIdentityBackupEnabled)
+    }
+
     // Device Data Backup Preferences
     fun saveDeviceDataBackupEnabled(enabled: Boolean) {
         prefs.edit().putBoolean("runtasks_device_data_enabled", enabled).apply()

@@ -132,6 +132,7 @@ class BackupOperationRunner(
         var restoidMetadataFile: File? = null
         var stagingRoot: File? = null
         var deviceDataStagingDirs: List<File> = emptyList()
+        var identityStagingFile: File? = null
         var isSuccess = false
         var summary = ""
         var finalSummaryProgress: OperationProgress? = null
@@ -218,10 +219,10 @@ class BackupOperationRunner(
             )
             // The identity gets its own staged file: restoid.json is cached on the device, the identity must not be.
             val identityMetadata = if (request.softkeystoreIdentity) {
-                val identityFile = File(stagingBaseDir, SOFTKEYSTORE_IDENTITY_STAGING_PATH).apply {
-                    parentFile?.mkdirs()
-                    writeText(Softkeystore.exportIdentity(context))
-                }
+                val identityFile = File(stagingBaseDir, SOFTKEYSTORE_IDENTITY_STAGING_PATH)
+                identityStagingFile = identityFile
+                identityFile.parentFile?.mkdirs()
+                identityFile.writeText(Softkeystore.exportIdentity(context))
                 pathsToBackup.add(identityFile.absolutePath)
                 SoftkeystoreIdentityMetadata(path = identityFile.absolutePath)
             } else {
@@ -507,6 +508,7 @@ class BackupOperationRunner(
             }
             fileList?.delete()
             restoidMetadataFile?.delete()
+            identityStagingFile?.let { it.delete(); it.parentFile?.delete() }
             stagingRoot?.let(::removeStagingDir)
             deviceDataStagingDirs.forEach(::removeStagingDir)
             chownResticCacheToApp(context.cacheDir)

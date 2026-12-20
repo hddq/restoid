@@ -130,7 +130,8 @@ class RestoreOperationRunner(
         }
         val deviceDataTypes = request.deviceData.enabledTypes()
         val deviceDataItemCount = deviceDataTypes.size
-        val totalRestoreItems = selectedAppPackages.size + request.selectedCustomDirectories.size + deviceDataItemCount
+        val totalRestoreItems = selectedAppPackages.size + request.selectedCustomDirectories.size + deviceDataItemCount +
+            (if (request.softkeystoreIdentity) 1 else 0)
 
         val stageList = mutableListOf(context.getString(R.string.restore_stage_restore_files))
         if (apkRestoreSelected || anyDataRestoreSelected || metadataRestoreSelected) stageList.add(context.getString(R.string.restore_stage_processing_apps))
@@ -281,6 +282,8 @@ class RestoreOperationRunner(
                             context.getString(R.string.restore_failure_softkeystore_identity_conflict_apps, holders.joinToString(", "))
                         }
                     )
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
                 } catch (e: OperationCancelledException) {
                     throw e
                 } catch (e: Exception) {
@@ -733,7 +736,7 @@ class RestoreOperationRunner(
                     processSelectedApps(bridge)
                 }
             } else {
-                successes = selectedAppPackages.size
+                successes += selectedAppPackages.size
             }
 
             val customDirsStageIndex = stageList.indexOf(context.getString(R.string.restore_stage_processing_custom_directories))

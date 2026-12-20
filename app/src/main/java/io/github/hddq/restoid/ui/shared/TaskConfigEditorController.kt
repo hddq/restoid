@@ -232,6 +232,7 @@ fun inspectTaskExecutionPermissions(
     val missing = config.missingAccess(access, installedPackageNames)
     val filteredConfig = config.without(missing, installedPackageNames)
     val hasRunnableTasks = filteredConfig.backupEnabled ||
+        filteredConfig.softkeystoreIdentity ||
         filteredConfig.customDirectories.isNotEmpty() ||
         filteredConfig.deviceData.anyEnabled() ||
         filteredConfig.unlockRepo ||
