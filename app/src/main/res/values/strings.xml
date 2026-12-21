@@ -123,6 +123,11 @@
     <string name="run_tasks_softkeystore_identity">Softkeystore identity (Experimental)</string>
     <string name="run_tasks_softkeystore_identity_subtitle">Opens the backed-up software keys of your apps</string>
     <string name="softkeystore_module_required">Needs the softkeystore module</string>
+    <string name="softkeystore_info_what_title">What is Softkeystore?</string>
+    <string name="softkeystore_info_what_desc">Softkeystore is an optional root module that stores selected apps’ Android Keystore keys in software instead of hardware, allowing them to be backed up and restored with app data.</string>
+    <string name="softkeystore_info_identity_title">Why back up the identity?</string>
+    <string name="softkeystore_info_identity_desc">The Softkeystore identity is required to unlock those backed-up software keys when restoring on another device or after a factory reset.</string>
+    <string name="softkeystore_info_read_more_install">Read more &amp; install</string>
     <string name="backup_warning_softkeystore_status">Could not read software keys: %1$s</string>
     <string name="backup_warning_software_keys_export">Software keys were not backed up: %1$s</string>
     <string name="title_device_data">Device Data</string>
