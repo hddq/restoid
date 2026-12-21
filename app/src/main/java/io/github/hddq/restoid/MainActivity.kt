@@ -43,6 +43,7 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -63,12 +64,15 @@ import androidx.compose.material.icons.outlined.Restore
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.animateFloatingActionButton
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.LargeFlexibleTopAppBar
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationItemIconPosition
 import androidx.compose.material3.Scaffold
@@ -79,12 +83,14 @@ import androidx.compose.material3.ShortNavigationBarItem
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.TopAppBarState
 import androidx.compose.material3.WideNavigationRail
 import androidx.compose.material3.WideNavigationRailItem
 import androidx.compose.material3.WideNavigationRailState
 import androidx.compose.material3.WideNavigationRailValue
 import androidx.compose.material3.adaptive.currentWindowAdaptiveInfoV2
 import androidx.compose.material3.rememberWideNavigationRailState
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -176,6 +182,9 @@ import io.github.hddq.restoid.updater.AppUpdateProvider
 val LocalAppBarActions = compositionLocalOf<MutableState<(@Composable RowScope.() -> Unit)?>> {
     error("LocalAppBarActions not provided")
 }
+
+@OptIn(ExperimentalMaterial3Api::class)
+val LocalTopAppBarState = compositionLocalOf<TopAppBarState?> { null }
 
 class MainActivity : FragmentActivity() {
     private companion object {
@@ -1398,6 +1407,7 @@ class MainActivity : FragmentActivity() {
                                     titleRes = R.string.rclone_config_edit,
                                     titleOverride = "rclone.conf",
                                     isTopLevel = false,
+                                    collapsingTopBar = false,
                                     isExiting = transition.targetState == EnterExitState.PostExit,
                                     onBack = { this@MainActivity.onBackPressedDispatcher.onBackPressed() }
                                 ) {
@@ -1482,6 +1492,7 @@ class MainActivity : FragmentActivity() {
                                 DestinationScaffold(
                                     titleRes = R.string.screen_shell,
                                     isTopLevel = false,
+                                    collapsingTopBar = false,
                                     isExiting = transition.targetState == EnterExitState.PostExit,
                                     onBack = { this@MainActivity.onBackPressedDispatcher.onBackPressed() }
                                 ) { contentPadding ->
@@ -1492,6 +1503,7 @@ class MainActivity : FragmentActivity() {
                                 DestinationScaffold(
                                     titleRes = R.string.topbar_operation_progress,
                                     isTopLevel = false,
+                                    collapsingTopBar = false,
                                     isExiting = transition.targetState == EnterExitState.PostExit,
                                     onBack = { this@MainActivity.onBackPressedDispatcher.onBackPressed() }
                                 ) { contentPadding ->
@@ -1837,12 +1849,14 @@ internal fun TopLevelTabHost(
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun DestinationScaffold(
     titleRes: Int,
     isTopLevel: Boolean,
     reserveBottomNavSpace: Boolean = false,
     isHome: Boolean = false,
+    collapsingTopBar: Boolean = true,
     isExiting: Boolean = false,
     titleOverride: String? = null,
     onBack: () -> Unit,
@@ -1851,57 +1865,101 @@ internal fun DestinationScaffold(
     content: @Composable (PaddingValues) -> Unit
 ) {
     val appBarActions = remember { mutableStateOf<(@Composable RowScope.() -> Unit)?>(null) }
-    CompositionLocalProvider(LocalAppBarActions provides appBarActions) {
+    val windowSizeClass = currentWindowAdaptiveInfoV2().windowSizeClass
+    val isMediumHeight = windowSizeClass.isHeightAtLeastBreakpoint(WindowSizeClass.HEIGHT_DP_MEDIUM_LOWER_BOUND)
+    val useCollapsingBar = collapsingTopBar && isMediumHeight
+    val scrollBehavior = if (useCollapsingBar) {
+        TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+    } else {
+        null
+    }
+    val titleColor = if (isHome) {
+        MaterialTheme.colorScheme.primary
+    } else {
+        MaterialTheme.colorScheme.onSurface
+    }
+    val topBarColors = TopAppBarDefaults.topAppBarColors(
+        containerColor = MaterialTheme.colorScheme.background,
+        scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainer,
+        titleContentColor = titleColor
+    )
+    val navigationIcon: @Composable () -> Unit = {
+        if (!isTopLevel) {
+            FilledTonalIconButton(
+                onClick = onBack,
+                modifier = Modifier.padding(start = 8.dp),
+                shapes = IconButtonDefaults.shapes(),
+                colors = IconButtonDefaults.filledTonalIconButtonColors(
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                    contentColor = MaterialTheme.colorScheme.onSurface
+                )
+            ) {
+                Icon(
+                    Icons.AutoMirrored.Outlined.ArrowBack,
+                    contentDescription = stringResource(R.string.cd_back)
+                )
+            }
+        }
+    }
+    val topBarActions: @Composable RowScope.() -> Unit = {
+        actions()
+        if (!isTopLevel) {
+            appBarActions.value?.invoke(this)
+        }
+    }
+
+    CompositionLocalProvider(
+        LocalAppBarActions provides appBarActions,
+        LocalTopAppBarState provides scrollBehavior?.state
+    ) {
         Scaffold(
             modifier = Modifier
                 .fillMaxSize()
+                .then(
+                    if (scrollBehavior != null) {
+                        Modifier.nestedScroll(scrollBehavior.nestedScrollConnection)
+                    } else {
+                        Modifier
+                    }
+                )
                 .blockPointerInput(isExiting),
             containerColor = MaterialTheme.colorScheme.background,
             topBar = {
-                TopAppBar(
-                    colors = TopAppBarDefaults.topAppBarColors(
-                        containerColor = MaterialTheme.colorScheme.background,
-                        scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainer
-                    ),
-                    title = {
-                        Text(
-                            text = titleOverride ?: stringResource(titleRes),
-                            style = if (isTopLevel) {
-                                MaterialTheme.typography.headlineMediumEmphasized
-                            } else {
-                                MaterialTheme.typography.titleLargeEmphasized
-                            },
-                            color = if (isHome) {
-                                MaterialTheme.colorScheme.primary
-                            } else {
-                                MaterialTheme.colorScheme.onSurface
-                            }
-                        )
-                    },
-                    navigationIcon = {
-                        if (!isTopLevel) {
-                            FilledTonalIconButton(
-                                onClick = onBack,
-                                shapes = IconButtonDefaults.shapes(),
-                                colors = IconButtonDefaults.filledTonalIconButtonColors(
-                                    containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-                                    contentColor = MaterialTheme.colorScheme.onSurface
-                                )
-                            ) {
-                                Icon(
-                                    Icons.AutoMirrored.Outlined.ArrowBack,
-                                    contentDescription = stringResource(R.string.cd_back)
-                                )
-                            }
-                        }
-                    },
-                    actions = {
-                        actions()
-                        if (!isTopLevel) {
-                            appBarActions.value?.invoke(this)
-                        }
-                    }
-                )
+                if (scrollBehavior != null) {
+                    LargeFlexibleTopAppBar(
+                        colors = topBarColors,
+                        expandedHeight = 180.dp,
+                        title = {
+                            Text(
+                                text = titleOverride ?: stringResource(titleRes),
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        },
+                        navigationIcon = navigationIcon,
+                        actions = topBarActions,
+                        scrollBehavior = scrollBehavior
+                    )
+                } else {
+                    TopAppBar(
+                        colors = topBarColors,
+                        title = {
+                            Text(
+                                text = titleOverride ?: stringResource(titleRes),
+                                style = if (isTopLevel) {
+                                    MaterialTheme.typography.headlineMediumEmphasized
+                                } else {
+                                    MaterialTheme.typography.titleLargeEmphasized
+                                },
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        },
+                        navigationIcon = navigationIcon,
+                        actions = topBarActions
+                    )
+                }
             },
             bottomBar = {
                 if (reserveBottomNavSpace) {
