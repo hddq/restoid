@@ -51,6 +51,7 @@ import androidx.compose.material.icons.outlined.Deselect
 import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.FilterAltOff
 import androidx.compose.material.icons.outlined.History
+import androidx.compose.material.icons.outlined.Key
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.RadioButtonUnchecked
 import androidx.compose.material.icons.outlined.Restore
@@ -1060,6 +1061,7 @@ internal fun SnapshotItem(
 
             val appCount = snapshotWithMetadata.metadata?.apps?.size ?: 0
             val customDirCount = snapshotWithMetadata.metadata?.customDirectories?.size ?: 0
+            val hasSoftkeystoreIdentity = snapshotWithMetadata.metadata?.softkeystoreIdentity != null
             val hasContacts = snapshotWithMetadata.metadata?.deviceData?.contacts != null
             val hasCallLogs = snapshotWithMetadata.metadata?.deviceData?.callLogs != null
             val hasMessages = snapshotWithMetadata.metadata?.deviceData?.messages != null
@@ -1068,6 +1070,7 @@ internal fun SnapshotItem(
             val hasAndroidSettings = snapshotWithMetadata.metadata?.deviceData?.androidSettings != null
             val hasWifiNetworks = snapshotWithMetadata.metadata?.deviceData?.wifiNetworks != null
             val totalCount = appCount + customDirCount +
+                (if (hasSoftkeystoreIdentity) 1 else 0) +
                 (if (hasContacts) 1 else 0) +
                 (if (hasCallLogs) 1 else 0) +
                 (if (hasMessages) 1 else 0) +
@@ -1115,6 +1118,7 @@ internal fun SnapshotItem(
                             }
                         }
                     }
+                    if (hasSoftkeystoreIdentity) addDeviceBadge(Icons.Outlined.Key, R.string.run_tasks_softkeystore_identity)
                     if (hasContacts) addDeviceBadge(Icons.Outlined.Contacts, R.string.device_data_contacts)
                     if (hasCallLogs) addDeviceBadge(Icons.Outlined.Call, R.string.device_data_call_logs)
                     if (hasMessages) addDeviceBadge(Icons.Outlined.Sms, R.string.device_data_messages)
