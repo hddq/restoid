@@ -361,7 +361,9 @@ class PreferencesRepository(private val context: Context) {
             putBoolean("backup_accessibility", types.accessibility)
             putBoolean("backup_networkPolicy", types.networkPolicy)
             putBoolean("backup_ssaid", types.ssaid)
-            putBoolean("backup_softwareKeys", types.softwareKeys)
+            if (types.softwareKeys || Softkeystore.available.value) {
+                putBoolean("backup_softwareKeys", types.softwareKeys)
+            }
             apply()
         }
     }
@@ -401,7 +403,9 @@ class PreferencesRepository(private val context: Context) {
             putBoolean("restore_accessibility", types.accessibility)
             putBoolean("restore_networkPolicy", types.networkPolicy)
             putBoolean("restore_ssaid", types.ssaid)
-            putBoolean("restore_softwareKeys", types.softwareKeys)
+            if (types.softwareKeys || Softkeystore.available.value) {
+                putBoolean("restore_softwareKeys", types.softwareKeys)
+            }
             apply()
         }
     }
