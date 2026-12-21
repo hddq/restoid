@@ -636,6 +636,7 @@ class TaskConfigEditorController(
         val defaultHostname = preferencesRepository.getDeviceHostname()
         val newState = TaskConfigEditorState(
             backupEnabled = defaultBackupEnabled,
+            backupTypes = BackupTypes(softwareKeys = Softkeystore.available.value),
             maintenance = MaintenanceConfig(
                 forgetAllHosts = false,
                 forgetHosts = listOf(defaultHostname)
@@ -646,6 +647,7 @@ class TaskConfigEditorController(
         loadInstalledApps(
             selectedPackageNames = null,
             sessionId = sessionId,
+            shouldDefaultSoftwareKeys = { true },
             onAppsLoaded = onAppsLoaded
         )
     }
@@ -701,14 +703,17 @@ class TaskConfigEditorController(
         excludedPackageNames: Set<String>? = null,
         savedAppBackupTypes: Map<String, BackupTypes> = emptyMap(),
         sessionId: Long = ++appsLoadSessionId,
+        shouldDefaultSoftwareKeys: () -> Boolean = { false },
         onAppsLoaded: ((List<AppInfo>, Map<String, BackupTypes>) -> Unit)? = null
     ) {
         scope.launch {
             updateState { it.copy(isLoadingApps = true) }
             val installedApps = appInfoRepository.getInstalledUserApps()
             // With the softkeystore module, tell software keys (restorable) from hardware keys.
+            var softkeystoreAvailable = false
             val keyCounts = withContext(Dispatchers.IO) {
-                if (Softkeystore.refresh()) {
+                softkeystoreAvailable = Softkeystore.refresh()
+                if (softkeystoreAvailable) {
                     runCatching { Softkeystore.keyCounts(DeviceUtils.currentUserId()) }.getOrNull()
                 } else {
                     null
@@ -722,7 +727,15 @@ class TaskConfigEditorController(
             val stateSnapshot = readState()
             val currentSelection = stateSnapshot.apps.associate { it.packageName to it.isSelected }
             val currentBackupTypes = stateSnapshot.appBackupTypes
-            val defaultBackupTypes = stateSnapshot.backupTypes
+            val defaultBackupTypes = if (
+                softkeystoreAvailable &&
+                !stateSnapshot.backupTypes.softwareKeys &&
+                shouldDefaultSoftwareKeys()
+            ) {
+                stateSnapshot.backupTypes.copy(softwareKeys = true)
+            } else {
+                stateSnapshot.backupTypes
+            }
             val effectiveExcluded = excludedPackageNames ?: stateSnapshot.excludedPackageNames
 
             val mappedApps = installedApps.map { app ->
@@ -754,6 +767,7 @@ class TaskConfigEditorController(
                 recomputeConflicts(
                     state.copy(
                         apps = sortedApps,
+                        backupTypes = defaultBackupTypes,
                         appBackupTypes = appBackupTypes,
                         isLoadingApps = false
                     )

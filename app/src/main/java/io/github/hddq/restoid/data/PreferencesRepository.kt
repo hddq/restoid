@@ -366,7 +366,9 @@ class PreferencesRepository(private val context: Context) {
         }
     }
 
-    fun loadBackupTypes(): BackupTypes {
+    fun hasSavedBackupSoftwareKeys(): Boolean = prefs.contains("backup_softwareKeys")
+
+    fun loadBackupTypes(defaultSoftwareKeys: Boolean = Softkeystore.available.value): BackupTypes {
         return BackupTypes(
             apk = prefs.getBoolean("backup_apk", true),
             data = prefs.getBoolean("backup_data", true),
@@ -380,7 +382,7 @@ class PreferencesRepository(private val context: Context) {
             accessibility = prefs.getBoolean("backup_accessibility", true),
             networkPolicy = prefs.getBoolean("backup_networkPolicy", true),
             ssaid = prefs.getBoolean("backup_ssaid", true),
-            softwareKeys = prefs.getBoolean("backup_softwareKeys", false)
+            softwareKeys = prefs.getBoolean("backup_softwareKeys", defaultSoftwareKeys)
         )
     }
 
@@ -404,7 +406,9 @@ class PreferencesRepository(private val context: Context) {
         }
     }
 
-    fun loadRestoreTypes(): RestoreTypes {
+    fun hasSavedRestoreSoftwareKeys(): Boolean = prefs.contains("restore_softwareKeys")
+
+    fun loadRestoreTypes(defaultSoftwareKeys: Boolean = Softkeystore.available.value): RestoreTypes {
         return RestoreTypes(
             apk = prefs.getBoolean("restore_apk", true),
             data = prefs.getBoolean("restore_data", true),
@@ -418,7 +422,7 @@ class PreferencesRepository(private val context: Context) {
             accessibility = prefs.getBoolean("restore_accessibility", true),
             networkPolicy = prefs.getBoolean("restore_networkPolicy", true),
             ssaid = prefs.getBoolean("restore_ssaid", false),
-            softwareKeys = prefs.getBoolean("restore_softwareKeys", false)
+            softwareKeys = prefs.getBoolean("restore_softwareKeys", defaultSoftwareKeys)
         )
     }
 

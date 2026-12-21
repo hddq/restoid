@@ -218,9 +218,10 @@ class PresetsViewModel(
                 if (addEditSessionId != sessionId) return@resetForNewConfig
                 val currentInitial = initialState
                 if (currentInitial != null && currentInitial.editor.apps.isEmpty() && loadedApps.isNotEmpty()) {
+                    val resolvedBackupTypes = _addEditState.value.editor.backupTypes
                     val initialAppTypes = io.github.hddq.restoid.ui.shared.resolveEditorAppBackupTypes(
                         apps = loadedApps,
-                        defaultBackupTypes = currentInitial.editor.backupTypes,
+                        defaultBackupTypes = resolvedBackupTypes,
                         existingBackupTypes = currentInitial.editor.appBackupTypes,
                         selectAllApps = currentInitial.editor.selectAllApps,
                         excludedPackageNames = currentInitial.editor.excludedPackageNames
@@ -229,6 +230,7 @@ class PresetsViewModel(
                         editor = editorController.recomputeConflicts(
                             currentInitial.editor.copy(
                                 apps = loadedApps,
+                                backupTypes = resolvedBackupTypes,
                                 appBackupTypes = initialAppTypes,
                                 isLoadingApps = false
                             )

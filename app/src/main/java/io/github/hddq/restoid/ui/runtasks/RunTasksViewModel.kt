@@ -180,7 +180,8 @@ class RunTasksViewModel(
             selectedPackageNames = selectedPackages,
             selectAllDefault = if (selectAll) true else null,
             excludedPackageNames = if (selectAll) excludedPackages else null,
-            savedAppBackupTypes = savedAppBackupTypes
+            savedAppBackupTypes = savedAppBackupTypes,
+            shouldDefaultSoftwareKeys = { !preferencesRepository.hasSavedBackupSoftwareKeys() }
         )
     }
 
