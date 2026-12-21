@@ -387,7 +387,6 @@
         <item quantity="one">Backup effettuato (%1$d):</item>
         <item quantity="other">Backup effettuati (%1$d):</item>
     </plurals>
-    <string name="no_app_info_for_snapshot">Nessuna informazione app disponibile per questo snapshot.</string>
     <string name="metadata_missing_or_corrupted">Metadati mancanti o corrotti.</string>
     <string name="metadata_restore_success">Metadati ripristinati correttamente.</string>
     <string name="time_just_now">proprio ora</string>
@@ -1028,9 +1027,8 @@
     <string name="tasks_guide_forget_vs_prune_title">Dimentica vs. Prune: qual è la differenza?</string>
     <string name="tasks_guide_forget_vs_prune_desc">Immagina \"Dimentica\" come la rimozione delle schede dal catalogo di una biblioteca e \"Prune\" come l\'effettiva eliminazione dei libri non necessari dall\'edificio. Esegui prima Forget per scegliere cosa eliminare e Prune successivamente per liberare spazio di archiviazione.</string>
     <string name="tasks_guide_apps_title">Applicazioni</string>
-    <string name="tasks_guide_apps_desc">Esegue il backup delle app installate, inclusi APK, dati delle app, dati protetti dal dispositivo e dati di archiviazione esterna.</string>
-    <string name="tasks_guide_files_title">File e cartelle</string>
     <string name="tasks_guide_files_desc">Esegue il backup di file e directory personalizzati selezionati dalla memoria del dispositivo.</string>
+    <string name="tasks_guide_device_data_title">Dati del dispositivo</string>
     <string name="tasks_guide_docs_button">Documentazione ufficiale di Restic</string>
     <string name="no_browser_available">Nessun browser trovato per aprire il link. URL copiato negli appunti.</string>
     <!-- Forget Policy Guide -->

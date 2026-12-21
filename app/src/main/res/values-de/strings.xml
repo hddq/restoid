@@ -204,7 +204,6 @@
         <item quantity="one">Gesichert (%1$d):</item>
         <item quantity="other">Gesichert (%1$d):</item>
     </plurals>
-    <string name="no_app_info_for_snapshot">Keine App-Infos für diesen Snapshot verfügbar.</string>
     <string name="metadata_missing_or_corrupted">Metadaten fehlen oder sind beschädigt.</string>
     <string name="metadata_restore_success">Metadaten erfolgreich wiederhergestellt.</string>
     <string name="time_just_now">gerade eben</string>
@@ -587,9 +586,8 @@
     <string name="tasks_guide_forget_vs_prune_title">Vergessen vs. Prune: Was ist der Unterschied?</string>
     <string name="tasks_guide_forget_vs_prune_desc">Betrachten Sie „Vergessen“ als das Entfernen von Katalogkarten aus einem Bibliotheksindex und „Prune“ als das tatsächliche Entfernen der nicht benötigten Bücher aus dem Gebäude. Sie führen zuerst „Vergessen“ aus, um auszuwählen, was gelöscht werden soll, und danach „Prune“, um tatsächlich Speicherplatz freizugeben.</string>
     <string name="tasks_guide_apps_title">Anwendungen</string>
-    <string name="tasks_guide_apps_desc">Sichert installierte Apps, einschließlich APKs, App-Daten, geräteschützender Daten und externer Speicherdaten.</string>
-    <string name="tasks_guide_files_title">Dateien &amp; Ordner</string>
     <string name="tasks_guide_files_desc">Sichert benutzerdefinierte Dateien und Verzeichnisse, die aus dem Gerätespeicher ausgewählt wurden.</string>
+    <string name="tasks_guide_device_data_title">Gerätedaten</string>
     <string name="tasks_guide_docs_button">Offizielle Restic-Dokumentation</string>
     <string name="no_browser_available">Kein Browser zum Öffnen des Links gefunden. URL in die Zwischenablage kopiert.</string>
     <!-- Forget Policy Guide -->

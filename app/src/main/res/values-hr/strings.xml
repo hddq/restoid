@@ -138,7 +138,6 @@
         <item quantity="few">Sigurnosno kopirano (%1$d stavki):</item>
         <item quantity="other">Sigurnosno kopirano (%1$d stavki):</item>
     </plurals>
-    <string name="no_app_info_for_snapshot">Nema informacija o aplikaciji za ovaj snapshot.</string>
     <string name="metadata_missing_or_corrupted">Metapodaci nedostaju ili su oštećeni.</string>
     <string name="metadata_restore_success">Metapodaci su uspješno vraćeni.</string>
     <string name="time_just_now">upravo sada</string>
@@ -529,8 +528,6 @@
     <string name="tasks_guide_forget_vs_prune_title">Zaboravi vs. Očisti: U čemu je razlika?</string>
     <string name="tasks_guide_forget_vs_prune_desc">Zamislite \"Zaboravi\" kao uklanjanje kataložnih kartica iz knjižničnog indeksa, a \"Očisti\" kao stvarno uklanjanje nepotrebnih knjiga iz zgrade. Prvo pokrećete \"Zaboravi\" kako biste odabrali što ćete izbrisati, a zatim \"Očisti\" kako biste stvarno oslobodili prostor za pohranu.</string>
     <string name="tasks_guide_apps_title">Aplikacije</string>
-    <string name="tasks_guide_apps_desc">Stvara sigurnosnu kopiju instaliranih aplikacija, uključujući APK-ove, podatke aplikacija, podatke zaštićene uređajem i podatke s vanjske pohrane.</string>
-    <string name="tasks_guide_files_title">Datoteke i mape</string>
     <string name="tasks_guide_files_desc">Stvara sigurnosnu kopiju prilagođenih datoteka i direktorija odabranih s pohrane uređaja.</string>
     <string name="tasks_guide_docs_button">Službena Restic dokumentacija</string>
     <string name="no_browser_available">Preglednik nije pronađen za otvaranje poveznice. URL je kopiran u međuspremnik.</string>

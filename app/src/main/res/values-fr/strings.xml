@@ -136,7 +136,6 @@
         <item quantity="one">Sauvegardé (%1$d) :</item>
         <item quantity="other">Sauvegardé (%1$d) :</item>
     </plurals>
-    <string name="no_app_info_for_snapshot">Aucune information d\'application disponible pour ce snapshot.</string>
     <string name="metadata_missing_or_corrupted">Les métadonnées sont manquantes ou corrompues.</string>
     <string name="metadata_restore_success">Métadonnées restaurées avec succès.</string>
     <string name="time_just_now">à l\'instant</string>
@@ -513,8 +512,6 @@
     <string name="tasks_guide_forget_vs_prune_title">Oublier vs Nettoyer : quelle est la différence ?</string>
     <string name="tasks_guide_forget_vs_prune_desc">Considérez « Oublier » comme le retrait de fiches de catalogue d\'un index de bibliothèque, et « Nettoyer » comme l\'enlèvement physique des livres inutiles du bâtiment. Vous exécutez « Oublier » d\'abord pour choisir ce qui doit être supprimé, puis « Nettoyer » pour libérer réellement de l\'espace de stockage.</string>
     <string name="tasks_guide_apps_title">Applications</string>
-    <string name="tasks_guide_apps_desc">Sauvegarde les applications installées, y compris les APK, les données d\'application, les données protégées de l\'appareil et les données de stockage externe.</string>
-    <string name="tasks_guide_files_title">Fichiers et dossiers</string>
     <string name="tasks_guide_files_desc">Sauvegarde les fichiers et répertoires personnalisés sélectionnés depuis le stockage de l\'appareil.</string>
     <string name="tasks_guide_docs_button">Documentation officielle de Restic</string>
     <string name="no_browser_available">Aucun navigateur trouvé pour ouvrir le lien. URL copiée dans le presse-papiers.</string>
