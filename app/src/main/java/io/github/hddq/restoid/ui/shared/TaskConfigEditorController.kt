@@ -636,7 +636,6 @@ class TaskConfigEditorController(
         val defaultHostname = preferencesRepository.getDeviceHostname()
         val newState = TaskConfigEditorState(
             backupEnabled = defaultBackupEnabled,
-            backupTypes = BackupTypes(softwareKeys = Softkeystore.available.value),
             maintenance = MaintenanceConfig(
                 forgetAllHosts = false,
                 forgetHosts = listOf(defaultHostname)
