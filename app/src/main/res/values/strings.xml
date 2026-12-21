@@ -66,7 +66,7 @@
     <string name="backup_type_ssaid_desc">Per-app Android ID</string>
     <string name="restore_type_ssaid_desc">Per-app Android ID (reboot required to take effect)</string>
     <string name="backup_type_software_keys">Software keys</string>
-    <string name="backup_type_software_keys_desc">App keys kept by the softkeystore module (Experimental)</string>
+    <string name="backup_type_software_keys_desc">App keys kept by the SoftKeystore module (Experimental)</string>
     <string name="restore_type_software_keys_desc">Restores the app’s software keys before its data (Experimental)</string>
     <string name="apps_title">Apps</string>
     <string name="search_apps_hint">Search apps</string>
@@ -120,13 +120,13 @@
     </plurals>
     <string name="run_tasks_custom_directories_subtitle_exclusions_only">%1$d excluded</string>
     <string name="run_tasks_device_data">Device Data</string>
-    <string name="run_tasks_softkeystore_identity">Softkeystore identity (Experimental)</string>
+    <string name="run_tasks_softkeystore_identity">SoftKeystore identity (Experimental)</string>
     <string name="run_tasks_softkeystore_identity_subtitle">Opens the backed-up software keys of your apps</string>
-    <string name="softkeystore_module_required">Needs the softkeystore module</string>
-    <string name="softkeystore_info_what_title">What is Softkeystore?</string>
-    <string name="softkeystore_info_what_desc">Softkeystore is an optional root module that stores selected apps’ Android Keystore keys in software instead of hardware, allowing them to be backed up and restored with app data.</string>
+    <string name="softkeystore_module_required">Needs the SoftKeystore module</string>
+    <string name="softkeystore_info_what_title">What is SoftKeystore?</string>
+    <string name="softkeystore_info_what_desc">SoftKeystore is an optional root module that stores selected apps’ Android Keystore keys in software instead of hardware, allowing them to be backed up and restored with app data.</string>
     <string name="softkeystore_info_identity_title">Why back up the identity?</string>
-    <string name="softkeystore_info_identity_desc">The Softkeystore identity is required to unlock those backed-up software keys when restoring on another device or after a factory reset.</string>
+    <string name="softkeystore_info_identity_desc">The SoftKeystore identity is required to unlock those backed-up software keys when restoring on another device or after a factory reset.</string>
     <string name="softkeystore_info_read_more_install">Read more &amp; install</string>
     <string name="backup_warning_softkeystore_status">Could not read software keys: %1$s</string>
     <string name="backup_warning_software_keys_export">Software keys were not backed up: %1$s</string>
@@ -851,10 +851,10 @@
     <string name="restore_failure_ssaid_app_not_installed">%1$s: Failed to restore SSAID because the app is not installed.</string>
     <string name="restore_failure_software_keys_app_not_installed">%1$s: Failed to restore software keys because the app is not installed. Its data was not restored.</string>
     <string name="restore_failure_software_keys">%1$s: Failed to restore software keys, so its data was not restored: %2$s</string>
-    <string name="restore_failure_softkeystore_identity">Nothing was restored: the softkeystore identity could not be restored: %1$s</string>
-    <string name="restore_failure_softkeystore_identity_missing">Nothing was restored: the softkeystore identity is not in this snapshot.</string>
-    <string name="restore_failure_softkeystore_identity_conflict">Nothing was restored: this phone already has software keys under another softkeystore identity, so the restored ones couldn’t open. Clear the data of the apps that have software keys, then restore again.</string>
-    <string name="restore_failure_softkeystore_identity_conflict_apps">Nothing was restored: this phone already has software keys under another softkeystore identity, so the restored ones couldn’t open. Clear the data of these apps, then restore again: %1$s</string>
+    <string name="restore_failure_softkeystore_identity">Nothing was restored: the SoftKeystore identity could not be restored: %1$s</string>
+    <string name="restore_failure_softkeystore_identity_missing">Nothing was restored: the SoftKeystore identity is not in this snapshot.</string>
+    <string name="restore_failure_softkeystore_identity_conflict">Nothing was restored: this phone already has software keys under another SoftKeystore identity, so the restored ones couldn’t open. Clear the data of the apps that have software keys, then restore again.</string>
+    <string name="restore_failure_softkeystore_identity_conflict_apps">Nothing was restored: this phone already has software keys under another SoftKeystore identity, so the restored ones couldn’t open. Clear the data of these apps, then restore again: %1$s</string>
     <string name="restore_failure_ssaid_missing">%1$s: No SSAID found in snapshot.</string>
     <string name="restore_failure_ssaid_app">%1$s: Failed to restore SSAID (%2$s).</string>
     <string name="restore_failure_ssaid_batch">Failed to restore SSAIDs: %1$s</string>
@@ -1120,8 +1120,8 @@
     <string name="tasks_guide_forget_vs_prune_desc">Think of Forget as removing catalog cards from a library index, and Prune as actually removing the unneeded books from the building. You run Forget first to choose what to delete, and Prune afterward to actually free up storage space.</string>
     <string name="tasks_guide_apps_title">Applications</string>
     <string name="tasks_guide_apps_desc">Backs up installed apps, including APKs, app data, device-protected data, external and media data, and optional software keys.</string>
-    <string name="tasks_guide_softkeystore_title">Softkeystore identity</string>
-    <string name="tasks_guide_softkeystore_desc">Backs up the identity from the optional softkeystore root module so backed-up app software keys can be unlocked when restoring.</string>
+    <string name="tasks_guide_softkeystore_title">SoftKeystore identity</string>
+    <string name="tasks_guide_softkeystore_desc">Backs up the identity from the optional SoftKeystore root module so backed-up app software keys can be unlocked when restoring.</string>
     <string name="tasks_guide_files_title">Custom directories</string>
     <string name="tasks_guide_files_desc">Backs up custom files and directories selected from device storage.</string>
     <string name="tasks_guide_device_data_title">Device Data</string>
@@ -1318,6 +1318,6 @@
     <string name="app_has_keystore_keys">Uses Android Keystore keys. Data encrypted with them may not work after restore.</string>
     <string name="warning_keystore_header">Apps marked with a warning icon store data encrypted with Android Keystore keys</string>
     <string name="warning_keystore_body">That data may fail to restore on a new device or in another user profile. If the app has a built-in data export, use it and back up the exported file with Custom Files and Folders. To check what fails, restore the app in a second user profile on this device, which has different keys.</string>
-    <string name="warning_keystore_software_keys">(Experimental) Apps with a key icon use software keys from the softkeystore module instead of hardware ones. With Software keys and the Softkeystore identity backed up, they can be restored.</string>
-    <string name="app_has_software_keys">Uses software keys from the softkeystore module, which can be backed up</string>
+    <string name="warning_keystore_software_keys">(Experimental) Apps with a key icon use software keys from the SoftKeystore module instead of hardware ones. With Software keys and the SoftKeystore identity backed up, they can be restored.</string>
+    <string name="app_has_software_keys">Uses software keys from the SoftKeystore module, which can be backed up</string>
 </resources>
