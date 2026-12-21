@@ -1172,7 +1172,7 @@ internal fun SnapshotItem(
                 )
             } else if (showMetadataStatusWhenMissing) {
                 Text(
-                    text = stringResource(R.string.no_app_info_for_snapshot),
+                    text = stringResource(R.string.no_backup_info_for_snapshot),
                     style = MaterialTheme.typography.bodySmall,
                     color = secondaryContentColor
                 )

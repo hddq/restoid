@@ -518,7 +518,7 @@ internal fun SnapshotDetailsContent(
                                 )
                             } else {
                                 Text(
-                                    stringResource(R.string.no_app_info_for_snapshot),
+                                    stringResource(R.string.no_backup_info_for_snapshot),
                                     style = MaterialTheme.typography.bodyLarge,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
