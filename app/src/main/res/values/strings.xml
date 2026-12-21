@@ -65,7 +65,7 @@
     <string name="backup_type_ssaid">SSAID</string>
     <string name="backup_type_ssaid_desc">Per-app Android ID</string>
     <string name="restore_type_ssaid_desc">Per-app Android ID (reboot required to take effect)</string>
-    <string name="backup_type_software_keys">Software keys</string>
+    <string name="backup_type_software_keys">Software-backed Android Keystore</string>
     <string name="backup_type_software_keys_desc">App keys kept by the SoftKeystore module (Experimental)</string>
     <string name="restore_type_software_keys_desc">Restores the app’s software keys before its data (Experimental)</string>
     <string name="apps_title">Apps</string>

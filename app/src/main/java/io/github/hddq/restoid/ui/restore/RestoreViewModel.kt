@@ -549,8 +549,19 @@ class RestoreViewModel(
             }
         }
 
-        if (metadata?.softkeystoreIdentity != null) withContext(Dispatchers.IO) { Softkeystore.refresh() }
-        _uiState.update { state -> applyLoadedSnapshotToState(state, metadata, details) }
+        val softkeystoreAvailable = withContext(Dispatchers.IO) { Softkeystore.refresh() }
+        _uiState.update { state ->
+            val baseState = if (
+                softkeystoreAvailable &&
+                !state.restoreTypes.softwareKeys &&
+                !preferencesRepository.hasSavedRestoreSoftwareKeys()
+            ) {
+                state.copy(restoreTypes = state.restoreTypes.copy(softwareKeys = true))
+            } else {
+                state
+            }
+            applyLoadedSnapshotToState(baseState, metadata, details)
+        }
         contactAccountsLoader.reset(metadata)
         calendarsLoader.reset(metadata)
     }

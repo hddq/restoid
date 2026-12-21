@@ -361,10 +361,14 @@ class PreferencesRepository(private val context: Context) {
             putBoolean("backup_accessibility", types.accessibility)
             putBoolean("backup_networkPolicy", types.networkPolicy)
             putBoolean("backup_ssaid", types.ssaid)
-            putBoolean("backup_softwareKeys", types.softwareKeys)
+            if (types.softwareKeys || Softkeystore.available.value) {
+                putBoolean("backup_softwareKeys", types.softwareKeys)
+            }
             apply()
         }
     }
+
+    fun hasSavedBackupSoftwareKeys(): Boolean = prefs.contains("backup_softwareKeys")
 
     fun loadBackupTypes(): BackupTypes {
         return BackupTypes(
@@ -399,10 +403,14 @@ class PreferencesRepository(private val context: Context) {
             putBoolean("restore_accessibility", types.accessibility)
             putBoolean("restore_networkPolicy", types.networkPolicy)
             putBoolean("restore_ssaid", types.ssaid)
-            putBoolean("restore_softwareKeys", types.softwareKeys)
+            if (types.softwareKeys || Softkeystore.available.value) {
+                putBoolean("restore_softwareKeys", types.softwareKeys)
+            }
             apply()
         }
     }
+
+    fun hasSavedRestoreSoftwareKeys(): Boolean = prefs.contains("restore_softwareKeys")
 
     fun loadRestoreTypes(): RestoreTypes {
         return RestoreTypes(
