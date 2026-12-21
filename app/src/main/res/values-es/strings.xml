@@ -148,7 +148,6 @@
         <item quantity="one">Copia de seguridad realizada (%1$d):</item>
         <item quantity="other">Copiado (%1$d):</item>
     </plurals>
-    <string name="no_app_info_for_snapshot">No hay información de apps disponible para este snapshot.</string>
     <string name="metadata_missing_or_corrupted">Faltan los metadatos o están corruptos.</string>
     <string name="metadata_restore_success">Metadatos restaurados correctamente.</string>
     <string name="time_just_now">ahora mismo</string>
@@ -527,8 +526,6 @@
     <string name="tasks_guide_forget_vs_prune_title">Olvidar frente a Purgar: ¿Cuál es la diferencia?</string>
     <string name="tasks_guide_forget_vs_prune_desc">Piensa en «Olvidar» como retirar fichas de un catálogo bibliotecario y en «Purgar» como retirar físicamente los libros innecesarios del edificio. Primero ejecutas «Olvidar» para elegir qué eliminar y después «Purgar» para liberar espacio de almacenamiento.</string>
     <string name="tasks_guide_apps_title">Aplicaciones</string>
-    <string name="tasks_guide_apps_desc">Realiza copias de seguridad de las aplicaciones instaladas, incluidos APKs, datos de aplicaciones, datos protegidos del dispositivo y datos de almacenamiento externo.</string>
-    <string name="tasks_guide_files_title">Archivos y carpetas</string>
     <string name="tasks_guide_files_desc">Realiza copias de seguridad de archivos y directorios personalizados seleccionados del almacenamiento del dispositivo.</string>
     <string name="tasks_guide_docs_button">Documentación oficial de Restic</string>
     <string name="no_browser_available">No se encontró ningún navegador para abrir el enlace. URL copiada al portapapeles.</string>

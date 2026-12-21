@@ -135,7 +135,6 @@
     <plurals name="backed_up_items_count">
         <item quantity="other">Dicadangkan (%1$d):</item>
     </plurals>
-    <string name="no_app_info_for_snapshot">Tidak ada info aplikasi untuk snapshot ini.</string>
     <string name="metadata_missing_or_corrupted">Metadata hilang atau rusak.</string>
     <string name="metadata_restore_success">Metadata berhasil dipulihkan.</string>
     <string name="time_just_now">baru saja</string>
@@ -498,8 +497,6 @@
     <string name="tasks_guide_forget_vs_prune_title">Lupakan vs. Pangkas: Apa perbedaannya?</string>
     <string name="tasks_guide_forget_vs_prune_desc">Bayangkan Lupakan sebagai menghapus kartu katalog dari indeks perpustakaan, dan Pangkas sebagai benar-benar menyingkirkan buku yang tidak diperlukan dari gedung. Anda menjalankan Lupakan terlebih dahulu untuk memilih apa yang akan dihapus, lalu Pangkas sesudahnya untuk benar-benar mengosongkan ruang penyimpanan.</string>
     <string name="tasks_guide_apps_title">Aplikasi</string>
-    <string name="tasks_guide_apps_desc">Mencadangkan aplikasi yang terinstal, termasuk APK, data aplikasi, data yang dilindungi perangkat, dan data penyimpanan eksternal.</string>
-    <string name="tasks_guide_files_title">File &amp; Folder</string>
     <string name="tasks_guide_files_desc">Mencadangkan file dan direktori kustom yang dipilih dari penyimpanan perangkat.</string>
     <string name="tasks_guide_docs_button">Dokumentasi Resmi Restic</string>
     <string name="no_browser_available">Tidak ada peramban yang ditemukan untuk membuka tautan. URL disalin ke papan klip.</string>

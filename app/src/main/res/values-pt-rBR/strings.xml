@@ -137,7 +137,6 @@
         <item quantity="one">Em backup (%1$d):</item>
         <item quantity="other">Backup realizado (%1$d):</item>
     </plurals>
-    <string name="no_app_info_for_snapshot">Nenhuma informação de aplicativo disponível para este snapshot.</string>
     <string name="metadata_missing_or_corrupted">Os metadados estão ausentes ou corrompidos.</string>
     <string name="metadata_restore_success">Metadados restaurados com sucesso.</string>
     <string name="time_just_now">agora mesmo</string>
@@ -514,8 +513,6 @@
     <string name="tasks_guide_forget_vs_prune_title">Esquecer (Forget) vs. Compactar (Prune): Qual é a diferença?</string>
     <string name="tasks_guide_forget_vs_prune_desc">Pense no \"Forget\" como remover fichas de um índice de biblioteca, e no \"Prune\" como remover fisicamente os livros desnecessários do prédio. Você executa o Forget primeiro para escolher o que excluir, e o Prune depois para realmente liberar espaço de armazenamento.</string>
     <string name="tasks_guide_apps_title">Aplicativos</string>
-    <string name="tasks_guide_apps_desc">Faz backup de aplicativos instalados, incluindo APKs, dados de aplicativos, dados protegidos do dispositivo e dados de armazenamento externo.</string>
-    <string name="tasks_guide_files_title">Arquivos e Pastas</string>
     <string name="tasks_guide_files_desc">Faz backup de arquivos e diretórios personalizados selecionados do armazenamento do dispositivo.</string>
     <string name="tasks_guide_docs_button">Documentação Oficial do Restic</string>
     <string name="no_browser_available">Nenhum navegador encontrado para abrir o link. URL copiada para a área de transferência.</string>

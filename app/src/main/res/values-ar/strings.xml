@@ -145,7 +145,6 @@
         <item quantity="many">تم النسخ الاحتياطي (%1$d):</item>
         <item quantity="other">تم النسخ الاحتياطي (%1$d):</item>
     </plurals>
-    <string name="no_app_info_for_snapshot">لا تتوفر معلومات عن التطبيق لهذا اللقطة.</string>
     <string name="metadata_missing_or_corrupted">البيانات الوصفية مفقودة أو تالفة.</string>
     <string name="metadata_restore_success">تمت استعادة البيانات الوصفية بنجاح.</string>
     <string name="time_just_now">الآن</string>
@@ -578,8 +577,6 @@
     <string name="tasks_guide_forget_vs_prune_title">الحذف مقابل التنظيف: ما الفرق؟</string>
     <string name="tasks_guide_forget_vs_prune_desc">فكر في عملية الحذف (Forget) على أنها إزالة بطاقات الفهرسة من مكتبة الفهارس، وتعتبر عملية التنظيف (Prune) بمثابة إزالة الكتب غير الضرورية فعليًا من المبنى. تقوم بتشغيل الحذف أولاً لتحديد ما تريد حذفه، ثم التنظيف بعد ذلك لتحرير مساحة التخزين فعليًا.</string>
     <string name="tasks_guide_apps_title">التطبيقات</string>
-    <string name="tasks_guide_apps_desc">يقوم بعمل نسخة احتياطية للتطبيقات المثبتة، بما في ذلك ملفات APK، وبيانات التطبيقات، والبيانات المحمية للجهاز، وبيانات التخزين الخارجي.</string>
-    <string name="tasks_guide_files_title">الملفات والمجلدات</string>
     <string name="tasks_guide_files_desc">يقوم بعمل نسخة احتياطية للملفات والمجلدات المخصصة المحددة من وحدة تخزين الجهاز.</string>
     <string name="tasks_guide_docs_button">وثائق Restic الرسمية</string>
     <string name="no_browser_available">لم يتم العثور على متصفح لفتح الرابط. تم نسخ الرابط إلى الحافظة.</string>

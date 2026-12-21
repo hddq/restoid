@@ -60,8 +60,8 @@
     <string name="backup_type_ssaid">SSAID</string>
     <string name="backup_type_ssaid_desc">Android ID dla aplikacji</string>
     <string name="restore_type_ssaid_desc">Android ID dla aplikacji (wymagany restart)</string>
-    <string name="backup_type_software_keys">Klucze programowe</string>
-    <string name="backup_type_software_keys_desc">Klucze aplikacji przechowywane przez moduł softkeystore (Eksperymentalne)</string>
+    <string name="backup_type_software_keys">Android Keystore oparty na programowym bezpiecznym elemencie</string>
+    <string name="backup_type_software_keys_desc">Klucze aplikacji przechowywane przez moduł SoftKeystore (eksperymentalne)</string>
     <string name="restore_type_software_keys_desc">Przywraca klucze programowe aplikacji przed jej danymi (Eksperymentalne)</string>
     <string name="apps_title">Aplikacje</string>
     <string name="search_apps_hint">Szukaj aplikacji</string>
@@ -122,9 +122,14 @@
     </plurals>
     <string name="run_tasks_custom_directories_subtitle_exclusions_only">{NUM, plural, one {%1$d wykluczony} few {%1$d wykluczone} many {%1$d wykluczonych} other {%1$d wykluczonych}}</string>
     <string name="run_tasks_device_data">Dane urządzenia</string>
-    <string name="run_tasks_softkeystore_identity">Tożsamość softkeystore (Eksperymentalne)</string>
+    <string name="run_tasks_softkeystore_identity">Tożsamość SoftKeystore (eksperymentalne)</string>
     <string name="run_tasks_softkeystore_identity_subtitle">Otwiera zarchiwizowane klucze programowe Twoich aplikacji</string>
-    <string name="softkeystore_module_required">Wymaga modułu softkeystore</string>
+    <string name="softkeystore_module_required">Wymaga modułu SoftKeystore</string>
+    <string name="softkeystore_info_what_title">Czym jest SoftKeystore?</string>
+    <string name="softkeystore_info_what_desc">SoftKeystore to opcjonalny moduł root, który przechowuje klucze Android Keystore wybranej aplikacji w pamięci programowej zamiast sprzętowej, co umożliwia ich kopiowanie i przywracanie wraz z danymi aplikacji.</string>
+    <string name="softkeystore_info_identity_title">Dlaczego warto wykonać kopię zapasową tożsamości?</string>
+    <string name="softkeystore_info_identity_desc">Tożsamość SoftKeystore jest wymagana do odblokowania tych kopii zapasowych kluczy programowych podczas przywracania na innym urządzeniu lub po przywróceniu ustawień fabrycznych.</string>
+    <string name="softkeystore_info_read_more_install">Więcej &amp; zainstaluj</string>
     <string name="backup_warning_softkeystore_status">Nie udało się odczytać kluczy programowych: %1$s</string>
     <string name="backup_warning_software_keys_export">Klucze programowe nie zostały zarchiwizowane: %1$s</string>
     <string name="title_device_data">Dane urządzenia</string>
@@ -442,7 +447,7 @@
         <item quantity="many">Utworzono kopię zapasową (%1$d):</item>
         <item quantity="other">Utworzono kopię zapasową (%1$d):</item>
     </plurals>
-    <string name="no_app_info_for_snapshot">Brak informacji o aplikacjach w tej migawce.</string>
+    <string name="no_backup_info_for_snapshot">Brak informacji o kopii zapasowej dla tej migawki.</string>
     <string name="metadata_missing_or_corrupted">Metadane są niedostępne lub uszkodzone.</string>
     <string name="metadata_restore_success">Metadane zostały pomyślnie przywrócone.</string>
     <string name="time_just_now">teraz</string>
@@ -877,10 +882,10 @@
     <string name="restore_failure_ssaid_app_not_installed">%1$s: Nie udało się przywrócić SSAID, ponieważ aplikacja nie jest zainstalowana.</string>
     <string name="restore_failure_software_keys_app_not_installed">%1$s: Nie udało się przywrócenia kluczy programowych, ponieważ aplikacja nie jest zainstalowana. Jej dane nie zostały przywrócone.</string>
     <string name="restore_failure_software_keys">%1$s: Nie udało się przywrócić kluczy programowych, więc jej dane nie zostały przywrócone: %2$s</string>
-    <string name="restore_failure_softkeystore_identity">Nic nie zostało przywrócone: nie udało się przywrócić tożsamości softkeystore: %1$s</string>
-    <string name="restore_failure_softkeystore_identity_missing">Nic nie zostało przywrócone: tożsamość softkeystore nie znajduje się w tym snapshot.</string>
-    <string name="restore_failure_softkeystore_identity_conflict">Nic nie zostało przywrócone: ten telefon ma już klucze programowe w ramach innej tożsamości softkeystore, więc przywrócone klucze nie mogły zostać otwarte. Wyczyść dane aplikacji posiadających klucze programowe, a następnie spróbuj przywrócić ponownie.</string>
-    <string name="restore_failure_softkeystore_identity_conflict_apps">Nic nie zostało przywrócone: ten telefon ma już klucze programowe w ramach innej tożsamości softkeystore, więc przywrócone klucze nie mogły zostać otwarte. Wyczyść dane tych aplikacji, a następnie spróbuj przywrócić ponownie: %1$s</string>
+    <string name="restore_failure_softkeystore_identity">Nie przywrócono niczego: nie udało się przywrócić tożsamości SoftKeystore: %1$s</string>
+    <string name="restore_failure_softkeystore_identity_missing">Nie przywrócono niczego: w tym snapshot nie ma tożsamości SoftKeystore.</string>
+    <string name="restore_failure_softkeystore_identity_conflict">Nie przywrócono niczego: ten telefon ma już klucze programowe w ramach innej tożsamości SoftKeystore, więc przywróconych nie można było otworzyć. Wyczyść dane aplikacji posiadających klucze programowe, a następnie spróbuj przywrócić ponownie.</string>
+    <string name="restore_failure_softkeystore_identity_conflict_apps">Nie przywrócono niczego: ten telefon ma już klucze programowe w ramach innej tożsamości SoftKeystore, więc przywróconych nie można było otworzyć. Wyczyść dane tych aplikacji, a następnie spróbuj przywrócić ponownie: %1$s</string>
     <string name="restore_failure_ssaid_missing">%1$s: Nie znaleziono SSAID w migawce.</string>
     <string name="restore_failure_ssaid_app">%1$s: Nie udało się przywrócić SSAID (%2$s).</string>
     <string name="restore_failure_ssaid_batch">Nie udało się przywrócić SSAID: %1$s</string>
@@ -1135,9 +1140,15 @@
     <string name="tasks_guide_forget_vs_prune_title">Forget a Prune: jaka jest różnica?</string>
     <string name="tasks_guide_forget_vs_prune_desc">Wyobraź sobie Forget jako usuwanie kart katalogowych z indeksu biblioteki, a Prune jako fizyczne usuwanie niepotrzebnych książek z budynku. Najpierw uruchamiasz Forget, aby wybrać, co usunąć, a następnie Prune, aby faktycznie zwolnić miejsce w pamięci.</string>
     <string name="tasks_guide_apps_title">Aplikacje</string>
-    <string name="tasks_guide_apps_desc">Tworzy kopie zapasowe zainstalowanych aplikacji, w tym plików APK, danych aplikacji, danych chronionych urządzenia oraz danych pamięci zewnętrznej.</string>
-    <string name="tasks_guide_files_title">Pliki i foldery</string>
+    <string name="tasks_guide_apps_desc">Tworzy kopie zapasowe zainstalowanych aplikacji, w tym plików APK, danych aplikacji, danych chronionych urządzenia, danych zewnętrznych i multimedialnych oraz opcjonalnych kluczy oprogramowania.</string>
+    <string name="tasks_guide_softkeystore_title">Tożsamość SoftKeystore</string>
+    <string name="tasks_guide_softkeystore_desc">Tworzy kopię zapasową tożsamości z opcjonalnego modułu root SoftKeystore, aby klucze programowe aplikacji mogły zostać odblokowane podczas przywracania.</string>
+    <string name="tasks_guide_files_title">Katalogi niestandardowe</string>
     <string name="tasks_guide_files_desc">Tworzy kopie zapasowe niestandardowych plików i katalogów wybranych z pamięci urządzenia.</string>
+    <string name="tasks_guide_device_data_title">Dane urządzenia</string>
+    <string name="tasks_guide_device_data_desc">Tworzy kopie zapasowe kontaktów, rejestru połączeń, wiadomości, kalendarzy, danych Health Connect, ustawień systemu Android i sieci Wi-Fi.</string>
+    <string name="tasks_guide_tags_title">Tagi backupu</string>
+    <string name="tasks_guide_tags_desc">Przypisuje niestandardowe tagi do snapshotów, aby umożliwić organizowanie kopii zapasowych i kierowanie działań na określone grupy za pomocą zasad retencji Forget.</string>
     <string name="tasks_guide_docs_button">Oficjalna dokumentacja Restic</string>
     <string name="no_browser_available">Nie znaleziono przeglądarki do otwarcia linku. Skopiowano adres URL do schowka.</string>
     <!-- Forget Policy Guide -->
@@ -1329,6 +1340,6 @@
     <string name="app_has_keystore_keys">Używa kluczy Android Keystore. Zaszyfrowane nimi dane mogą nie działać po przywróceniu.</string>
     <string name="warning_keystore_header">Aplikacje oznaczone ikoną ostrzeżenia przechowują dane zaszyfrowane za pomocą kluczy Android Keystore</string>
     <string name="warning_keystore_body">Te dane mogą się nie przywrócić na nowym urządzeniu lub w innym profilu użytkownika. Jeśli aplikacja ma wbudowany eksport danych, użyj go i wykonaj kopię zapasową wyeksportowanego pliku za pomocą funkcji Niestandardowe pliki i foldery. Aby sprawdzić, co nie działa, przywróć aplikację w drugim profilu użytkownika na tym urządzeniu, który ma inne klucze.</string>
-    <string name="warning_keystore_software_keys">(Eksperymentalne) Aplikacje z ikoną klucza używają kluczy programowych z modułu softkeystore zamiast sprzętowych. Po zarchiwizowaniu kluczy programowych i tożsamości softkeystore można je przywrócić.</string>
-    <string name="app_has_software_keys">Używa kluczy programowych z modułu softkeystore, które można zarchiwizować</string>
+    <string name="warning_keystore_software_keys">(Eksperymentalne) Aplikacje z ikoną klucza używają kluczy programowych z modułu SoftKeystore zamiast sprzętowych. Po utworzeniu kopii zapasowej kluczy programowych i tożsamości SoftKeystore można je przywrócić.</string>
+    <string name="app_has_software_keys">Używa kluczy programowych z modułu SoftKeystore, których kopię zapasową można utworzyć</string>
 </resources>

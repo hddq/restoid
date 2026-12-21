@@ -265,7 +265,6 @@
     <plurals name="backed_up_items_count">
         <item quantity="other">已备份 (%1$d):</item>
     </plurals>
-    <string name="no_app_info_for_snapshot">此快照没有可用的应用信息。</string>
     <string name="metadata_missing_or_corrupted">元数据丢失或损坏。</string>
     <string name="metadata_restore_success">元数据恢复成功。</string>
     <string name="time_just_now">刚刚</string>
@@ -781,9 +780,8 @@
     <string name="tasks_guide_forget_vs_prune_title">清理 (Forget) 与整理 (Prune) 有什么区别？</string>
     <string name="tasks_guide_forget_vs_prune_desc">可以将「清理 (Forget)」想象成从图书馆索引中移除目录卡，而「Prune」则是从大楼里真正移除不需要的书籍。您需要先运行 Forget 来选择要删除的内容，随后再运行 Prune 以真正释放存储空间。</string>
     <string name="tasks_guide_apps_title">应用程序</string>
-    <string name="tasks_guide_apps_desc">备份已安装的应用，包括 APK、应用数据、设备受保护数据以及外部存储数据。</string>
-    <string name="tasks_guide_files_title">文件与文件夹</string>
     <string name="tasks_guide_files_desc">备份从设备存储中选定的自定义文件和目录。</string>
+    <string name="tasks_guide_device_data_title">设备数据</string>
     <string name="tasks_guide_docs_button">Restic 官方文档</string>
     <string name="no_browser_available">未找到用于打开链接的浏览器。网址已复制到剪贴板。</string>
     <!-- Forget Policy Guide -->

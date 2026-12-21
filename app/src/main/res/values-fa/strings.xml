@@ -137,7 +137,6 @@
         <item quantity="one">پشتیبان‌گیری شده (%1$d):</item>
         <item quantity="other">نسخه‌پشتیبان گرفته‌شده (%1$d):</item>
     </plurals>
-    <string name="no_app_info_for_snapshot">اطلاعات برنامه‌ای برای این اسنپ‌شات موجود نیست.</string>
     <string name="metadata_missing_or_corrupted">متادیتا گم شده یا آسیب دیده است.</string>
     <string name="metadata_restore_success">متادیتا با موفقیت بازیابی شد.</string>
     <string name="time_just_now">همین الان</string>
@@ -514,8 +513,6 @@
     <string name="tasks_guide_forget_vs_prune_title">حذف (Forget) در مقابل هرس (Prune): تفاوت چیست؟</string>
     <string name="tasks_guide_forget_vs_prune_desc">حذف (Forget) را مانند برداشتن کارت‌های فهرست از کتابخانه و هرس (Prune) را مانند دور ریختن کتاب‌های غیرضروری از ساختمان در نظر بگیرید. ابتدا Forget را برای انتخاب موارد قابل حذف اجرا می‌کنید و سپس Prune را برای آزادسازی واقعی فضای ذخیره‌سازی انجام می‌دهید.</string>
     <string name="tasks_guide_apps_title">برنامه‌ها</string>
-    <string name="tasks_guide_apps_desc">از برنامه‌های نصب‌شده، شامل APKها، داده‌های برنامه، داده‌های محافظت‌شده دستگاه و داده‌های حافظه خارجی پشتیبان‌گیری می‌کند.</string>
-    <string name="tasks_guide_files_title">فایل‌ها و پوشه‌ها</string>
     <string name="tasks_guide_files_desc">از فایل‌ها و دایرکتوری‌های سفارشی انتخاب‌شده از حافظه دستگاه پشتیبان‌گیری می‌کند.</string>
     <string name="tasks_guide_docs_button">مستندات رسمی Restic</string>
     <string name="no_browser_available">مرورگری برای باز کردن لینک یافت نشد. URL در کلیپ‌بورد کپی شد.</string>
