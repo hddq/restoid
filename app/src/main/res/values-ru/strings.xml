@@ -104,7 +104,6 @@
     <string name="restore_destination_custom">Другая папка</string>
     <string name="restore_destination_custom_desc">Выбрать папку на этом устройстве</string>
     <string name="restore_destination_target_arrow">→ %1$s</string>
-    <string name="run_tasks_applications">Приложения</string>
     <string name="run_tasks_custom_directories">Выбранные файлы и папки</string>
     <string name="run_tasks_custom_directories_subtitle_none">Файлы и папки не выбраны</string>
     <plurals name="run_tasks_custom_directories_subtitle_count">
@@ -1138,7 +1137,6 @@
     <string name="tasks_guide_check_desc">Проверяет структуру и индексы репозитория. По умолчанию содержимое хранимых файлов не считывается. Включите «Читать все данные» в настройках проверки целостности, чтобы также проверить пакеты данных.</string>
     <string name="tasks_guide_forget_vs_prune_title">«Забыть» (Forget) или «Очистить» (Prune): в чём разница?</string>
     <string name="tasks_guide_forget_vs_prune_desc">Представьте «Забыть» (Forget) как удаление карточек из каталога библиотеки, а «Очистить репозиторий» (Prune) — как физическое удаление ненужных книг из здания. Сначала выполняется «Забыть», чтобы выбрать, что убрать, а затем — «Очистить репозиторий», чтобы реально освободить место.</string>
-    <string name="tasks_guide_apps_title">Приложения</string>
     <string name="tasks_guide_apps_desc">Бэкап установленных приложений, включая APK, данные приложений, защищённые данные устройства и данные на внешнем накопителе.</string>
     <string name="tasks_guide_softkeystore_title">Идентификатор SoftKeystore</string>
     <string name="tasks_guide_softkeystore_desc">Создаёт бэкап идентификатора дополнительного root-модуля SoftKeystore, чтобы сохранённые программные ключи приложений можно было разблокировать при восстановлении.</string>
@@ -1341,4 +1339,5 @@
     <string name="warning_keystore_body">Эти данные могут не восстановиться на новом устройстве или в другом профиле пользователя. Если в приложении есть встроенный экспорт данных, выгрузите их и включите полученный файл в бэкап через «Выбранные файлы и папки». Чтобы проверить, что именно не перенесётся, восстановите приложение во втором профиле на этом же устройстве — там используются другие ключи.</string>
     <string name="warning_keystore_software_keys">(Экспериментально) Приложения со значком ключа используют программные ключи из модуля SoftKeystore вместо аппаратных. Если включить в бэкап «Программные ключи» и «Идентификатор SoftKeystore», их можно восстановить.</string>
     <string name="app_has_software_keys">Использует программные ключи из модуля SoftKeystore, которые можно сохранить в бэкап</string>
+    <!-- System apps backup & restore -->
 </resources>

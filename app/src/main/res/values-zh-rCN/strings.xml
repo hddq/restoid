@@ -63,7 +63,6 @@
     <string name="allow_downgrade">允许降级</string>
     <string name="apps_to_restore_title">待恢复应用</string>
     <string name="no_app_data_found_in_snapshot">此快照中未找到应用数据。</string>
-    <string name="run_tasks_applications">应用程序</string>
     <string name="run_tasks_custom_directories">自定义目录</string>
     <string name="run_tasks_custom_directories_subtitle_none">未选择目录</string>
     <string name="run_tasks_device_data">设备数据</string>
@@ -778,7 +777,6 @@
     <string name="tasks_guide_check_desc">检查仓库结构和索引。默认情况下不会读取存储的文件内容。可在「检查完整性」设置中启用「读取所有数据」以同时验证数据包。</string>
     <string name="tasks_guide_forget_vs_prune_title">清理 (Forget) 与整理 (Prune) 有什么区别？</string>
     <string name="tasks_guide_forget_vs_prune_desc">可以将「清理 (Forget)」想象成从图书馆索引中移除目录卡，而「Prune」则是从大楼里真正移除不需要的书籍。您需要先运行 Forget 来选择要删除的内容，随后再运行 Prune 以真正释放存储空间。</string>
-    <string name="tasks_guide_apps_title">应用程序</string>
     <string name="tasks_guide_files_desc">备份从设备存储中选定的自定义文件和目录。</string>
     <string name="tasks_guide_device_data_title">设备数据</string>
     <string name="tasks_guide_docs_button">Restic 官方文档</string>
@@ -915,4 +913,5 @@
     <string name="action_got_it">知道了</string>
     <!-- App Updates (standalone flavor) -->
     <!-- Swipe action hints -->
+    <!-- System apps backup & restore -->
 </resources>

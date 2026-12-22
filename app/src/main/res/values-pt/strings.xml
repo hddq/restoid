@@ -56,7 +56,6 @@
     <string name="allow_downgrade">Permitir downgrade</string>
     <string name="apps_to_restore_title">Aplicativos para restaurar</string>
     <string name="no_app_data_found_in_snapshot">Nenhum dado de aplicativo encontrado neste snapshot.</string>
-    <string name="run_tasks_applications">Aplicativos</string>
     <string name="run_tasks_custom_directories">Diretórios Personalizados</string>
     <string name="run_tasks_custom_directories_subtitle_none">Nenhum diretório selecionado</string>
     <string name="permission_reason_all_files_access">Acesso a todos os ficheiros obrigatório</string>
@@ -511,7 +510,6 @@
     <string name="tasks_guide_check_desc">Verifica a estrutura e os \\u00indices do repositório. por predefinição, o conteúdo dos ficheiros armazenados não é lido. Ative Ler todos os dados nas definições de Verificação de Integridade para verificar também os pacotes de dados.</string>
     <string name="tasks_guide_forget_vs_prune_title">Esquecer vs. Limpar: Qual é a diferença?</string>
     <string name="tasks_guide_forget_vs_prune_desc">Pense em \"Esquecer\" como remover fichas de catálogo do \\u00indice de uma biblioteca e em \"Limpar\" como remover fisicamente os livros desnecessários do edifício. Executa \"Esquecer\" primeiro para escolher o que eliminar e \"Limpar\" a seguir para libertar efetivamente espaço de armazenamento.</string>
-    <string name="tasks_guide_apps_title">Aplicações</string>
     <string name="tasks_guide_files_desc">Faz a cópia de segurança de ficheiros e diretórios personalizados selecionados no armazenamento do dispositivo.</string>
     <string name="tasks_guide_docs_button">Documentação Oficial do Restic</string>
     <string name="no_browser_available">Nenhum navegador encontrado para abrir a hiperligação. URL copiado para a área de transferência.</string>
@@ -541,4 +539,5 @@
     <string name="tags_none">Nenhum</string>
     <!-- App Updates (standalone flavor) -->
     <!-- Swipe action hints -->
+    <!-- System apps backup & restore -->
 </resources>

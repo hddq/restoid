@@ -55,7 +55,6 @@
     <string name="allow_downgrade">Autoriser le downgrade</string>
     <string name="apps_to_restore_title">Applications à restaurer</string>
     <string name="no_app_data_found_in_snapshot">Aucune donnée d\'application trouvée dans ce snapshot.</string>
-    <string name="run_tasks_applications">Applications</string>
     <string name="run_tasks_custom_directories">Répertoires personnalisés</string>
     <string name="run_tasks_custom_directories_subtitle_none">Aucun répertoire sélectionné</string>
     <string name="permission_reason_all_files_access">Accès à tous les fichiers requis</string>
@@ -510,7 +509,6 @@
     <string name="tasks_guide_check_desc">Vérifie la structure et les index du dépôt. Par défaut, le contenu des fichiers stockés n\'est pas lu. Activez « Lire toutes les données » dans les paramètres de vérification de l\'intégrité pour vérifier également les paquets de données.</string>
     <string name="tasks_guide_forget_vs_prune_title">Oublier vs Nettoyer : quelle est la différence ?</string>
     <string name="tasks_guide_forget_vs_prune_desc">Considérez « Oublier » comme le retrait de fiches de catalogue d\'un index de bibliothèque, et « Nettoyer » comme l\'enlèvement physique des livres inutiles du bâtiment. Vous exécutez « Oublier » d\'abord pour choisir ce qui doit être supprimé, puis « Nettoyer » pour libérer réellement de l\'espace de stockage.</string>
-    <string name="tasks_guide_apps_title">Applications</string>
     <string name="tasks_guide_files_desc">Sauvegarde les fichiers et répertoires personnalisés sélectionnés depuis le stockage de l\'appareil.</string>
     <string name="tasks_guide_docs_button">Documentation officielle de Restic</string>
     <string name="no_browser_available">Aucun navigateur trouvé pour ouvrir le lien. URL copiée dans le presse-papiers.</string>
@@ -540,4 +538,5 @@
     <string name="tags_none">Aucun</string>
     <!-- App Updates (standalone flavor) -->
     <!-- Swipe action hints -->
+    <!-- System apps backup & restore -->
 </resources>

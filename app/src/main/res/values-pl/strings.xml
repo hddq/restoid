@@ -106,7 +106,7 @@
     <string name="restore_destination_preserve_full_path">Zachowaj pełną ścieżkę</string>
     <string name="restore_destination_preserve_full_path_desc">Zachowaj oryginalną hierarchię folderów w folderze niestandardowym</string>
     <string name="restore_destination_target_arrow">→ %1$s</string>
-    <string name="run_tasks_applications">Aplikacje</string>
+    <string name="run_tasks_applications">Aplikacje użytkownika</string>
     <string name="run_tasks_custom_directories">Niestandardowe pliki i foldery</string>
     <string name="run_tasks_custom_directories_subtitle_none">Nie wybrano plików ani folderów</string>
     <plurals name="run_tasks_custom_directories_subtitle_count">
@@ -1141,7 +1141,7 @@
     <string name="tasks_guide_check_desc">Sprawdza strukturę i indeksy repozytorium. Domyślnie zawartość zapisanych plików nie jest odczytywana. Włącz opcję Odczytaj wszystkie dane w ustawieniach sprawdzania integralności, aby zweryfikować również pakiety danych.</string>
     <string name="tasks_guide_forget_vs_prune_title">Forget a Prune: jaka jest różnica?</string>
     <string name="tasks_guide_forget_vs_prune_desc">Wyobraź sobie Forget jako usuwanie kart katalogowych z indeksu biblioteki, a Prune jako fizyczne usuwanie niepotrzebnych książek z budynku. Najpierw uruchamiasz Forget, aby wybrać, co usunąć, a następnie Prune, aby faktycznie zwolnić miejsce w pamięci.</string>
-    <string name="tasks_guide_apps_title">Aplikacje</string>
+    <string name="tasks_guide_apps_title">Aplikacje użytkownika</string>
     <string name="tasks_guide_apps_desc">Tworzy kopie zapasowe zainstalowanych aplikacji, w tym plików APK, danych aplikacji, danych chronionych urządzenia, danych zewnętrznych i multimedialnych oraz opcjonalnych kluczy oprogramowania.</string>
     <string name="tasks_guide_softkeystore_title">Tożsamość SoftKeystore</string>
     <string name="tasks_guide_softkeystore_desc">Tworzy kopię zapasową tożsamości z opcjonalnego modułu root SoftKeystore, aby klucze programowe aplikacji mogły zostać odblokowane podczas przywracania.</string>
@@ -1344,4 +1344,21 @@
     <string name="warning_keystore_body">Te dane mogą się nie przywrócić na nowym urządzeniu lub w innym profilu użytkownika. Jeśli aplikacja ma wbudowany eksport danych, użyj go i wykonaj kopię zapasową wyeksportowanego pliku za pomocą funkcji Niestandardowe pliki i foldery. Aby sprawdzić, co nie działa, przywróć aplikację w drugim profilu użytkownika na tym urządzeniu, który ma inne klucze.</string>
     <string name="warning_keystore_software_keys">(Eksperymentalne) Aplikacje z ikoną klucza używają kluczy programowych z modułu SoftKeystore zamiast sprzętowych. Po utworzeniu kopii zapasowej kluczy programowych i tożsamości SoftKeystore można je przywrócić.</string>
     <string name="app_has_software_keys">Używa kluczy programowych z modułu SoftKeystore, których kopię zapasową można utworzyć</string>
+    <!-- System apps backup & restore -->
+    <string name="run_tasks_system_apps">Aplikacje systemowe</string>
+    <string name="system_apps_to_restore_title">Aplikacje systemowe</string>
+    <plurals name="preset_summary_system_apps_count">
+        <item quantity="one">%d aplikacja systemowa</item>
+        <item quantity="few">%d aplikacje systemowe</item>
+        <item quantity="many">%d aplikacji systemowych</item>
+        <item quantity="other">%d aplikacji systemowych</item>
+    </plurals>
+    <string name="filter_show_all_system_packages">Pokaż wszystkie pakiety systemowe</string>
+    <string name="warning_system_apps_header">Tylko przywracanie na tym samym urządzeniu &amp; tej samej ROM</string>
+    <string name="warning_system_apps_body">Dane aplikacji systemowych są powiązane z Twoją konkretną wersją ROM-u oraz systemu Android. Nigdy nie przywracaj danych aplikacji systemowych na innych wersjach ROM-u, systemu Android lub urządzeniach – może to spowodować awarię lub pętlę bootowania. Pliki APK aplikacji systemowych nie są nigdy uwzględniane w kopii zapasowej ani przywracane.</string>
+    <string name="restore_system_apps_not_installed_hint">Nie zainstalowano na tym urządzeniu</string>
+    <string name="restore_system_apps_none_installed">Nie zainstalowano na tym urządzeniu</string>
+    <string name="dialog_restore_system_apps_title">Przywrócić dane aplikacji systemowych?</string>
+    <string name="dialog_restore_system_apps_message">Przywracanie danych aplikacji systemowych na innych ROM-ach, wersjach systemu Android lub urządzeniach może spowodować awarię lub pętlę bootowania.\n\nKontynuuj tylko wtedy, gdy przywracasz dane na tym samym urządzeniu i tym samym ROM-ie.</string>
+    <string name="action_restore_anyway">Przywróć mimo to</string>
 </resources>
