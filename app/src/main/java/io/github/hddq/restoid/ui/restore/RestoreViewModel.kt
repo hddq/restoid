@@ -570,6 +570,7 @@ class RestoreViewModel(
                         false
                     }
 
+                    val isSystemApp = appMeta.isSystemApp || appInfo?.isSystemApp == true
                     val finalAppInfo = appInfo ?: AppInfo(
                         name = appMeta.appName ?: packageName,
                         packageName = packageName,
@@ -579,12 +580,12 @@ class RestoreViewModel(
                         apkPaths = emptyList(),
                         isSelected = true,
                         firstInstallTime = 0L,
-                        isSystemApp = appMeta.isSystemApp
+                        isSystemApp = isSystemApp
                     )
 
                     BackupDetail(
                         appInfo = finalAppInfo.copy(
-                            isSystemApp = appMeta.isSystemApp,
+                            isSystemApp = isSystemApp,
                             hasKeystoreKeys = appMeta.hasKeystoreKeys,
                             hasSoftwareKeys = appMeta.hasSoftwareKeysBackup()
                         ),
@@ -594,7 +595,7 @@ class RestoreViewModel(
                         backupSize = appMeta.size,
                         isDowngrade = isDowngrade,
                         isInstalled = isInstalled,
-                        isSystemApp = appMeta.isSystemApp,
+                        isSystemApp = isSystemApp,
                         detailedSizes = appMeta.detailedSizes
                     )
                 }
