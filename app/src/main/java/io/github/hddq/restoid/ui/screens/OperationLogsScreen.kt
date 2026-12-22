@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -55,7 +56,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -77,7 +77,6 @@ import io.github.hddq.restoid.data.OperationLogEntry
 import io.github.hddq.restoid.data.OperationStatus
 import io.github.hddq.restoid.data.OperationTrigger
 import io.github.hddq.restoid.data.OperationType
-import io.github.hddq.restoid.ui.components.ExpressiveCardGroup
 import io.github.hddq.restoid.ui.components.ExpressiveEmptyState
 import io.github.hddq.restoid.ui.components.ExpressiveLabel
 import io.github.hddq.restoid.ui.components.ExpressiveSectionHeader
@@ -321,36 +320,41 @@ fun OperationLogsScreen(
                         end = 16.dp,
                         bottom = 16.dp + contentPadding.calculateBottomPadding()
                     ),
-                    verticalArrangement = Arrangement.spacedBy(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxWidth()
                 ) {
-                    groupedLogs.forEach { group ->
-                        item(key = "day_${group.dayStartMillis}", contentType = "day_group") {
-                            Column(modifier = Modifier.fillMaxWidth()) {
-                                ExpressiveSectionHeader(title = formatDayGroupTitle(context, group.dayStartMillis))
-                                ExpressiveCardGroup {
-                                    group.entries.forEachIndexed { index, log ->
-                                        key(log.id) {
-                                            OperationLogListRow(
-                                                log = log,
-                                                shapes = ListItemDefaults.segmentedShapes(
-                                                    index = index,
-                                                    count = group.entries.size
-                                                ),
-                                                onClick = { selectedLogId = log.id },
-                                                onDelete = {
-                                                    if (selectedLogId == log.id) {
-                                                        selectedLogId = null
-                                                    }
-                                                    viewModel.deleteLog(log.id)
-                                                }
-                                            )
-                                        }
-                                    }
+                    groupedLogs.forEachIndexed { groupIndex, group ->
+                        item(key = "day_${group.dayStartMillis}", contentType = "day_header") {
+                            ExpressiveSectionHeader(
+                                title = formatDayGroupTitle(context, group.dayStartMillis),
+                                modifier = if (groupIndex > 0) {
+                                    Modifier.padding(top = 14.dp)
+                                } else {
+                                    Modifier
                                 }
-                            }
+                            )
+                        }
+                        itemsIndexed(
+                            items = group.entries,
+                            key = { _, log -> log.id },
+                            contentType = { _, _ -> "log_row" }
+                        ) { index, log ->
+                            OperationLogListRow(
+                                log = log,
+                                shapes = ListItemDefaults.segmentedShapes(
+                                    index = index,
+                                    count = group.entries.size
+                                ),
+                                onClick = { selectedLogId = log.id },
+                                onDelete = {
+                                    if (selectedLogId == log.id) {
+                                        selectedLogId = null
+                                    }
+                                    viewModel.deleteLog(log.id)
+                                }
+                            )
                         }
                     }
                 }

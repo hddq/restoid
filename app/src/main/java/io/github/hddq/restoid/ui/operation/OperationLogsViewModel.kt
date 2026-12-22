@@ -7,12 +7,14 @@ import io.github.hddq.restoid.data.OperationLogEntry
 import io.github.hddq.restoid.data.OperationLogRepository
 import io.github.hddq.restoid.data.OperationStatus
 import io.github.hddq.restoid.data.OperationTrigger
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 import java.util.Calendar
 
 enum class OperationLogDateRange {
@@ -117,20 +119,28 @@ class OperationLogsViewModel(
     }
 
     fun deleteLog(id: String) {
-        operationLogRepository.deleteLog(id)
+        viewModelScope.launch(Dispatchers.IO) {
+            operationLogRepository.deleteLog(id)
+        }
     }
 
     fun clearAllLogs() {
-        operationLogRepository.clearLogs()
+        viewModelScope.launch(Dispatchers.IO) {
+            operationLogRepository.clearLogs()
+        }
     }
 
     fun clearFilteredLogs() {
         val ids = uiState.value.filteredLogs.mapTo(mutableSetOf()) { it.id }
-        operationLogRepository.deleteLogs(ids)
+        viewModelScope.launch(Dispatchers.IO) {
+            operationLogRepository.deleteLogs(ids)
+        }
     }
 
     fun setMaxLogEntries(limit: Int) {
-        operationLogRepository.setMaxLogEntries(limit)
+        viewModelScope.launch(Dispatchers.IO) {
+            operationLogRepository.setMaxLogEntries(limit)
+        }
     }
 
     private fun <T> Set<T>.toggle(item: T): Set<T> =

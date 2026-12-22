@@ -309,6 +309,38 @@ class OperationLogRepositoryTest {
     }
 
     @Test
+    fun recovery_doesNotOverwriteCompletedEntryWithStaleActiveCheckpoint() {
+        val logId = "split-store-run"
+        repository.saveActiveLog(
+            id = logId,
+            operationType = OperationType.BACKUP,
+            stageTitle = "Backing up...",
+            summary = "Operation was interrupted.",
+            error = "Operation was interrupted.",
+            durable = true
+        )
+        // Snapshot prefs while active_log still exists (simulating crash before checkpoint removal)
+        val stalePrefs = fakePrefs.createFromStoredDiskState()
+
+        repository.completeActiveLog(
+            id = logId,
+            operationType = OperationType.BACKUP,
+            status = OperationStatus.SUCCESS,
+            stageTitle = "Backup Complete",
+            summary = "Added 10 MB",
+            error = null
+        )
+
+        val recoveredRepo = OperationLogRepository(stalePrefs, logsFile, Dispatchers.Unconfined)
+        assertEquals(1, recoveredRepo.logs.value.size)
+        val entry = recoveredRepo.logs.value.first()
+        assertEquals(OperationStatus.SUCCESS, entry.status)
+        assertEquals("Backup Complete", entry.stageTitle)
+        assertNull(entry.error)
+        assertNull(stalePrefs.getString(OperationLogRepository.KEY_ACTIVE_LOG, null))
+    }
+
+    @Test
     fun setMaxLogEntries_persistsAndTrimsExistingLogs() {
         for (i in 1..80) {
             repository.addLog(

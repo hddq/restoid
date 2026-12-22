@@ -391,36 +391,40 @@ class SettingsViewModel(
                 if (repositoriesRepository.hasStoredRepositoryPasswordEntry(key)) {
                     repositoriesRepository.saveRepositoryPassword(key, newPassword)
                 }
-                operationLogRepository?.addLog(
-                    operationType = OperationType.MAINTENANCE,
-                    trigger = OperationTrigger.MANUAL,
-                    status = OperationStatus.SUCCESS,
-                    actions = listOf(OperationAction.CHANGE_PASSWORD),
-                    repositoryName = repository.name,
-                    repositoryKey = key,
-                    startTimeMillis = startTimeMillis,
-                    endTimeMillis = endTimeMillis,
-                    durationSeconds = durationSeconds,
-                    stageTitle = context.getString(R.string.operation_log_change_password_complete),
-                    summary = context.getString(R.string.operation_log_change_password_summary, repository.name)
-                )
+                withContext(Dispatchers.IO) {
+                    operationLogRepository?.addLog(
+                        operationType = OperationType.MAINTENANCE,
+                        trigger = OperationTrigger.MANUAL,
+                        status = OperationStatus.SUCCESS,
+                        actions = listOf(OperationAction.CHANGE_PASSWORD),
+                        repositoryName = repository.name,
+                        repositoryKey = key,
+                        startTimeMillis = startTimeMillis,
+                        endTimeMillis = endTimeMillis,
+                        durationSeconds = durationSeconds,
+                        stageTitle = context.getString(R.string.operation_log_change_password_complete),
+                        summary = context.getString(R.string.operation_log_change_password_summary, repository.name)
+                    )
+                }
                 _changePasswordState.value = ChangePasswordState.Success
             } else {
                 val errorMessage = result.exceptionOrNull()?.message ?: context.getString(R.string.error_unknown)
-                operationLogRepository?.addLog(
-                    operationType = OperationType.MAINTENANCE,
-                    trigger = OperationTrigger.MANUAL,
-                    status = OperationStatus.FAILED,
-                    actions = listOf(OperationAction.CHANGE_PASSWORD),
-                    repositoryName = repository.name,
-                    repositoryKey = key,
-                    startTimeMillis = startTimeMillis,
-                    endTimeMillis = endTimeMillis,
-                    durationSeconds = durationSeconds,
-                    stageTitle = context.getString(R.string.operation_log_change_password_failed),
-                    summary = context.getString(R.string.operation_log_change_password_failed_summary, repository.name),
-                    error = errorMessage
-                )
+                withContext(Dispatchers.IO) {
+                    operationLogRepository?.addLog(
+                        operationType = OperationType.MAINTENANCE,
+                        trigger = OperationTrigger.MANUAL,
+                        status = OperationStatus.FAILED,
+                        actions = listOf(OperationAction.CHANGE_PASSWORD),
+                        repositoryName = repository.name,
+                        repositoryKey = key,
+                        startTimeMillis = startTimeMillis,
+                        endTimeMillis = endTimeMillis,
+                        durationSeconds = durationSeconds,
+                        stageTitle = context.getString(R.string.operation_log_change_password_failed),
+                        summary = context.getString(R.string.operation_log_change_password_failed_summary, repository.name),
+                        error = errorMessage
+                    )
+                }
                 _changePasswordState.value = ChangePasswordState.Error
             }
         }

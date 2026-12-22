@@ -114,8 +114,11 @@ class OperationLogRepository(
         if (previousActive != null && previousActive.id != id) {
             val updated = (listOf(previousActive) + _logs.value.filterNot { it.id == previousActive.id })
                 .take(_maxLogEntries.value)
-            _logs.value = updated
-            persistLogsLocked(updated)
+            if (persistLogsLocked(updated)) {
+                _logs.value = updated
+            } else {
+                return@synchronized previousActive
+            }
         }
         activeLogId = id
         val entry = OperationLogEntry(
@@ -193,8 +196,8 @@ class OperationLogRepository(
             (listOf(entry) + current).take(limit)
         }
         _logs.value = updated
-        persistLogsLocked(updated)
-        val clearActive = activeLogId == id || loadActiveLogLocked()?.id == id
+        val persisted = persistLogsLocked(updated)
+        val clearActive = persisted && (activeLogId == id || loadActiveLogLocked()?.id == id)
         if (clearActive) {
             activeLogId = null
             prefs.edit().remove(KEY_ACTIVE_LOG).apply()
@@ -225,6 +228,9 @@ class OperationLogRepository(
             if (logsFile.exists()) logsFile.delete()
         } catch (_: Exception) {
         }
+        if (prefs.contains(LEGACY_KEY_LOGS)) {
+            prefs.edit().remove(LEGACY_KEY_LOGS).apply()
+        }
     }
 
     private fun ensureLoadedLocked() {
@@ -232,15 +238,17 @@ class OperationLogRepository(
             val loadedLogs = loadLogsLocked().take(_maxLogEntries.value)
             val activeLog = loadActiveLogLocked()
             if (activeLog != null && activeLog.id != activeLogId) {
-                val existingIndex = loadedLogs.indexOfFirst { it.id == activeLog.id }
-                val merged = if (existingIndex >= 0) {
-                    loadedLogs.toMutableList().apply { set(existingIndex, activeLog) }
+                val alreadyCompleted = loadedLogs.any { it.id == activeLog.id }
+                if (alreadyCompleted) {
+                    _logs.value = loadedLogs
+                    prefs.edit().remove(KEY_ACTIVE_LOG).apply()
                 } else {
-                    (listOf(activeLog) + loadedLogs).take(_maxLogEntries.value)
+                    val merged = (listOf(activeLog) + loadedLogs).take(_maxLogEntries.value)
+                    _logs.value = merged
+                    if (persistLogsLocked(merged)) {
+                        prefs.edit().remove(KEY_ACTIVE_LOG).apply()
+                    }
                 }
-                _logs.value = merged
-                persistLogsLocked(merged)
-                prefs.edit().remove(KEY_ACTIVE_LOG).apply()
             } else {
                 _logs.value = loadedLogs
             }
@@ -273,15 +281,20 @@ class OperationLogRepository(
         return migrated
     }
 
-    private fun persistLogsLocked(entries: List<OperationLogEntry>) {
-        if (entries.isEmpty()) {
+    private fun persistLogsLocked(entries: List<OperationLogEntry>): Boolean {
+        val persisted = if (entries.isEmpty()) {
             try {
-                if (logsFile.exists()) logsFile.delete()
+                !logsFile.exists() || logsFile.delete()
             } catch (_: Exception) {
+                false
             }
         } else {
             writeLogsFileLocked(entries)
         }
+        if (persisted && prefs.contains(LEGACY_KEY_LOGS)) {
+            prefs.edit().remove(LEGACY_KEY_LOGS).apply()
+        }
+        return persisted
     }
 
     private fun writeLogsFileLocked(entries: List<OperationLogEntry>): Boolean {

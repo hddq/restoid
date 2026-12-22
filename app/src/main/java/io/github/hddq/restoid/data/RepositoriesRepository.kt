@@ -1207,47 +1207,51 @@ class RepositoriesRepository(
                         Log.w("RepoRepo", "Failed to delete metadata after forgetting snapshot $snapshotId", e)
                     }
                 }
-                operationLogRepository?.addLog(
-                    operationType = OperationType.MAINTENANCE,
-                    trigger = OperationTrigger.MANUAL,
-                    status = OperationStatus.SUCCESS,
-                    actions = listOf(OperationAction.FORGET_SNAPSHOT),
-                    repositoryName = repo.name,
-                    repositoryKey = selectedRepoKey,
-                    startTimeMillis = startTimeMillis,
-                    endTimeMillis = endTimeMillis,
-                    durationSeconds = durationSeconds,
-                    stageTitle = context.getString(R.string.operation_log_forget_snapshot_complete),
-                    summary = context.resources.getQuantityString(
-                        R.plurals.operation_log_forget_snapshot_summary,
-                        ids.size,
-                        ids.size,
-                        shortIds
+                withContext(Dispatchers.IO) {
+                    operationLogRepository?.addLog(
+                        operationType = OperationType.MAINTENANCE,
+                        trigger = OperationTrigger.MANUAL,
+                        status = OperationStatus.SUCCESS,
+                        actions = listOf(OperationAction.FORGET_SNAPSHOT),
+                        repositoryName = repo.name,
+                        repositoryKey = selectedRepoKey,
+                        startTimeMillis = startTimeMillis,
+                        endTimeMillis = endTimeMillis,
+                        durationSeconds = durationSeconds,
+                        stageTitle = context.getString(R.string.operation_log_forget_snapshot_complete),
+                        summary = context.resources.getQuantityString(
+                            R.plurals.operation_log_forget_snapshot_summary,
+                            ids.size,
+                            ids.size,
+                            shortIds
+                        )
                     )
-                )
+                }
                 Result.success(Unit)
             },
             onFailure = { error ->
                 val errorMessage = error.message ?: context.getString(R.string.error_unknown)
-                operationLogRepository?.addLog(
-                    operationType = OperationType.MAINTENANCE,
-                    trigger = OperationTrigger.MANUAL,
-                    status = OperationStatus.FAILED,
-                    actions = listOf(OperationAction.FORGET_SNAPSHOT),
-                    repositoryName = repo.name,
-                    repositoryKey = selectedRepoKey,
-                    startTimeMillis = startTimeMillis,
-                    endTimeMillis = endTimeMillis,
-                    durationSeconds = durationSeconds,
-                    stageTitle = context.getString(R.string.operation_log_forget_snapshot_failed),
-                    summary = context.resources.getQuantityString(
-                        R.plurals.operation_log_forget_snapshot_failed_summary,
-                        ids.size,
-                        ids.size,
-                        shortIds
-                    ),
-                    error = errorMessage
-                )
+                withContext(Dispatchers.IO) {
+                    operationLogRepository?.addLog(
+                        operationType = OperationType.MAINTENANCE,
+                        trigger = OperationTrigger.MANUAL,
+                        status = OperationStatus.FAILED,
+                        actions = listOf(OperationAction.FORGET_SNAPSHOT),
+                        repositoryName = repo.name,
+                        repositoryKey = selectedRepoKey,
+                        startTimeMillis = startTimeMillis,
+                        endTimeMillis = endTimeMillis,
+                        durationSeconds = durationSeconds,
+                        stageTitle = context.getString(R.string.operation_log_forget_snapshot_failed),
+                        summary = context.resources.getQuantityString(
+                            R.plurals.operation_log_forget_snapshot_failed_summary,
+                            ids.size,
+                            ids.size,
+                            shortIds
+                        ),
+                        error = errorMessage
+                    )
+                }
                 Result.failure(error)
             }
         )
