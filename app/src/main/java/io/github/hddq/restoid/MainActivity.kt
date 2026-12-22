@@ -1880,7 +1880,7 @@ internal fun DestinationScaffold(
     }
     val topBarColors = TopAppBarDefaults.topAppBarColors(
         containerColor = MaterialTheme.colorScheme.background,
-        scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainer,
+        scrolledContainerColor = MaterialTheme.colorScheme.background,
         titleContentColor = titleColor
     )
     val navigationIcon: @Composable () -> Unit = {
