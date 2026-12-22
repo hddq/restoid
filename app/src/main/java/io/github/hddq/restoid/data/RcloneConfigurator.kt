@@ -1,5 +1,6 @@
 package io.github.hddq.restoid.data
 
+import io.github.hddq.restoid.util.androidSslCertDir
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.withContext
@@ -114,7 +115,12 @@ class RcloneConfigurator(
         val binary = binaryManager.getRcloneBinaryPath() ?: throw RcloneException("rclone binary is not ready")
         configFile.parentFile?.mkdirs()
         val process = ProcessBuilder(listOf(binary) + args)
-            .apply { environment()["RCLONE_CONFIG"] = configFile.absolutePath }
+            .apply {
+                environment()["RCLONE_CONFIG"] = configFile.absolutePath
+                if (environment()["SSL_CERT_DIR"].isNullOrBlank() && environment()["SSL_CERT_FILE"].isNullOrBlank()) {
+                    environment()["SSL_CERT_DIR"] = androidSslCertDir()
+                }
+            }
             .start()
         val stdout = StringBuilder()
         val stderr = StringBuilder()

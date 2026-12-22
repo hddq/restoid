@@ -19,7 +19,8 @@ class ShellCommandUtilsTest {
             subcommand = "snapshots --json"
         )
         assertEquals(
-            "RESTIC_PASSWORD_FILE= RESTIC_PASSWORD_COMMAND= RESTIC_PASSWORD='pa'\"'\"'ss' RESTIC_CACHE_DIR='/cache/restic' '/data/restic' --retry-lock 5s -r '/sdcard/repo' snapshots --json",
+            "SSL_CERT_DIR='${androidSslCertDir()}' " +
+                "RESTIC_PASSWORD_FILE= RESTIC_PASSWORD_COMMAND= RESTIC_PASSWORD='pa'\"'\"'ss' RESTIC_CACHE_DIR='/cache/restic' '/data/restic' --retry-lock 5s -r '/sdcard/repo' snapshots --json",
             command
         )
     }
@@ -38,11 +39,26 @@ class ShellCommandUtilsTest {
             timeoutSeconds = 5
         )
         assertEquals(
-            "AWS_SECRET_ACCESS_KEY='a'\"'\"'b' HOME='/cache' " +
+            "AWS_SECRET_ACCESS_KEY='a'\"'\"'b' HOME='/cache' SSL_CERT_DIR='${androidSslCertDir()}' " +
                 "RESTIC_PASSWORD_FILE= RESTIC_PASSWORD_COMMAND= RESTIC_PASSWORD='pa'\"'\"'ss' RESTIC_CACHE_DIR='/cache/restic-user' " +
                 "timeout 5s '/data/res tic' -o 'sftp.args=-i key' -r 's3:host/bucket'\"'\"'s' init",
             command
         )
+    }
+
+    @Test
+    fun withDefaultAndroidSslCertDir_addsUserCaPathAndRespectsUserOverrides() {
+        val defaults = withDefaultAndroidSslCertDir(emptyMap(), sslCertDir = androidSslCertDir(userId = 10))
+        assertEquals(
+            "/apex/com.android.conscrypt/cacerts:/system/etc/security/cacerts:/data/misc/user/10/cacerts-added",
+            defaults["SSL_CERT_DIR"]
+        )
+
+        val customDir = withDefaultAndroidSslCertDir(mapOf("SSL_CERT_DIR" to "/custom/certs"))
+        assertEquals(mapOf("SSL_CERT_DIR" to "/custom/certs"), customDir)
+
+        val customFile = withDefaultAndroidSslCertDir(mapOf("SSL_CERT_FILE" to "/custom/ca.pem"))
+        assertEquals(mapOf("SSL_CERT_FILE" to "/custom/ca.pem"), customFile)
     }
 
     @Test
