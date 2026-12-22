@@ -178,11 +178,14 @@ fun buildCustomDirectoryRestoreCommand(sourcePath: String, targetPath: String): 
         "cp -a $quotedSourceContents $quotedTargetDir"
 }
 
+private val USER_EMULATED_STORAGE_REGEX = Regex("^/mnt/user/[0-9]+/emulated(?:/.*)?$", RegexOption.DOT_MATCHES_ALL)
+
 fun isExternalStoragePath(path: String): Boolean {
     val normalized = path.trimEnd('/')
     return normalized == "/sdcard" || normalized.startsWith("/sdcard/") ||
         normalized == "/storage" || normalized.startsWith("/storage/") ||
-        normalized == "/mnt/media_rw" || normalized.startsWith("/mnt/media_rw/")
+        normalized == "/mnt/media_rw" || normalized.startsWith("/mnt/media_rw/") ||
+        USER_EMULATED_STORAGE_REGEX.matches(normalized)
 }
 
 fun isSelinuxXattrError(messages: List<String>): Boolean {

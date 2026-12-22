@@ -259,6 +259,7 @@
     <string name="folder_browser_up">Up to parent folder</string>
     <string name="folder_browser_roots_title">Storage locations</string>
     <string name="folder_browser_internal_storage">Internal Storage</string>
+    <string name="folder_browser_user_storage">User %1$d Storage</string>
     <string name="folder_browser_system_root">System root (/)</string>
     <string name="folder_browser_external_storage">External Storage (%1$s)</string>
     <string name="folder_browser_edit_path">Enter path manually</string>
