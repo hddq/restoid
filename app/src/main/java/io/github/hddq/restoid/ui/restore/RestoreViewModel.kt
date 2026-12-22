@@ -942,12 +942,13 @@ class RestoreViewModel(
 
     // The role request comes last, after the skip prompt, so resume past the prompts.
     private var smsRoleConfirmedBlockedItems: List<io.github.hddq.restoid.ui.shared.SkippedTaskItem>? = null
+    private var smsRoleConfirmedSystemApps: Boolean = false
 
     fun continueRestoreAfterSmsRole() {
         startRestore(
             afterPermissionPrompt = true,
             confirmedBlockedItems = smsRoleConfirmedBlockedItems,
-            confirmedSystemApps = true
+            confirmedSystemApps = smsRoleConfirmedSystemApps
         )
     }
 
@@ -1084,6 +1085,7 @@ class RestoreViewModel(
             !io.github.hddq.restoid.data.SmsRoleManager(application).isDefaultSmsApp()
         ) {
             smsRoleConfirmedBlockedItems = confirmedBlockedItems
+            smsRoleConfirmedSystemApps = confirmedSystemApps
             _uiEvents.tryEmit(RestoreUiEvent.RequestDefaultSmsRole)
             return
         }
