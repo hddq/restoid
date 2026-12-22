@@ -1,7 +1,7 @@
 # Restoid
 All-in-one encrypted, deduplicated Android data backup powered by [`restic`](https://github.com/restic/restic/).
 
-[![F-Droid Downloads](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2Fkitswas%2Ffdroid-metrics-dashboard%2Frefs%2Fheads%2Fmain%2Fprocessed%2Ftotal%2Fio.github.hddq.restoid.json&query=%24.total_downloads&logo=fdroid&label=F-Droid%20downloads)](https://f-droid.org/packages/io.github.hddq.restoid)
+[![F-Droid Downloads](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2Fhddq%2Frestoid%2Frefs%2Fheads%2Ffdroid-stats%2Ffdroid-downloads.json&query=%24.total_downloads&logo=fdroid&label=F-Droid%20downloads)](https://f-droid.org/packages/io.github.hddq.restoid)
 [![GitHub Downloads](https://img.shields.io/github/downloads/hddq/restoid/total?logo=github&label=GitHub%20downloads)](https://github.com/hddq/restoid/releases)
 [![GitHub Sponsors](https://img.shields.io/github/sponsors/hddq?logo=githubsponsors&label=Sponsor)](https://github.com/sponsors/hddq)
 [![Liberapay](https://img.shields.io/liberapay/patrons/hddq.svg?logo=liberapay)](https://liberapay.com/hddq/)
