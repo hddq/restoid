@@ -241,7 +241,7 @@ class StoreScreenshotsTest {
         val apps = ScreenshotFixtures.sampleApps(testContext)
         setScreenshotContent {
             DestinationScaffold(
-                titleRes = R.string.topbar_backup_config,
+                titleRes = R.string.run_tasks_applications,
                 isTopLevel = false,
                 onBack = {},
                 actions = {
