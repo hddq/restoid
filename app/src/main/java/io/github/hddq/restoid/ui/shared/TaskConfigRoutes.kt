@@ -66,7 +66,7 @@ internal fun NavGraphBuilder.taskConfigRoutes(
 
     configRoute(
         name = "backup_config",
-        titleRes = R.string.topbar_backup_config,
+        titleRes = R.string.run_tasks_applications,
         actions = { vm, editor ->
             if (!editor.isLoadingApps && editor.apps.isNotEmpty()) {
                 val controller = vm.editorController
