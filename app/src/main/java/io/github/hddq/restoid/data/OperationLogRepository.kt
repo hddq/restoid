@@ -7,25 +7,33 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
+import java.io.File
 import java.util.UUID
 
 class OperationLogRepository(
     private val prefs: SharedPreferences,
+    private val logsFile: File,
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO
 ) {
     constructor(context: Context, ioDispatcher: CoroutineDispatcher = Dispatchers.IO) : this(
-        context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE),
-        ioDispatcher
+        prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE),
+        logsFile = File(context.applicationContext.filesDir, LOGS_FILE_NAME),
+        ioDispatcher = ioDispatcher
     )
 
     private val lock = Any()
     private var isLoaded = false
     private var activeLogId: String? = null
     private val _logs = MutableStateFlow<List<OperationLogEntry>>(emptyList())
-    val logs = _logs.asStateFlow()
+    val logs: StateFlow<List<OperationLogEntry>> = _logs.asStateFlow()
+
+    private val _maxLogEntries = MutableStateFlow(loadMaxLogEntriesLocked())
+    val maxLogEntries: StateFlow<Int> = _maxLogEntries.asStateFlow()
 
     init {
         CoroutineScope(ioDispatcher).launch {
@@ -35,26 +43,48 @@ class OperationLogRepository(
         }
     }
 
+    fun setMaxLogEntries(limit: Int) = synchronized(lock) {
+        ensureLoadedLocked()
+        val sanitized = sanitizeMaxLogEntries(limit)
+        if (_maxLogEntries.value == sanitized && prefs.contains(KEY_MAX_LOG_ENTRIES)) return@synchronized
+        _maxLogEntries.value = sanitized
+        prefs.edit().putInt(KEY_MAX_LOG_ENTRIES, sanitized).apply()
+        val current = _logs.value
+        if (current.size > sanitized) {
+            val trimmed = current.take(sanitized)
+            _logs.value = trimmed
+            persistLogsLocked(trimmed)
+        }
+    }
+
     fun addLog(
         operationType: OperationType,
+        trigger: OperationTrigger = OperationTrigger.MANUAL,
+        status: OperationStatus,
+        actions: List<OperationAction> = emptyList(),
         scheduleName: String? = null,
         presetName: String? = null,
+        repositoryName: String? = null,
+        repositoryKey: String? = null,
         startTimeMillis: Long = System.currentTimeMillis(),
         endTimeMillis: Long = System.currentTimeMillis(),
         durationSeconds: Long = 0L,
-        success: Boolean,
         stageTitle: String,
         summary: String,
         error: String? = null
     ): OperationLogEntry = completeActiveLog(
         id = UUID.randomUUID().toString(),
         operationType = operationType,
+        trigger = trigger,
+        status = status,
+        actions = actions,
         scheduleName = scheduleName,
         presetName = presetName,
+        repositoryName = repositoryName,
+        repositoryKey = repositoryKey,
         startTimeMillis = startTimeMillis,
         endTimeMillis = endTimeMillis,
         durationSeconds = durationSeconds,
-        success = success,
         stageTitle = stageTitle,
         summary = summary,
         error = error
@@ -63,8 +93,13 @@ class OperationLogRepository(
     fun saveActiveLog(
         id: String,
         operationType: OperationType,
+        trigger: OperationTrigger = OperationTrigger.MANUAL,
+        status: OperationStatus = OperationStatus.CANCELLED,
+        actions: List<OperationAction> = emptyList(),
         scheduleName: String? = null,
         presetName: String? = null,
+        repositoryName: String? = null,
+        repositoryKey: String? = null,
         startTimeMillis: Long = System.currentTimeMillis(),
         endTimeMillis: Long = System.currentTimeMillis(),
         durationSeconds: Long = 0L,
@@ -77,22 +112,25 @@ class OperationLogRepository(
         val editor = prefs.edit()
         val previousActive = loadActiveLogLocked()
         if (previousActive != null && previousActive.id != id) {
-            val updated = (listOf(previousActive) + _logs.value.filterNot { it.id == previousActive.id }).take(MAX_LOG_ENTRIES)
+            val updated = (listOf(previousActive) + _logs.value.filterNot { it.id == previousActive.id })
+                .take(_maxLogEntries.value)
             _logs.value = updated
-            runCatching { LenientJson.encodeToString(updated) }.getOrNull()?.let {
-                editor.putString(KEY_LOGS, it)
-            }
+            persistLogsLocked(updated)
         }
         activeLogId = id
         val entry = OperationLogEntry(
             id = id,
             operationType = operationType,
+            trigger = trigger,
+            status = status,
+            actions = actions.distinct(),
             scheduleName = scheduleName?.take(MAX_FIELD_LENGTH),
             presetName = presetName?.take(MAX_FIELD_LENGTH),
+            repositoryName = repositoryName?.take(MAX_FIELD_LENGTH),
+            repositoryKey = repositoryKey?.take(MAX_FIELD_LENGTH),
             startTimeMillis = startTimeMillis,
             endTimeMillis = endTimeMillis,
             durationSeconds = durationSeconds,
-            success = false,
             stageTitle = stageTitle.take(MAX_FIELD_LENGTH),
             summary = summary.take(MAX_FIELD_LENGTH),
             error = error?.take(MAX_FIELD_LENGTH)
@@ -114,12 +152,16 @@ class OperationLogRepository(
     fun completeActiveLog(
         id: String,
         operationType: OperationType,
+        trigger: OperationTrigger = OperationTrigger.MANUAL,
+        status: OperationStatus,
+        actions: List<OperationAction> = emptyList(),
         scheduleName: String? = null,
         presetName: String? = null,
+        repositoryName: String? = null,
+        repositoryKey: String? = null,
         startTimeMillis: Long = System.currentTimeMillis(),
         endTimeMillis: Long = System.currentTimeMillis(),
         durationSeconds: Long = 0L,
-        success: Boolean,
         stageTitle: String,
         summary: String,
         error: String? = null
@@ -128,39 +170,34 @@ class OperationLogRepository(
         val entry = OperationLogEntry(
             id = id,
             operationType = operationType,
+            trigger = trigger,
+            status = status,
+            actions = actions.distinct(),
             scheduleName = scheduleName?.take(MAX_FIELD_LENGTH),
             presetName = presetName?.take(MAX_FIELD_LENGTH),
+            repositoryName = repositoryName?.take(MAX_FIELD_LENGTH),
+            repositoryKey = repositoryKey?.take(MAX_FIELD_LENGTH),
             startTimeMillis = startTimeMillis,
             endTimeMillis = endTimeMillis,
             durationSeconds = durationSeconds,
-            success = success,
             stageTitle = stageTitle.take(MAX_FIELD_LENGTH),
             summary = summary.take(MAX_FIELD_LENGTH),
             error = error?.take(MAX_FIELD_LENGTH)
         )
         val current = _logs.value
         val existingIndex = current.indexOfFirst { it.id == id }
+        val limit = _maxLogEntries.value
         val updated = if (existingIndex >= 0) {
-            current.toMutableList().apply { set(existingIndex, entry) }
+            current.toMutableList().apply { set(existingIndex, entry) }.take(limit)
         } else {
-            (listOf(entry) + current).take(MAX_LOG_ENTRIES)
+            (listOf(entry) + current).take(limit)
         }
         _logs.value = updated
+        persistLogsLocked(updated)
         val clearActive = activeLogId == id || loadActiveLogLocked()?.id == id
         if (clearActive) {
             activeLogId = null
-        }
-        val encoded = runCatching { LenientJson.encodeToString(updated) }.getOrNull()
-        prefs.edit().apply {
-            if (encoded != null) {
-                putString(KEY_LOGS, encoded)
-            } else {
-                remove(KEY_LOGS)
-            }
-            if (clearActive) {
-                remove(KEY_ACTIVE_LOG)
-            }
-            apply()
+            prefs.edit().remove(KEY_ACTIVE_LOG).apply()
         }
         entry
     }
@@ -170,34 +207,40 @@ class OperationLogRepository(
         _logs.value.find { it.id == id } ?: loadActiveLogLocked()?.takeIf { it.id == id }
     }
 
+    fun deleteLog(id: String) = deleteLogs(setOf(id))
+
+    fun deleteLogs(ids: Set<String>) = synchronized(lock) {
+        if (ids.isEmpty()) return@synchronized
+        ensureLoadedLocked()
+        val updated = _logs.value.filterNot { it.id in ids }
+        if (updated.size == _logs.value.size) return@synchronized
+        _logs.value = updated
+        persistLogsLocked(updated)
+    }
+
     fun clearLogs() = synchronized(lock) {
         ensureLoadedLocked()
         _logs.value = emptyList()
-        prefs.edit().remove(KEY_LOGS).apply()
+        try {
+            if (logsFile.exists()) logsFile.delete()
+        } catch (_: Exception) {
+        }
     }
 
     private fun ensureLoadedLocked() {
         if (!isLoaded) {
-            val loadedLogs = loadLogsLocked()
+            val loadedLogs = loadLogsLocked().take(_maxLogEntries.value)
             val activeLog = loadActiveLogLocked()
             if (activeLog != null && activeLog.id != activeLogId) {
                 val existingIndex = loadedLogs.indexOfFirst { it.id == activeLog.id }
                 val merged = if (existingIndex >= 0) {
                     loadedLogs.toMutableList().apply { set(existingIndex, activeLog) }
                 } else {
-                    (listOf(activeLog) + loadedLogs).take(MAX_LOG_ENTRIES)
+                    (listOf(activeLog) + loadedLogs).take(_maxLogEntries.value)
                 }
                 _logs.value = merged
-                val encoded = runCatching { LenientJson.encodeToString(merged) }.getOrNull()
-                prefs.edit().apply {
-                    if (encoded != null) {
-                        putString(KEY_LOGS, encoded)
-                    } else {
-                        remove(KEY_LOGS)
-                    }
-                    remove(KEY_ACTIVE_LOG)
-                    apply()
-                }
+                persistLogsLocked(merged)
+                prefs.edit().remove(KEY_ACTIVE_LOG).apply()
             } else {
                 _logs.value = loadedLogs
             }
@@ -206,10 +249,53 @@ class OperationLogRepository(
     }
 
     private fun loadLogsLocked(): List<OperationLogEntry> {
-        val raw = prefs.getString(KEY_LOGS, null) ?: return emptyList()
-        return runCatching {
-            LenientJson.decodeFromString<List<OperationLogEntry>>(raw)
+        if (logsFile.exists()) {
+            val fileRaw = runCatching { logsFile.readText() }.getOrNull()
+            if (!fileRaw.isNullOrBlank()) {
+                return runCatching {
+                    LenientJson.decodeFromString<List<OperationLogEntry>>(fileRaw)
+                }.getOrDefault(emptyList())
+            }
+        }
+        return migrateLegacyLogsLocked()
+    }
+
+    // Legacy migration (SharedPreferences KEY_LOGS -> operation_logs.json); remove in next minor release.
+    private fun migrateLegacyLogsLocked(): List<OperationLogEntry> {
+        val legacyRaw = prefs.getString(LEGACY_KEY_LOGS, null) ?: return emptyList()
+        val migrated = runCatching {
+            LenientJson.decodeFromString<List<LegacyOperationLogEntry>>(legacyRaw)
+                .map { it.toOperationLogEntry() }
         }.getOrDefault(emptyList())
+        if (migrated.isEmpty() || writeLogsFileLocked(migrated)) {
+            prefs.edit().remove(LEGACY_KEY_LOGS).apply()
+        }
+        return migrated
+    }
+
+    private fun persistLogsLocked(entries: List<OperationLogEntry>) {
+        if (entries.isEmpty()) {
+            try {
+                if (logsFile.exists()) logsFile.delete()
+            } catch (_: Exception) {
+            }
+        } else {
+            writeLogsFileLocked(entries)
+        }
+    }
+
+    private fun writeLogsFileLocked(entries: List<OperationLogEntry>): Boolean {
+        val encoded = runCatching { LenientJson.encodeToString(entries) }.getOrNull() ?: return false
+        return runCatching {
+            logsFile.parentFile?.mkdirs()
+            val tmp = File(logsFile.parentFile, "${logsFile.name}.tmp")
+            tmp.writeText(encoded)
+            if (!tmp.renameTo(logsFile)) {
+                logsFile.writeText(encoded)
+                tmp.delete()
+            }
+            true
+        }.getOrDefault(false)
     }
 
     private fun loadActiveLogLocked(): OperationLogEntry? {
@@ -219,11 +305,60 @@ class OperationLogRepository(
         }.getOrNull()
     }
 
+    private fun loadMaxLogEntriesLocked(): Int {
+        val stored = prefs.getInt(KEY_MAX_LOG_ENTRIES, DEFAULT_MAX_LOG_ENTRIES)
+        return sanitizeMaxLogEntries(stored)
+    }
+
+    private fun sanitizeMaxLogEntries(limit: Int): Int {
+        return limit.coerceIn(MIN_LOG_ENTRIES, MAX_ALLOWED_LOG_ENTRIES)
+    }
+
+    @Serializable
+    private data class LegacyOperationLogEntry(
+        val id: String,
+        val operationType: OperationType,
+        val scheduleName: String? = null,
+        val presetName: String? = null,
+        val startTimeMillis: Long,
+        val endTimeMillis: Long = System.currentTimeMillis(),
+        val durationSeconds: Long = 0L,
+        val success: Boolean,
+        val stageTitle: String,
+        val summary: String,
+        val error: String? = null
+    ) {
+        fun toOperationLogEntry(): OperationLogEntry = OperationLogEntry(
+            id = id,
+            operationType = operationType,
+            trigger = if (!scheduleName.isNullOrBlank()) OperationTrigger.SCHEDULED else OperationTrigger.MANUAL,
+            status = if (success) OperationStatus.SUCCESS else OperationStatus.FAILED,
+            actions = when (operationType) {
+                OperationType.BACKUP -> listOf(OperationAction.BACKUP)
+                OperationType.RESTORE -> listOf(OperationAction.RESTORE)
+                OperationType.RUN_TASKS, OperationType.MAINTENANCE -> emptyList()
+            },
+            scheduleName = scheduleName,
+            presetName = presetName,
+            startTimeMillis = startTimeMillis,
+            endTimeMillis = endTimeMillis,
+            durationSeconds = durationSeconds,
+            stageTitle = stageTitle,
+            summary = summary,
+            error = error
+        )
+    }
+
     companion object {
         const val PREFS_NAME = "operation_logs"
-        const val KEY_LOGS = "logs"
+        const val LOGS_FILE_NAME = "operation_logs.json"
+        const val LEGACY_KEY_LOGS = "logs"
         const val KEY_ACTIVE_LOG = "active_log"
-        const val MAX_LOG_ENTRIES = 100
+        const val KEY_MAX_LOG_ENTRIES = "max_log_entries"
+        const val DEFAULT_MAX_LOG_ENTRIES = 100
+        const val MIN_LOG_ENTRIES = 10
+        const val MAX_ALLOWED_LOG_ENTRIES = 1000
+        val RETENTION_OPTIONS = listOf(50, 100, 250, 500, 1000)
         const val MAX_FIELD_LENGTH = 4000
     }
 }

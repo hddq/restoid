@@ -10,6 +10,9 @@ import androidx.work.WorkerParameters
 import io.github.hddq.restoid.R
 import io.github.hddq.restoid.RestoidApplication
 import io.github.hddq.restoid.data.NotificationRepository
+import io.github.hddq.restoid.data.OperationAction
+import io.github.hddq.restoid.data.OperationStatus
+import io.github.hddq.restoid.data.OperationTrigger
 import io.github.hddq.restoid.data.OperationType
 import io.github.hddq.restoid.ui.shared.OperationProgress
 import kotlinx.coroutines.CancellationException
@@ -47,6 +50,10 @@ class HeavyOperationWorker(
         val interruptedSummary = applicationContext.getString(R.string.operation_interrupted)
         var scheduleName: String? = null
         var presetName: String? = null
+        var trigger: OperationTrigger = OperationTrigger.MANUAL
+        var actions: List<OperationAction> = emptyList()
+        var repositoryKey: String? = null
+        var repositoryName: String? = null
 
         fun saveInProgressLog(
             progress: OperationProgress,
@@ -67,6 +74,11 @@ class HeavyOperationWorker(
                 },
                 summary = interruptedSummary,
                 error = interruptedSummary,
+                trigger = trigger,
+                status = OperationStatus.CANCELLED,
+                actions = actions,
+                repositoryName = repositoryName,
+                repositoryKey = repositoryKey,
                 durable = durable
             )
         }
@@ -129,9 +141,17 @@ class HeavyOperationWorker(
                             val request = app.operationRequestStore.loadRunTasksRequest(requestId)
                             scheduleName = request.scheduleName
                             presetName = request.presetName
-                            if (scheduleName != null || presetName != null) {
-                                saveInProgressLog(initialProgress, startTimeMillis, durable = true)
+                            trigger = request.trigger
+                            repositoryKey = request.repositoryKey
+                            repositoryName = app.repositoriesRepository.getRepositoryByKey(request.repositoryKey)?.name
+                            actions = buildList {
+                                if (request.backupEnabled) add(OperationAction.BACKUP)
+                                if (request.unlockRepo) add(OperationAction.UNLOCK)
+                                if (request.forgetSnapshots) add(OperationAction.FORGET)
+                                if (request.pruneRepo) add(OperationAction.PRUNE)
+                                if (request.checkRepo) add(OperationAction.CHECK)
                             }
+                            saveInProgressLog(initialProgress, startTimeMillis, durable = true)
                             armLossMonitor(request.repositoryKey, request.requireUnmeteredNetwork)
                             val runner = RunTasksOperationRunner(
                                 context = applicationContext,
@@ -147,6 +167,11 @@ class HeavyOperationWorker(
 
                         OperationType.RESTORE -> {
                             val request = app.operationRequestStore.loadRestoreRequest(requestId)
+                            trigger = OperationTrigger.MANUAL
+                            repositoryKey = request.repositoryKey
+                            repositoryName = app.repositoriesRepository.getRepositoryByKey(request.repositoryKey)?.name
+                            actions = listOf(OperationAction.RESTORE)
+                            saveInProgressLog(initialProgress, startTimeMillis, durable = true)
                             armLossMonitor(request.repositoryKey, requireUnmetered = false)
                             val runner = RestoreOperationRunner(
                                 context = applicationContext,
@@ -190,6 +215,18 @@ class HeavyOperationWorker(
             else -> runResult
         }
 
+        val isCancelled = !finalResult.success && (
+            finalResult.progress.error == interruptedSummary ||
+                finalResult.progress.finalSummary == interruptedSummary ||
+                isStopped ||
+                app.operationRuntimeRepository.state.value.stopRequested
+            )
+        val finalStatus = when {
+            finalResult.success -> OperationStatus.SUCCESS
+            isCancelled -> OperationStatus.CANCELLED
+            else -> OperationStatus.FAILED
+        }
+
         withContext(NonCancellable) {
             notifier.forceNotify(finalResult.progress)
             app.operationRuntimeRepository.markFinished(operationType, finalResult.success, finalResult.progress)
@@ -199,12 +236,16 @@ class HeavyOperationWorker(
             val logEntry = app.operationLogRepository.completeActiveLog(
                 id = logId,
                 operationType = operationType,
+                trigger = trigger,
+                status = finalStatus,
+                actions = actions,
                 scheduleName = scheduleName,
                 presetName = presetName,
+                repositoryName = repositoryName,
+                repositoryKey = repositoryKey,
                 startTimeMillis = startTimeMillis,
                 endTimeMillis = endTimeMillis,
                 durationSeconds = durationSeconds,
-                success = finalResult.success,
                 stageTitle = finalResult.progress.stageTitle,
                 summary = finalResult.progress.finalSummary,
                 error = finalResult.progress.error
