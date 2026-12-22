@@ -114,11 +114,8 @@ class OperationLogRepository(
         if (previousActive != null && previousActive.id != id) {
             val updated = (listOf(previousActive) + _logs.value.filterNot { it.id == previousActive.id })
                 .take(_maxLogEntries.value)
-            if (persistLogsLocked(updated)) {
-                _logs.value = updated
-            } else {
-                return@synchronized previousActive
-            }
+            _logs.value = updated
+            persistLogsLocked(updated)
         }
         activeLogId = id
         val entry = OperationLogEntry(
@@ -196,8 +193,8 @@ class OperationLogRepository(
             (listOf(entry) + current).take(limit)
         }
         _logs.value = updated
-        val persisted = persistLogsLocked(updated)
-        val clearActive = persisted && (activeLogId == id || loadActiveLogLocked()?.id == id)
+        persistLogsLocked(updated)
+        val clearActive = activeLogId == id || loadActiveLogLocked()?.id == id
         if (clearActive) {
             activeLogId = null
             prefs.edit().remove(KEY_ACTIVE_LOG).apply()
@@ -236,19 +233,17 @@ class OperationLogRepository(
     private fun ensureLoadedLocked() {
         if (!isLoaded) {
             val loadedLogs = loadLogsLocked().take(_maxLogEntries.value)
-            val activeLog = loadActiveLogLocked()
+            val activeLog = loadActiveLogLocked() ?: decodeLegacyActiveLogLocked()
             if (activeLog != null && activeLog.id != activeLogId) {
-                val alreadyCompleted = loadedLogs.any { it.id == activeLog.id }
-                if (alreadyCompleted) {
+                // A completed entry wins over a stale checkpoint left by a crash right after completion.
+                if (loadedLogs.any { it.id == activeLog.id }) {
                     _logs.value = loadedLogs
-                    prefs.edit().remove(KEY_ACTIVE_LOG).apply()
                 } else {
                     val merged = (listOf(activeLog) + loadedLogs).take(_maxLogEntries.value)
                     _logs.value = merged
-                    if (persistLogsLocked(merged)) {
-                        prefs.edit().remove(KEY_ACTIVE_LOG).apply()
-                    }
+                    persistLogsLocked(merged)
                 }
+                prefs.edit().remove(KEY_ACTIVE_LOG).apply()
             } else {
                 _logs.value = loadedLogs
             }
@@ -279,6 +274,15 @@ class OperationLogRepository(
             prefs.edit().remove(LEGACY_KEY_LOGS).apply()
         }
         return migrated
+    }
+
+    // Legacy migration (pre-1.4 active_log checkpoint without trigger/status); remove in next minor release.
+    private fun decodeLegacyActiveLogLocked(): OperationLogEntry? {
+        val raw = prefs.getString(KEY_ACTIVE_LOG, null) ?: return null
+        return runCatching {
+            LenientJson.decodeFromString<LegacyOperationLogEntry>(raw).toOperationLogEntry()
+                .copy(status = OperationStatus.CANCELLED)
+        }.getOrNull()
     }
 
     private fun persistLogsLocked(entries: List<OperationLogEntry>): Boolean {

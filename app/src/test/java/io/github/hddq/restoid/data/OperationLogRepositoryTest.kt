@@ -447,6 +447,35 @@ class OperationLogRepositoryTest {
     }
 
     @Test
+    fun migrateLegacyActiveLog_recoversInterruptedRunAsCancelled() {
+        val legacyPrefs = FakeSharedPreferences(
+            mapOf(
+                OperationLogRepository.KEY_ACTIVE_LOG to """
+                    {
+                      "id": "legacy-active",
+                      "operationType": "BACKUP",
+                      "startTimeMillis": 1000,
+                      "success": false,
+                      "stageTitle": "Backing up...",
+                      "summary": "Operation was interrupted."
+                    }
+                """.trimIndent()
+            )
+        )
+
+        val migratedRepo = OperationLogRepository(
+            legacyPrefs,
+            File(tempFolder.root, "active_migrated.json"),
+            Dispatchers.Unconfined
+        )
+
+        val recovered = migratedRepo.getLogById("legacy-active")
+        assertEquals(OperationStatus.CANCELLED, recovered?.status)
+        assertEquals(listOf(OperationAction.BACKUP), recovered?.actions)
+        assertNull(legacyPrefs.getString(OperationLogRepository.KEY_ACTIVE_LOG, null))
+    }
+
+    @Test
     fun filterOperationLogs_appliesStatusTriggerActionSourceRepoAndDateFilters() {
         val now = 1_700_000_000_000L
         val dayMs = 86_400_000L
