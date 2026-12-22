@@ -342,7 +342,7 @@ object StorageUtils {
      * directly via FUSE and /mnt/media_rw is blocked by permissions.
      */
     fun resolvePathForShell(inputPath: String): String {
-        val emulatedUserMatch = Regex("^/storage/emulated/([0-9]+)(/.*)?$").matchEntire(inputPath)
+        val emulatedUserMatch = Regex("^/storage/emulated/([0-9]+)(/.*)?$", RegexOption.DOT_MATCHES_ALL).matchEntire(inputPath)
         if (emulatedUserMatch != null && runCatching { Shell.getShell().isRoot }.getOrDefault(false)) {
             val targetUserId = emulatedUserMatch.groupValues[1].toIntOrNull()
             val currentUserId = runCatching { DeviceUtils.currentUserId() }.getOrDefault(0)

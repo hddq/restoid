@@ -1,6 +1,8 @@
 package io.github.hddq.restoid.util
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class StorageUtilsUserVolumesTest {
@@ -45,5 +47,14 @@ class StorageUtilsUserVolumesTest {
         )
 
         assertEquals(emptyList<StorageVolumeItem>(), result)
+    }
+
+    @Test
+    fun `treats per-user emulated mount paths as external storage`() {
+        assertTrue(isExternalStoragePath("/mnt/user/10/emulated"))
+        assertTrue(isExternalStoragePath("/mnt/user/10/emulated/10"))
+        assertTrue(isExternalStoragePath("/mnt/user/0/emulated/0/Backups"))
+        assertFalse(isExternalStoragePath("/mnt/user/10/other"))
+        assertFalse(isExternalStoragePath("/data/user/0"))
     }
 }

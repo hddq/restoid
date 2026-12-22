@@ -125,7 +125,13 @@ fun FolderPickerSheet(
     val normalizedInitial = remember(initialPath) {
         initialPath
             ?.let { StorageUtils.resolveCustomDirectoryPath(it) }
-            ?.takeIf { File(it).isDirectory }
+            ?.let { path ->
+                when {
+                    File(path).isDirectory -> path
+                    File(path).isFile -> File(path).parent?.takeIf { File(it).isDirectory }
+                    else -> null
+                }
+            }
     }
 
     var targetPath by remember { mutableStateOf(normalizedInitial ?: "/storage/emulated/0") }
