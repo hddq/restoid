@@ -267,6 +267,7 @@ fun RestoreWorkRequest.without(missing: List<MissingAccess>): RestoreWorkRequest
         appRestoreTypes = types.filterValues { it.anyEnabled() },
         selectedCustomDirectories = if (dropFolders) emptyList() else selectedCustomDirectories,
         customDirectoryDestinations = if (dropFolders) emptyMap() else customDirectoryDestinations,
+        preserveCustomDirectoryPaths = if (dropFolders) false else preserveCustomDirectoryPaths,
         deviceData = deviceData.without(items),
         softkeystoreIdentity = softkeystoreIdentity && AccessItem.SoftkeystoreIdentity !in items
     )

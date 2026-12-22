@@ -104,6 +104,8 @@
     <string name="restore_destination_original_bulk_desc">Restore each item to its original path</string>
     <string name="restore_destination_custom">Custom folder</string>
     <string name="restore_destination_custom_desc">Choose a folder on this device</string>
+    <string name="restore_destination_preserve_full_path">Preserve full path</string>
+    <string name="restore_destination_preserve_full_path_desc">Keep the original folder hierarchy inside the custom folder</string>
     <string name="restore_destination_target_arrow">→ %1$s</string>
 
     <string name="home_title" translatable="false">Restoid</string>

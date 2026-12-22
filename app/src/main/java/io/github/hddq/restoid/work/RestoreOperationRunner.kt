@@ -163,7 +163,8 @@ class RestoreOperationRunner(
 
             findConflictingCustomDirectoryRestoreTarget(
                 selectedPaths = request.selectedCustomDirectories,
-                destinations = request.customDirectoryDestinations
+                destinations = request.customDirectoryDestinations,
+                preserveFullPath = request.preserveCustomDirectoryPaths
             )?.let { conflictingTarget ->
                 throw IllegalStateException(
                     context.getString(R.string.restore_error_conflicting_destination, conflictingTarget)
@@ -200,7 +201,8 @@ class RestoreOperationRunner(
             val customTargetPaths = request.selectedCustomDirectories.associateWith { path ->
                 val resolvedTarget = resolveCustomDirectoryRestoreTarget(
                     sourcePath = path,
-                    destinationParent = request.customDirectoryDestinations[path]
+                    destinationParent = request.customDirectoryDestinations[path],
+                    preserveFullPath = request.preserveCustomDirectoryPaths
                 )
                 io.github.hddq.restoid.util.StorageUtils.resolvePathForShell(resolvedTarget)
             }
@@ -1581,24 +1583,33 @@ internal fun buildPrivateAppDataRelabelCommand(
 
 internal fun resolveCustomDirectoryRestoreTarget(
     sourcePath: String,
-    destinationParent: String?
+    destinationParent: String?,
+    preserveFullPath: Boolean = false
 ): String {
     val cleanParent = destinationParent?.takeIf { it.isNotBlank() }
         ?.trimEnd('/')?.ifEmpty { "/" }
         ?: return sourcePath
-    val entryName = sourcePath.trimEnd('/').substringAfterLast('/')
-    if (entryName.isEmpty()) return cleanParent
-    return if (cleanParent == "/") "/$entryName" else "$cleanParent/$entryName"
+    val suffix = if (preserveFullPath) {
+        sourcePath.trim('/')
+    } else {
+        sourcePath.trimEnd('/').substringAfterLast('/')
+    }
+    if (suffix.isEmpty()) return cleanParent
+    return if (cleanParent == "/") "/$suffix" else "$cleanParent/$suffix"
 }
 
 internal fun findConflictingCustomDirectoryRestoreTarget(
     selectedPaths: List<String>,
-    destinations: Map<String, String>
+    destinations: Map<String, String>,
+    preserveFullPath: Boolean = false
 ): String? {
     val seenTargets = HashSet<String>(selectedPaths.size)
     for (sourcePath in selectedPaths) {
-        val target = resolveCustomDirectoryRestoreTarget(sourcePath, destinations[sourcePath])
-            .trimEnd('/').ifEmpty { "/" }
+        val target = resolveCustomDirectoryRestoreTarget(
+            sourcePath = sourcePath,
+            destinationParent = destinations[sourcePath],
+            preserveFullPath = preserveFullPath
+        ).trimEnd('/').ifEmpty { "/" }
         if (!seenTargets.add(target)) {
             return target
         }

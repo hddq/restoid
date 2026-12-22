@@ -120,6 +120,7 @@ data class RestoreWorkRequest(
     val appRestoreTypes: Map<String, RestoreTypeSelection> = emptyMap(),
     val selectedCustomDirectories: List<String> = emptyList(),
     val customDirectoryDestinations: Map<String, String> = emptyMap(),
+    val preserveCustomDirectoryPaths: Boolean = false,
     val deviceData: DeviceDataRestoreSelection = DeviceDataRestoreSelection(),
     val softkeystoreIdentity: Boolean = false
 )
