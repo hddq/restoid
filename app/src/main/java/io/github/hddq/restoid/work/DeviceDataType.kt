@@ -7,6 +7,7 @@ import io.github.hddq.restoid.data.CallLogsBackupRepository
 import io.github.hddq.restoid.data.ContactsBackupRepository
 import io.github.hddq.restoid.data.HealthConnectBackupRepository
 import io.github.hddq.restoid.data.MessagesBackupRepository
+import io.github.hddq.restoid.data.WallpaperBackupRepository
 import io.github.hddq.restoid.data.WifiNetworksBackupRepository
 import io.github.hddq.restoid.model.DeviceDataMetadata
 
@@ -24,7 +25,8 @@ enum class DeviceDataType(
     CALENDAR(CalendarBackupRepository.CALENDAR_RELATIVE_STAGING_PATH, CalendarBackupRepository.CALENDAR_FILE_NAME, R.string.device_data_calendar, R.string.restore_failure_calendar_missing, true),
     HEALTH_CONNECT(HealthConnectBackupRepository.HEALTH_CONNECT_RELATIVE_STAGING_PATH, HealthConnectBackupRepository.HEALTH_CONNECT_MANIFEST_FILE_NAME, R.string.device_data_health_connect, R.string.restore_failure_health_connect_missing, true),
     ANDROID_SETTINGS(AndroidSettingsBackupRepository.SETTINGS_RELATIVE_STAGING_PATH, AndroidSettingsBackupRepository.SETTINGS_FILE_NAME, R.string.device_data_android_settings, R.string.restore_failure_android_settings_missing, false),
-    WIFI_NETWORKS(WifiNetworksBackupRepository.WIFI_NETWORKS_RELATIVE_STAGING_PATH, WifiNetworksBackupRepository.WIFI_NETWORKS_FILE_NAME, R.string.device_data_wifi_networks, R.string.restore_failure_wifi_networks_missing, false)
+    WIFI_NETWORKS(WifiNetworksBackupRepository.WIFI_NETWORKS_RELATIVE_STAGING_PATH, WifiNetworksBackupRepository.WIFI_NETWORKS_FILE_NAME, R.string.device_data_wifi_networks, R.string.restore_failure_wifi_networks_missing, false),
+    WALLPAPER(WallpaperBackupRepository.WALLPAPER_RELATIVE_STAGING_PATH, WallpaperBackupRepository.WALLPAPER_MANIFEST_FILE_NAME, R.string.device_data_wallpaper, R.string.restore_failure_wallpaper_missing, false)
 }
 
 private fun enabledTypes(vararg flags: Pair<DeviceDataType, Boolean>) =
@@ -37,7 +39,8 @@ fun DeviceDataBackupSelection.enabledTypes(): List<DeviceDataType> = enabledType
     DeviceDataType.CALENDAR to calendar,
     DeviceDataType.HEALTH_CONNECT to healthConnect,
     DeviceDataType.ANDROID_SETTINGS to androidSettings,
-    DeviceDataType.WIFI_NETWORKS to wifiNetworks
+    DeviceDataType.WIFI_NETWORKS to wifiNetworks,
+    DeviceDataType.WALLPAPER to wallpaper
 )
 
 fun DeviceDataRestoreSelection.enabledTypes(): List<DeviceDataType> = enabledTypes(
@@ -47,7 +50,8 @@ fun DeviceDataRestoreSelection.enabledTypes(): List<DeviceDataType> = enabledTyp
     DeviceDataType.CALENDAR to calendar,
     DeviceDataType.HEALTH_CONNECT to healthConnect,
     DeviceDataType.ANDROID_SETTINGS to androidSettings,
-    DeviceDataType.WIFI_NETWORKS to wifiNetworks
+    DeviceDataType.WIFI_NETWORKS to wifiNetworks,
+    DeviceDataType.WALLPAPER to wallpaper
 )
 
 fun DeviceDataMetadata.pathFor(type: DeviceDataType): String? = when (type) {
@@ -58,4 +62,5 @@ fun DeviceDataMetadata.pathFor(type: DeviceDataType): String? = when (type) {
     DeviceDataType.HEALTH_CONNECT -> healthConnect?.path
     DeviceDataType.ANDROID_SETTINGS -> androidSettings?.path
     DeviceDataType.WIFI_NETWORKS -> wifiNetworks?.path
+    DeviceDataType.WALLPAPER -> wallpaper?.path
 }

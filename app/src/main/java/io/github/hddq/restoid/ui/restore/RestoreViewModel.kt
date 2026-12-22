@@ -31,6 +31,7 @@ import io.github.hddq.restoid.model.CustomDirectoryMetadata
 import io.github.hddq.restoid.model.HealthConnectBackupMetadata
 import io.github.hddq.restoid.model.MessagesBackupMetadata
 import io.github.hddq.restoid.model.RestoidMetadata
+import io.github.hddq.restoid.model.WallpaperBackupMetadata
 import io.github.hddq.restoid.model.WifiNetworksBackupMetadata
 import io.github.hddq.restoid.model.toCalendarInfo
 import io.github.hddq.restoid.model.toContactAccountInfo
@@ -155,6 +156,7 @@ internal fun applyLoadedSnapshotToState(
     val hasHealthConnect = deviceData?.healthConnect != null
     val hasAndroidSettings = deviceData?.androidSettings != null
     val hasWifiNetworks = deviceData?.wifiNetworks != null
+    val hasWallpaper = deviceData?.wallpaper != null
     val customDirectories = metadata?.customDirectories.orEmpty().mapValues { true }
     return state.copy(
         metadata = metadata,
@@ -175,13 +177,15 @@ internal fun applyLoadedSnapshotToState(
         restoreHealthConnectEnabled = hasHealthConnect,
         restoreAndroidSettingsEnabled = hasAndroidSettings,
         restoreWifiNetworksEnabled = hasWifiNetworks,
+        restoreWallpaperEnabled = hasWallpaper,
         restoreDeviceDataEnabled = hasContacts ||
             hasCallLogs ||
             hasMessages ||
             hasCalendar ||
             hasHealthConnect ||
             hasAndroidSettings ||
-            hasWifiNetworks
+            hasWifiNetworks ||
+            hasWallpaper
     )
 }
 
@@ -220,7 +224,8 @@ internal fun RestoreUiState.toRestoreRequest(repositoryKey: String, snapshotId: 
             selectedCalendarKeys = if (calendars.selectAll) emptySet() else calendars.selectedKeys,
             healthConnect = device && healthConnectMetadata != null && restoreHealthConnectEnabled,
             androidSettings = device && androidSettingsMetadata != null && restoreAndroidSettingsEnabled,
-            wifiNetworks = device && wifiNetworksMetadata != null && restoreWifiNetworksEnabled
+            wifiNetworks = device && wifiNetworksMetadata != null && restoreWifiNetworksEnabled,
+            wallpaper = device && wallpaperMetadata != null && restoreWallpaperEnabled
         )
     )
 }
@@ -345,6 +350,7 @@ data class RestoreUiState(
     val restoreHealthConnectEnabled: Boolean = false,
     val restoreAndroidSettingsEnabled: Boolean = false,
     val restoreWifiNetworksEnabled: Boolean = false,
+    val restoreWallpaperEnabled: Boolean = false,
     val isRestoring: Boolean = false,
     val operationBlocked: Boolean = false,
     val pendingPermissionPreflight: RestorePermissionPreflight? = null
@@ -357,6 +363,7 @@ data class RestoreUiState(
     val healthConnectMetadata: HealthConnectBackupMetadata? get() = metadata?.deviceData?.healthConnect
     val androidSettingsMetadata: AndroidSettingsBackupMetadata? get() = metadata?.deviceData?.androidSettings
     val wifiNetworksMetadata: WifiNetworksBackupMetadata? get() = metadata?.deviceData?.wifiNetworks
+    val wallpaperMetadata: WallpaperBackupMetadata? get() = metadata?.deviceData?.wallpaper
     val hasAppsInSnapshot: Boolean get() = backupDetails.isNotEmpty()
     val hasCustomDirectoriesInSnapshot: Boolean get() = customDirectories.isNotEmpty()
     val hasSoftkeystoreIdentityInSnapshot: Boolean get() = metadata?.softkeystoreIdentity != null
@@ -366,7 +373,8 @@ data class RestoreUiState(
         calendarMetadata != null ||
         healthConnectMetadata != null ||
         androidSettingsMetadata != null ||
-        wifiNetworksMetadata != null
+        wifiNetworksMetadata != null ||
+        wallpaperMetadata != null
 }
 
 class RestoreViewModel(
@@ -609,6 +617,7 @@ class RestoreViewModel(
     fun setRestoreHealthConnectEnabled(enabled: Boolean) = _uiState.update { it.copy(restoreHealthConnectEnabled = enabled) }
     fun setRestoreAndroidSettingsEnabled(enabled: Boolean) = _uiState.update { it.copy(restoreAndroidSettingsEnabled = enabled) }
     fun setRestoreWifiNetworksEnabled(enabled: Boolean) = _uiState.update { it.copy(restoreWifiNetworksEnabled = enabled) }
+    fun setRestoreWallpaperEnabled(enabled: Boolean) = _uiState.update { it.copy(restoreWallpaperEnabled = enabled) }
 
     fun loadSnapshotContactAccounts(force: Boolean = false) = contactAccountsLoader.load(force)
     fun toggleAllContactAccounts() = contactAccountsLoader.toggleAll()

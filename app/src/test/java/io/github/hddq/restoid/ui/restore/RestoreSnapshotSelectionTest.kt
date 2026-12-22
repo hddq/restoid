@@ -10,6 +10,7 @@ import io.github.hddq.restoid.model.CustomDirectoryMetadata
 import io.github.hddq.restoid.model.DeviceDataMetadata
 import io.github.hddq.restoid.model.HealthConnectBackupMetadata
 import io.github.hddq.restoid.model.RestoidMetadata
+import io.github.hddq.restoid.model.WallpaperBackupMetadata
 import io.github.hddq.restoid.model.WifiNetworksBackupMetadata
 import io.github.hddq.restoid.ui.shared.SkippedTaskItem
 import io.github.hddq.restoid.work.AccessSnapshot
@@ -88,7 +89,8 @@ class RestoreSnapshotSelectionTest {
                 contacts = ContactsBackupMetadata(count = 10, size = 1024L, path = "/staging/contacts"),
                 healthConnect = HealthConnectBackupMetadata(count = 5, size = 512L, path = "/staging/hc"),
                 androidSettings = AndroidSettingsBackupMetadata(count = 20, size = 256L, path = "/staging/settings"),
-                wifiNetworks = WifiNetworksBackupMetadata(count = 3, size = 128L, path = "/staging/wifi")
+                wifiNetworks = WifiNetworksBackupMetadata(count = 3, size = 128L, path = "/staging/wifi"),
+                wallpaper = WallpaperBackupMetadata(hasHome = true, hasLock = true, size = 4096L, path = "/staging/wallpaper")
             )
         )
 
@@ -105,6 +107,7 @@ class RestoreSnapshotSelectionTest {
         assertTrue(loaded.restoreHealthConnectEnabled)
         assertTrue(loaded.restoreAndroidSettingsEnabled)
         assertTrue(loaded.restoreWifiNetworksEnabled)
+        assertTrue(loaded.restoreWallpaperEnabled)
 
         val access = AccessSnapshot(
             root = false, shizuku = false, allFilesAccess = true, primaryUser = true, sdk = 36,
@@ -136,6 +139,7 @@ class RestoreSnapshotSelectionTest {
         assertFalse(request.deviceData.healthConnect)
         assertFalse(request.deviceData.androidSettings)
         assertFalse(request.deviceData.wifiNetworks)
+        assertTrue(request.deviceData.wallpaper)
         assertTrue(request.missingAccess(access).isEmpty())
     }
 

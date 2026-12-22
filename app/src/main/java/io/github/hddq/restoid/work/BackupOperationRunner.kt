@@ -28,6 +28,7 @@ import io.github.hddq.restoid.data.SpecialPermissionsManager
 import io.github.hddq.restoid.data.KeystoreScanner
 import io.github.hddq.restoid.data.Softkeystore
 import io.github.hddq.restoid.data.SsaidManager
+import io.github.hddq.restoid.data.WallpaperBackupRepository
 import io.github.hddq.restoid.data.WifiNetworksBackupRepository
 import io.github.hddq.restoid.data.bridgeCommandRunner
 import io.github.hddq.restoid.data.rootCommandRunner
@@ -45,6 +46,7 @@ import io.github.hddq.restoid.model.CustomDirectoryMetadata
 import io.github.hddq.restoid.model.DeviceDataMetadata
 import io.github.hddq.restoid.model.HealthConnectBackupMetadata
 import io.github.hddq.restoid.model.MessagesBackupMetadata
+import io.github.hddq.restoid.model.WallpaperBackupMetadata
 import io.github.hddq.restoid.model.WifiNetworksBackupMetadata
 import io.github.hddq.restoid.ui.shared.OperationProgress
 import io.github.hddq.restoid.util.ApkSnapshotPaths
@@ -77,6 +79,7 @@ class BackupOperationRunner(
     private val healthConnectBackupRepository: HealthConnectBackupRepository = HealthConnectBackupRepository(context),
     private val androidSettingsBackupRepository: AndroidSettingsBackupRepository = AndroidSettingsBackupRepository(context),
     private val wifiNetworksBackupRepository: WifiNetworksBackupRepository = WifiNetworksBackupRepository(context),
+    private val wallpaperBackupRepository: WallpaperBackupRepository = WallpaperBackupRepository(context),
     private val privilegedBridgeClient: PrivilegedBridgeClient = DefaultPrivilegedBridgeClient(context)
 ) {
 
@@ -867,6 +870,20 @@ class BackupOperationRunner(
                             size = exported.totalSizeBytes,
                             path = exported.outputDir.absolutePath,
                             skippedCount = exported.skippedCount
+                        )
+                    )
+                }
+                DeviceDataType.WALLPAPER -> wallpaperBackupRepository.exportWallpaper(
+                    outputDir = outputDir,
+                    shouldStop = shouldStop
+                ).let { exported ->
+                    pathsToBackup.add(exported.outputDir.absolutePath)
+                    current.copy(
+                        wallpaper = WallpaperBackupMetadata(
+                            hasHome = exported.hasHome,
+                            hasLock = exported.hasLock,
+                            size = exported.totalSizeBytes,
+                            path = exported.outputDir.absolutePath
                         )
                     )
                 }

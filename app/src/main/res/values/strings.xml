@@ -196,6 +196,11 @@
     <string name="device_data_android_settings">Android settings</string>
     <string name="device_data_android_settings_android_11_required">Requires Android 11 or newer</string>
     <string name="device_data_wifi_networks">Wi-Fi networks</string>
+    <string name="device_data_wallpaper">Wallpaper</string>
+    <string name="device_data_wallpaper_home">Home</string>
+    <string name="device_data_wallpaper_lock">Lock</string>
+    <string name="device_data_wallpaper_home_and_lock">Home &amp; Lock</string>
+    <string name="device_data_wallpaper_summary_size">%1$s - Size: %2$s</string>
     <string name="device_data_privileged_access_required">Root or Shizuku access required</string>
     <plurals name="device_data_android_settings_count">
         <item quantity="one">%1$d setting</item>
@@ -226,6 +231,8 @@
     <string name="restore_failure_android_settings_missing">Android settings: Backup data was not found in this snapshot.</string>
     <string name="restore_failure_wifi_networks">Wi-Fi networks: Failed to restore %1$d network(s).</string>
     <string name="restore_failure_wifi_networks_missing">Wi-Fi networks: Backup data was not found in this snapshot.</string>
+    <string name="restore_failure_wallpaper">Wallpaper: Failed to restore wallpaper.</string>
+    <string name="restore_failure_wallpaper_missing">Wallpaper: Backup data was not found in this snapshot.</string>
     <string name="device_data_calendar">Calendar</string>
     <string name="device_data_calendar_permission_required">Calendar permission required</string>
     <string name="device_data_calendar_all">All calendars</string>
@@ -1127,7 +1134,7 @@
     <string name="tasks_guide_files_title">Custom directories</string>
     <string name="tasks_guide_files_desc">Backs up custom files and directories selected from device storage.</string>
     <string name="tasks_guide_device_data_title">Device Data</string>
-    <string name="tasks_guide_device_data_desc">Backs up contacts, call logs, messages, calendars, Health Connect data, Android settings, and Wi-Fi networks.</string>
+    <string name="tasks_guide_device_data_desc">Backs up contacts, call logs, messages, calendars, Health Connect data, Android settings, Wi-Fi networks, and wallpaper.</string>
     <string name="tasks_guide_tags_title">Backup tags</string>
     <string name="tasks_guide_tags_desc">Attaches custom tags to snapshots so you can organize backups and target specific groups with Forget retention policies.</string>
     <string name="tasks_guide_docs_button">Official Restic Documentation</string>

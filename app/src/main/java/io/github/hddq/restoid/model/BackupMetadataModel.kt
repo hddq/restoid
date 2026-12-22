@@ -92,6 +92,14 @@ data class WifiNetworksBackupMetadata(
 )
 
 @Serializable
+data class WallpaperBackupMetadata(
+    val hasHome: Boolean = false,
+    val hasLock: Boolean = false,
+    val size: Long,
+    val path: String
+)
+
+@Serializable
 data class DeviceDataMetadata(
     val contacts: ContactsBackupMetadata? = null,
     val callLogs: CallLogsBackupMetadata? = null,
@@ -99,7 +107,8 @@ data class DeviceDataMetadata(
     val calendar: CalendarBackupMetadata? = null,
     val healthConnect: HealthConnectBackupMetadata? = null,
     val androidSettings: AndroidSettingsBackupMetadata? = null,
-    val wifiNetworks: WifiNetworksBackupMetadata? = null
+    val wifiNetworks: WifiNetworksBackupMetadata? = null,
+    val wallpaper: WallpaperBackupMetadata? = null
 )
 
 /**

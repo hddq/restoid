@@ -15,7 +15,7 @@ class AccessRequirementsTest {
 
     private val everything = DeviceDataBackupSelection(
         contacts = true, callLogs = true, messages = true, calendar = true,
-        healthConnect = true, androidSettings = true, wifiNetworks = true
+        healthConnect = true, androidSettings = true, wifiNetworks = true, wallpaper = true
     )
 
     private val allBackupTypes = BackupTypeSelection(externalData = true, obb = true, media = true, networkPolicy = true, softwareKeys = true)
@@ -41,7 +41,7 @@ class AccessRequirementsTest {
         softkeystoreIdentity = true,
         deviceData = DeviceDataRestoreSelection(
             contacts = true, callLogs = true, messages = true, calendar = true,
-            healthConnect = true, androidSettings = true, wifiNetworks = true
+            healthConnect = true, androidSettings = true, wifiNetworks = true, wallpaper = true
         )
     )
 

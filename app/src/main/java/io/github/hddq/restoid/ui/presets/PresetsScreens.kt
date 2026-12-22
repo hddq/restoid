@@ -653,6 +653,7 @@ fun AddEditPresetScreen(
                             healthConnectEnabled = editor.healthConnectBackupEnabled,
                             androidSettingsEnabled = editor.androidSettingsBackupEnabled,
                             wifiNetworksEnabled = editor.wifiNetworksBackupEnabled,
+                            wallpaperEnabled = editor.wallpaperBackupEnabled,
                             deviceDataBackupEnabled = editor.deviceDataBackupEnabled,
                             hasReadContactsPermission = hasReadContactsPermission,
                             hasReadCallLogPermission = hasReadCallLogPermission,
@@ -660,6 +661,7 @@ fun AddEditPresetScreen(
                             hasReadCalendarPermission = hasReadCalendarPermission,
                             hasRoot = hasRoot,
                             hasShizuku = hasShizuku,
+                            hasWallpaperAccess = hasRoot || io.github.hddq.restoid.data.StoragePermissionRepository(context).hasStoragePermission(),
                             context = context
                         ),
                         icon = Icons.Outlined.Smartphone,

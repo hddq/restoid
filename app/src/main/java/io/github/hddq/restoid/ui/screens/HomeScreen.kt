@@ -41,6 +41,7 @@ import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.MonitorHeart
 import androidx.compose.material.icons.outlined.Tune
+import androidx.compose.material.icons.outlined.Wallpaper
 import androidx.compose.material.icons.outlined.Wifi
 import androidx.compose.material.icons.outlined.Call
 import androidx.compose.material.icons.outlined.ChevronRight
@@ -1069,6 +1070,7 @@ internal fun SnapshotItem(
             val hasHealthConnect = snapshotWithMetadata.metadata?.deviceData?.healthConnect != null
             val hasAndroidSettings = snapshotWithMetadata.metadata?.deviceData?.androidSettings != null
             val hasWifiNetworks = snapshotWithMetadata.metadata?.deviceData?.wifiNetworks != null
+            val hasWallpaper = snapshotWithMetadata.metadata?.deviceData?.wallpaper != null
             val totalCount = appCount + customDirCount +
                 (if (hasSoftkeystoreIdentity) 1 else 0) +
                 (if (hasContacts) 1 else 0) +
@@ -1077,7 +1079,8 @@ internal fun SnapshotItem(
                 (if (hasCalendar) 1 else 0) +
                 (if (hasHealthConnect) 1 else 0) +
                 (if (hasAndroidSettings) 1 else 0) +
-                (if (hasWifiNetworks) 1 else 0)
+                (if (hasWifiNetworks) 1 else 0) +
+                (if (hasWallpaper) 1 else 0)
 
             if (totalCount > 0 && maxIconsPossible > 0) {
                 val iconSize = 32.dp
@@ -1126,6 +1129,7 @@ internal fun SnapshotItem(
                     if (hasHealthConnect) addDeviceBadge(Icons.Outlined.MonitorHeart, R.string.device_data_health_connect)
                     if (hasAndroidSettings) addDeviceBadge(Icons.Outlined.Tune, R.string.device_data_android_settings)
                     if (hasWifiNetworks) addDeviceBadge(Icons.Outlined.Wifi, R.string.device_data_wifi_networks)
+                    if (hasWallpaper) addDeviceBadge(Icons.Outlined.Wallpaper, R.string.device_data_wallpaper)
                 }
 
                 val indicatorSlots = computeSnapshotIndicatorSlots(

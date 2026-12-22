@@ -169,6 +169,7 @@ data class TaskConfigEditorState(
     val healthConnectBackupEnabled: Boolean = false,
     val androidSettingsBackupEnabled: Boolean = false,
     val wifiNetworksBackupEnabled: Boolean = false,
+    val wallpaperBackupEnabled: Boolean = false,
     val customDirectories: List<CustomDirectory> = emptyList(),
     val excludedCustomDirectories: List<CustomDirectory> = emptyList(),
     val exclusionConflicts: List<ExclusionConflict> = emptyList(),
@@ -190,7 +191,8 @@ internal fun TaskConfigEditorState.hasAnyDeviceDataEnabled(): Boolean =
         (calendarBackupEnabled && (selectAllCalendars || selectedCalendarKeys.isNotEmpty())) ||
         healthConnectBackupEnabled ||
         androidSettingsBackupEnabled ||
-        wifiNetworksBackupEnabled
+        wifiNetworksBackupEnabled ||
+        wallpaperBackupEnabled
 
 internal fun TaskConfigEditorState.hasSelectedCustomDirectoryOrExclusion(): Boolean =
     customDirectories.any { it.isSelected } || excludedCustomDirectories.any { it.isSelected }
@@ -320,7 +322,8 @@ fun TaskConfigEditorState.toRunTasksConfig(): RunTasksConfig {
             selectedCalendarKeys = selectedCalendarKeys,
             healthConnect = deviceDataBackupEnabled && healthConnectBackupEnabled,
             androidSettings = deviceDataBackupEnabled && androidSettingsBackupEnabled,
-            wifiNetworks = deviceDataBackupEnabled && wifiNetworksBackupEnabled
+            wifiNetworks = deviceDataBackupEnabled && wifiNetworksBackupEnabled,
+            wallpaper = deviceDataBackupEnabled && wallpaperBackupEnabled
         ),
         unlockRepo = maintenance.unlockRepo,
         forgetSnapshots = maintenance.forgetSnapshots,
@@ -452,6 +455,7 @@ fun TaskConfigEditorState.withAppliedRunTasksConfig(
         healthConnectBackupEnabled = config.deviceData.healthConnect,
         androidSettingsBackupEnabled = config.deviceData.androidSettings,
         wifiNetworksBackupEnabled = config.deviceData.wifiNetworks,
+        wallpaperBackupEnabled = config.deviceData.wallpaper,
         customDirectories = config.customDirectories.map { CustomDirectory(it, true) },
         excludedCustomDirectories = config.excludedCustomDirectories.map { CustomDirectory(it, true) },
         backupTags = BackupTagRules.sanitizeBackupTags(config.backupTags)
@@ -485,6 +489,7 @@ fun hasTaskConfigChanges(
         current.healthConnectBackupEnabled != initial.healthConnectBackupEnabled ||
         current.androidSettingsBackupEnabled != initial.androidSettingsBackupEnabled ||
         current.wifiNetworksBackupEnabled != initial.wifiNetworksBackupEnabled ||
+        current.wallpaperBackupEnabled != initial.wallpaperBackupEnabled ||
         current.customDirectories != initial.customDirectories ||
         current.excludedCustomDirectories != initial.excludedCustomDirectories ||
         current.backupTags != initial.backupTags
@@ -905,6 +910,8 @@ class TaskConfigEditorController(
     fun setAndroidSettingsBackupEnabled(enabled: Boolean) = mutateDeviceData { it.copy(androidSettingsBackupEnabled = enabled) }
 
     fun setWifiNetworksBackupEnabled(enabled: Boolean) = mutateDeviceData { it.copy(wifiNetworksBackupEnabled = enabled) }
+
+    fun setWallpaperBackupEnabled(enabled: Boolean) = mutateDeviceData { it.copy(wallpaperBackupEnabled = enabled) }
 
     fun refreshCalendars() {
         val requestId = ++calendarRefreshRequestId

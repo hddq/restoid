@@ -107,6 +107,7 @@ import androidx.compose.material.icons.outlined.Storage
 import androidx.compose.material.icons.outlined.Today
 import androidx.compose.material.icons.outlined.TouchApp
 import androidx.compose.material.icons.outlined.Tune
+import androidx.compose.material.icons.outlined.Wallpaper
 import androidx.compose.material.icons.outlined.Wifi
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material.icons.outlined.WarningAmber
@@ -3404,6 +3405,7 @@ fun buildDeviceDataSubtitle(
     healthConnectEnabled: Boolean = false,
     androidSettingsEnabled: Boolean = false,
     wifiNetworksEnabled: Boolean = false,
+    wallpaperEnabled: Boolean = false,
     deviceDataBackupEnabled: Boolean,
     hasReadContactsPermission: Boolean,
     hasReadCallLogPermission: Boolean,
@@ -3411,6 +3413,7 @@ fun buildDeviceDataSubtitle(
     hasReadCalendarPermission: Boolean = true,
     hasRoot: Boolean = true,
     hasShizuku: Boolean = false,
+    hasWallpaperAccess: Boolean = true,
     context: android.content.Context
 ): String {
     if (!contactsEnabled &&
@@ -3419,7 +3422,8 @@ fun buildDeviceDataSubtitle(
         !calendarEnabled &&
         !healthConnectEnabled &&
         !androidSettingsEnabled &&
-        !wifiNetworksEnabled
+        !wifiNetworksEnabled &&
+        !wallpaperEnabled
     ) {
         return context.getString(R.string.device_data_none_selected)
     }
@@ -3440,6 +3444,7 @@ fun buildDeviceDataSubtitle(
                 wifiNetworksEnabled ||
                 (healthConnectEnabled && isHealthConnectSupportedEnv)
             ) && !hasPrivilegedAccess
+        val missingWallpaper = wallpaperEnabled && !hasWallpaperAccess
         val missingCount = listOf(
             missingContacts,
             missingCallLogs,
@@ -3448,7 +3453,8 @@ fun buildDeviceDataSubtitle(
             missingHealthConnectSdk,
             missingHealthConnectPrimaryUser,
             missingAndroidSettingsSdk,
-            missingPrivileged
+            missingPrivileged,
+            missingWallpaper
         ).count { it }
         when {
             missingCount > 1 -> return context.getString(R.string.device_data_permissions_required)
@@ -3460,6 +3466,7 @@ fun buildDeviceDataSubtitle(
             missingHealthConnectPrimaryUser -> return context.getString(R.string.device_data_health_connect_primary_user_required)
             missingAndroidSettingsSdk -> return context.getString(R.string.device_data_android_settings_android_11_required)
             missingPrivileged -> return context.getString(R.string.device_data_privileged_access_required)
+            missingWallpaper -> return context.getString(R.string.permission_reason_all_files_access)
         }
     }
     return buildList {
@@ -3470,6 +3477,7 @@ fun buildDeviceDataSubtitle(
         if (healthConnectEnabled) add(context.getString(R.string.device_data_health_connect))
         if (androidSettingsEnabled) add(context.getString(R.string.device_data_android_settings))
         if (wifiNetworksEnabled) add(context.getString(R.string.device_data_wifi_networks))
+        if (wallpaperEnabled) add(context.getString(R.string.device_data_wallpaper))
     }.joinToString(", ")
 }
 
@@ -3492,6 +3500,7 @@ fun DeviceDataConfigScreen(
     healthConnectEnabled: Boolean = false,
     androidSettingsEnabled: Boolean = false,
     wifiNetworksEnabled: Boolean = false,
+    wallpaperEnabled: Boolean = false,
     hasRoot: Boolean = false,
     hasShizuku: Boolean = false,
     onContactsEnabledChange: (Boolean) -> Unit,
@@ -3508,6 +3517,7 @@ fun DeviceDataConfigScreen(
     onHealthConnectEnabledChange: (Boolean) -> Unit = {},
     onAndroidSettingsEnabledChange: (Boolean) -> Unit = {},
     onWifiNetworksEnabledChange: (Boolean) -> Unit = {},
+    onWallpaperEnabledChange: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier,
     contentPadding: PaddingValues = PaddingValues(0.dp)
 ) {
@@ -3536,7 +3546,9 @@ fun DeviceDataConfigScreen(
     var showContactsOptionsSheet by rememberSaveable { mutableStateOf(false) }
     var showMessagesOptionsSheet by rememberSaveable { mutableStateOf(false) }
     var showCalendarOptionsSheet by rememberSaveable { mutableStateOf(false) }
+    val context = LocalContext.current
     val hasPrivilegedAccess = hasRoot || hasShizuku
+    val hasWallpaperAccess = hasRoot || io.github.hddq.restoid.data.StoragePermissionRepository(context).hasStoragePermission()
 
     LaunchedEffect(hasReadPermission) {
         if (hasReadPermission) {
@@ -3618,7 +3630,7 @@ fun DeviceDataConfigScreen(
                         }
                         showContactsOptionsSheet = true
                     },
-                    shapes = ListItemDefaults.segmentedShapes(index = 0, count = 7)
+                    shapes = ListItemDefaults.segmentedShapes(index = 0, count = 8)
                 )
                 TaskRow(
                     title = stringResource(R.string.device_data_call_logs),
@@ -3632,7 +3644,7 @@ fun DeviceDataConfigScreen(
                     onCheckedChange = { enabled ->
                         if (enabled && !hasReadCallLogPermission) requestReadCallLogPermission() else onCallLogsEnabledChange(enabled)
                     },
-                    shapes = ListItemDefaults.segmentedShapes(index = 1, count = 7)
+                    shapes = ListItemDefaults.segmentedShapes(index = 1, count = 8)
                 )
                 TaskRow(
                     title = stringResource(R.string.device_data_messages),
@@ -3647,7 +3659,7 @@ fun DeviceDataConfigScreen(
                         if (enabled && !hasReadSmsPermission) requestReadSmsPermission() else onMessagesEnabledChange(enabled)
                     },
                     onNavigate = { showMessagesOptionsSheet = true },
-                    shapes = ListItemDefaults.segmentedShapes(index = 2, count = 7)
+                    shapes = ListItemDefaults.segmentedShapes(index = 2, count = 8)
                 )
                 TaskRow(
                     title = stringResource(R.string.device_data_calendar),
@@ -3667,7 +3679,7 @@ fun DeviceDataConfigScreen(
                         }
                         showCalendarOptionsSheet = true
                     },
-                    shapes = ListItemDefaults.segmentedShapes(index = 3, count = 7)
+                    shapes = ListItemDefaults.segmentedShapes(index = 3, count = 8)
                 )
                 val isHealthConnectSupportedSdk = io.github.hddq.restoid.data.HealthConnectBackupRepository.isSupportedSdk()
                 val isHealthConnectSupportedEnv = io.github.hddq.restoid.data.HealthConnectBackupRepository.isSupportedEnvironment()
@@ -3688,7 +3700,7 @@ fun DeviceDataConfigScreen(
                         }
                     },
                     enabled = healthConnectAvailable || healthConnectEnabled,
-                    shapes = ListItemDefaults.segmentedShapes(index = 4, count = 7)
+                    shapes = ListItemDefaults.segmentedShapes(index = 4, count = 8)
                 )
                 TaskRow(
                     title = stringResource(R.string.device_data_android_settings),
@@ -3701,7 +3713,7 @@ fun DeviceDataConfigScreen(
                         }
                     },
                     enabled = androidSettingsAvailable || androidSettingsEnabled,
-                    shapes = ListItemDefaults.segmentedShapes(index = 5, count = 7)
+                    shapes = ListItemDefaults.segmentedShapes(index = 5, count = 8)
                 )
                 TaskRow(
                     title = stringResource(R.string.device_data_wifi_networks),
@@ -3718,7 +3730,24 @@ fun DeviceDataConfigScreen(
                         }
                     },
                     enabled = hasPrivilegedAccess || wifiNetworksEnabled,
-                    shapes = ListItemDefaults.segmentedShapes(index = 6, count = 7)
+                    shapes = ListItemDefaults.segmentedShapes(index = 6, count = 8)
+                )
+                TaskRow(
+                    title = stringResource(R.string.device_data_wallpaper),
+                    subtitle = if (!hasWallpaperAccess) {
+                        stringResource(R.string.permission_reason_all_files_access)
+                    } else {
+                        null
+                    },
+                    icon = Icons.Outlined.Wallpaper,
+                    checked = wallpaperEnabled,
+                    onCheckedChange = { enabled ->
+                        if (!enabled || hasWallpaperAccess) {
+                            onWallpaperEnabledChange(enabled)
+                        }
+                    },
+                    enabled = hasWallpaperAccess || wallpaperEnabled,
+                    shapes = ListItemDefaults.segmentedShapes(index = 7, count = 8)
                 )
             }
         }

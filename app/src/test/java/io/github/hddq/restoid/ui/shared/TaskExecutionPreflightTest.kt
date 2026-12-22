@@ -54,7 +54,8 @@ class TaskExecutionPreflightTest {
                 calendar = true,
                 healthConnect = true,
                 androidSettings = true,
-                wifiNetworks = true
+                wifiNetworks = true,
+                wallpaper = true
             )
         )
 
@@ -133,7 +134,8 @@ class TaskExecutionPreflightTest {
             deviceData = DeviceDataBackupSelection(
                 healthConnect = true,
                 androidSettings = true,
-                wifiNetworks = true
+                wifiNetworks = true,
+                wallpaper = true
             )
         )
 
