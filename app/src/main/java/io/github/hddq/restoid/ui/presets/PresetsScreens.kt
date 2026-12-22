@@ -33,6 +33,7 @@ import androidx.compose.material.icons.automirrored.outlined.HelpOutline
 import androidx.compose.material.icons.automirrored.outlined.Label
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.Android
 import androidx.compose.material.icons.outlined.Apps
 import androidx.compose.material.icons.outlined.AutoDelete
 import androidx.compose.material.icons.outlined.Bolt
@@ -104,6 +105,7 @@ import io.github.hddq.restoid.ui.shared.MissingPermissionsDialog
 import io.github.hddq.restoid.ui.shared.SoftkeystoreIdentityTaskRow
 import io.github.hddq.restoid.ui.shared.TaskRow
 import io.github.hddq.restoid.ui.shared.buildBackupSubtitle
+import io.github.hddq.restoid.ui.shared.buildSystemAppsBackupSubtitle
 import io.github.hddq.restoid.ui.shared.buildCheckSubtitle
 import io.github.hddq.restoid.ui.shared.buildCustomDirectoriesSubtitle
 import io.github.hddq.restoid.ui.shared.buildDeviceDataSubtitle
@@ -447,6 +449,7 @@ fun AddEditPresetScreen(
     onNavigateBack: (savedPresetId: String?) -> Unit,
     onNavigateToOperationProgress: () -> Unit,
     onNavigateToBackupConfig: () -> Unit,
+    onNavigateToSystemAppsConfig: () -> Unit,
     onNavigateToCustomDirectoriesConfig: () -> Unit,
     onNavigateToDeviceDataConfig: () -> Unit,
     onNavigateToForgetConfig: () -> Unit,
@@ -609,6 +612,7 @@ fun AddEditPresetScreen(
                 ExclusionConflictWarningCard(conflicts = editor.exclusionConflicts)
                 ExpressiveSectionHeader(title = stringResource(R.string.operation_backup))
                 val hasBackupTaskEnabled = editor.backupEnabled ||
+                    editor.systemAppsBackupEnabled ||
                     editor.customDirectoriesBackupEnabled ||
                     editor.softkeystoreIdentityBackupEnabled ||
                     editor.deviceDataBackupEnabled
@@ -627,12 +631,21 @@ fun AddEditPresetScreen(
                         checked = editor.backupEnabled,
                         onCheckedChange = viewModel::setBackupEnabled,
                         onNavigate = onNavigateToBackupConfig,
-                        shapes = ListItemDefaults.segmentedShapes(index = 0, count = 5)
+                        shapes = ListItemDefaults.segmentedShapes(index = 0, count = 6)
+                    )
+                    TaskRow(
+                        title = stringResource(R.string.run_tasks_system_apps),
+                        subtitle = buildSystemAppsBackupSubtitle(editor = editor, context = context),
+                        icon = Icons.Outlined.Android,
+                        checked = editor.systemAppsBackupEnabled,
+                        onCheckedChange = viewModel::setSystemAppsBackupEnabled,
+                        onNavigate = onNavigateToSystemAppsConfig,
+                        shapes = ListItemDefaults.segmentedShapes(index = 1, count = 6)
                     )
                     SoftkeystoreIdentityTaskRow(
                         checked = editor.softkeystoreIdentityBackupEnabled,
                         onCheckedChange = viewModel::setSoftkeystoreIdentityBackupEnabled,
-                        shapes = ListItemDefaults.segmentedShapes(index = 1, count = 5)
+                        shapes = ListItemDefaults.segmentedShapes(index = 2, count = 6)
                     )
                     TaskRow(
                         title = stringResource(R.string.run_tasks_custom_directories),
@@ -641,7 +654,7 @@ fun AddEditPresetScreen(
                         checked = editor.customDirectoriesBackupEnabled,
                         onCheckedChange = viewModel::setCustomDirectoriesBackupEnabled,
                         onNavigate = onNavigateToCustomDirectoriesConfig,
-                        shapes = ListItemDefaults.segmentedShapes(index = 2, count = 5)
+                        shapes = ListItemDefaults.segmentedShapes(index = 3, count = 6)
                     )
                     TaskRow(
                         title = stringResource(R.string.run_tasks_device_data),
@@ -687,14 +700,14 @@ fun AddEditPresetScreen(
                             }
                         },
                         onNavigate = onNavigateToDeviceDataConfig,
-                        shapes = ListItemDefaults.segmentedShapes(index = 3, count = 5)
+                        shapes = ListItemDefaults.segmentedShapes(index = 4, count = 6)
                     )
                     BackupTagsRow(
                         selectedTags = editor.backupTags,
                         availableTags = editor.availableTags,
                         enabled = hasBackupTaskEnabled,
                         onClick = { showTagPickerSheet = true },
-                        shapes = ListItemDefaults.segmentedShapes(index = 4, count = 5)
+                        shapes = ListItemDefaults.segmentedShapes(index = 5, count = 6)
                     )
                 }
             }

@@ -170,6 +170,69 @@ class PreferencesRepository(private val context: Context) {
         }
     }
 
+    fun saveRunTasksSystemAppsBackupEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean("runtasks_system_apps_enabled", enabled).apply()
+    }
+
+    fun loadRunTasksSystemAppsBackupEnabled(defaultValue: Boolean = defaultEditorState.systemAppsBackupEnabled): Boolean {
+        return prefs.getBoolean("runtasks_system_apps_enabled", defaultValue)
+    }
+
+    fun saveRunTasksSystemSelectedPackages(packageNames: Set<String>) {
+        prefs.edit().putStringSet("runtasks_system_selected_packages", packageNames).apply()
+    }
+
+    fun loadRunTasksSystemSelectedPackages(): Set<String> {
+        return prefs.getStringSet("runtasks_system_selected_packages", emptySet())?.toSet() ?: emptySet()
+    }
+
+    fun saveRunTasksSystemAppsBackupTypes(types: BackupTypes) {
+        prefs.edit()
+            .putString("runtasks_system_apps_backup_types", LenientJson.encodeToString(types.forSystemApp()))
+            .apply()
+    }
+
+    fun loadRunTasksSystemAppsBackupTypes(): BackupTypes {
+        val serialized = prefs.getString("runtasks_system_apps_backup_types", null)
+            ?: return BackupTypes(apk = false, ssaid = false, softwareKeys = false)
+        return try {
+            LenientJson.decodeFromString<BackupTypes>(serialized).forSystemApp()
+        } catch (e: Exception) {
+            BackupTypes(apk = false, ssaid = false, softwareKeys = false)
+        }
+    }
+
+    fun saveRunTasksSystemAppBackupTypes(types: Map<String, BackupTypes>) {
+        prefs.edit()
+            .putString("runtasks_system_app_backup_types", LenientJson.encodeToString(types.mapValues { it.value.forSystemApp() }))
+            .apply()
+    }
+
+    fun loadRunTasksSystemAppBackupTypes(): Map<String, BackupTypes> {
+        val serialized = prefs.getString("runtasks_system_app_backup_types", null) ?: return emptyMap()
+        return try {
+            LenientJson.decodeFromString<Map<String, BackupTypes>>(serialized).mapValues { it.value.forSystemApp() }
+        } catch (e: Exception) {
+            emptyMap()
+        }
+    }
+
+    fun saveRunTasksSystemAppExcludedPaths(paths: Map<String, List<io.github.hddq.restoid.model.CustomDirectory>>) {
+        val cleaned = paths.filterValues { it.isNotEmpty() }
+        prefs.edit()
+            .putString("runtasks_system_app_excluded_paths", LenientJson.encodeToString(cleaned))
+            .apply()
+    }
+
+    fun loadRunTasksSystemAppExcludedPaths(): Map<String, List<io.github.hddq.restoid.model.CustomDirectory>> {
+        val serialized = prefs.getString("runtasks_system_app_excluded_paths", null) ?: return emptyMap()
+        return try {
+            LenientJson.decodeFromString<Map<String, List<io.github.hddq.restoid.model.CustomDirectory>>>(serialized)
+        } catch (e: Exception) {
+            emptyMap()
+        }
+    }
+
     fun saveRunTasksLastPresetId(repoId: String, presetId: String?) {
         val key = "runtasks_last_preset_id_$repoId"
         prefs.edit().apply {

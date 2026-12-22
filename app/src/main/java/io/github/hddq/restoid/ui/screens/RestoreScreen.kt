@@ -141,6 +141,7 @@ import io.github.hddq.restoid.ui.restore.RestoreViewModel
 import io.github.hddq.restoid.ui.restore.filterRestoreBackupDetails
 import io.github.hddq.restoid.ui.shared.AppNameText
 import io.github.hddq.restoid.ui.shared.KeystoreWarningCard
+import io.github.hddq.restoid.ui.shared.SystemAppsWarningCard
 import io.github.hddq.restoid.ui.shared.SoftkeystoreIdentityTaskRow
 import io.github.hddq.restoid.ui.shared.CalendarOptionsBottomSheet
 import io.github.hddq.restoid.ui.shared.ContactsOptionsBottomSheet
@@ -163,6 +164,7 @@ fun RestoreScreen(
     viewModel: RestoreViewModel,
     onNavigateToOperationProgress: () -> Unit,
     onNavigateToAppsConfig: () -> Unit,
+    onNavigateToSystemAppsConfig: () -> Unit,
     onNavigateToCustomDirectoriesConfig: () -> Unit,
     onNavigateToDeviceDataConfig: () -> Unit,
     modifier: Modifier = Modifier,
@@ -279,6 +281,7 @@ fun RestoreScreen(
         hasCallLogsPermissions = hasCallLogsPermissions,
         hasCalendarPermissions = hasCalendarPermissions,
         onRestoreAppsEnabledChange = viewModel::setRestoreAppsEnabled,
+        onRestoreSystemAppsEnabledChange = viewModel::setRestoreSystemAppsEnabled,
         onRestoreCustomDirectoriesEnabledChange = viewModel::setRestoreCustomDirectoriesEnabled,
         onRestoreSoftkeystoreIdentityEnabledChange = viewModel::setRestoreSoftkeystoreIdentityEnabled,
         onRestoreDeviceDataEnabledChange = { enabled ->
@@ -304,11 +307,37 @@ fun RestoreScreen(
             }
         },
         onNavigateToAppsConfig = onNavigateToAppsConfig,
+        onNavigateToSystemAppsConfig = onNavigateToSystemAppsConfig,
         onNavigateToCustomDirectoriesConfig = onNavigateToCustomDirectoriesConfig,
         onNavigateToDeviceDataConfig = onNavigateToDeviceDataConfig,
         modifier = modifier,
         contentPadding = contentPadding
     )
+
+    if (uiState.showSystemAppsRestoreConfirmDialog) {
+        AlertDialog(
+            onDismissRequest = viewModel::dismissSystemAppsRestoreConfirmDialog,
+            title = { Text(text = stringResource(R.string.dialog_restore_system_apps_title)) },
+            text = { Text(text = stringResource(R.string.dialog_restore_system_apps_message)) },
+            confirmButton = {
+                TextButton(
+                    onClick = viewModel::confirmSystemAppsRestore,
+                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                    shapes = ButtonDefaults.shapes()
+                ) {
+                    Text(text = stringResource(R.string.action_restore_anyway))
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = viewModel::dismissSystemAppsRestoreConfirmDialog,
+                    shapes = ButtonDefaults.shapes()
+                ) {
+                    Text(text = stringResource(R.string.action_cancel))
+                }
+            }
+        )
+    }
 
     uiState.pendingPermissionPreflight?.let { preflight ->
         MissingPermissionsDialog(
@@ -331,10 +360,12 @@ internal fun RestoreContent(
     hasCallLogsPermissions: Boolean,
     hasCalendarPermissions: Boolean,
     onRestoreAppsEnabledChange: (Boolean) -> Unit,
+    onRestoreSystemAppsEnabledChange: (Boolean) -> Unit = {},
     onRestoreCustomDirectoriesEnabledChange: (Boolean) -> Unit,
     onRestoreSoftkeystoreIdentityEnabledChange: (Boolean) -> Unit,
     onRestoreDeviceDataEnabledChange: (Boolean) -> Unit,
     onNavigateToAppsConfig: () -> Unit,
+    onNavigateToSystemAppsConfig: () -> Unit = {},
     onNavigateToCustomDirectoriesConfig: () -> Unit,
     onNavigateToDeviceDataConfig: () -> Unit,
     modifier: Modifier = Modifier,
@@ -417,12 +448,38 @@ internal fun RestoreContent(
                         },
                         onNavigate = if (appsAvailable) onNavigateToAppsConfig else null,
                         enabled = appsAvailable || (hasAppsInSnapshot && uiState.restoreAppsEnabled),
-                        shapes = ListItemDefaults.segmentedShapes(index = 0, count = 4)
+                        shapes = ListItemDefaults.segmentedShapes(index = 0, count = 5)
+                    )
+                    val hasSystemAppsInSnapshot = uiState.hasSystemAppsInSnapshot
+                    val selectableSystemDetails = uiState.systemAppBackupDetails.filter { it.isInstalled }
+                    TaskRow(
+                        title = stringResource(R.string.run_tasks_system_apps),
+                        subtitle = when {
+                            !hasSystemAppsInSnapshot -> stringResource(R.string.device_data_not_in_snapshot)
+                            selectableSystemDetails.isEmpty() -> stringResource(R.string.restore_system_apps_none_installed)
+                            else -> buildRestoreAppsRowSubtitle(
+                                selectableSystemDetails,
+                                uiState.systemAppRestoreTypes,
+                                uiState.systemAppsRestoreTypes,
+                                context
+                            )
+                        },
+                        icon = Icons.Outlined.Android,
+                        checked = if (hasSystemAppsInSnapshot) uiState.restoreSystemAppsEnabled else false,
+                        onCheckedChange = { enabled ->
+                            if (!enabled || selectableSystemDetails.isNotEmpty()) {
+                                onRestoreSystemAppsEnabledChange(enabled)
+                            }
+                        },
+                        onNavigate = if (hasSystemAppsInSnapshot) onNavigateToSystemAppsConfig else null,
+                        enabled = hasSystemAppsInSnapshot,
+                        switchEnabled = selectableSystemDetails.isNotEmpty() || (hasSystemAppsInSnapshot && uiState.restoreSystemAppsEnabled),
+                        shapes = ListItemDefaults.segmentedShapes(index = 1, count = 5)
                     )
                     SoftkeystoreIdentityTaskRow(
                         checked = uiState.restoreSoftkeystoreIdentityEnabled,
                         onCheckedChange = onRestoreSoftkeystoreIdentityEnabledChange,
-                        shapes = ListItemDefaults.segmentedShapes(index = 1, count = 4),
+                        shapes = ListItemDefaults.segmentedShapes(index = 2, count = 5),
                         inSnapshot = uiState.hasSoftkeystoreIdentityInSnapshot
                     )
                     TaskRow(
@@ -445,7 +502,7 @@ internal fun RestoreContent(
                         },
                         onNavigate = if (hasCustomDirectoriesInSnapshot) onNavigateToCustomDirectoriesConfig else null,
                         enabled = hasCustomDirectoriesInSnapshot,
-                        shapes = ListItemDefaults.segmentedShapes(index = 2, count = 4)
+                        shapes = ListItemDefaults.segmentedShapes(index = 3, count = 5)
                     )
                     TaskRow(
                         title = stringResource(R.string.run_tasks_device_data),
@@ -459,7 +516,7 @@ internal fun RestoreContent(
                         },
                         onNavigate = if (hasDeviceDataInSnapshot) onNavigateToDeviceDataConfig else null,
                         enabled = hasDeviceDataInSnapshot,
-                        shapes = ListItemDefaults.segmentedShapes(index = 3, count = 4)
+                        shapes = ListItemDefaults.segmentedShapes(index = 4, count = 5)
                     )
                 }
             }
@@ -645,6 +702,181 @@ fun RestoreAppsConfigScreen(
                 onDismissRequest = { selectedAppPackageName = null },
                 hasRoot = hasRoot,
                 hasShizuku = hasShizuku
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+fun RestoreSystemAppsConfigScreen(
+    viewModel: RestoreViewModel,
+    modifier: Modifier = Modifier,
+    contentPadding: PaddingValues = PaddingValues(0.dp)
+) {
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val hasRoot by viewModel.hasRoot.collectAsStateWithLifecycle()
+    val hasShizuku = viewModel.shizukuAccessState.collectAsStateWithLifecycle().value == io.github.hddq.restoid.data.ShizukuAccessState.Granted
+
+    var selectedAppPackageName by remember { mutableStateOf<String?>(null) }
+    var showBulkRestoreTypesSheet by remember { mutableStateOf(false) }
+    val searchState = rememberTextFieldState()
+    val searchQuery = searchState.text.toString()
+    val isSearching = searchQuery.isNotBlank()
+    val isFiltering = uiState.systemAppFilter.isActive
+    val filteredByAppFilter = remember(uiState.systemAppBackupDetails, uiState.systemAppFilter) {
+        filterRestoreBackupDetails(uiState.systemAppBackupDetails, uiState.systemAppFilter, allowDowngrade = true)
+    }
+    val displayedDetails = remember(filteredByAppFilter, searchQuery) {
+        filterBackupDetailsByQuery(filteredByAppFilter, searchQuery)
+    }
+    val displayedSelectableDetails = remember(displayedDetails) {
+        displayedDetails.filter { it.isInstalled }
+    }
+    val isAllSelected = displayedSelectableDetails.isNotEmpty() && displayedSelectableDetails.all { it.appInfo.isSelected }
+    val canBulkEditRestoreTypes = displayedSelectableDetails.isNotEmpty() &&
+        (!isFiltering || displayedSelectableDetails.any { it.appInfo.isSelected })
+    val activeFilterPackageNames = remember(isFiltering, displayedDetails) {
+        if (isFiltering) displayedDetails.mapTo(mutableSetOf()) { it.appInfo.packageName } else null
+    }
+    val showSearchBar = !uiState.isLoading && uiState.systemAppBackupDetails.isNotEmpty()
+    val context = LocalContext.current
+
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .imePadding()
+    ) {
+        if (showSearchBar) {
+            AppSearchBar(
+                state = searchState,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+            )
+            ActiveRestoreFilterChipsRow(
+                filter = uiState.systemAppFilter,
+                onRemoveInstallFilter = { uiState.systemAppFilter.install?.let(viewModel::toggleSystemAppInstallFilter) },
+                onRemoveSelectionFilter = { uiState.systemAppFilter.selection?.let(viewModel::toggleSystemAppSelectionFilter) },
+                onRemoveDowngradesOnly = {}
+            )
+        }
+
+        LazyColumn(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth(),
+            contentPadding = PaddingValues(
+                start = 16.dp,
+                end = 16.dp,
+                bottom = 88.dp + contentPadding.calculateBottomPadding(),
+                top = if (showSearchBar) 4.dp else 8.dp
+            ),
+            verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)
+        ) {
+            if (!isSearching) {
+                item(key = "system_apps_warning") {
+                    SystemAppsWarningCard()
+                }
+            }
+
+            if (uiState.systemAppBackupDetails.isEmpty() && !uiState.isLoading) {
+                item(key = "empty") {
+                    Text(
+                        stringResource(R.string.no_app_data_found_in_snapshot),
+                        modifier = Modifier.padding(16.dp)
+                    )
+                }
+            } else if ((isSearching || isFiltering) && displayedDetails.isEmpty()) {
+                item(key = "search_empty") {
+                    ExpressiveEmptyState(
+                        icon = Icons.Outlined.SearchOff,
+                        title = stringResource(R.string.search_apps_empty),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 48.dp)
+                    )
+                }
+            } else {
+                val indexOffset = if (isSearching) 0 else 1
+                val totalAppRows = displayedDetails.size + indexOffset
+                if (!isSearching) {
+                    item(key = "keystore_warning") {
+                        KeystoreWarningCard(
+                            visible = uiState.systemAppBackupDetails.any { detail ->
+                                val types = uiState.systemAppRestoreTypes[detail.appInfo.packageName] ?: uiState.systemAppsRestoreTypes
+                                detail.appInfo.isSelected && detail.isInstalled &&
+                                    detail.appInfo.keystoreWarning(types.data || types.deviceProtectedData, types.softwareKeys)
+                            }
+                        )
+                    }
+                    item(key = "apps_header") {
+                        ExpressiveSectionHeader(title = stringResource(R.string.system_apps_to_restore_title))
+                    }
+                    item(key = "apps_select_all") {
+                        io.github.hddq.restoid.ui.shared.SelectAllListItem(
+                            isChecked = isAllSelected,
+                            subtitle = if (canBulkEditRestoreTypes) {
+                                buildSelectedRestoreTypesSummary(
+                                    displayedSelectableDetails,
+                                    uiState.systemAppRestoreTypes,
+                                    uiState.systemAppsRestoreTypes,
+                                    context
+                                )
+                            } else {
+                                null
+                            },
+                            onClick = if (canBulkEditRestoreTypes) {
+                                { showBulkRestoreTypesSheet = true }
+                            } else {
+                                null
+                            },
+                            onToggle = { viewModel.toggleAllRestoreSystemAppsSelection(activeFilterPackageNames) },
+                            shapes = ListItemDefaults.segmentedShapes(index = 0, count = totalAppRows)
+                        )
+                    }
+                }
+                itemsIndexed(displayedDetails, key = { _, detail -> detail.appInfo.packageName }) { index, detail ->
+                    RestoreAppListItem(
+                        detail = detail,
+                        allowDowngrade = true,
+                        restoreTypes = (uiState.systemAppRestoreTypes[detail.appInfo.packageName] ?: uiState.systemAppsRestoreTypes).forSystemApp(),
+                        onClick = { selectedAppPackageName = detail.appInfo.packageName },
+                        onToggle = { viewModel.toggleRestoreSystemAppSelection(detail.appInfo.packageName) },
+                        shapes = ListItemDefaults.segmentedShapes(index = index + indexOffset, count = totalAppRows),
+                        requireInstalled = true,
+                        modifier = Modifier.animateItem()
+                    )
+                }
+            }
+        }
+    }
+
+    if (showBulkRestoreTypesSheet && canBulkEditRestoreTypes) {
+        RestoreTypesBottomSheet(
+            title = stringResource(R.string.toggle_all),
+            restoreTypes = selectedBulkRestoreTypes(
+                displayedSelectableDetails,
+                uiState.systemAppRestoreTypes,
+                uiState.systemAppsRestoreTypes
+            ).forSystemApp(),
+            onRestoreTypesChange = { viewModel.setSelectedSystemAppsRestoreTypes(it, activeFilterPackageNames) },
+            onDismissRequest = { showBulkRestoreTypesSheet = false },
+            hasRoot = hasRoot,
+            hasShizuku = hasShizuku,
+            isSystemApp = true
+        )
+    }
+
+    selectedAppPackageName?.let { packageName ->
+        val detail = uiState.systemAppBackupDetails.firstOrNull { it.appInfo.packageName == packageName }
+        if (detail != null) {
+            RestoreTypesBottomSheet(
+                title = detail.appInfo.name,
+                restoreTypes = (uiState.systemAppRestoreTypes[packageName] ?: uiState.systemAppsRestoreTypes).forSystemApp(),
+                onRestoreTypesChange = { viewModel.setSystemAppRestoreTypes(packageName, it) },
+                onDismissRequest = { selectedAppPackageName = null },
+                hasRoot = hasRoot,
+                hasShizuku = hasShizuku,
+                isSystemApp = true
             )
         }
     }
@@ -1576,10 +1808,11 @@ private fun RestoreAppListItem(
     onClick: () -> Unit,
     onToggle: () -> Unit,
     shapes: ListItemShapes,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    requireInstalled: Boolean = false
 ) {
     val app = detail.appInfo
-    val isEnabled = allowDowngrade || !detail.isDowngrade
+    val isEnabled = (allowDowngrade || !detail.isDowngrade) && (!requireInstalled || detail.isInstalled)
     val context = LocalContext.current
 
     SegmentedListItem(
@@ -1627,7 +1860,11 @@ private fun RestoreAppListItem(
                     )
                 }
                 Text(
-                    text = buildRestoreTypesSummary(restoreTypes, context),
+                    text = if (requireInstalled && !detail.isInstalled) {
+                        stringResource(R.string.restore_system_apps_not_installed_hint)
+                    } else {
+                        buildRestoreTypesSummary(restoreTypes, context)
+                    },
                     style = MaterialTheme.typography.bodySmall,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
@@ -1691,7 +1928,8 @@ private fun RestoreTypesBottomSheet(
     onRestoreTypesChange: (RestoreTypes) -> Unit,
     onDismissRequest: () -> Unit,
     hasRoot: Boolean = true,
-    hasShizuku: Boolean = false
+    hasShizuku: Boolean = false,
+    isSystemApp: Boolean = false
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val softkeystoreAvailable by Softkeystore.available.collectAsStateWithLifecycle()
@@ -1700,6 +1938,8 @@ private fun RestoreTypesBottomSheet(
     }
     val access = remember(hasRoot, hasShizuku, softkeystoreAvailable) { AccessSnapshot.current(context, root = hasRoot, shizuku = hasShizuku) }
     val available = { item: AccessItem -> item.isAvailable(AccessOp.Restore, access) }
+    val toggleCount = if (isSystemApp) 10 else 13
+    val indexOffset = if (isSystemApp) -1 else 0
     ModalBottomSheet(onDismissRequest = onDismissRequest) {
         Column(
             modifier = Modifier
@@ -1714,15 +1954,17 @@ private fun RestoreTypesBottomSheet(
                 modifier = Modifier.padding(bottom = 12.dp)
             )
             ExpressiveCardGroup {
-                RestoreTypeToggle(
-                    label = stringResource(R.string.backup_type_apk),
-                    description = stringResource(R.string.backup_type_apk_desc),
-                    enabled = available(AccessItem.Apk),
-                    icon = Icons.Outlined.Android,
-                    checked = restoreTypes.apk,
-                    shapes = ListItemDefaults.segmentedShapes(index = 0, count = 13)
-                ) {
-                    onRestoreTypesChange(restoreTypes.copy(apk = it))
+                if (!isSystemApp) {
+                    RestoreTypeToggle(
+                        label = stringResource(R.string.backup_type_apk),
+                        description = stringResource(R.string.backup_type_apk_desc),
+                        enabled = available(AccessItem.Apk),
+                        icon = Icons.Outlined.Android,
+                        checked = restoreTypes.apk,
+                        shapes = ListItemDefaults.segmentedShapes(index = 0, count = toggleCount)
+                    ) {
+                        onRestoreTypesChange(restoreTypes.copy(apk = it))
+                    }
                 }
                 RestoreTypeToggle(
                     label = stringResource(R.string.backup_type_data),
@@ -1730,7 +1972,7 @@ private fun RestoreTypesBottomSheet(
                     enabled = available(AccessItem.Data),
                     icon = Icons.Outlined.Storage,
                     checked = restoreTypes.data,
-                    shapes = ListItemDefaults.segmentedShapes(index = 1, count = 13)
+                    shapes = ListItemDefaults.segmentedShapes(index = 1 + indexOffset, count = toggleCount)
                 ) {
                     onRestoreTypesChange(restoreTypes.copy(data = it))
                 }
@@ -1740,7 +1982,7 @@ private fun RestoreTypesBottomSheet(
                     enabled = available(AccessItem.DeviceProtectedData),
                     icon = Icons.Outlined.Shield,
                     checked = restoreTypes.deviceProtectedData,
-                    shapes = ListItemDefaults.segmentedShapes(index = 2, count = 13)
+                    shapes = ListItemDefaults.segmentedShapes(index = 2 + indexOffset, count = toggleCount)
                 ) {
                     onRestoreTypesChange(restoreTypes.copy(deviceProtectedData = it))
                 }
@@ -1751,7 +1993,7 @@ private fun RestoreTypesBottomSheet(
                     enabled = canToggleNoBackup,
                     icon = Icons.Outlined.FolderSpecial,
                     checked = restoreTypes.noBackupData && (restoreTypes.data || restoreTypes.deviceProtectedData),
-                    shapes = ListItemDefaults.segmentedShapes(index = 3, count = 13)
+                    shapes = ListItemDefaults.segmentedShapes(index = 3 + indexOffset, count = toggleCount)
                 ) {
                     onRestoreTypesChange(restoreTypes.copy(noBackupData = it))
                 }
@@ -1761,14 +2003,14 @@ private fun RestoreTypesBottomSheet(
                     enabled = available(AccessItem.ExternalData),
                     icon = Icons.Outlined.SdCard,
                     checked = restoreTypes.externalData,
-                    shapes = ListItemDefaults.segmentedShapes(index = 4, count = 13)
+                    shapes = ListItemDefaults.segmentedShapes(index = 4 + indexOffset, count = toggleCount)
                 ) {
                     onRestoreTypesChange(restoreTypes.copy(externalData = it))
                 }
                 io.github.hddq.restoid.ui.shared.ObbTypeToggle(
                     checked = restoreTypes.obb,
                     available = available(AccessItem.Obb),
-                    shapes = ListItemDefaults.segmentedShapes(index = 5, count = 13)
+                    shapes = ListItemDefaults.segmentedShapes(index = 5 + indexOffset, count = toggleCount)
                 ) {
                     onRestoreTypesChange(restoreTypes.copy(obb = it))
                 }
@@ -1778,7 +2020,7 @@ private fun RestoreTypesBottomSheet(
                     enabled = available(AccessItem.Media),
                     icon = Icons.Outlined.PermMedia,
                     checked = restoreTypes.media,
-                    shapes = ListItemDefaults.segmentedShapes(index = 6, count = 13)
+                    shapes = ListItemDefaults.segmentedShapes(index = 6 + indexOffset, count = toggleCount)
                 ) {
                     onRestoreTypesChange(restoreTypes.copy(media = it))
                 }
@@ -1788,7 +2030,7 @@ private fun RestoreTypesBottomSheet(
                     enabled = available(AccessItem.Permissions),
                     icon = Icons.Outlined.Key,
                     checked = restoreTypes.permissions,
-                    shapes = ListItemDefaults.segmentedShapes(index = 7, count = 13)
+                    shapes = ListItemDefaults.segmentedShapes(index = 7 + indexOffset, count = toggleCount)
                 ) {
                     onRestoreTypesChange(restoreTypes.copy(permissions = it))
                 }
@@ -1798,7 +2040,7 @@ private fun RestoreTypesBottomSheet(
                     enabled = available(AccessItem.SpecialAccess),
                     icon = Icons.Outlined.AdminPanelSettings,
                     checked = restoreTypes.specialAccess,
-                    shapes = ListItemDefaults.segmentedShapes(index = 8, count = 13)
+                    shapes = ListItemDefaults.segmentedShapes(index = 8 + indexOffset, count = toggleCount)
                 ) {
                     onRestoreTypesChange(restoreTypes.copy(specialAccess = it))
                 }
@@ -1808,7 +2050,7 @@ private fun RestoreTypesBottomSheet(
                     enabled = available(AccessItem.Accessibility),
                     icon = Icons.Outlined.AccessibilityNew,
                     checked = restoreTypes.accessibility,
-                    shapes = ListItemDefaults.segmentedShapes(index = 9, count = 13)
+                    shapes = ListItemDefaults.segmentedShapes(index = 9 + indexOffset, count = toggleCount)
                 ) {
                     onRestoreTypesChange(restoreTypes.copy(accessibility = it))
                 }
@@ -1818,31 +2060,33 @@ private fun RestoreTypesBottomSheet(
                     enabled = available(AccessItem.NetworkPolicy),
                     icon = Icons.Outlined.DataUsage,
                     checked = restoreTypes.networkPolicy,
-                    shapes = ListItemDefaults.segmentedShapes(index = 10, count = 13)
+                    shapes = ListItemDefaults.segmentedShapes(index = 10 + indexOffset, count = toggleCount)
                 ) {
                     onRestoreTypesChange(restoreTypes.copy(networkPolicy = it))
                 }
-                RestoreTypeToggle(
-                    label = stringResource(R.string.backup_type_ssaid),
-                    description = stringResource(R.string.restore_type_ssaid_desc),
-                    enabled = available(AccessItem.Ssaid),
-                    icon = Icons.Outlined.Fingerprint,
-                    checked = restoreTypes.ssaid,
-                    shapes = ListItemDefaults.segmentedShapes(index = 11, count = 13)
-                ) {
-                    onRestoreTypesChange(restoreTypes.copy(ssaid = it))
-                }
-                RestoreTypeToggle(
-                    label = stringResource(R.string.backup_type_software_keys),
-                    description = stringResource(
-                        if (available(AccessItem.SoftwareKeys)) R.string.restore_type_software_keys_desc else R.string.softkeystore_module_required
-                    ),
-                    enabled = available(AccessItem.SoftwareKeys),
-                    icon = Icons.Outlined.VpnKey,
-                    checked = restoreTypes.softwareKeys,
-                    shapes = ListItemDefaults.segmentedShapes(index = 12, count = 13)
-                ) {
-                    onRestoreTypesChange(restoreTypes.copy(softwareKeys = it))
+                if (!isSystemApp) {
+                    RestoreTypeToggle(
+                        label = stringResource(R.string.backup_type_ssaid),
+                        description = stringResource(R.string.restore_type_ssaid_desc),
+                        enabled = available(AccessItem.Ssaid),
+                        icon = Icons.Outlined.Fingerprint,
+                        checked = restoreTypes.ssaid,
+                        shapes = ListItemDefaults.segmentedShapes(index = 11 + indexOffset, count = toggleCount)
+                    ) {
+                        onRestoreTypesChange(restoreTypes.copy(ssaid = it))
+                    }
+                    RestoreTypeToggle(
+                        label = stringResource(R.string.backup_type_software_keys),
+                        description = stringResource(
+                            if (available(AccessItem.SoftwareKeys)) R.string.restore_type_software_keys_desc else R.string.softkeystore_module_required
+                        ),
+                        enabled = available(AccessItem.SoftwareKeys),
+                        icon = Icons.Outlined.VpnKey,
+                        checked = restoreTypes.softwareKeys,
+                        shapes = ListItemDefaults.segmentedShapes(index = 12 + indexOffset, count = toggleCount)
+                    ) {
+                        onRestoreTypesChange(restoreTypes.copy(softwareKeys = it))
+                    }
                 }
             }
         }

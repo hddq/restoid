@@ -344,4 +344,111 @@ class SelectAllAppsBackupTest {
         assertEquals(apkOnlyUi, afterReinstall.appBackupTypes["com.temp.uninstalled"])
         assertEquals(defaultTypes, afterReinstall.appBackupTypes["com.other.app"])
     }
+
+    @Test
+    fun systemApps_toWorkRequestForcesApkSsaidAndSoftwareKeysFalse() {
+        val config = RunTasksConfig(
+            backupEnabled = false,
+            systemAppsBackupEnabled = true,
+            selectedSystemPackageNames = listOf("com.android.launcher3", "com.android.launcher3"),
+            systemAppsBackupTypes = BackupTypeSelection(apk = true, data = true, ssaid = true, softwareKeys = true),
+            systemAppBackupTypes = mapOf(
+                "com.android.launcher3" to BackupTypeSelection(apk = true, data = true, ssaid = true, softwareKeys = true)
+            )
+        )
+
+        val request = config.toWorkRequest(repositoryKey = "local:/repo")
+
+        assertTrue(request.backupEnabled)
+        assertEquals(listOf("com.android.launcher3"), request.selectedSystemPackageNames)
+        assertFalse(request.systemAppsBackupTypes.apk)
+        assertFalse(request.systemAppsBackupTypes.ssaid)
+        assertFalse(request.systemAppsBackupTypes.softwareKeys)
+        assertTrue(request.systemAppsBackupTypes.data)
+        val launcherTypes = request.systemAppBackupTypes.getValue("com.android.launcher3")
+        assertFalse(launcherTypes.apk)
+        assertFalse(launcherTypes.ssaid)
+        assertFalse(launcherTypes.softwareKeys)
+        assertTrue(launcherTypes.data)
+    }
+
+    @Test
+    fun resolveBackupTargetApps_combinesUserAppsAndSystemAppsAndEnforcesNoApk() = runBlocking {
+        val userApp = testApp("com.example.user")
+        val systemApp = testApp("com.android.launcher3")
+        val request = BackupWorkRequest(
+            repositoryKey = "local:/repo",
+            backupTypes = BackupTypeSelection(apk = true, data = true),
+            selectedPackageNames = listOf("com.example.user"),
+            selectedSystemPackageNames = listOf("com.android.launcher3"),
+            systemAppsBackupTypes = BackupTypeSelection(apk = true, data = true)
+        )
+
+        val resolved = resolveBackupTargetApps(
+            request = request,
+            getInstalledUserApps = { emptyList() },
+            getAppInfoForPackages = { pkgs ->
+                pkgs.mapNotNull { pkg ->
+                    when (pkg) {
+                        "com.example.user" -> userApp
+                        "com.android.launcher3" -> systemApp
+                        else -> null
+                    }
+                }
+            }
+        )
+
+        assertEquals(listOf("com.example.user", "com.android.launcher3"), resolved.map { it.packageName })
+        assertFalse(resolved[0].isSystemApp)
+        assertTrue(resolved[1].isSystemApp)
+        assertTrue(request.effectiveBackupTypesFor(resolved[0]).apk)
+        assertFalse(request.effectiveBackupTypesFor(resolved[1]).apk)
+        assertTrue(request.effectiveBackupTypesFor(resolved[1]).data)
+    }
+
+    @Test
+    fun systemApps_pendingSelectionPreservedBeforeSystemAppsLoaded() {
+        val config = RunTasksConfig(
+            systemAppsBackupEnabled = true,
+            selectedSystemPackageNames = listOf("com.android.deskclock"),
+            systemAppsBackupTypes = BackupTypeSelection(apk = false, data = true)
+        )
+
+        val state = TaskConfigEditorState().withAppliedRunTasksConfig(config, existingApps = emptyList())
+        assertFalse(state.hasLoadedSystemApps)
+        assertTrue(state.systemAppsBackupEnabled)
+
+        val roundTripped = state.toRunTasksConfig()
+        assertTrue(roundTripped.systemAppsBackupEnabled)
+        assertEquals(listOf("com.android.deskclock"), roundTripped.selectedSystemPackageNames)
+        assertFalse(roundTripped.systemAppsBackupTypes.apk)
+    }
+
+    @Test
+    fun systemApps_overridesPreservedWhenUnloadedFromDiscoveryList() {
+        val nonLaunchableOverride = BackupTypeSelection(
+            apk = false,
+            data = false,
+            deviceProtectedData = true,
+            ssaid = false,
+            softwareKeys = false
+        )
+        val config = RunTasksConfig(
+            systemAppsBackupEnabled = true,
+            selectedSystemPackageNames = listOf("com.android.hidden.service"),
+            systemAppsBackupTypes = BackupTypeSelection(apk = false, data = true),
+            systemAppBackupTypes = mapOf("com.android.hidden.service" to nonLaunchableOverride)
+        )
+
+        // Simulate launchable-only system apps already loaded without com.android.hidden.service
+        val loadedState = TaskConfigEditorState(
+            systemApps = listOf(testApp("com.android.launcher3", isSelected = false).copy(isSystemApp = true)),
+            hasLoadedSystemApps = true
+        )
+        val applied = loadedState.withAppliedRunTasksConfig(config, existingApps = emptyList())
+        val saved = applied.toRunTasksConfig()
+
+        assertEquals(listOf("com.android.hidden.service"), saved.selectedSystemPackageNames)
+        assertEquals(nonLaunchableOverride, saved.systemAppBackupTypes["com.android.hidden.service"])
+    }
 }

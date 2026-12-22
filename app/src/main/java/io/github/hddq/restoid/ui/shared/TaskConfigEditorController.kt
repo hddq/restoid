@@ -35,6 +35,7 @@ import io.github.hddq.restoid.work.AccessSnapshot
 import io.github.hddq.restoid.work.missingAccess
 import io.github.hddq.restoid.work.without
 import io.github.hddq.restoid.work.anyEnabled
+import io.github.hddq.restoid.work.forSystemApp
 import io.github.hddq.restoid.work.resolveExclusionPaths
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -149,6 +150,17 @@ data class TaskConfigEditorState(
     val backupTypes: BackupTypes = BackupTypes(),
     val appBackupTypes: Map<String, BackupTypes> = emptyMap(),
     val appExcludedPaths: Map<String, List<CustomDirectory>> = emptyMap(),
+    val systemApps: List<AppInfo> = emptyList(),
+    val isLoadingSystemApps: Boolean = false,
+    val hasLoadedSystemApps: Boolean = false,
+    val showAllSystemPackages: Boolean = false,
+    val systemAppSortOrder: AppSortOrder = AppSortOrder.NAME_ASCENDING,
+    val systemAppFilter: BackupAppFilter = BackupAppFilter(),
+    val systemAppsBackupEnabled: Boolean = false,
+    val systemAppsBackupTypes: BackupTypes = BackupTypes(apk = false, ssaid = false, softwareKeys = false),
+    val systemAppBackupTypes: Map<String, BackupTypes> = emptyMap(),
+    val systemAppExcludedPaths: Map<String, List<CustomDirectory>> = emptyMap(),
+    val pendingSelectedSystemPackages: Set<String> = emptySet(),
     val maintenance: MaintenanceConfig = MaintenanceConfig(),
     val customDirectoriesBackupEnabled: Boolean = false,
     val softkeystoreIdentityBackupEnabled: Boolean = false,
@@ -199,6 +211,22 @@ internal fun MaintenanceConfig.hasValidForgetSelection(): Boolean =
     (keepLast > 0 || keepDaily > 0 || keepWeekly > 0 || keepMonthly > 0 || keepYearly > 0) &&
         (forgetAllHosts || forgetHosts.isNotEmpty())
 
+internal fun TaskConfigEditorState.effectiveSelectedSystemPackageNames(): Set<String> =
+    if (hasLoadedSystemApps) {
+        val loadedPackages = systemApps.mapTo(mutableSetOf()) { it.packageName }
+        val preservedNotLoaded = pendingSelectedSystemPackages.filterNotTo(mutableSetOf()) { it in loadedPackages }
+        systemApps.filter { it.isSelected }.mapTo(preservedNotLoaded) { it.packageName }
+    } else {
+        pendingSelectedSystemPackages
+    }
+
+internal fun TaskConfigEditorState.hasEffectiveSystemAppBackupSelection(): Boolean {
+    val selectedPackages = effectiveSelectedSystemPackageNames()
+    return selectedPackages.any { pkg ->
+        (systemAppBackupTypes[pkg] ?: systemAppsBackupTypes).forSystemApp().anyEnabled()
+    }
+}
+
 internal fun TaskConfigEditorState.hasEffectiveAppBackupSelection(): Boolean {
     val hasSelectedAppWithType = apps.any { app ->
         app.isSelected && (appBackupTypes[app.packageName] ?: backupTypes).anyEnabled()
@@ -232,6 +260,7 @@ fun inspectTaskExecutionPermissions(
     val missing = config.missingAccess(access, installedPackageNames)
     val filteredConfig = config.without(missing, installedPackageNames)
     val hasRunnableTasks = filteredConfig.backupEnabled ||
+        filteredConfig.systemAppsBackupEnabled ||
         filteredConfig.softkeystoreIdentity ||
         filteredConfig.customDirectories.isNotEmpty() ||
         filteredConfig.deviceData.anyEnabled() ||
@@ -297,6 +326,28 @@ fun TaskConfigEditorState.toRunTasksConfig(): RunTasksConfig {
     } else {
         emptyMap()
     }
+    val actualSystemAppsEnabled = systemAppsBackupEnabled
+    val selectedSystemPackages = if (actualSystemAppsEnabled) {
+        effectiveSelectedSystemPackageNames().sorted()
+    } else {
+        emptyList()
+    }
+    val defaultSystemSelection = systemAppsBackupTypes.forSystemApp().toSelection()
+    val selectedSystemAppTypes = if (actualSystemAppsEnabled) {
+        selectedSystemPackages.associateWith { pkg ->
+            (systemAppBackupTypes[pkg] ?: systemAppsBackupTypes).forSystemApp().toSelection()
+        }
+    } else {
+        emptyMap()
+    }
+    val selectedSystemAppExcludedPaths = if (actualSystemAppsEnabled) {
+        systemAppExcludedPaths
+            .filterKeys { it in selectedSystemPackages }
+            .mapValues { (_, entries) -> entries.filter { it.isSelected }.map { it.uri } }
+            .filterValues { it.isNotEmpty() }
+    } else {
+        emptyMap()
+    }
     return RunTasksConfig(
         backupEnabled = actualBackupEnabled,
         backupTypes = defaultSelection,
@@ -305,6 +356,11 @@ fun TaskConfigEditorState.toRunTasksConfig(): RunTasksConfig {
         excludedPackageNames = effectiveExcluded,
         appBackupTypes = selectedAppTypes,
         appExcludedPaths = selectedAppExcludedPaths,
+        systemAppsBackupEnabled = actualSystemAppsEnabled,
+        systemAppsBackupTypes = defaultSystemSelection,
+        selectedSystemPackageNames = selectedSystemPackages,
+        systemAppBackupTypes = selectedSystemAppTypes,
+        systemAppExcludedPaths = selectedSystemAppExcludedPaths,
         customDirectories = if (customDirectoriesBackupEnabled) customDirectories.filter { it.isSelected }.map { it.uri } else emptyList(),
         excludedCustomDirectories = if (customDirectoriesBackupEnabled) excludedCustomDirectories.filter { it.isSelected }.map { it.uri } else emptyList(),
         softkeystoreIdentity = softkeystoreIdentityBackupEnabled,
@@ -410,6 +466,17 @@ fun TaskConfigEditorState.withAppliedRunTasksConfig(
         selectAllApps = config.selectAllApps,
         excludedPackageNames = excludedPkgSet
     )
+    val defaultSystemTypes = config.systemAppsBackupTypes.toUiModel().forSystemApp()
+    val configSystemAppTypes = config.systemAppBackupTypes.mapValues { it.value.toUiModel().forSystemApp() }
+    val selectedSystemPkgSet = config.selectedSystemPackageNames.toSet()
+    val updatedSystemApps = if (hasLoadedSystemApps) {
+        sortApps(
+            systemApps.map { app -> app.copy(isSelected = app.packageName in selectedSystemPkgSet) },
+            systemAppSortOrder
+        )
+    } else {
+        emptyList()
+    }
     return copy(
         apps = updatedApps,
         backupEnabled = config.backupEnabled,
@@ -420,6 +487,14 @@ fun TaskConfigEditorState.withAppliedRunTasksConfig(
         appExcludedPaths = config.appExcludedPaths
             .mapValues { (_, paths) -> paths.map { CustomDirectory(it, true) } }
             .filterValues { it.isNotEmpty() },
+        systemApps = updatedSystemApps,
+        systemAppsBackupEnabled = config.systemAppsBackupEnabled,
+        systemAppsBackupTypes = defaultSystemTypes,
+        systemAppBackupTypes = configSystemAppTypes,
+        systemAppExcludedPaths = config.systemAppExcludedPaths
+            .mapValues { (_, paths) -> paths.map { CustomDirectory(it, true) } }
+            .filterValues { it.isNotEmpty() },
+        pendingSelectedSystemPackages = selectedSystemPkgSet,
         maintenance = MaintenanceConfig(
             unlockRepo = config.unlockRepo,
             forgetSnapshots = config.forgetSnapshots,
@@ -469,6 +544,11 @@ fun hasTaskConfigChanges(
         current.appBackupTypes != initial.appBackupTypes ||
         current.appExcludedPaths != initial.appExcludedPaths ||
         current.apps.associate { it.packageName to it.isSelected } != initial.apps.associate { it.packageName to it.isSelected } ||
+        current.systemAppsBackupEnabled != initial.systemAppsBackupEnabled ||
+        current.systemAppsBackupTypes != initial.systemAppsBackupTypes ||
+        current.systemAppBackupTypes != initial.systemAppBackupTypes ||
+        current.systemAppExcludedPaths != initial.systemAppExcludedPaths ||
+        current.effectiveSelectedSystemPackageNames() != initial.effectiveSelectedSystemPackageNames() ||
         current.maintenance != initial.maintenance ||
         current.customDirectoriesBackupEnabled != initial.customDirectoriesBackupEnabled ||
         current.softkeystoreIdentityBackupEnabled != initial.softkeystoreIdentityBackupEnabled ||
@@ -513,6 +593,10 @@ fun summarizeTaskConfig(
             val appCount = config.selectedPackageNames.size
             parts.add(context.resources.getQuantityString(R.plurals.preset_summary_apps_count, appCount, appCount))
         }
+    }
+    if (config.systemAppsBackupEnabled && config.selectedSystemPackageNames.isNotEmpty()) {
+        val sysCount = config.selectedSystemPackageNames.size
+        parts.add(context.resources.getQuantityString(R.plurals.preset_summary_system_apps_count, sysCount, sysCount))
     }
     if (config.customDirectories.isNotEmpty()) {
         parts.add(context.getString(R.string.preset_summary_custom_folders))
@@ -561,6 +645,7 @@ class TaskConfigEditorController(
     private var cachedResolvedExclusions: List<String> = emptyList()
     private var conflictResolutionJob: Job? = null
     private var appsLoadSessionId: Long = 0L
+    private var systemAppsLoadSessionId: Long = 0L
     private var contactAccountsRefreshRequestId: Long = 0L
     private var calendarRefreshRequestId: Long = 0L
 
@@ -629,6 +714,7 @@ class TaskConfigEditorController(
         onAppsLoaded: ((List<AppInfo>, Map<String, BackupTypes>) -> Unit)? = null
     ) {
         val sessionId = ++appsLoadSessionId
+        ++systemAppsLoadSessionId
         ++contactAccountsRefreshRequestId
         ++calendarRefreshRequestId
         forgetDryRunJob?.cancel()
@@ -657,6 +743,7 @@ class TaskConfigEditorController(
         onAppsLoaded: ((List<AppInfo>, Map<String, BackupTypes>) -> Unit)? = null
     ) {
         val sessionId = ++appsLoadSessionId
+        ++systemAppsLoadSessionId
         ++contactAccountsRefreshRequestId
         ++calendarRefreshRequestId
         forgetDryRunJob?.cancel()
@@ -664,9 +751,15 @@ class TaskConfigEditorController(
         val normalizedHosts = normalizeForgetHosts(config.forgetHosts)
         val existingApps = if (reloadApps) emptyList() else readState().apps
         updateState { state ->
+            val baseState = if (reloadApps) {
+                state.copy(systemApps = emptyList(), hasLoadedSystemApps = false)
+            } else {
+                state
+            }
             recomputeConflicts(
-                state.withAppliedRunTasksConfig(config, existingApps = existingApps).copy(
+                baseState.withAppliedRunTasksConfig(config, existingApps = existingApps).copy(
                     isLoadingApps = existingApps.isEmpty(),
+                    isLoadingSystemApps = false,
                     isLoadingContactAccounts = false,
                     isLoadingCalendars = false,
                     isRunningForgetDryRun = false,
@@ -694,6 +787,71 @@ class TaskConfigEditorController(
         val state = readState()
         if (state.isLoadingApps && state.apps.isEmpty()) return
         loadInstalledApps(selectedPackageNames = null)
+    }
+
+    fun refreshSystemAppsList() {
+        val state = readState()
+        if (state.isLoadingSystemApps && state.systemApps.isEmpty()) return
+        loadInstalledSystemApps(showAllPackages = state.showAllSystemPackages)
+    }
+
+    fun toggleShowAllSystemPackages() {
+        val nextShowAll = !readState().showAllSystemPackages
+        updateState { it.copy(showAllSystemPackages = nextShowAll) }
+        loadInstalledSystemApps(showAllPackages = nextShowAll)
+    }
+
+    fun loadInstalledSystemApps(
+        showAllPackages: Boolean = readState().showAllSystemPackages,
+        sessionId: Long = ++systemAppsLoadSessionId
+    ) {
+        scope.launch {
+            updateState { it.copy(isLoadingSystemApps = true) }
+            val currentSelected = readState().effectiveSelectedSystemPackageNames()
+            val installedSystemApps = appInfoRepository.getInstalledSystemApps(
+                launchableOnly = !showAllPackages,
+                includePackageNames = currentSelected
+            )
+            var softkeystoreAvailable = false
+            val keyCounts = withContext(Dispatchers.IO) {
+                softkeystoreAvailable = Softkeystore.refresh()
+                if (softkeystoreAvailable) {
+                    runCatching { Softkeystore.keyCounts(DeviceUtils.currentUserId()) }.getOrNull()
+                } else {
+                    null
+                }
+            }
+            val keystorePackages = keyCounts?.filterValues { it.hardware > 0 }?.keys ?: withContext(Dispatchers.IO) {
+                KeystoreScanner.packagesWithKeys(application, DeviceUtils.currentUserId())
+            }
+            if (systemAppsLoadSessionId != sessionId) return@launch
+
+            val stateSnapshot = readState()
+            val selectedSet = stateSnapshot.effectiveSelectedSystemPackageNames()
+            val defaultSystemTypes = stateSnapshot.systemAppsBackupTypes.forSystemApp()
+            val mappedApps = installedSystemApps.map { app ->
+                app.copy(
+                    isSystemApp = true,
+                    isSelected = app.packageName in selectedSet,
+                    hasKeystoreKeys = app.packageName in keystorePackages,
+                    hasSoftwareKeys = (keyCounts?.get(app.packageName)?.software ?: 0) > 0
+                )
+            }
+            val sortedApps = sortApps(mappedApps, stateSnapshot.systemAppSortOrder)
+            val sanitizedOverrides = stateSnapshot.systemAppBackupTypes.mapValues { it.value.forSystemApp() }
+            updateState { state ->
+                if (systemAppsLoadSessionId != sessionId) return@updateState state
+                recomputeConflicts(
+                    state.copy(
+                        systemApps = sortedApps,
+                        systemAppsBackupTypes = defaultSystemTypes,
+                        systemAppBackupTypes = sanitizedOverrides,
+                        isLoadingSystemApps = false,
+                        hasLoadedSystemApps = true
+                    )
+                )
+            }
+        }
     }
 
     fun loadInstalledApps(
@@ -785,6 +943,17 @@ class TaskConfigEditorController(
 
     fun setBackupEnabled(enabled: Boolean) {
         mutateConfig { recomputeConflicts(it.copy(backupEnabled = enabled)) }
+    }
+
+    fun setSystemAppsBackupEnabled(enabled: Boolean) {
+        mutateConfig { recomputeConflicts(it.copy(systemAppsBackupEnabled = enabled)) }
+    }
+
+    private inline fun mutateSystemApps(crossinline transform: (TaskConfigEditorState) -> TaskConfigEditorState) {
+        mutateConfig { state ->
+            val updated = transform(state)
+            recomputeConflicts(updated.copy(systemAppsBackupEnabled = updated.hasEffectiveSystemAppBackupSelection()))
+        }
     }
 
     fun setCustomDirectoriesBackupEnabled(enabled: Boolean) {
@@ -1260,6 +1429,166 @@ class TaskConfigEditorController(
         }
     }
 
+    fun setSystemAppSortOrder(order: AppSortOrder) {
+        if (readState().systemAppSortOrder == order) return
+        updateState { state ->
+            state.copy(
+                systemAppSortOrder = order,
+                systemApps = sortApps(state.systemApps, order)
+            )
+        }
+    }
+
+    fun toggleSystemAppSelectionFilter(filter: BackupSelectionFilter) {
+        updateState { it.copy(systemAppFilter = it.systemAppFilter.toggleSelection(filter)) }
+    }
+
+    fun toggleSystemCustomSettingsFilter() {
+        updateState { it.copy(systemAppFilter = it.systemAppFilter.toggleCustomSettingsOnly()) }
+    }
+
+    fun clearSystemAppFilter() {
+        val needsReload = readState().showAllSystemPackages
+        updateState {
+            it.copy(
+                systemAppFilter = BackupAppFilter(),
+                showAllSystemPackages = false
+            )
+        }
+        if (needsReload) {
+            loadInstalledSystemApps(showAllPackages = false)
+        }
+    }
+
+    fun toggleSystemAppSelection(packageName: String) {
+        mutateSystemApps { state ->
+            val updatedApps = state.systemApps.map { app ->
+                if (app.packageName == packageName) app.copy(isSelected = !app.isSelected) else app
+            }
+            val isNowSelected = updatedApps.firstOrNull { it.packageName == packageName }?.isSelected ?: false
+            val updatedPending = if (isNowSelected) {
+                state.pendingSelectedSystemPackages + packageName
+            } else {
+                state.pendingSelectedSystemPackages - packageName
+            }
+            state.copy(
+                systemApps = updatedApps,
+                pendingSelectedSystemPackages = updatedPending,
+                systemAppBackupTypes = state.systemAppBackupTypes.ensurePackage(
+                    packageName,
+                    state.systemAppsBackupTypes.forSystemApp()
+                )
+            )
+        }
+    }
+
+    fun toggleAllSystemApps(targetPackageNames: Set<String>? = null) {
+        mutateSystemApps { state ->
+            val targetApps = if (targetPackageNames == null) {
+                state.systemApps
+            } else {
+                state.systemApps.filter { it.packageName in targetPackageNames }
+            }
+            if (targetApps.isEmpty()) return@mutateSystemApps state
+            val shouldSelectAll = targetApps.any { !it.isSelected }
+            val targetPackages = targetApps.mapTo(mutableSetOf()) { it.packageName }
+            val updatedApps = state.systemApps.map { app ->
+                if (app.packageName in targetPackages) app.copy(isSelected = shouldSelectAll) else app
+            }
+            val updatedPending = if (shouldSelectAll) {
+                state.pendingSelectedSystemPackages + targetPackages
+            } else {
+                state.pendingSelectedSystemPackages - targetPackages
+            }
+            val defaultTypes = state.systemAppsBackupTypes.forSystemApp()
+            state.copy(
+                systemApps = updatedApps,
+                pendingSelectedSystemPackages = updatedPending,
+                systemAppBackupTypes = targetApps.fold(state.systemAppBackupTypes) { acc, app ->
+                    if (acc.containsKey(app.packageName)) acc else acc + (app.packageName to defaultTypes)
+                }
+            )
+        }
+    }
+
+    fun setSystemAppBackupTypes(packageName: String, backupTypes: BackupTypes) {
+        val sanitized = backupTypes.forSystemApp()
+        mutateSystemApps { state ->
+            state.copy(systemAppBackupTypes = state.systemAppBackupTypes + (packageName to sanitized))
+        }
+    }
+
+    fun setSelectedSystemAppsBackupTypes(
+        backupTypes: BackupTypes,
+        targetPackageNames: Set<String>? = null
+    ) {
+        val sanitized = backupTypes.forSystemApp()
+        mutateSystemApps { state ->
+            val selectedPackageNames = state.systemApps
+                .filter { app ->
+                    app.isSelected && (targetPackageNames == null || app.packageName in targetPackageNames)
+                }
+                .map { it.packageName }
+            state.copy(
+                systemAppsBackupTypes = if (targetPackageNames == null) sanitized else state.systemAppsBackupTypes,
+                systemAppBackupTypes = state.systemAppBackupTypes + selectedPackageNames.associateWith { sanitized }
+            )
+        }
+    }
+
+    fun addSystemAppExcludedPath(packageName: String, uriString: String) {
+        val canonicalPath = StorageUtils.resolveCustomDirectoryPath(uriString) ?: uriString
+        if (!isPathWithinAppRoots(canonicalPath, packageName)) {
+            Toast.makeText(
+                application,
+                application.getString(R.string.app_exclusion_outside_app_roots),
+                Toast.LENGTH_LONG
+            ).show()
+            return
+        }
+        val newKey = StorageUtils.resolveCustomDirectoryKey(canonicalPath)
+        val existing = readState().systemAppExcludedPaths[packageName].orEmpty()
+        if (existing.any { StorageUtils.resolveCustomDirectoryKey(it.uri) == newKey }) {
+            Toast.makeText(
+                application,
+                application.getString(R.string.custom_directories_already_added),
+                Toast.LENGTH_LONG
+            ).show()
+            return
+        }
+        mutateSystemApps { state ->
+            val current = state.systemAppExcludedPaths[packageName].orEmpty()
+            state.copy(
+                systemAppExcludedPaths = state.systemAppExcludedPaths + (packageName to (current + CustomDirectory(canonicalPath, true)))
+            )
+        }
+    }
+
+    fun toggleSystemAppExcludedPath(packageName: String, uriString: String) {
+        mutateSystemApps { state ->
+            val current = state.systemAppExcludedPaths[packageName].orEmpty()
+            if (current.isEmpty()) return@mutateSystemApps state
+            val updatedPaths = current.map {
+                if (it.uri == uriString) it.copy(isSelected = !it.isSelected) else it
+            }
+            state.copy(systemAppExcludedPaths = state.systemAppExcludedPaths + (packageName to updatedPaths))
+        }
+    }
+
+    fun removeSystemAppExcludedPath(packageName: String, uriString: String) {
+        mutateSystemApps { state ->
+            val current = state.systemAppExcludedPaths[packageName].orEmpty()
+            if (current.isEmpty()) return@mutateSystemApps state
+            val updatedPaths = current.filter { it.uri != uriString }
+            val updatedMap = if (updatedPaths.isEmpty()) {
+                state.systemAppExcludedPaths - packageName
+            } else {
+                state.systemAppExcludedPaths + (packageName to updatedPaths)
+            }
+            state.copy(systemAppExcludedPaths = updatedMap)
+        }
+    }
+
     fun setAppSortOrder(order: AppSortOrder) {
         if (readState().appSortOrder == order) return
         updateState { state ->
@@ -1487,8 +1816,9 @@ class TaskConfigEditorController(
         val hasCalendarBackup = config.deviceData.calendar
         val hasDeviceData = config.deviceData.anyEnabled()
         val backupAppsEnabled = config.backupEnabled
+        val systemAppsEnabled = config.systemAppsBackupEnabled
 
-        if (!backupAppsEnabled && !hasCustomDirs && !hasDeviceData && !config.softkeystoreIdentity && !hasMaintenanceTask) {
+        if (!backupAppsEnabled && !systemAppsEnabled && !hasCustomDirs && !hasDeviceData && !config.softkeystoreIdentity && !hasMaintenanceTask) {
             return OperationProgress(
                 isFinished = true,
                 error = application.getString(R.string.maintenance_error_no_tasks),
@@ -1520,23 +1850,32 @@ class TaskConfigEditorController(
             )
         }
 
-        if (backupAppsEnabled) {
-            val hasSelectedApps = config.selectAllApps || config.selectedPackageNames.isNotEmpty()
-            if (!hasSelectedApps && !hasCustomDirs && !hasDeviceData && !config.softkeystoreIdentity) {
+        if (backupAppsEnabled || systemAppsEnabled) {
+            val hasSelectedUserApps = backupAppsEnabled && (config.selectAllApps || config.selectedPackageNames.isNotEmpty())
+            val hasSelectedSystemApps = systemAppsEnabled && config.selectedSystemPackageNames.isNotEmpty()
+            if (!hasSelectedUserApps && !hasSelectedSystemApps && !hasCustomDirs && !hasDeviceData && !config.softkeystoreIdentity) {
                 return OperationProgress(
                     isFinished = true,
                     error = application.getString(R.string.error_no_items_selected),
                     finalSummary = application.getString(R.string.summary_no_items_selected)
                 )
             }
-            val hasSelectedBackupType = if (config.selectAllApps) {
+            val hasSelectedUserBackupType = backupAppsEnabled && if (config.selectAllApps) {
                 config.backupTypes.toUiModel().anyEnabled() ||
                     config.appBackupTypes.values.any { it.toUiModel().anyEnabled() }
             } else {
                 config.selectedPackageNames.any { pkg ->
                     (config.appBackupTypes[pkg] ?: config.backupTypes).toUiModel().anyEnabled()
                 }
-            } || hasCustomDirs || hasDeviceData || config.softkeystoreIdentity
+            }
+            val hasSelectedSystemBackupType = systemAppsEnabled && config.selectedSystemPackageNames.any { pkg ->
+                (config.systemAppBackupTypes[pkg] ?: config.systemAppsBackupTypes).forSystemApp().anyEnabled()
+            }
+            val hasSelectedBackupType = hasSelectedUserBackupType ||
+                hasSelectedSystemBackupType ||
+                hasCustomDirs ||
+                hasDeviceData ||
+                config.softkeystoreIdentity
             if (!hasSelectedBackupType) {
                 return OperationProgress(
                     isFinished = true,
@@ -1576,11 +1915,17 @@ class TaskConfigEditorController(
     }
 
     fun recomputeConflicts(state: TaskConfigEditorState): TaskConfigEditorState {
-        val selectedApps = if (state.backupEnabled) {
+        val selectedUserApps = if (state.backupEnabled) {
             state.apps.filter { it.isSelected }
         } else {
             emptyList()
         }
+        val selectedSystemApps = if (state.systemAppsBackupEnabled) {
+            state.systemApps.filter { it.isSelected }
+        } else {
+            emptyList()
+        }
+        val selectedApps = selectedUserApps + selectedSystemApps
         val selectedExcluded = if (state.customDirectoriesBackupEnabled) {
             state.excludedCustomDirectories.filter { it.isSelected }.map { it.uri }
         } else {
@@ -1602,8 +1947,11 @@ class TaskConfigEditorController(
         val dummyRequest = BackupWorkRequest(
             repositoryKey = "",
             backupTypes = effectiveBackupTypes,
-            selectedPackageNames = selectedApps.map { it.packageName },
+            selectedPackageNames = selectedUserApps.map { it.packageName },
             appBackupTypes = appBackupTypes,
+            selectedSystemPackageNames = selectedSystemApps.map { it.packageName },
+            systemAppsBackupTypes = state.systemAppsBackupTypes.forSystemApp().toSelection(),
+            systemAppBackupTypes = state.systemAppBackupTypes.mapValues { it.value.forSystemApp().toSelection() },
             excludedCustomDirectories = selectedExcluded
         )
         val resolved = if (selectedExcluded == cachedRawExclusions) {

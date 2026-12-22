@@ -1002,6 +1002,7 @@ class MainActivity : FragmentActivity() {
                                                 navController.navigate(Screen.OperationProgress.route) { launchSingleTop = true }
                                             },
                                             onNavigateToBackupConfig = { navController.navigate(PresetsRoutes.BackupConfig) },
+                                            onNavigateToSystemAppsConfig = { navController.navigate(PresetsRoutes.SystemAppsConfig) },
                                             onNavigateToCustomDirectoriesConfig = { navController.navigate(PresetsRoutes.CustomDirectoriesConfig) },
                                             onNavigateToDeviceDataConfig = { navController.navigate(PresetsRoutes.DeviceDataConfig) },
                                             onNavigateToForgetConfig = { navController.navigate(PresetsRoutes.ForgetConfig) },
@@ -1144,6 +1145,7 @@ class MainActivity : FragmentActivity() {
                                                 navController.navigate(Screen.OperationProgress.route) { launchSingleTop = true }
                                             },
                                             onNavigateToBackupConfig = { navController.navigate(RunTasksRoutes.BackupConfig) },
+                                            onNavigateToSystemAppsConfig = { navController.navigate(RunTasksRoutes.SystemAppsConfig) },
                                             onNavigateToCustomDirectoriesConfig = { navController.navigate(RunTasksRoutes.CustomDirectoriesConfig) },
                                             onNavigateToDeviceDataConfig = { navController.navigate(RunTasksRoutes.DeviceDataConfig) },
                                             onNavigateToForgetConfig = { navController.navigate(RunTasksRoutes.ForgetConfig) },
@@ -1233,6 +1235,7 @@ class MainActivity : FragmentActivity() {
                                             viewModel = viewModel,
                                             onNavigateToOperationProgress = { navController.navigate(Screen.OperationProgress.route) { launchSingleTop = true } },
                                             onNavigateToAppsConfig = { navController.navigate(io.github.hddq.restoid.ui.restore.RestoreRoutes.AppsConfig) },
+                                            onNavigateToSystemAppsConfig = { navController.navigate(io.github.hddq.restoid.ui.restore.RestoreRoutes.SystemAppsConfig) },
                                             onNavigateToCustomDirectoriesConfig = { navController.navigate(io.github.hddq.restoid.ui.restore.RestoreRoutes.CustomDirectoriesConfig) },
                                             onNavigateToDeviceDataConfig = { navController.navigate(io.github.hddq.restoid.ui.restore.RestoreRoutes.DeviceDataConfig) },
                                             contentPadding = contentPadding
@@ -1272,6 +1275,44 @@ class MainActivity : FragmentActivity() {
                                         }
                                     ) { contentPadding ->
                                         io.github.hddq.restoid.ui.screens.RestoreAppsConfigScreen(
+                                            viewModel = vm,
+                                            contentPadding = contentPadding
+                                        )
+                                    }
+                                }
+                                composable(io.github.hddq.restoid.ui.restore.RestoreRoutes.SystemAppsConfig) { backStackEntry ->
+                                    val parentEntry = remember(backStackEntry) {
+                                        navController.getBackStackEntry("restore_graph/{snapshotId}")
+                                    }
+                                    val snapshotId = parentEntry.arguments?.getString("snapshotId") ?: ""
+                                    val vm: RestoreViewModel = viewModel(
+                                        viewModelStoreOwner = parentEntry,
+                                        factory = app.restoreViewModelFactory(snapshotId)
+                                    )
+                                    val uiState by vm.uiState.collectAsStateWithLifecycle()
+                                    DestinationScaffold(
+                                        titleRes = R.string.system_apps_to_restore_title,
+                                        isTopLevel = false,
+                                        isExiting = transition.targetState == EnterExitState.PostExit,
+                                        onBack = { this@MainActivity.onBackPressedDispatcher.onBackPressed() },
+                                        actions = {
+                                            if (!uiState.isLoading && uiState.systemAppBackupDetails.isNotEmpty()) {
+                                                RestoreAppFilterMenuButton(
+                                                    filter = uiState.systemAppFilter,
+                                                    onToggleInstallFilter = vm::toggleSystemAppInstallFilter,
+                                                    onToggleSelectionFilter = vm::toggleSystemAppSelectionFilter,
+                                                    onToggleDowngradesOnly = {},
+                                                    onClearFilter = vm::clearSystemAppFilter,
+                                                    showDowngradesOption = false
+                                                )
+                                                AppSortMenuButton(
+                                                    sortOrder = uiState.systemAppSortOrder,
+                                                    onSortOrderChange = vm::setSystemAppSortOrder
+                                                )
+                                            }
+                                        }
+                                    ) { contentPadding ->
+                                        io.github.hddq.restoid.ui.screens.RestoreSystemAppsConfigScreen(
                                             viewModel = vm,
                                             contentPadding = contentPadding
                                         )

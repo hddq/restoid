@@ -34,12 +34,15 @@ fun BackupAppFilterMenuButton(
     onToggleSelectionFilter: (BackupSelectionFilter) -> Unit,
     onToggleCustomSettingsOnly: () -> Unit,
     onClearFilter: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    showAllSystemPackages: Boolean? = null,
+    onToggleShowAllSystemPackages: (() -> Unit)? = null
 ) {
     var filterMenuExpanded by remember { mutableStateOf(false) }
+    val isFilterActive = filter.isActive || showAllSystemPackages == true
 
     Box(modifier = modifier) {
-        if (filter.isActive) {
+        if (isFilterActive) {
             FilledTonalIconButton(
                 onClick = { filterMenuExpanded = true },
                 shapes = IconButtonDefaults.shapes()
@@ -84,7 +87,16 @@ fun BackupAppFilterMenuButton(
                 onClick = onToggleCustomSettingsOnly
             )
 
-            if (filter.isActive) {
+            if (showAllSystemPackages != null && onToggleShowAllSystemPackages != null) {
+                HorizontalDivider()
+                BackupFilterMenuItem(
+                    text = stringResource(R.string.filter_show_all_system_packages),
+                    isSelected = showAllSystemPackages,
+                    onClick = onToggleShowAllSystemPackages
+                )
+            }
+
+            if (isFilterActive) {
                 HorizontalDivider()
                 DropdownMenuItem(
                     text = { Text(stringResource(R.string.filter_clear)) },

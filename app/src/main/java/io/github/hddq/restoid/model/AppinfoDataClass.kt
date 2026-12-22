@@ -11,6 +11,8 @@ data class AppInfo(
     val apkPaths: List<String>,
     val isSelected: Boolean = true,
     val firstInstallTime: Long,
+    val isSystemApp: Boolean = false,
+    val isLaunchable: Boolean = true,
     /** Keys whose data won't survive a restore: hardware keys, or keys of unknown kind without the softkeystore module. */
     val hasKeystoreKeys: Boolean = false,
     /** Software keys from the softkeystore module, which can be backed up and restored with the app. */

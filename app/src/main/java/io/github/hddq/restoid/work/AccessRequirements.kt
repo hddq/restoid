@@ -206,16 +206,33 @@ private fun backupItems(
     deviceData.enabledTypes().forEach { add(it.item()) }
 }
 
-private fun RunTasksConfig.targetAppTypes(installedPackageNames: List<String>) = if (backupEnabled) {
+private fun RunTasksConfig.targetUserAppTypes(installedPackageNames: List<String>) = if (backupEnabled) {
     selectedAppBackupTypes(selectAllApps, selectedPackageNames, excludedPackageNames, installedPackageNames, backupTypes, appBackupTypes)
 } else {
     emptyList()
 }
 
+private fun RunTasksConfig.targetSystemAppTypes() = if (systemAppsBackupEnabled) {
+    selectedSystemPackageNames.map { (systemAppBackupTypes[it] ?: systemAppsBackupTypes).forSystemApp() }
+} else {
+    emptyList()
+}
+
+private fun RunTasksConfig.targetAppTypes(installedPackageNames: List<String>) =
+    targetUserAppTypes(installedPackageNames) + targetSystemAppTypes()
+
 /** [installedPackageNames] only matters with "all apps", where it decides which overrides are used. */
 fun BackupWorkRequest.missingAccess(access: AccessSnapshot, installedPackageNames: List<String>): List<MissingAccess> {
     val appTypes = selectedAppBackupTypes(
-        selectAllApps, selectedPackageNames, excludedPackageNames, installedPackageNames, backupTypes, appBackupTypes
+        selectAllApps,
+        selectedPackageNames,
+        excludedPackageNames,
+        installedPackageNames,
+        backupTypes,
+        appBackupTypes,
+        selectedSystemPackageNames,
+        systemAppsBackupTypes,
+        systemAppBackupTypes
     )
     return missingAccess(backupItems(appTypes, customDirectories, deviceData, softkeystoreIdentity), AccessOp.Backup, access)
 }
@@ -227,20 +244,33 @@ fun RunTasksConfig.missingAccess(access: AccessSnapshot, installedPackageNames: 
 fun RunTasksConfig.without(missing: List<MissingAccess>, installedPackageNames: List<String>): RunTasksConfig {
     if (missing.isEmpty()) return this
     val items = missing.mapTo(mutableSetOf()) { it.item }
-    val filtered = copy(
+    var filtered = copy(
         backupTypes = backupTypes.without(items),
         appBackupTypes = appBackupTypes.mapValues { it.value.without(items) },
+        systemAppsBackupTypes = systemAppsBackupTypes.without(items).forSystemApp(),
+        systemAppBackupTypes = systemAppBackupTypes.mapValues { it.value.without(items).forSystemApp() },
         customDirectories = if (AccessItem.CustomFolders in items) emptyList() else customDirectories,
         excludedCustomDirectories = if (AccessItem.CustomFolders in items) emptyList() else excludedCustomDirectories,
         deviceData = deviceData.without(items),
         softkeystoreIdentity = softkeystoreIdentity && AccessItem.SoftkeystoreIdentity !in items
     )
-    val appTypes = filtered.targetAppTypes(installedPackageNames)
-    if (appTypes.isEmpty() || appTypes.any { it.anyEnabled() }) return filtered
-    return filtered.copy(
-        backupEnabled = false, selectedPackageNames = emptyList(), selectAllApps = false,
-        excludedPackageNames = emptyList(), appBackupTypes = emptyMap(), appExcludedPaths = emptyMap()
-    )
+    val userAppTypes = filtered.targetUserAppTypes(installedPackageNames)
+    if (userAppTypes.isNotEmpty() && userAppTypes.none { it.anyEnabled() }) {
+        filtered = filtered.copy(
+            backupEnabled = false, selectedPackageNames = emptyList(), selectAllApps = false,
+            excludedPackageNames = emptyList(), appBackupTypes = emptyMap(), appExcludedPaths = emptyMap()
+        )
+    }
+    val systemAppTypes = filtered.targetSystemAppTypes()
+    if (systemAppTypes.isNotEmpty() && systemAppTypes.none { it.anyEnabled() }) {
+        filtered = filtered.copy(
+            systemAppsBackupEnabled = false,
+            selectedSystemPackageNames = emptyList(),
+            systemAppBackupTypes = emptyMap(),
+            systemAppExcludedPaths = emptyMap()
+        )
+    }
+    return filtered
 }
 
 private fun RestoreWorkRequest.appTypes() = selectedApps.map { appRestoreTypes[it.packageName] ?: restoreTypes }

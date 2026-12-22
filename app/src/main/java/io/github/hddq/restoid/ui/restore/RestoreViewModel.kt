@@ -102,6 +102,9 @@ data class RestoreTypes(
         return apk || data || deviceProtectedData || externalData || obb || media ||
             permissions || specialAccess || accessibility || networkPolicy || ssaid || softwareKeys
     }
+
+    fun forSystemApp(): RestoreTypes =
+        if (apk || ssaid || softwareKeys) copy(apk = false, ssaid = false, softwareKeys = false) else this
 }
 
 fun RestoreTypeSelection.toUiModel(): RestoreTypes {
@@ -147,6 +150,10 @@ internal fun applyLoadedSnapshotToState(
     metadata: RestoidMetadata?,
     details: List<BackupDetail>
 ): RestoreUiState {
+    val userDetails = details.filterNot { it.isSystemApp }
+    val systemDetails = details.filter { it.isSystemApp }.map { detail ->
+        detail.copy(appInfo = detail.appInfo.copy(isSelected = detail.isInstalled))
+    }
     val deviceData = metadata?.deviceData
     val hasContacts = deviceData?.contacts != null
     val hasCallLogs = deviceData?.callLogs != null
@@ -156,15 +163,22 @@ internal fun applyLoadedSnapshotToState(
     val hasAndroidSettings = deviceData?.androidSettings != null
     val hasWifiNetworks = deviceData?.wifiNetworks != null
     val customDirectories = metadata?.customDirectories.orEmpty().mapValues { true }
+    val defaultSystemRestoreTypes = state.systemAppsRestoreTypes.forSystemApp()
     return state.copy(
         metadata = metadata,
-        backupDetails = sortBackupDetails(details, state.sortOrder),
-        appRestoreTypes = details.associate { detail ->
+        backupDetails = sortBackupDetails(userDetails, state.sortOrder),
+        systemAppBackupDetails = sortBackupDetails(systemDetails, state.systemAppSortOrder),
+        appRestoreTypes = userDetails.associate { detail ->
             detail.appInfo.packageName to (state.appRestoreTypes[detail.appInfo.packageName] ?: state.restoreTypes)
+        },
+        systemAppRestoreTypes = systemDetails.associate { detail ->
+            detail.appInfo.packageName to (state.systemAppRestoreTypes[detail.appInfo.packageName] ?: defaultSystemRestoreTypes).forSystemApp()
         },
         customDirectories = customDirectories,
         customDirectoryDestinations = state.customDirectoryDestinations.filterKeys { it in customDirectories },
-        restoreAppsEnabled = details.isNotEmpty(),
+        restoreAppsEnabled = userDetails.isNotEmpty(),
+        // System apps are always opt-in on restore to prevent accidental cross-ROM/device restores.
+        restoreSystemAppsEnabled = false,
         restoreCustomDirectoriesEnabled = customDirectories.isNotEmpty(),
         restoreSoftkeystoreIdentityEnabled = metadata?.softkeystoreIdentity != null && Softkeystore.available.value,
         restoreContactsEnabled = hasContacts,
@@ -187,10 +201,22 @@ internal fun applyLoadedSnapshotToState(
 
 /** The restore the user selected, before anything is removed for missing access. */
 internal fun RestoreUiState.toRestoreRequest(repositoryKey: String, snapshotId: String): RestoreWorkRequest {
-    val apps = if (restoreAppsEnabled) {
+    val userApps = if (restoreAppsEnabled) {
         backupDetails.filter { it.appInfo.isSelected && (allowDowngrade || !it.isDowngrade) }
     } else {
         emptyList()
+    }
+    val systemApps = if (restoreSystemAppsEnabled) {
+        systemAppBackupDetails.filter { it.appInfo.isSelected && it.isInstalled }
+    } else {
+        emptyList()
+    }
+    val apps = userApps + systemApps
+    val userAppTypes = userApps.associate {
+        it.appInfo.packageName to (appRestoreTypes[it.appInfo.packageName] ?: restoreTypes).toSelection()
+    }
+    val systemAppTypes = systemApps.associate {
+        it.appInfo.packageName to (systemAppRestoreTypes[it.appInfo.packageName] ?: systemAppsRestoreTypes).forSystemApp().toSelection()
     }
     val folders = if (restoreCustomDirectoriesEnabled) customDirectories.filter { it.value }.keys.toList() else emptyList()
     val device = restoreDeviceDataEnabled
@@ -201,9 +227,7 @@ internal fun RestoreUiState.toRestoreRequest(repositoryKey: String, snapshotId: 
         allowDowngrade = allowDowngrade,
         restoreInstallSource = restoreInstallSource,
         selectedApps = apps.map { RestoreAppSelection(packageName = it.appInfo.packageName, appName = it.appInfo.name) },
-        appRestoreTypes = apps.associate {
-            it.appInfo.packageName to (appRestoreTypes[it.appInfo.packageName] ?: restoreTypes).toSelection()
-        },
+        appRestoreTypes = userAppTypes + systemAppTypes,
         selectedCustomDirectories = folders,
         customDirectoryDestinations = customDirectoryDestinations.filterKeys { it in folders },
         preserveCustomDirectoryPaths = preserveCustomDirectoryPaths,
@@ -322,6 +346,13 @@ data class RestoreUiState(
     val backupDetails: List<BackupDetail> = emptyList(),
     val sortOrder: AppSortOrder = AppSortOrder.SIZE_DESCENDING,
     val appFilter: RestoreAppFilter = RestoreAppFilter(),
+    val systemAppBackupDetails: List<BackupDetail> = emptyList(),
+    val systemAppSortOrder: AppSortOrder = AppSortOrder.SIZE_DESCENDING,
+    val systemAppFilter: RestoreAppFilter = RestoreAppFilter(),
+    val systemAppsRestoreTypes: RestoreTypes = RestoreTypes(apk = false, ssaid = false, softwareKeys = false),
+    val systemAppRestoreTypes: Map<String, RestoreTypes> = emptyMap(),
+    val restoreSystemAppsEnabled: Boolean = false,
+    val showSystemAppsRestoreConfirmDialog: Boolean = false,
     val customDirectories: Map<String, Boolean> = emptyMap(),
     val customDirectoryDestinations: Map<String, String> = emptyMap(),
     val preserveCustomDirectoryPaths: Boolean = false,
@@ -358,6 +389,8 @@ data class RestoreUiState(
     val androidSettingsMetadata: AndroidSettingsBackupMetadata? get() = metadata?.deviceData?.androidSettings
     val wifiNetworksMetadata: WifiNetworksBackupMetadata? get() = metadata?.deviceData?.wifiNetworks
     val hasAppsInSnapshot: Boolean get() = backupDetails.isNotEmpty()
+    val hasSystemAppsInSnapshot: Boolean get() = systemAppBackupDetails.isNotEmpty()
+    val hasInstalledSystemAppsInSnapshot: Boolean get() = systemAppBackupDetails.any { it.isInstalled }
     val hasCustomDirectoriesInSnapshot: Boolean get() = customDirectories.isNotEmpty()
     val hasSoftkeystoreIdentityInSnapshot: Boolean get() = metadata?.softkeystoreIdentity != null
     val hasDeviceDataInSnapshot: Boolean get() = contactsMetadata != null ||
@@ -392,6 +425,7 @@ class RestoreViewModel(
     private val _uiState = MutableStateFlow(
         RestoreUiState(
             restoreTypes = preferencesRepository.loadRestoreTypes(),
+            systemAppsRestoreTypes = preferencesRepository.loadRestoreTypes().forSystemApp(),
             allowDowngrade = preferencesRepository.loadAllowDowngrade(),
             restoreInstallSource = preferencesRepository.loadRestoreInstallSource()
         )
@@ -536,6 +570,7 @@ class RestoreViewModel(
                         false
                     }
 
+                    val isSystemApp = appMeta.isSystemApp || appInfo?.isSystemApp == true
                     val finalAppInfo = appInfo ?: AppInfo(
                         name = appMeta.appName ?: packageName,
                         packageName = packageName,
@@ -544,10 +579,25 @@ class RestoreViewModel(
                         icon = application.packageManager.defaultActivityIcon,
                         apkPaths = emptyList(),
                         isSelected = true,
-                        firstInstallTime = 0L
+                        firstInstallTime = 0L,
+                        isSystemApp = isSystemApp
                     )
 
-                    BackupDetail(finalAppInfo.copy(hasKeystoreKeys = appMeta.hasKeystoreKeys, hasSoftwareKeys = appMeta.hasSoftwareKeysBackup()), items, appMeta.versionName, appMeta.versionCode, appMeta.size, isDowngrade, isInstalled, appMeta.detailedSizes)
+                    BackupDetail(
+                        appInfo = finalAppInfo.copy(
+                            isSystemApp = isSystemApp,
+                            hasKeystoreKeys = appMeta.hasKeystoreKeys,
+                            hasSoftwareKeys = appMeta.hasSoftwareKeysBackup()
+                        ),
+                        backedUpItems = items,
+                        versionName = appMeta.versionName,
+                        versionCode = appMeta.versionCode,
+                        backupSize = appMeta.size,
+                        isDowngrade = isDowngrade,
+                        isInstalled = isInstalled,
+                        isSystemApp = isSystemApp,
+                        detailedSizes = appMeta.detailedSizes
+                    )
                 }
             }
         }
@@ -559,7 +609,9 @@ class RestoreViewModel(
                 !state.restoreTypes.softwareKeys &&
                 !preferencesRepository.hasSavedRestoreSoftwareKeys()
             ) {
-                state.copy(restoreTypes = state.restoreTypes.copy(softwareKeys = true))
+                state.copy(
+                    restoreTypes = state.restoreTypes.copy(softwareKeys = true)
+                )
             } else {
                 state
             }
@@ -591,6 +643,96 @@ class RestoreViewModel(
 
     fun setRestoreAppsEnabled(enabled: Boolean) = _uiState.update {
         it.copy(restoreAppsEnabled = enabled && it.hasAppsInSnapshot)
+    }
+    fun setRestoreSystemAppsEnabled(enabled: Boolean) = _uiState.update {
+        it.copy(restoreSystemAppsEnabled = enabled && it.hasInstalledSystemAppsInSnapshot)
+    }
+    fun setSystemAppSortOrder(order: AppSortOrder) = _uiState.update {
+        if (it.systemAppSortOrder == order) it else it.copy(
+            systemAppSortOrder = order,
+            systemAppBackupDetails = sortBackupDetails(it.systemAppBackupDetails, order)
+        )
+    }
+    fun toggleSystemAppInstallFilter(filter: RestoreInstallFilter) = _uiState.update {
+        it.copy(systemAppFilter = it.systemAppFilter.toggleInstall(filter))
+    }
+    fun toggleSystemAppSelectionFilter(filter: RestoreSelectionFilter) = _uiState.update {
+        it.copy(systemAppFilter = it.systemAppFilter.toggleSelection(filter))
+    }
+    fun clearSystemAppFilter() = _uiState.update {
+        if (!it.systemAppFilter.isActive) it else it.copy(systemAppFilter = RestoreAppFilter())
+    }
+    fun toggleRestoreSystemAppSelection(packageName: String) = _uiState.update { state ->
+        state.copy(
+            systemAppRestoreTypes = state.systemAppRestoreTypes.ensurePackage(
+                packageName,
+                state.systemAppsRestoreTypes.forSystemApp()
+            ),
+            systemAppBackupDetails = state.systemAppBackupDetails.map { detail ->
+                if (detail.appInfo.packageName == packageName && detail.isInstalled) {
+                    detail.copy(appInfo = detail.appInfo.copy(isSelected = !detail.appInfo.isSelected))
+                } else {
+                    detail
+                }
+            }
+        )
+    }
+    fun toggleAllRestoreSystemAppsSelection(targetPackageNames: Set<String>? = null) = _uiState.update { state ->
+        val selectableDetails = state.systemAppBackupDetails.filter { detail ->
+            detail.isInstalled && (targetPackageNames == null || detail.appInfo.packageName in targetPackageNames)
+        }
+        if (selectableDetails.isEmpty()) return@update state
+        val shouldSelectAll = selectableDetails.any { !it.appInfo.isSelected }
+        val targetPackages = selectableDetails.mapTo(mutableSetOf()) { it.appInfo.packageName }
+        val defaultTypes = state.systemAppsRestoreTypes.forSystemApp()
+        state.copy(
+            systemAppRestoreTypes = selectableDetails.fold(state.systemAppRestoreTypes) { acc, detail ->
+                if (acc.containsKey(detail.appInfo.packageName)) acc else acc + (detail.appInfo.packageName to defaultTypes)
+            },
+            systemAppBackupDetails = state.systemAppBackupDetails.map { detail ->
+                if (detail.appInfo.packageName in targetPackages) {
+                    detail.copy(appInfo = detail.appInfo.copy(isSelected = shouldSelectAll))
+                } else {
+                    detail
+                }
+            }
+        )
+    }
+    fun setSystemAppRestoreTypes(packageName: String, restoreTypes: RestoreTypes) = _uiState.update {
+        it.copy(systemAppRestoreTypes = it.systemAppRestoreTypes + (packageName to restoreTypes.forSystemApp()))
+    }
+    fun setSelectedSystemAppsRestoreTypes(
+        restoreTypes: RestoreTypes,
+        targetPackageNames: Set<String>? = null
+    ) = _uiState.update { state ->
+        val sanitized = restoreTypes.forSystemApp()
+        val selectedPackageNames = state.systemAppBackupDetails
+            .filter { detail ->
+                detail.appInfo.isSelected &&
+                    detail.isInstalled &&
+                    (targetPackageNames == null || detail.appInfo.packageName in targetPackageNames)
+            }
+            .map { it.appInfo.packageName }
+        state.copy(
+            systemAppsRestoreTypes = if (targetPackageNames == null) sanitized else state.systemAppsRestoreTypes,
+            systemAppRestoreTypes = state.systemAppRestoreTypes + selectedPackageNames.associateWith { sanitized }
+        )
+    }
+    private var systemAppsConfirmBlockedItems: List<io.github.hddq.restoid.ui.shared.SkippedTaskItem>? = null
+
+    fun dismissSystemAppsRestoreConfirmDialog() {
+        systemAppsConfirmBlockedItems = null
+        _uiState.update { it.copy(showSystemAppsRestoreConfirmDialog = false) }
+    }
+    fun confirmSystemAppsRestore() {
+        val blocked = systemAppsConfirmBlockedItems
+        systemAppsConfirmBlockedItems = null
+        _uiState.update { it.copy(showSystemAppsRestoreConfirmDialog = false) }
+        startRestore(
+            afterPermissionPrompt = true,
+            confirmedBlockedItems = blocked,
+            confirmedSystemApps = true
+        )
     }
     fun setRestoreCustomDirectoriesEnabled(enabled: Boolean) = _uiState.update {
         it.copy(restoreCustomDirectoriesEnabled = enabled && it.hasCustomDirectoriesInSnapshot)
@@ -792,19 +934,29 @@ class RestoreViewModel(
         val pending = _uiState.value.pendingPermissionPreflight ?: return
         _uiState.update { it.copy(pendingPermissionPreflight = null) }
         if (!pending.hasRunnableItems) return
-        startRestore(afterPermissionPrompt = true, confirmedBlockedItems = pending.blockedItems)
+        startRestore(
+            afterPermissionPrompt = true,
+            confirmedBlockedItems = pending.blockedItems,
+            confirmedSystemApps = false
+        )
     }
 
     // The role request comes last, after the skip prompt, so resume past the prompts.
     private var smsRoleConfirmedBlockedItems: List<io.github.hddq.restoid.ui.shared.SkippedTaskItem>? = null
+    private var smsRoleConfirmedSystemApps: Boolean = false
 
     fun continueRestoreAfterSmsRole() {
-        startRestore(afterPermissionPrompt = true, confirmedBlockedItems = smsRoleConfirmedBlockedItems)
+        startRestore(
+            afterPermissionPrompt = true,
+            confirmedBlockedItems = smsRoleConfirmedBlockedItems,
+            confirmedSystemApps = smsRoleConfirmedSystemApps
+        )
     }
 
     fun startRestore(
         afterPermissionPrompt: Boolean = false,
-        confirmedBlockedItems: List<io.github.hddq.restoid.ui.shared.SkippedTaskItem>? = null
+        confirmedBlockedItems: List<io.github.hddq.restoid.ui.shared.SkippedTaskItem>? = null,
+        confirmedSystemApps: Boolean = false
     ) {
         val s = _uiState.value
         if (s.isRestoring) return
@@ -922,10 +1074,19 @@ class RestoreViewModel(
             return
         }
 
+        val systemPackages = s.systemAppBackupDetails.mapTo(mutableSetOf()) { it.appInfo.packageName }
+        val requestIncludesSystemApps = request.selectedApps.any { it.packageName in systemPackages }
+        if (requestIncludesSystemApps && !confirmedSystemApps) {
+            systemAppsConfirmBlockedItems = confirmedBlockedItems
+            _uiState.update { it.copy(showSystemAppsRestoreConfirmDialog = true) }
+            return
+        }
+
         if (request.deviceData.messages && !hasRoot.value && !hasShizuku &&
             !io.github.hddq.restoid.data.SmsRoleManager(application).isDefaultSmsApp()
         ) {
             smsRoleConfirmedBlockedItems = confirmedBlockedItems
+            smsRoleConfirmedSystemApps = confirmedSystemApps
             _uiEvents.tryEmit(RestoreUiEvent.RequestDefaultSmsRole)
             return
         }

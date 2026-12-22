@@ -26,6 +26,7 @@ import io.github.hddq.restoid.ui.shared.TaskConfigEditorController
 import io.github.hddq.restoid.ui.shared.TaskConfigEditorState
 import io.github.hddq.restoid.ui.shared.TaskConfigEditorOwner
 import io.github.hddq.restoid.ui.shared.TaskExecutionPreflight
+import io.github.hddq.restoid.ui.shared.effectiveSelectedSystemPackageNames
 import io.github.hddq.restoid.ui.shared.normalizeForgetHosts
 import io.github.hddq.restoid.ui.shared.toRunTasksConfig
 import io.github.hddq.restoid.work.OperationWorkRepository
@@ -145,6 +146,11 @@ class RunTasksViewModel(
             backupTypes = preferencesRepository.loadBackupTypes(),
             appBackupTypes = preferencesRepository.loadRunTasksAppBackupTypes(),
             appExcludedPaths = preferencesRepository.loadRunTasksAppExcludedPaths(),
+            systemAppsBackupEnabled = preferencesRepository.loadRunTasksSystemAppsBackupEnabled(defaultValue = false),
+            systemAppsBackupTypes = preferencesRepository.loadRunTasksSystemAppsBackupTypes(),
+            systemAppBackupTypes = preferencesRepository.loadRunTasksSystemAppBackupTypes(),
+            systemAppExcludedPaths = preferencesRepository.loadRunTasksSystemAppExcludedPaths(),
+            pendingSelectedSystemPackages = preferencesRepository.loadRunTasksSystemSelectedPackages(),
             maintenance = preferencesRepository.loadMaintenanceState(),
             customDirectoriesBackupEnabled = preferencesRepository.loadCustomDirectoriesBackupEnabled(),
             softkeystoreIdentityBackupEnabled = preferencesRepository.loadSoftkeystoreIdentityBackupEnabled(),
@@ -339,6 +345,11 @@ class RunTasksViewModel(
         preferencesRepository.saveMaintenanceState(editor.maintenance)
         preferencesRepository.saveRunTasksBackupEnabled(editor.backupEnabled)
         preferencesRepository.saveRunTasksAppExcludedPaths(editor.appExcludedPaths)
+        preferencesRepository.saveRunTasksSystemAppsBackupEnabled(editor.systemAppsBackupEnabled)
+        preferencesRepository.saveRunTasksSystemAppsBackupTypes(editor.systemAppsBackupTypes)
+        preferencesRepository.saveRunTasksSystemAppBackupTypes(editor.systemAppBackupTypes)
+        preferencesRepository.saveRunTasksSystemAppExcludedPaths(editor.systemAppExcludedPaths)
+        preferencesRepository.saveRunTasksSystemSelectedPackages(editor.effectiveSelectedSystemPackageNames())
 
         if (editor.apps.isNotEmpty()) {
             preferencesRepository.saveRunTasksAppBackupTypes(editor.appBackupTypes)
@@ -422,6 +433,7 @@ class RunTasksViewModel(
         val hasShizuku = shizukuAccessState.value == ShizukuAccessState.Granted
         val config = state.editor.toRunTasksConfig()
         val hasAnyTask = config.backupEnabled ||
+            config.systemAppsBackupEnabled ||
             config.softkeystoreIdentity ||
             config.customDirectories.isNotEmpty() ||
             config.deviceData.anyEnabled() ||
@@ -550,6 +562,7 @@ class RunTasksViewModel(
     }
 
     fun setBackupEnabled(enabled: Boolean) = editorController.setBackupEnabled(enabled)
+    fun setSystemAppsBackupEnabled(enabled: Boolean) = editorController.setSystemAppsBackupEnabled(enabled)
     fun setCustomDirectoriesBackupEnabled(enabled: Boolean) = editorController.setCustomDirectoriesBackupEnabled(enabled)
     fun setSoftkeystoreIdentityBackupEnabled(enabled: Boolean) = editorController.setSoftkeystoreIdentityBackupEnabled(enabled)
     fun setDeviceDataBackupEnabled(enabled: Boolean) = editorController.setDeviceDataBackupEnabled(enabled)

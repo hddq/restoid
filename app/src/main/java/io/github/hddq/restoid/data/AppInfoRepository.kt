@@ -1,6 +1,7 @@
 package io.github.hddq.restoid.data
 
 import android.content.Context
+import android.content.Intent
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageInfo
 import android.content.pm.PackageInstaller
@@ -61,12 +62,16 @@ class AppInfoRepository(private val context: Context) {
     /**
      * Fetches AppInfo for a list of package names, utilizing caching.
      */
-    suspend fun getAppInfoForPackages(packageNames: List<String>): List<AppInfo> {
+    suspend fun getAppInfoForPackages(
+        packageNames: List<String>,
+        launchablePackages: Set<String>? = null
+    ): List<AppInfo> {
         return withContext(Dispatchers.IO) {
             ensureDiskCacheLoaded()
+            val resolvedLaunchablePackages = launchablePackages ?: getLaunchablePackageNames()
             var diskCacheDirty = false
             val results = packageNames.mapNotNull { packageName ->
-                getAppInfo(packageName) { diskCacheDirty = true }
+                getAppInfo(packageName, resolvedLaunchablePackages) { diskCacheDirty = true }
             }
             if (diskCacheDirty) {
                 saveCacheToDisk()
@@ -82,6 +87,25 @@ class AppInfoRepository(private val context: Context) {
     suspend fun getInstalledUserApps(): List<AppInfo> = withContext(Dispatchers.IO) {
         // This will fetch from cache if available, or from system for new apps.
         val appInfos = getAppInfoForPackages(getInstalledUserPackageNames())
+        return@withContext appInfos.sortedBy { it.name.lowercase() }
+    }
+
+    /**
+     * Gets installed system applications, leveraging the cache.
+     * When [launchableOnly] is true, only system apps with a launcher activity (plus any
+     * [includePackageNames]) are returned.
+     */
+    suspend fun getInstalledSystemApps(
+        launchableOnly: Boolean = true,
+        includePackageNames: Set<String> = emptySet()
+    ): List<AppInfo> = withContext(Dispatchers.IO) {
+        val launchablePackages = getLaunchablePackageNames()
+        val packageNames = getInstalledSystemPackageNames(
+            launchableOnly = launchableOnly,
+            includePackageNames = includePackageNames,
+            launchablePackages = launchablePackages
+        )
+        val appInfos = getAppInfoForPackages(packageNames, launchablePackages = launchablePackages)
         return@withContext appInfos.sortedBy { it.name.lowercase() }
     }
 
@@ -102,6 +126,53 @@ class AppInfoRepository(private val context: Context) {
             .map { it.packageName }
     }
 
+    /** Package names of installed system applications, without loading their info. */
+    fun getInstalledSystemPackageNames(
+        launchableOnly: Boolean = false,
+        includePackageNames: Set<String> = emptySet(),
+        launchablePackages: Set<String>? = null
+    ): List<String> {
+        val pm = context.packageManager
+        val installedApps = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            pm.getInstalledApplications(PackageManager.ApplicationInfoFlags.of(0L))
+        } else {
+            @Suppress("DEPRECATION")
+            pm.getInstalledApplications(0)
+        }
+        val resolvedLaunchable = if (launchableOnly) {
+            launchablePackages ?: getLaunchablePackageNames()
+        } else {
+            null
+        }
+        return installedApps
+            .filter { app ->
+                (app.flags and ApplicationInfo.FLAG_SYSTEM) != 0 &&
+                    app.packageName != context.packageName &&
+                    (!launchableOnly || app.packageName in resolvedLaunchable!! || app.packageName in includePackageNames)
+            }
+            .map { it.packageName }
+    }
+
+    private fun getLaunchablePackageNames(): Set<String> {
+        val pm = context.packageManager
+        val intents = listOf(
+            Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER),
+            // Home launchers (e.g. com.android.launcher3, POCO Launcher) expose CATEGORY_HOME instead of CATEGORY_LAUNCHER.
+            Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+        )
+        return buildSet {
+            intents.forEach { intent ->
+                val resolved = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    pm.queryIntentActivities(intent, PackageManager.ResolveInfoFlags.of(0L))
+                } else {
+                    @Suppress("DEPRECATION")
+                    pm.queryIntentActivities(intent, 0)
+                }
+                resolved.mapNotNullTo(this) { it.activityInfo?.packageName }
+            }
+        }
+    }
+
 
     /**
      * Fetches information for a single application.
@@ -112,6 +183,7 @@ class AppInfoRepository(private val context: Context) {
      */
     private suspend fun getAppInfo(
         packageName: String,
+        launchablePackages: Set<String>,
         onDiskCacheModified: () -> Unit
     ): AppInfo? {
         val pm = context.packageManager
@@ -131,8 +203,11 @@ class AppInfoRepository(private val context: Context) {
         val currentVersionCode =
             currentPackageInfo.longVersionCode
 
-        val currentSourceDir = currentPackageInfo.applicationInfo?.sourceDir
+        val currentAppInfo = currentPackageInfo.applicationInfo
+        val currentSourceDir = currentAppInfo?.sourceDir
         val currentFirstInstallTime = currentPackageInfo.firstInstallTime
+        val currentIsSystemApp = ((currentAppInfo?.flags ?: 0) and ApplicationInfo.FLAG_SYSTEM) != 0
+        val currentIsLaunchable = packageName in launchablePackages
 
         // 1. Check hot in-memory cache.
         if (currentSourceDir != null) {
@@ -143,7 +218,13 @@ class AppInfoRepository(private val context: Context) {
                 hotCached.firstInstallTime == currentFirstInstallTime &&
                 hotCached.apkPaths.contains(currentSourceDir)
             ) {
-                return hotCached
+                return if (hotCached.isSystemApp != currentIsSystemApp || hotCached.isLaunchable != currentIsLaunchable) {
+                    val updated = hotCached.copy(isSystemApp = currentIsSystemApp, isLaunchable = currentIsLaunchable)
+                    cacheMutex.withLock { appInfoCache[packageName] = updated }
+                    updated
+                } else {
+                    hotCached
+                }
             }
         }
 
@@ -156,7 +237,10 @@ class AppInfoRepository(private val context: Context) {
                 warmCached.firstInstallTime == currentFirstInstallTime &&
                 warmCached.apkPaths.contains(currentSourceDir)
             ) {
-                val appInfo = warmCached.toAppInfo(context)
+                val appInfo = warmCached.toAppInfo(context).copy(
+                    isSystemApp = currentIsSystemApp,
+                    isLaunchable = currentIsLaunchable
+                )
                 return cacheMutex.withLock {
                     val finalInfo = appInfoCache[packageName]?.isSelected?.let { isSelected ->
                         appInfo.copy(isSelected = isSelected)
@@ -170,7 +254,7 @@ class AppInfoRepository(private val context: Context) {
         // 3. Not in any cache or cache is stale, so fetch fresh info.
         // We can use the PackageInfo we already retrieved. This is faster and doesn't need root.
         return try {
-            currentPackageInfo.applicationInfo?.let { app ->
+            currentAppInfo?.let { app ->
                 val apkPaths = mutableListOf<String>()
                 apkPaths.add(app.sourceDir)
                 app.splitSourceDirs?.let { apkPaths.addAll(it) }
@@ -185,7 +269,9 @@ class AppInfoRepository(private val context: Context) {
                     apkPaths = apkPaths.distinct(),
                     // Preserve selection state if it was in the hot cache before being found stale
                     isSelected = preservedSelection,
-                    firstInstallTime = currentFirstInstallTime
+                    firstInstallTime = currentFirstInstallTime,
+                    isSystemApp = currentIsSystemApp,
+                    isLaunchable = currentIsLaunchable
                 )
 
                 // Update caches and mark disk cache as dirty for batch save.

@@ -480,8 +480,13 @@ class RestoreOperationRunner(
                     )
                     onProgress(progressState)
 
-                    val appRestoreTypes = effectiveRestoreTypes[packageName] ?: request.restoreTypes
+                    val rawAppRestoreTypes = effectiveRestoreTypes[packageName] ?: request.restoreTypes
                     val appMeta = metadata?.apps?.get(packageName)
+                    val appRestoreTypes = if (appMeta?.isSystemApp == true) {
+                        rawAppRestoreTypes.forSystemApp()
+                    } else {
+                        rawAppRestoreTypes
+                    }
 
                     if (appRestoreTypes.apk) {
                         throwIfCancelled()

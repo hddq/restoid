@@ -43,8 +43,14 @@ data class RestoreTypeSelection(
 fun BackupTypeSelection.anyEnabled() =
     apk || data || deviceProtectedData || externalData || obb || media || permissions || specialAccess || accessibility || networkPolicy || ssaid || softwareKeys
 
+fun BackupTypeSelection.forSystemApp() =
+    if (apk || ssaid || softwareKeys) copy(apk = false, ssaid = false, softwareKeys = false) else this
+
 fun RestoreTypeSelection.anyEnabled() =
     apk || data || deviceProtectedData || externalData || obb || media || permissions || specialAccess || accessibility || networkPolicy || ssaid || softwareKeys
+
+fun RestoreTypeSelection.forSystemApp() =
+    if (apk || ssaid || softwareKeys) copy(apk = false, ssaid = false, softwareKeys = false) else this
 
 @Serializable
 data class DeviceDataBackupSelection(
@@ -101,6 +107,10 @@ data class BackupWorkRequest(
     val excludedPackageNames: List<String> = emptyList(),
     val appBackupTypes: Map<String, BackupTypeSelection> = emptyMap(),
     val appExcludedPaths: Map<String, List<String>> = emptyMap(),
+    val selectedSystemPackageNames: List<String> = emptyList(),
+    val systemAppsBackupTypes: BackupTypeSelection = BackupTypeSelection(apk = false, ssaid = false, softwareKeys = false),
+    val systemAppBackupTypes: Map<String, BackupTypeSelection> = emptyMap(),
+    val systemAppExcludedPaths: Map<String, List<String>> = emptyMap(),
     val customDirectories: List<String> = emptyList(),
     val excludedCustomDirectories: List<String> = emptyList(),
     val deviceData: DeviceDataBackupSelection = DeviceDataBackupSelection(),
@@ -154,6 +164,11 @@ data class RunTasksConfig(
     val excludedPackageNames: List<String> = emptyList(),
     val appBackupTypes: Map<String, BackupTypeSelection> = emptyMap(),
     val appExcludedPaths: Map<String, List<String>> = emptyMap(),
+    val systemAppsBackupEnabled: Boolean = false,
+    val systemAppsBackupTypes: BackupTypeSelection = BackupTypeSelection(apk = false, ssaid = false, softwareKeys = false),
+    val selectedSystemPackageNames: List<String> = emptyList(),
+    val systemAppBackupTypes: Map<String, BackupTypeSelection> = emptyMap(),
+    val systemAppExcludedPaths: Map<String, List<String>> = emptyMap(),
     val customDirectories: List<String> = emptyList(),
     val excludedCustomDirectories: List<String> = emptyList(),
     val deviceData: DeviceDataBackupSelection = DeviceDataBackupSelection(),
@@ -186,6 +201,10 @@ data class RunTasksWorkRequest(
     val excludedPackageNames: List<String> = emptyList(),
     val appBackupTypes: Map<String, BackupTypeSelection> = emptyMap(),
     val appExcludedPaths: Map<String, List<String>> = emptyMap(),
+    val selectedSystemPackageNames: List<String> = emptyList(),
+    val systemAppsBackupTypes: BackupTypeSelection = BackupTypeSelection(apk = false, ssaid = false, softwareKeys = false),
+    val systemAppBackupTypes: Map<String, BackupTypeSelection> = emptyMap(),
+    val systemAppExcludedPaths: Map<String, List<String>> = emptyMap(),
     val customDirectories: List<String> = emptyList(),
     val excludedCustomDirectories: List<String> = emptyList(),
     val deviceData: DeviceDataBackupSelection = DeviceDataBackupSelection(),
@@ -219,6 +238,7 @@ fun RunTasksConfig.toWorkRequest(
 ): RunTasksWorkRequest {
     val backupAppsEnabled = backupEnabled
     val effectiveSelectAllApps = backupAppsEnabled && selectAllApps
+    val systemAppsEnabled = systemAppsBackupEnabled && selectedSystemPackageNames.isNotEmpty()
     val hasCustomDirectories = customDirectories.isNotEmpty()
     val hasDeviceData = deviceData.anyEnabled()
     val normalizedForgetHosts = if (forgetAllHosts) {
@@ -228,13 +248,21 @@ fun RunTasksConfig.toWorkRequest(
     }
     return RunTasksWorkRequest(
         repositoryKey = repositoryKey,
-        backupEnabled = backupAppsEnabled || hasCustomDirectories || hasDeviceData || softkeystoreIdentity,
+        backupEnabled = backupAppsEnabled || systemAppsEnabled || hasCustomDirectories || hasDeviceData || softkeystoreIdentity,
         backupTypes = backupTypes,
         selectedPackageNames = if (backupAppsEnabled && !effectiveSelectAllApps) selectedPackageNames else emptyList(),
         selectAllApps = effectiveSelectAllApps,
         excludedPackageNames = if (effectiveSelectAllApps) excludedPackageNames.distinct() else emptyList(),
         appBackupTypes = if (backupAppsEnabled) appBackupTypes else emptyMap(),
         appExcludedPaths = if (backupAppsEnabled) appExcludedPaths else emptyMap(),
+        selectedSystemPackageNames = if (systemAppsEnabled) selectedSystemPackageNames.distinct() else emptyList(),
+        systemAppsBackupTypes = systemAppsBackupTypes.forSystemApp(),
+        systemAppBackupTypes = if (systemAppsEnabled) {
+            systemAppBackupTypes.mapValues { it.value.forSystemApp() }
+        } else {
+            emptyMap()
+        },
+        systemAppExcludedPaths = if (systemAppsEnabled) systemAppExcludedPaths else emptyMap(),
         customDirectories = customDirectories,
         excludedCustomDirectories = excludedCustomDirectories,
         deviceData = deviceData,
@@ -271,8 +299,15 @@ internal fun selectedAppBackupTypes(
     excludedPackageNames: List<String>,
     installedPackageNames: List<String>,
     backupTypes: BackupTypeSelection,
-    appBackupTypes: Map<String, BackupTypeSelection>
+    appBackupTypes: Map<String, BackupTypeSelection>,
+    selectedSystemPackageNames: List<String> = emptyList(),
+    systemAppsBackupTypes: BackupTypeSelection = BackupTypeSelection(apk = false),
+    systemAppBackupTypes: Map<String, BackupTypeSelection> = emptyMap()
 ): List<BackupTypeSelection> {
     val targets = if (selectAllApps) installedPackageNames - excludedPackageNames.toSet() else selectedPackageNames
-    return targets.map { appBackupTypes[it] ?: backupTypes }
+    val userTypes = targets.map { appBackupTypes[it] ?: backupTypes }
+    val systemTypes = selectedSystemPackageNames.map {
+        (systemAppBackupTypes[it] ?: systemAppsBackupTypes).forSystemApp()
+    }
+    return userTypes + systemTypes
 }
