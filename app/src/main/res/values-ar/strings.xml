@@ -9,7 +9,6 @@
     <string name="screen_schedules">الجداول الزمنية</string>
     <string name="screen_operation_progress">تقدم العملية</string>
     <string name="topbar_tasks">المهام</string>
-    <string name="topbar_backup_config">تكوين النسخ الاحتياطي</string>
     <string name="topbar_forget_config">نسيان السياسة</string>
     <string name="topbar_check_config">فحص السلامة</string>
     <string name="topbar_schedules">الجداول الزمنية</string>

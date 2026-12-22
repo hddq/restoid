@@ -9,7 +9,6 @@
     <string name="screen_schedules">Zeitpläne</string>
     <string name="screen_operation_progress">Fortschritt</string>
     <string name="topbar_tasks">Aufgaben</string>
-    <string name="topbar_backup_config">Backup-Konfiguration</string>
     <string name="topbar_forget_config">Forget-Richtlinie</string>
     <string name="topbar_check_config">Integritätsprüfung</string>
     <string name="topbar_schedules">Zeitpläne</string>

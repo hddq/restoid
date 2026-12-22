@@ -9,7 +9,6 @@
     <string name="screen_schedules">Pianificazioni</string>
     <string name="screen_operation_progress">Avanzamento</string>
     <string name="topbar_tasks">Attività</string>
-    <string name="topbar_backup_config">Configurazione backup</string>
     <string name="topbar_forget_config">Policy di Rimozione (Forget)</string>
     <string name="topbar_check_config">Verifica integrità</string>
     <string name="topbar_schedules">Pianificazioni</string>

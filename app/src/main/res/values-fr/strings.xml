@@ -9,7 +9,6 @@
     <string name="screen_schedules">Planifications</string>
     <string name="screen_operation_progress">Progression</string>
     <string name="topbar_tasks">Tâches</string>
-    <string name="topbar_backup_config">Configuration de sauvegarde</string>
     <string name="topbar_forget_config">Règles de suppression (Forget)</string>
     <string name="topbar_check_config">Vérifier l\'intégrité</string>
     <string name="topbar_schedules">Planifications</string>
