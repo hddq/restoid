@@ -56,7 +56,6 @@
     <string name="allow_downgrade">السماح بالإصدار الأقدم</string>
     <string name="apps_to_restore_title">التطبيقات المطلوب استعادتها</string>
     <string name="no_app_data_found_in_snapshot">لم يتم العثور على بيانات تطبيقات في هذه اللقطة.</string>
-    <string name="run_tasks_applications">التطبيقات</string>
     <string name="run_tasks_custom_directories">مجلدات مخصصة</string>
     <string name="run_tasks_custom_directories_subtitle_none">لم يتم اختيار أي مجلدات</string>
     <string name="permission_reason_all_files_access">يتطلب الوصول لجميع الملفات</string>
@@ -575,7 +574,6 @@
     <string name="tasks_guide_check_desc">يفحص هيكل المستودع والفهارس. افتراضيًا، لا يتم قراءة محتويات الملفات المخزنة. قم بتفعيل خيار \"قراءة كل البيانات\" في إعدادات فحص السلامة للتحقق من حزم البيانات أيضًا.</string>
     <string name="tasks_guide_forget_vs_prune_title">الحذف مقابل التنظيف: ما الفرق؟</string>
     <string name="tasks_guide_forget_vs_prune_desc">فكر في عملية الحذف (Forget) على أنها إزالة بطاقات الفهرسة من مكتبة الفهارس، وتعتبر عملية التنظيف (Prune) بمثابة إزالة الكتب غير الضرورية فعليًا من المبنى. تقوم بتشغيل الحذف أولاً لتحديد ما تريد حذفه، ثم التنظيف بعد ذلك لتحرير مساحة التخزين فعليًا.</string>
-    <string name="tasks_guide_apps_title">التطبيقات</string>
     <string name="tasks_guide_files_desc">يقوم بعمل نسخة احتياطية للملفات والمجلدات المخصصة المحددة من وحدة تخزين الجهاز.</string>
     <string name="tasks_guide_docs_button">وثائق Restic الرسمية</string>
     <string name="no_browser_available">لم يتم العثور على متصفح لفتح الرابط. تم نسخ الرابط إلى الحافظة.</string>
@@ -605,4 +603,5 @@
     <string name="tags_none">لا يوجد</string>
     <!-- App Updates (standalone flavor) -->
     <!-- Swipe action hints -->
+    <!-- System apps backup & restore -->
 </resources>

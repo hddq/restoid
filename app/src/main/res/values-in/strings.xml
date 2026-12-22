@@ -56,7 +56,6 @@
     <string name="allow_downgrade">Izinkan Downgrade</string>
     <string name="apps_to_restore_title">Aplikasi yang Dipulihkan</string>
     <string name="no_app_data_found_in_snapshot">Tidak ada data aplikasi di snapshot ini.</string>
-    <string name="run_tasks_applications">Aplikasi</string>
     <string name="run_tasks_custom_directories">Direktori Kustom</string>
     <string name="run_tasks_custom_directories_subtitle_none">Tidak ada direktori yang dipilih</string>
     <string name="permission_reason_all_files_access">Akses semua file diperlukan</string>
@@ -495,7 +494,6 @@
     <string name="tasks_guide_check_desc">Memeriksa struktur dan indeks repositori. Secara default, konten file yang disimpan tidak dibaca. Aktifkan Baca semua data di pengaturan Periksa Integritas untuk memverifikasi paket data juga.</string>
     <string name="tasks_guide_forget_vs_prune_title">Lupakan vs. Pangkas: Apa perbedaannya?</string>
     <string name="tasks_guide_forget_vs_prune_desc">Bayangkan Lupakan sebagai menghapus kartu katalog dari indeks perpustakaan, dan Pangkas sebagai benar-benar menyingkirkan buku yang tidak diperlukan dari gedung. Anda menjalankan Lupakan terlebih dahulu untuk memilih apa yang akan dihapus, lalu Pangkas sesudahnya untuk benar-benar mengosongkan ruang penyimpanan.</string>
-    <string name="tasks_guide_apps_title">Aplikasi</string>
     <string name="tasks_guide_files_desc">Mencadangkan file dan direktori kustom yang dipilih dari penyimpanan perangkat.</string>
     <string name="tasks_guide_docs_button">Dokumentasi Resmi Restic</string>
     <string name="no_browser_available">Tidak ada peramban yang ditemukan untuk membuka tautan. URL disalin ke papan klip.</string>
@@ -525,4 +523,5 @@
     <string name="tags_none">Tidak ada</string>
     <!-- App Updates (standalone flavor) -->
     <!-- Swipe action hints -->
+    <!-- System apps backup & restore -->
 </resources>

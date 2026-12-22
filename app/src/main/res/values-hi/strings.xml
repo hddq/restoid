@@ -56,7 +56,6 @@
     <string name="allow_downgrade">डाउनग्रेड की अनुमति दें</string>
     <string name="apps_to_restore_title">रीस्टोर करने के लिए ऐप्स</string>
     <string name="no_app_data_found_in_snapshot">इस स्नैपशॉट में कोई ऐप डेटा नहीं मिला।</string>
-    <string name="run_tasks_applications">एप्लिकेशन</string>
     <string name="run_tasks_custom_directories">कस्टम डायरेक्टरी</string>
     <string name="run_tasks_custom_directories_subtitle_none">कोई डायरेक्टरी चयनित नहीं</string>
     <string name="permission_reason_all_files_access">सभी फ़ाइलों तक एक्सेस आवश्यक</string>
@@ -511,7 +510,6 @@
     <string name="tasks_guide_check_desc">रिपॉजिटरी संरचना और इंडेक्स की जांच करता है। डिफ़ॉल्ट रूप से, संग्रहीत फ़ाइल सामग्री नहीं पढ़ी जाती है। डेटा पैक को भी सत्यापित करने के लिए \'अखंडता जांच\' सेटिंग्स में \'सभी डेटा पढ़ें\' सक्षम करें।</string>
     <string name="tasks_guide_forget_vs_prune_title">हटाएं बनाम प्र्यून: क्या अंतर है?</string>
     <string name="tasks_guide_forget_vs_prune_desc">\'Forget\' को लाइब्रेरी इंडेक्स से कैटलॉग कार्ड हटाने जैसा समझें, और \'Prune\' को बिल्डिंग से वास्तव में अनावश्यक किताबें हटाने जैसा समझें। आप क्या हटाना है यह चुनने के लिए पहले \'Forget\' चलाते हैं, और स्टोरेज स्पेस खाली करने के लिए बाद में \'Prune\' चलाते हैं।</string>
-    <string name="tasks_guide_apps_title">एप्लिकेशन</string>
     <string name="tasks_guide_files_desc">डिवाइस स्टोरेज से चुने गए कस्टम फ़ाइलों और डायरेक्ट्रीज़ का बैकअप लेता है।</string>
     <string name="tasks_guide_docs_button">आधिकारिक रेस्टिक दस्तावेज़ीकरण</string>
     <string name="no_browser_available">लिंक खोलने के लिए कोई ब्राउज़र नहीं मिला। URL क्लिपबोर्ड पर कॉपी कर लिया गया है।</string>
@@ -541,4 +539,5 @@
     <string name="tags_none">कोई नहीं</string>
     <!-- App Updates (standalone flavor) -->
     <!-- Swipe action hints -->
+    <!-- System apps backup & restore -->
 </resources>

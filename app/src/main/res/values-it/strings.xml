@@ -92,7 +92,6 @@
     <string name="restore_destination_custom">Cartella personalizzata</string>
     <string name="restore_destination_custom_desc">Scegli una cartella su questo dispositivo</string>
     <string name="restore_destination_target_arrow">→ %1$s</string>
-    <string name="run_tasks_applications">Applicazioni</string>
     <string name="run_tasks_custom_directories">Directory personalizzate</string>
     <string name="run_tasks_custom_directories_subtitle_none">Nessuna directory selezionata</string>
     <plurals name="run_tasks_custom_directories_subtitle_count">
@@ -1025,7 +1024,6 @@
     <string name="tasks_guide_check_desc">Verifica la struttura e gli indici del repository. Per impostazione predefinita, i contenuti dei file memorizzati non vengono letti. Abilita Leggi tutti i dati nelle impostazioni di verifica dell\'integrità per verificare anche i pacchetti di dati.</string>
     <string name="tasks_guide_forget_vs_prune_title">Dimentica vs. Prune: qual è la differenza?</string>
     <string name="tasks_guide_forget_vs_prune_desc">Immagina \"Dimentica\" come la rimozione delle schede dal catalogo di una biblioteca e \"Prune\" come l\'effettiva eliminazione dei libri non necessari dall\'edificio. Esegui prima Forget per scegliere cosa eliminare e Prune successivamente per liberare spazio di archiviazione.</string>
-    <string name="tasks_guide_apps_title">Applicazioni</string>
     <string name="tasks_guide_files_desc">Esegue il backup di file e directory personalizzati selezionati dalla memoria del dispositivo.</string>
     <string name="tasks_guide_device_data_title">Dati del dispositivo</string>
     <string name="tasks_guide_docs_button">Documentazione ufficiale di Restic</string>
@@ -1208,4 +1206,5 @@
     <string name="home_swipe_hint">Scorri %1$s su uno snapshot per ripristinarlo o %2$s per rimuoverlo.</string>
     <string name="presets_swipe_hint">Scorri %1$s su un preset per eseguirlo subito o %2$s per eliminarlo.</string>
     <string name="schedules_swipe_hint">Scorri %1$s su una pianificazione per eseguirla subito o %2$s per eliminarla.</string>
+    <!-- System apps backup & restore -->
 </resources>

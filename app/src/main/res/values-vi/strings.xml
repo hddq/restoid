@@ -56,7 +56,6 @@
     <string name="allow_downgrade">Cho phép hạ cấp</string>
     <string name="apps_to_restore_title">Ứng dụng cần khôi phục</string>
     <string name="no_app_data_found_in_snapshot">Không tìm thấy dữ liệu ứng dụng trong snapshot này.</string>
-    <string name="run_tasks_applications">Các ứng dụng</string>
     <string name="run_tasks_custom_directories">Thư mục tùy chỉnh</string>
     <string name="run_tasks_custom_directories_subtitle_none">Chưa chọn thư mục nào</string>
     <string name="permission_reason_all_files_access">Yêu cầu quyền truy cập tất cả tệp tin</string>
@@ -495,7 +494,6 @@
     <string name="tasks_guide_check_desc">Kiểm tra cấu trúc và chỉ mục của kho lưu trữ. Theo mặc định, nội dung tệp được lưu trữ không bị đọc. Bật Đọc toàn bộ dữ liệu trong cài đặt Kiểm tra tính toàn vẹn để xác minh cả các gói dữ liệu.</string>
     <string name="tasks_guide_forget_vs_prune_title">Quên (Forget) so với Dọn dẹp (Prune): Sự khác biệt là gì?</string>
     <string name="tasks_guide_forget_vs_prune_desc">Hãy nghĩ Quên (Forget) giống như việc gỡ bỏ thẻ danh mục khỏi chỉ mục thư viện, còn Dọn dẹp (Prune) giống như thực sự mang những cuốn sách không cần thiết ra khỏi tòa nhà. Bạn chạy Quên trước để chọn những gì cần xóa, và Dọn dẹp sau đó để thực sự giải phóng không gian lưu trữ.</string>
-    <string name="tasks_guide_apps_title">Ứng dụng</string>
     <string name="tasks_guide_files_desc">Sao lưu các tệp và thư mục tùy chỉnh được chọn từ bộ nhớ thiết bị.</string>
     <string name="tasks_guide_docs_button">Tài liệu Restic chính thức</string>
     <string name="no_browser_available">Không tìm thấy trình duyệt để mở liên kết. Đã sao chép URL vào khay nhớ tạm.</string>
@@ -525,4 +523,5 @@
     <string name="tags_none">Không có</string>
     <!-- App Updates (standalone flavor) -->
     <!-- Swipe action hints -->
+    <!-- System apps backup & restore -->
 </resources>

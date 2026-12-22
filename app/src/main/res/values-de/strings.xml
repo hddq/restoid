@@ -90,7 +90,6 @@
     <string name="restore_destination_custom">Benutzerdefinierter Ordner</string>
     <string name="restore_destination_custom_desc">Ordner auf diesem Gerät auswählen</string>
     <string name="restore_destination_target_arrow">→ %1$s</string>
-    <string name="run_tasks_applications">Anwendungen</string>
     <string name="run_tasks_custom_directories">Benutzerdefinierte Verzeichnisse</string>
     <string name="run_tasks_custom_directories_subtitle_none">Keine Verzeichnisse ausgewählt</string>
     <plurals name="run_tasks_custom_directories_subtitle_count">
@@ -584,7 +583,6 @@
     <string name="tasks_guide_check_desc">Überprüft die Repository-Struktur und Indizes. Standardmäßig werden gespeicherte Dateiinhalte nicht gelesen. Aktivieren Sie „Alle Daten lesen“ in den Einstellungen zur Integritätsprüfung, um auch die Datenpakete zu überprüfen.</string>
     <string name="tasks_guide_forget_vs_prune_title">Vergessen vs. Prune: Was ist der Unterschied?</string>
     <string name="tasks_guide_forget_vs_prune_desc">Betrachten Sie „Vergessen“ als das Entfernen von Katalogkarten aus einem Bibliotheksindex und „Prune“ als das tatsächliche Entfernen der nicht benötigten Bücher aus dem Gebäude. Sie führen zuerst „Vergessen“ aus, um auszuwählen, was gelöscht werden soll, und danach „Prune“, um tatsächlich Speicherplatz freizugeben.</string>
-    <string name="tasks_guide_apps_title">Anwendungen</string>
     <string name="tasks_guide_files_desc">Sichert benutzerdefinierte Dateien und Verzeichnisse, die aus dem Gerätespeicher ausgewählt wurden.</string>
     <string name="tasks_guide_device_data_title">Gerätedaten</string>
     <string name="tasks_guide_docs_button">Offizielle Restic-Dokumentation</string>
@@ -615,4 +613,5 @@
     <string name="tags_none">Keine</string>
     <!-- App Updates (standalone flavor) -->
     <!-- Swipe action hints -->
+    <!-- System apps backup & restore -->
 </resources>

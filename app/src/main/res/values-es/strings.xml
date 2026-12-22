@@ -67,7 +67,6 @@
     <string name="allow_downgrade">Permitir downgrade</string>
     <string name="apps_to_restore_title">Apps a restaurar</string>
     <string name="no_app_data_found_in_snapshot">No se encontraron datos de apps en este snapshot.</string>
-    <string name="run_tasks_applications">Aplicaciones</string>
     <string name="run_tasks_custom_directories">Directorios personalizados</string>
     <string name="run_tasks_custom_directories_subtitle_none">No hay directorios seleccionados</string>
     <string name="permission_reason_all_files_access">Se requiere acceso a todos los archivos</string>
@@ -524,7 +523,6 @@
     <string name="tasks_guide_check_desc">Comprueba la estructura y los índices del repositorio. De forma predeterminada, no se lee el contenido de los archivos almacenados. Activa «Leer todos los datos» en la configuración de comprobación de integridad para verificar también los paquetes de datos.</string>
     <string name="tasks_guide_forget_vs_prune_title">Olvidar frente a Purgar: ¿Cuál es la diferencia?</string>
     <string name="tasks_guide_forget_vs_prune_desc">Piensa en «Olvidar» como retirar fichas de un catálogo bibliotecario y en «Purgar» como retirar físicamente los libros innecesarios del edificio. Primero ejecutas «Olvidar» para elegir qué eliminar y después «Purgar» para liberar espacio de almacenamiento.</string>
-    <string name="tasks_guide_apps_title">Aplicaciones</string>
     <string name="tasks_guide_files_desc">Realiza copias de seguridad de archivos y directorios personalizados seleccionados del almacenamiento del dispositivo.</string>
     <string name="tasks_guide_docs_button">Documentación oficial de Restic</string>
     <string name="no_browser_available">No se encontró ningún navegador para abrir el enlace. URL copiada al portapapeles.</string>
@@ -554,4 +552,5 @@
     <string name="tags_none">Ninguno</string>
     <!-- App Updates (standalone flavor) -->
     <!-- Swipe action hints -->
+    <!-- System apps backup & restore -->
 </resources>

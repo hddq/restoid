@@ -56,7 +56,6 @@
     <string name="allow_downgrade">اجازه بازگشت به نسخه قدیمی (Downgrade)</string>
     <string name="apps_to_restore_title">برنامه‌های قابل بازیابی</string>
     <string name="no_app_data_found_in_snapshot">داده‌ای از برنامه در این اسنپ‌شات یافت نشد.</string>
-    <string name="run_tasks_applications">برنامه‌ها</string>
     <string name="run_tasks_custom_directories">دایرکتوری‌های سفارشی</string>
     <string name="run_tasks_custom_directories_subtitle_none">هیچ دایرکتوری انتخاب نشده است</string>
     <string name="permission_reason_all_files_access">دسترسی به تمام فایل‌ها مورد نیاز است</string>
@@ -511,7 +510,6 @@
     <string name="tasks_guide_check_desc">ساختار و نمایه‌های مخزن را بررسی می‌کند. به طور پیش‌فرض، محتوای فایل‌های ذخیره‌شده خوانده نمی‌شوند. برای بررسی بسته‌های داده، گزینه «خواندن تمام داده‌ها» را در تنظیمات «بررسی یکپارچگی» فعال کنید.</string>
     <string name="tasks_guide_forget_vs_prune_title">حذف (Forget) در مقابل هرس (Prune): تفاوت چیست؟</string>
     <string name="tasks_guide_forget_vs_prune_desc">حذف (Forget) را مانند برداشتن کارت‌های فهرست از کتابخانه و هرس (Prune) را مانند دور ریختن کتاب‌های غیرضروری از ساختمان در نظر بگیرید. ابتدا Forget را برای انتخاب موارد قابل حذف اجرا می‌کنید و سپس Prune را برای آزادسازی واقعی فضای ذخیره‌سازی انجام می‌دهید.</string>
-    <string name="tasks_guide_apps_title">برنامه‌ها</string>
     <string name="tasks_guide_files_desc">از فایل‌ها و دایرکتوری‌های سفارشی انتخاب‌شده از حافظه دستگاه پشتیبان‌گیری می‌کند.</string>
     <string name="tasks_guide_docs_button">مستندات رسمی Restic</string>
     <string name="no_browser_available">مرورگری برای باز کردن لینک یافت نشد. URL در کلیپ‌بورد کپی شد.</string>
@@ -541,4 +539,5 @@
     <string name="tags_none">هیچ‌کدام</string>
     <!-- App Updates (standalone flavor) -->
     <!-- Swipe action hints -->
+    <!-- System apps backup & restore -->
 </resources>

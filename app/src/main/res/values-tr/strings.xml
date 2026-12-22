@@ -56,7 +56,6 @@
     <string name="allow_downgrade">Sürüm Düşürmeye İzin Ver</string>
     <string name="apps_to_restore_title">Geri Yüklenecek Uygulamalar</string>
     <string name="no_app_data_found_in_snapshot">Bu anlık görüntüde hiçbir uygulama verisi bulunamadı.</string>
-    <string name="run_tasks_applications">Uygulamalar</string>
     <string name="run_tasks_custom_directories">Özel Dizinler</string>
     <string name="run_tasks_custom_directories_subtitle_none">Dizin seçilmedi</string>
     <string name="permission_reason_all_files_access">Tüm dosyalara erişim gerekli</string>
@@ -511,7 +510,6 @@
     <string name="tasks_guide_check_desc">Depo yapısını ve dizinleri kontrol eder. Varsayılan olarak depolanan dosya içerikleri okunmaz. Veri paketlerini de doğrulamak için Bütünlük Denetimi ayarlarından \"Tüm verileri oku\" seçeneğini etkinleştirin.</string>
     <string name="tasks_guide_forget_vs_prune_title">Unut (Forget) vs. Buda (Prune): Fark nedir?</string>
     <string name="tasks_guide_forget_vs_prune_desc">Unutma işlemini bir kütüphane dizininden katalog kartlarını kaldırmak, Budama işlemini ise gereksiz kitapları binadan fiziki olarak çıkarmak gibi düşünün. Önce nelerin silineceğine karar vermek için \"Unut\"u, ardından depolama alanını fiilen boşaltmak için \"Buda\"yı çalıştırırsınız.</string>
-    <string name="tasks_guide_apps_title">Uygulamalar</string>
     <string name="tasks_guide_files_desc">Cihaz depolamasından seçilen özel dosyaları ve dizinleri yedekler.</string>
     <string name="tasks_guide_docs_button">Resmi Restic Belgeleri</string>
     <string name="no_browser_available">Bağlantıyı açacak bir tarayıcı bulunamadı. URL panoya kopyalandı.</string>
@@ -541,4 +539,5 @@
     <string name="tags_none">Hiçbiri</string>
     <!-- App Updates (standalone flavor) -->
     <!-- Swipe action hints -->
+    <!-- System apps backup & restore -->
 </resources>

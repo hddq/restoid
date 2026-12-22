@@ -104,7 +104,6 @@
     <string name="restore_destination_custom">Інша папка</string>
     <string name="restore_destination_custom_desc">Вибрати папку на цьому пристрої</string>
     <string name="restore_destination_target_arrow">→ %1$s</string>
-    <string name="run_tasks_applications">Додатки</string>
     <string name="run_tasks_custom_directories">Вибрані файли та папки</string>
     <string name="run_tasks_custom_directories_subtitle_none">Файли та папки не вибрано</string>
     <plurals name="run_tasks_custom_directories_subtitle_count">
@@ -1138,7 +1137,6 @@
     <string name="tasks_guide_check_desc">Перевіряє структуру та індекси репозиторію. За замовчуванням вміст збережених файлів не зчитується. Увімкніть «Читати всі дані» в налаштуваннях перевірки цілісності, щоб також перевірити пакети даних.</string>
     <string name="tasks_guide_forget_vs_prune_title">«Забути» чи «Очистити»: у чому різниця?</string>
     <string name="tasks_guide_forget_vs_prune_desc">Уявіть «Забути» як вилучення карток із бібліотечного каталогу, а «Очистити репозиторій» — як фізичне винесення непотрібних книг із будівлі. Спочатку виконується «Забути», щоб вибрати зайві знімки, а потім — «Очистити репозиторій», щоб реально звільнити місце.</string>
-    <string name="tasks_guide_apps_title">Додатки</string>
     <string name="tasks_guide_apps_desc">Створює бекап встановлених додатків, зокрема APK, даних додатків, захищених даних пристрою та даних на зовнішньому накопичувачі.</string>
     <string name="tasks_guide_softkeystore_title">Ідентифікатор SoftKeystore</string>
     <string name="tasks_guide_softkeystore_desc">Створює бекап ідентифікатора з додаткового root-модуля SoftKeystore, щоб збережені програмні ключі додатків можна було розблокувати під час відновлення.</string>
@@ -1341,4 +1339,5 @@
     <string name="warning_keystore_body">Такі дані можуть не відновитися на новому пристрої або в іншому профілі користувача. Якщо в додатку є вбудований експорт даних, скористайтеся ним і додайте експортований файл до бекапу через «Вибрані файли та папки». Щоб перевірити, що саме не відновлюється, відновіть додаток у другому профілі користувача на цьому пристрої, де використовуються інші ключі.</string>
     <string name="warning_keystore_software_keys">(Експериментально) Додатки зі значком ключа використовують програмні ключі з модуля SoftKeystore замість апаратних. Якщо зберегти в бекап «Програмні ключі» та «Ідентифікатор SoftKeystore», їх можна відновити.</string>
     <string name="app_has_software_keys">Використовує програмні ключі з модуля SoftKeystore, які можна зберегти в бекап</string>
+    <!-- System apps backup & restore -->
 </resources>

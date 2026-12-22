@@ -56,7 +56,6 @@
     <string name="allow_downgrade">ダウングレードを許可</string>
     <string name="apps_to_restore_title">復元するアプリ</string>
     <string name="no_app_data_found_in_snapshot">このスナップショットにアプリデータが見つかりません。</string>
-    <string name="run_tasks_applications">アプリケーション</string>
     <string name="run_tasks_custom_directories">カスタムディレクトリ</string>
     <string name="run_tasks_custom_directories_subtitle_none">ディレクトリが選択されていません</string>
     <string name="permission_reason_all_files_access">すべてのファイルへのアクセスが必要です</string>
@@ -495,7 +494,6 @@
     <string name="tasks_guide_check_desc">リポジトリの構造とインデックスを検証します。デフォルトでは、保存されたファイルの内容は読み取られません。データパックも含めて検証するには、[整合性チェック] 設定で [すべてのデータを読み取る] を有効にしてください。</string>
     <string name="tasks_guide_forget_vs_prune_title">Forget と Prune の違いは何ですか？</string>
     <string name="tasks_guide_forget_vs_prune_desc">Forget は図書館の目録カードから不要なカードを取り除く作業、Prune は建物から不要になった本を実際に処分する作業に例えられます。まず Forget で削除する対象を選別し、その後に Prune を実行してストレージ容量を実際に解放します。</string>
-    <string name="tasks_guide_apps_title">アプリ</string>
     <string name="tasks_guide_files_desc">デバイスストレージから選択したカスタムファイルおよびディレクトリをバックアップします。</string>
     <string name="tasks_guide_docs_button">公式 Restic ドキュメント</string>
     <string name="no_browser_available">リンクを開くためのブラウザが見つかりませんでした。URLがクリップボードにコピーされました。</string>
@@ -525,4 +523,5 @@
     <string name="tags_none">なし</string>
     <!-- App Updates (standalone flavor) -->
     <!-- Swipe action hints -->
+    <!-- System apps backup & restore -->
 </resources>
