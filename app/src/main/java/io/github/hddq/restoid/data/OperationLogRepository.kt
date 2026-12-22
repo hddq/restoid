@@ -214,20 +214,12 @@ class OperationLogRepository(
         ensureLoadedLocked()
         val updated = _logs.value.filterNot { it.id in ids }
         if (updated.size == _logs.value.size) return@synchronized
-        _logs.value = updated
-        persistLogsLocked(updated)
+        if (persistLogsLocked(updated)) _logs.value = updated
     }
 
     fun clearLogs() = synchronized(lock) {
         ensureLoadedLocked()
-        _logs.value = emptyList()
-        try {
-            if (logsFile.exists()) logsFile.delete()
-        } catch (_: Exception) {
-        }
-        if (prefs.contains(LEGACY_KEY_LOGS)) {
-            prefs.edit().remove(LEGACY_KEY_LOGS).apply()
-        }
+        if (persistLogsLocked(emptyList())) _logs.value = emptyList()
     }
 
     private fun ensureLoadedLocked() {
