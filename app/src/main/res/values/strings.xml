@@ -108,7 +108,7 @@
     <string name="restore_destination_target_arrow">→ %1$s</string>
 
     <string name="home_title" translatable="false">Restoid</string>
-    <string name="run_tasks_applications">Applications</string>
+    <string name="run_tasks_applications">User apps</string>
     <string name="run_tasks_custom_directories">Custom Files and Folders</string>
     <string name="run_tasks_custom_directories_subtitle_none">No files or folders selected</string>
     <plurals name="run_tasks_custom_directories_subtitle_count">
@@ -1120,7 +1120,7 @@
     <string name="tasks_guide_check_desc">Checks repository structure and indexes. By default, stored file contents are not read. Enable Read all data in the Check Integrity settings to also verify the data packs.</string>
     <string name="tasks_guide_forget_vs_prune_title">Forget vs. Prune: What is the difference?</string>
     <string name="tasks_guide_forget_vs_prune_desc">Think of Forget as removing catalog cards from a library index, and Prune as actually removing the unneeded books from the building. You run Forget first to choose what to delete, and Prune afterward to actually free up storage space.</string>
-    <string name="tasks_guide_apps_title">Applications</string>
+    <string name="tasks_guide_apps_title">User apps</string>
     <string name="tasks_guide_apps_desc">Backs up installed apps, including APKs, app data, device-protected data, external and media data, and optional software keys.</string>
     <string name="tasks_guide_softkeystore_title">SoftKeystore identity</string>
     <string name="tasks_guide_softkeystore_desc">Backs up the identity from the optional SoftKeystore root module so backed-up app software keys can be unlocked when restoring.</string>
@@ -1322,4 +1322,20 @@
     <string name="warning_keystore_body">That data may fail to restore on a new device or in another user profile. If the app has a built-in data export, use it and back up the exported file with Custom Files and Folders. To check what fails, restore the app in a second user profile on this device, which has different keys.</string>
     <string name="warning_keystore_software_keys">(Experimental) Apps with a key icon use software keys from the SoftKeystore module instead of hardware ones. With Software keys and the SoftKeystore identity backed up, they can be restored.</string>
     <string name="app_has_software_keys">Uses software keys from the SoftKeystore module, which can be backed up</string>
+
+    <!-- System apps backup & restore -->
+    <string name="run_tasks_system_apps">System apps</string>
+    <string name="system_apps_to_restore_title">System apps</string>
+    <plurals name="preset_summary_system_apps_count">
+        <item quantity="one">%d system app</item>
+        <item quantity="other">%d system apps</item>
+    </plurals>
+    <string name="filter_show_all_system_packages">Show all system packages</string>
+    <string name="warning_system_apps_header">Same-device &amp; same-ROM rollbacks only</string>
+    <string name="warning_system_apps_body">System app data is tied to your exact ROM and Android version. Never restore system app data across different ROMs, Android versions, or devices — doing so can cause crashes or bootloops. APKs are never backed up or restored for system apps.</string>
+    <string name="restore_system_apps_not_installed_hint">Not installed on this device</string>
+    <string name="restore_system_apps_none_installed">Not installed on this device</string>
+    <string name="dialog_restore_system_apps_title">Restore system app data?</string>
+    <string name="dialog_restore_system_apps_message">Restoring system app data across different ROMs, Android versions, or devices can cause crashes or bootloops.\n\nOnly continue if you are rolling back on the same device and ROM.</string>
+    <string name="action_restore_anyway">Restore anyway</string>
 </resources>

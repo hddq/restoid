@@ -20,5 +20,6 @@ data class BackupDetail(
     val backupSize: Long? = null,
     val isDowngrade: Boolean,
     val isInstalled: Boolean,
-    val detailedSizes: Map<String, Long> = emptyMap()
+    val detailedSizes: Map<String, Long> = emptyMap(),
+    val isSystemApp: Boolean = false
 )

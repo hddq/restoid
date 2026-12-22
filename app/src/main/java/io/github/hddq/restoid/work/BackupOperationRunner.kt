@@ -97,7 +97,17 @@ class BackupOperationRunner(
         if (missing.isNotEmpty()) return missingAccessResult(context, missing)
         if (hasRoot) return runEffective(request, onProgress, shouldStop, stageContext, bridge = null)
         val needsShizuku = with(request) {
-            selectedAppBackupTypes(selectAllApps, selectedPackageNames, excludedPackageNames, installed, backupTypes, appBackupTypes)
+            selectedAppBackupTypes(
+                selectAllApps,
+                selectedPackageNames,
+                excludedPackageNames,
+                installed,
+                backupTypes,
+                appBackupTypes,
+                selectedSystemPackageNames,
+                systemAppsBackupTypes,
+                systemAppBackupTypes
+            )
         }.any { it.specialAccess || it.accessibility || it.networkPolicy }
         return if (needsShizuku) {
             withShizukuBridge(context, privilegedBridgeClient) { bridge ->
@@ -205,12 +215,7 @@ class BackupOperationRunner(
             deviceDataStagingDirs = request.deviceData.enabledTypes().map { File(stagingBaseDir, it.relativeStagingPath) }
             val (pathsToBackup, excludePatterns, preparedMetadata) = prepareBackupData(
                 selectedApps,
-                request.backupTypes,
-                request.appBackupTypes,
-                request.appExcludedPaths,
-                request.customDirectories,
-                request.excludedCustomDirectories,
-                request.deviceData,
+                request,
                 stagingBaseDir,
                 shouldStop,
                 commandRunner,
@@ -540,18 +545,22 @@ class BackupOperationRunner(
 
     private suspend fun prepareBackupData(
         selectedApps: List<AppInfo>,
-        backupTypes: BackupTypeSelection,
-        appBackupTypes: Map<String, BackupTypeSelection>,
-        appExcludedPaths: Map<String, List<String>>,
-        customDirectories: List<String>,
-        excludedCustomDirectories: List<String>,
-        deviceData: DeviceDataBackupSelection,
+        request: BackupWorkRequest,
         stagingBaseDir: File,
         shouldStop: () -> Boolean,
         commandRunner: CommandRunner,
         bridge: IPrivilegedBridge?,
         warnings: MutableList<String> = mutableListOf()
     ): Triple<MutableList<String>, List<String>, RestoidMetadata> {
+        val customDirectories = request.customDirectories
+        val excludedCustomDirectories = request.excludedCustomDirectories
+        val deviceData = request.deviceData
+        val systemPackageSet = request.selectedSystemPackageNames.toSet()
+        fun isSystemTarget(app: AppInfo): Boolean = app.isSystemApp || app.packageName in systemPackageSet
+        fun effectiveTypesFor(app: AppInfo): BackupTypeSelection = request.effectiveBackupTypesFor(app)
+        fun excludedPathsFor(app: AppInfo): List<String> =
+            if (isSystemTarget(app)) request.systemAppExcludedPaths[app.packageName].orEmpty()
+            else request.appExcludedPaths[app.packageName].orEmpty()
         fun throwIfCancelled() {
             if (shouldStop()) {
                 throw OperationCancelledException(context.getString(R.string.operation_interrupted))
@@ -562,18 +571,10 @@ class BackupOperationRunner(
         val excludePatterns = mutableListOf<String>()
         val appMetadataMap = mutableMapOf<String, AppMetadata>()
         val currentUserId = DeviceUtils.currentUserId()
-        val anySpecialAccess = selectedApps.any {
-            (appBackupTypes[it.packageName] ?: backupTypes).specialAccess
-        }
-        val anyAccessibility = selectedApps.any {
-            (appBackupTypes[it.packageName] ?: backupTypes).accessibility
-        }
-        val anyNetworkPolicy = selectedApps.any {
-            (appBackupTypes[it.packageName] ?: backupTypes).networkPolicy
-        }
-        val anySsaid = selectedApps.any {
-            (appBackupTypes[it.packageName] ?: backupTypes).ssaid
-        }
+        val anySpecialAccess = selectedApps.any { effectiveTypesFor(it).specialAccess }
+        val anyAccessibility = selectedApps.any { effectiveTypesFor(it).accessibility }
+        val anyNetworkPolicy = selectedApps.any { effectiveTypesFor(it).networkPolicy }
+        val anySsaid = selectedApps.any { effectiveTypesFor(it).ssaid }
         val specialPermissionsManager = if (anySpecialAccess || anyAccessibility) {
             SpecialPermissionsManager(context, commandRunner)
         } else {
@@ -587,7 +588,7 @@ class BackupOperationRunner(
         var networkPolicyCaptureFailed = false
         val networkPoliciesByPackage = if (anyNetworkPolicy) {
             val networkPolicyPackages = selectedApps
-                .filter { (appBackupTypes[it.packageName] ?: backupTypes).networkPolicy }
+                .filter { effectiveTypesFor(it).networkPolicy }
                 .map { it.packageName }
             try {
                 NetworkPolicyManagerHelper(
@@ -611,8 +612,8 @@ class BackupOperationRunner(
         } else {
             emptyMap()
         }
-        val anyKeystoreData = selectedApps.any { (appBackupTypes[it.packageName] ?: backupTypes).let { types -> types.data || types.deviceProtectedData } }
-        val anySoftwareKeys = selectedApps.any { (appBackupTypes[it.packageName] ?: backupTypes).softwareKeys }
+        val anyKeystoreData = selectedApps.any { effectiveTypesFor(it).let { types -> types.data || types.deviceProtectedData } }
+        val anySoftwareKeys = selectedApps.any { effectiveTypesFor(it).softwareKeys }
         // With the softkeystore module, key counts tell software keys (which can be backed up) from hardware keys.
         val keyCounts = if ((anyKeystoreData || anySoftwareKeys) && Softkeystore.available.value) {
             runCatching { Softkeystore.keyCounts(currentUserId) }
@@ -627,9 +628,9 @@ class BackupOperationRunner(
             else -> KeystoreScanner.packagesWithKeys(context, currentUserId)
         }
         val softwareKeysByPackage = if (anySoftwareKeys && keyCounts != null) {
-            val packages = selectedApps.map { it.packageName }.filter { pkg ->
-                (appBackupTypes[pkg] ?: backupTypes).softwareKeys && (keyCounts[pkg]?.software ?: 0) > 0
-            }
+            val packages = selectedApps.filter { app ->
+                effectiveTypesFor(app).softwareKeys && (keyCounts[app.packageName]?.software ?: 0) > 0
+            }.map { it.packageName }
             runCatching { Softkeystore.exportKeys(context, packages, currentUserId) }
                 .onFailure { warnings.add(context.getString(R.string.backup_warning_software_keys_export, it.message.orEmpty())) }
                 .getOrDefault(emptyMap())
@@ -639,7 +640,7 @@ class BackupOperationRunner(
 
         selectedApps.forEach { app ->
             throwIfCancelled()
-            val effectiveBackupTypes = appBackupTypes[app.packageName] ?: backupTypes
+            val effectiveBackupTypes = effectiveTypesFor(app)
             val networkPolicyCaptured = effectiveBackupTypes.networkPolicy && app.packageName in networkPoliciesByPackage
             if (effectiveBackupTypes.networkPolicy && !networkPolicyCaptured && !networkPolicyCaptureFailed) {
                 warnings.add("Network policy skipped for ${app.name}: package UID not eligible or unavailable")
@@ -670,7 +671,7 @@ class BackupOperationRunner(
                     includeNoBackupData = effectiveBackupTypes.noBackupData
                 )
             )
-            val resolvedAppExclusions = appExcludedPaths[app.packageName].orEmpty().map { excludedPath ->
+            val resolvedAppExclusions = excludedPathsFor(app).map { excludedPath ->
                 throwIfCancelled()
                 val realPath = io.github.hddq.restoid.util.StorageUtils.resolveCustomDirectoryPath(excludedPath) ?: excludedPath
                 io.github.hddq.restoid.util.StorageUtils.resolvePathForShell(realPath)
@@ -726,6 +727,7 @@ class BackupOperationRunner(
                         counts == null || counts.hardware > 0 || app.packageName !in softwareKeysByPackage
                     },
                 softwareKeys = softwareKeysByPackage[app.packageName],
+                isSystemApp = isSystemTarget(app),
                 detailedSizes = emptyMap()
             )
         }
@@ -909,19 +911,7 @@ class BackupOperationRunner(
         }
 
         val hasAnyBackupType = selectedApps.any { app ->
-            val backupOptions = request.appBackupTypes[app.packageName] ?: request.backupTypes
-            backupOptions.apk ||
-                    backupOptions.data ||
-                    backupOptions.deviceProtectedData ||
-                    backupOptions.externalData ||
-                    backupOptions.obb ||
-                    backupOptions.media ||
-                    backupOptions.permissions ||
-                    backupOptions.specialAccess ||
-                    backupOptions.accessibility ||
-                    backupOptions.networkPolicy ||
-                    backupOptions.ssaid ||
-                    backupOptions.softwareKeys
+            request.effectiveBackupTypesFor(app).anyEnabled()
         } || request.customDirectories.isNotEmpty() || request.deviceData.anyEnabled() || request.softkeystoreIdentity
         if (!hasAnyBackupType) {
             return OperationProgress(
@@ -1104,7 +1094,7 @@ fun findConflictingExclusions(
 
     val conflicts = mutableListOf<ExclusionConflict>()
     for (app in selectedApps) {
-        val effectiveTypes = request.appBackupTypes[app.packageName] ?: request.backupTypes
+        val effectiveTypes = request.effectiveBackupTypesFor(app)
         val appPaths = generateFilePathsForApp(app, effectiveTypes, currentUserId)
 
         for (appPath in appPaths) {
@@ -1134,17 +1124,32 @@ fun findConflictingExclusion(
     currentUserId: Int
 ): ExclusionConflict? = findConflictingExclusions(selectedApps, request, currentUserId).firstOrNull()
 
+internal fun BackupWorkRequest.effectiveBackupTypesFor(app: AppInfo): BackupTypeSelection =
+    if (app.isSystemApp || app.packageName in selectedSystemPackageNames) {
+        (systemAppBackupTypes[app.packageName] ?: systemAppsBackupTypes).forSystemApp()
+    } else {
+        appBackupTypes[app.packageName] ?: backupTypes
+    }
+
 internal suspend fun resolveBackupTargetApps(
     request: BackupWorkRequest,
     getInstalledUserApps: suspend () -> List<AppInfo>,
     getAppInfoForPackages: suspend (List<String>) -> List<AppInfo>
 ): List<AppInfo> {
-    return if (request.selectAllApps) {
+    val userApps = if (request.selectAllApps) {
         val excluded = request.excludedPackageNames.toSet()
         getInstalledUserApps().filterNot { it.packageName in excluded }
-    } else {
+    } else if (request.selectedPackageNames.isNotEmpty()) {
         getAppInfoForPackages(request.selectedPackageNames)
+    } else {
+        emptyList()
     }
+    val systemApps = if (request.selectedSystemPackageNames.isNotEmpty()) {
+        getAppInfoForPackages(request.selectedSystemPackageNames).map { it.copy(isSystemApp = true) }
+    } else {
+        emptyList()
+    }
+    return (userApps + systemApps).distinctBy { it.packageName }
 }
 
 internal fun removeStagingDir(dir: File): Boolean {

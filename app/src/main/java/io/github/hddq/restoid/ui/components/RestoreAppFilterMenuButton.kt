@@ -36,7 +36,8 @@ fun RestoreAppFilterMenuButton(
     onToggleSelectionFilter: (RestoreSelectionFilter) -> Unit,
     onToggleDowngradesOnly: () -> Unit,
     onClearFilter: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    showDowngradesOption: Boolean = true
 ) {
     var filterMenuExpanded by remember { mutableStateOf(false) }
 
@@ -91,13 +92,15 @@ fun RestoreAppFilterMenuButton(
                 onClick = { onToggleSelectionFilter(RestoreSelectionFilter.NOT_SELECTED) }
             )
 
-            HorizontalDivider()
+            if (showDowngradesOption) {
+                HorizontalDivider()
 
-            FilterMenuItem(
-                text = stringResource(R.string.filter_downgrades),
-                isSelected = filter.downgradesOnly,
-                onClick = onToggleDowngradesOnly
-            )
+                FilterMenuItem(
+                    text = stringResource(R.string.filter_downgrades),
+                    isSelected = filter.downgradesOnly,
+                    onClick = onToggleDowngradesOnly
+                )
+            }
 
             if (filter.isActive) {
                 HorizontalDivider()

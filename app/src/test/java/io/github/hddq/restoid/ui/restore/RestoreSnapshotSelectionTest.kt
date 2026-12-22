@@ -412,4 +412,43 @@ class RestoreSnapshotSelectionTest {
             afterDeselectFiltered.backupDetails.associate { it.appInfo.packageName to it.appInfo.isSelected }
         )
     }
+
+    @Test
+    fun `system apps in snapshot default to disabled on restore, exclude uninstalled, and force apk false`() {
+        val userApp = sampleBackupDetail("com.example.user", isInstalled = true, isSelected = true)
+        val installedSystemApp = sampleBackupDetail("com.android.launcher3", isInstalled = true, isSelected = true)
+            .copy(isSystemApp = true)
+        val uninstalledSystemApp = sampleBackupDetail("com.oem.missing", isInstalled = false, isSelected = true)
+            .copy(isSystemApp = true)
+
+        val loaded = applyLoadedSnapshotToState(
+            state = RestoreUiState(),
+            metadata = RestoidMetadata(apps = emptyMap()),
+            details = listOf(userApp, installedSystemApp, uninstalledSystemApp)
+        )
+
+        assertTrue(loaded.restoreAppsEnabled)
+        assertFalse(loaded.restoreSystemAppsEnabled)
+        assertEquals(listOf("com.example.user"), loaded.backupDetails.map { it.appInfo.packageName })
+        assertEquals(2, loaded.systemAppBackupDetails.size)
+        assertTrue(loaded.systemAppBackupDetails.first { it.appInfo.packageName == "com.android.launcher3" }.appInfo.isSelected)
+        assertFalse(loaded.systemAppBackupDetails.first { it.appInfo.packageName == "com.oem.missing" }.appInfo.isSelected)
+
+        // When user explicitly enables system apps restore, only installed system apps are included and apk/ssaid/softwareKeys are forced false
+        val enabled = loaded.copy(
+            restoreSystemAppsEnabled = true,
+            systemAppsRestoreTypes = RestoreTypes(apk = true, data = true, ssaid = true, softwareKeys = true)
+        )
+        val request = enabled.toRestoreRequest("repo", "snapshot")
+        assertEquals(
+            listOf("com.example.user", "com.android.launcher3"),
+            request.selectedApps.map { it.packageName }
+        )
+        assertTrue(request.appRestoreTypes.getValue("com.example.user").apk)
+        val launcherRestore = request.appRestoreTypes.getValue("com.android.launcher3")
+        assertFalse(launcherRestore.apk)
+        assertFalse(launcherRestore.ssaid)
+        assertFalse(launcherRestore.softwareKeys)
+        assertTrue(launcherRestore.data)
+    }
 }

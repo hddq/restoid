@@ -44,6 +44,9 @@ data class BackupTypes(
 
     /** Keystore-encrypted app data lives in the app's private storage (data and device protected data). */
     fun includesKeystoreData(): Boolean = data || deviceProtectedData
+
+    fun forSystemApp(): BackupTypes =
+        if (apk || ssaid || softwareKeys) copy(apk = false, ssaid = false, softwareKeys = false) else this
 }
 
 fun BackupTypeSelection.toUiModel(): BackupTypes {

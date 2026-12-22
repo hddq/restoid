@@ -14,6 +14,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.FactCheck
 import androidx.compose.material.icons.automirrored.outlined.HelpOutline
+import androidx.compose.material.icons.outlined.Android
 import androidx.compose.material.icons.outlined.Apps
 import androidx.compose.material.icons.outlined.AutoDelete
 import androidx.compose.material.icons.outlined.BookmarkAdd
@@ -60,6 +61,7 @@ import io.github.hddq.restoid.ui.shared.MissingPermissionsDialog
 import io.github.hddq.restoid.ui.shared.SoftkeystoreIdentityTaskRow
 import io.github.hddq.restoid.ui.shared.TaskRow
 import io.github.hddq.restoid.ui.shared.buildBackupSubtitle
+import io.github.hddq.restoid.ui.shared.buildSystemAppsBackupSubtitle
 import io.github.hddq.restoid.ui.shared.buildCheckSubtitle
 import io.github.hddq.restoid.ui.shared.buildCustomDirectoriesSubtitle
 import io.github.hddq.restoid.ui.shared.buildDeviceDataSubtitle
@@ -72,6 +74,7 @@ fun RunTasksScreen(
     viewModel: RunTasksViewModel,
     onNavigateToOperationProgress: () -> Unit,
     onNavigateToBackupConfig: () -> Unit,
+    onNavigateToSystemAppsConfig: () -> Unit,
     onNavigateToCustomDirectoriesConfig: () -> Unit,
     onNavigateToDeviceDataConfig: () -> Unit,
     onNavigateToForgetConfig: () -> Unit,
@@ -154,6 +157,8 @@ fun RunTasksScreen(
         onSelectPreset = viewModel::selectPreset,
         onSetBackupEnabled = viewModel::setBackupEnabled,
         onNavigateToBackupConfig = onNavigateToBackupConfig,
+        onSetSystemAppsBackupEnabled = viewModel::setSystemAppsBackupEnabled,
+        onNavigateToSystemAppsConfig = onNavigateToSystemAppsConfig,
         onSetSoftkeystoreIdentityBackupEnabled = viewModel::setSoftkeystoreIdentityBackupEnabled,
         onSetCustomDirectoriesBackupEnabled = viewModel::setCustomDirectoriesBackupEnabled,
         onNavigateToCustomDirectoriesConfig = onNavigateToCustomDirectoriesConfig,
@@ -300,6 +305,8 @@ internal fun RunTasksContent(
     onSelectPreset: (String) -> Unit = {},
     onSetBackupEnabled: (Boolean) -> Unit = {},
     onNavigateToBackupConfig: () -> Unit = {},
+    onSetSystemAppsBackupEnabled: (Boolean) -> Unit = {},
+    onNavigateToSystemAppsConfig: () -> Unit = {},
     onSetSoftkeystoreIdentityBackupEnabled: (Boolean) -> Unit = {},
     onSetCustomDirectoriesBackupEnabled: (Boolean) -> Unit = {},
     onNavigateToCustomDirectoriesConfig: () -> Unit = {},
@@ -353,6 +360,7 @@ internal fun RunTasksContent(
                 ExclusionConflictWarningCard(conflicts = editor.exclusionConflicts)
                 ExpressiveSectionHeader(title = context.getString(R.string.operation_backup))
                 val hasBackupTaskEnabled = editor.backupEnabled ||
+                    editor.systemAppsBackupEnabled ||
                     editor.customDirectoriesBackupEnabled ||
                     editor.softkeystoreIdentityBackupEnabled ||
                     editor.deviceDataBackupEnabled
@@ -371,12 +379,21 @@ internal fun RunTasksContent(
                         checked = editor.backupEnabled,
                         onCheckedChange = onSetBackupEnabled,
                         onNavigate = onNavigateToBackupConfig,
-                        shapes = ListItemDefaults.segmentedShapes(index = 0, count = 5)
+                        shapes = ListItemDefaults.segmentedShapes(index = 0, count = 6)
+                    )
+                    TaskRow(
+                        title = context.getString(R.string.run_tasks_system_apps),
+                        subtitle = buildSystemAppsBackupSubtitle(editor = editor, context = context),
+                        icon = Icons.Outlined.Android,
+                        checked = editor.systemAppsBackupEnabled,
+                        onCheckedChange = onSetSystemAppsBackupEnabled,
+                        onNavigate = onNavigateToSystemAppsConfig,
+                        shapes = ListItemDefaults.segmentedShapes(index = 1, count = 6)
                     )
                     SoftkeystoreIdentityTaskRow(
                         checked = editor.softkeystoreIdentityBackupEnabled,
                         onCheckedChange = onSetSoftkeystoreIdentityBackupEnabled,
-                        shapes = ListItemDefaults.segmentedShapes(index = 1, count = 5)
+                        shapes = ListItemDefaults.segmentedShapes(index = 2, count = 6)
                     )
                     TaskRow(
                         title = context.getString(R.string.run_tasks_custom_directories),
@@ -385,7 +402,7 @@ internal fun RunTasksContent(
                         checked = editor.customDirectoriesBackupEnabled,
                         onCheckedChange = onSetCustomDirectoriesBackupEnabled,
                         onNavigate = onNavigateToCustomDirectoriesConfig,
-                        shapes = ListItemDefaults.segmentedShapes(index = 2, count = 5)
+                        shapes = ListItemDefaults.segmentedShapes(index = 3, count = 6)
                     )
                     TaskRow(
                         title = stringResource(R.string.run_tasks_device_data),
@@ -410,14 +427,14 @@ internal fun RunTasksContent(
                         checked = editor.deviceDataBackupEnabled,
                         onCheckedChange = onSetDeviceDataBackupEnabled,
                         onNavigate = onNavigateToDeviceDataConfig,
-                        shapes = ListItemDefaults.segmentedShapes(index = 3, count = 5)
+                        shapes = ListItemDefaults.segmentedShapes(index = 4, count = 6)
                     )
                     BackupTagsRow(
                         selectedTags = editor.backupTags,
                         availableTags = editor.availableTags,
                         enabled = hasBackupTaskEnabled,
                         onClick = onOpenTagPicker,
-                        shapes = ListItemDefaults.segmentedShapes(index = 4, count = 5)
+                        shapes = ListItemDefaults.segmentedShapes(index = 5, count = 6)
                     )
                 }
             }

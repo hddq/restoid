@@ -109,6 +109,59 @@ internal fun NavGraphBuilder.taskConfigRoutes(
         )
     }
 
+    configRoute(
+        name = "system_apps_config",
+        titleRes = R.string.run_tasks_system_apps,
+        actions = { vm, editor ->
+            if (!editor.isLoadingSystemApps && editor.systemApps.isNotEmpty()) {
+                val controller = vm.editorController
+                BackupConfigTopBarActions(
+                    filter = editor.systemAppFilter,
+                    onToggleSelectionFilter = controller::toggleSystemAppSelectionFilter,
+                    onToggleCustomSettingsOnly = controller::toggleSystemCustomSettingsFilter,
+                    onClearFilter = controller::clearSystemAppFilter,
+                    sortOrder = editor.systemAppSortOrder,
+                    onSortOrderChange = controller::setSystemAppSortOrder,
+                    showAllSystemPackages = editor.showAllSystemPackages,
+                    onToggleShowAllSystemPackages = controller::toggleShowAllSystemPackages
+                )
+            }
+        }
+    ) { vm, editor, _, contentPadding ->
+        val shizukuAccessState by vm.shizukuAccessState.collectAsStateWithLifecycle()
+        val hasRoot by vm.hasRoot.collectAsStateWithLifecycle()
+        val controller = vm.editorController
+        LaunchedEffect(controller) {
+            if (!editor.hasLoadedSystemApps && !editor.isLoadingSystemApps) {
+                controller.loadInstalledSystemApps()
+            }
+        }
+        BackupConfigScreen(
+            isLoadingApps = editor.isLoadingSystemApps,
+            apps = editor.systemApps,
+            appBackupTypes = editor.systemAppBackupTypes,
+            backupTypes = editor.systemAppsBackupTypes,
+            onRefreshApps = controller::refreshSystemAppsList,
+            onToggleAllApps = controller::toggleAllSystemApps,
+            onToggleAppSelection = controller::toggleSystemAppSelection,
+            onSetSelectedAppsBackupTypes = controller::setSelectedSystemAppsBackupTypes,
+            onSetAppBackupTypes = controller::setSystemAppBackupTypes,
+            contentPadding = contentPadding,
+            appExcludedPaths = editor.systemAppExcludedPaths,
+            onAddAppExcludedPath = controller::addSystemAppExcludedPath,
+            onToggleAppExcludedPath = controller::toggleSystemAppExcludedPath,
+            onRemoveAppExcludedPath = controller::removeSystemAppExcludedPath,
+            appFilter = editor.systemAppFilter,
+            onToggleSelectionFilter = controller::toggleSystemAppSelectionFilter,
+            onToggleCustomSettingsOnly = controller::toggleSystemCustomSettingsFilter,
+            hasRoot = hasRoot,
+            hasShizuku = shizukuAccessState == ShizukuAccessState.Granted,
+            isSystemAppsMode = true,
+            showAllSystemPackages = editor.showAllSystemPackages,
+            onToggleShowAllSystemPackages = controller::toggleShowAllSystemPackages
+        )
+    }
+
     configRoute("custom_directories_config", R.string.title_custom_directories) { vm, editor, _, contentPadding ->
         val controller = vm.editorController
         CustomDirectoriesConfigScreen(
@@ -239,13 +292,17 @@ internal fun BackupConfigTopBarActions(
     onToggleCustomSettingsOnly: () -> Unit,
     onClearFilter: () -> Unit,
     sortOrder: AppSortOrder,
-    onSortOrderChange: (AppSortOrder) -> Unit
+    onSortOrderChange: (AppSortOrder) -> Unit,
+    showAllSystemPackages: Boolean? = null,
+    onToggleShowAllSystemPackages: (() -> Unit)? = null
 ) {
     BackupAppFilterMenuButton(
         filter = filter,
         onToggleSelectionFilter = onToggleSelectionFilter,
         onToggleCustomSettingsOnly = onToggleCustomSettingsOnly,
-        onClearFilter = onClearFilter
+        onClearFilter = onClearFilter,
+        showAllSystemPackages = showAllSystemPackages,
+        onToggleShowAllSystemPackages = onToggleShowAllSystemPackages
     )
     AppSortMenuButton(
         sortOrder = sortOrder,

@@ -786,6 +786,7 @@ fun BackupTypesBottomSheet(
     onDismissRequest: () -> Unit,
     hasRoot: Boolean = true,
     hasShizuku: Boolean = false,
+    isSystemApp: Boolean = false,
     appExclusions: List<io.github.hddq.restoid.model.CustomDirectory> = emptyList(),
     onAddExclusion: (() -> Unit)? = null,
     onToggleExclusion: ((String) -> Unit)? = null,
@@ -798,6 +799,8 @@ fun BackupTypesBottomSheet(
     }
     val access = remember(hasRoot, hasShizuku, softkeystoreAvailable) { AccessSnapshot.current(context, root = hasRoot, shizuku = hasShizuku) }
     val available = { item: AccessItem -> item.isAvailable(AccessOp.Backup, access) }
+    val toggleCount = if (isSystemApp) 10 else 13
+    val indexOffset = if (isSystemApp) -1 else 0
     ModalBottomSheet(onDismissRequest = onDismissRequest) {
         Column(
             modifier = Modifier
@@ -812,15 +815,17 @@ fun BackupTypesBottomSheet(
                 modifier = Modifier.padding(bottom = 12.dp)
             )
             ExpressiveCardGroup {
-                BackupTypeToggle(
-                    label = stringResource(R.string.backup_type_apk),
-                    description = stringResource(R.string.backup_type_apk_desc),
-                    enabled = available(AccessItem.Apk),
-                    icon = Icons.Outlined.Android,
-                    checked = backupTypes.apk,
-                    shapes = ListItemDefaults.segmentedShapes(index = 0, count = 13)
-                ) {
-                    onBackupTypesChange(backupTypes.copy(apk = it))
+                if (!isSystemApp) {
+                    BackupTypeToggle(
+                        label = stringResource(R.string.backup_type_apk),
+                        description = stringResource(R.string.backup_type_apk_desc),
+                        enabled = available(AccessItem.Apk),
+                        icon = Icons.Outlined.Android,
+                        checked = backupTypes.apk,
+                        shapes = ListItemDefaults.segmentedShapes(index = 0, count = toggleCount)
+                    ) {
+                        onBackupTypesChange(backupTypes.copy(apk = it))
+                    }
                 }
                 BackupTypeToggle(
                     label = stringResource(R.string.backup_type_data),
@@ -828,7 +833,7 @@ fun BackupTypesBottomSheet(
                     enabled = available(AccessItem.Data),
                     icon = Icons.Outlined.Storage,
                     checked = backupTypes.data,
-                    shapes = ListItemDefaults.segmentedShapes(index = 1, count = 13)
+                    shapes = ListItemDefaults.segmentedShapes(index = 1 + indexOffset, count = toggleCount)
                 ) {
                     onBackupTypesChange(backupTypes.copy(data = it))
                 }
@@ -838,7 +843,7 @@ fun BackupTypesBottomSheet(
                     enabled = available(AccessItem.DeviceProtectedData),
                     icon = Icons.Outlined.Shield,
                     checked = backupTypes.deviceProtectedData,
-                    shapes = ListItemDefaults.segmentedShapes(index = 2, count = 13)
+                    shapes = ListItemDefaults.segmentedShapes(index = 2 + indexOffset, count = toggleCount)
                 ) {
                     onBackupTypesChange(backupTypes.copy(deviceProtectedData = it))
                 }
@@ -849,7 +854,7 @@ fun BackupTypesBottomSheet(
                     enabled = canToggleNoBackup,
                     icon = Icons.Outlined.FolderSpecial,
                     checked = backupTypes.noBackupData && (backupTypes.data || backupTypes.deviceProtectedData),
-                    shapes = ListItemDefaults.segmentedShapes(index = 3, count = 13)
+                    shapes = ListItemDefaults.segmentedShapes(index = 3 + indexOffset, count = toggleCount)
                 ) {
                     onBackupTypesChange(backupTypes.copy(noBackupData = it))
                 }
@@ -859,14 +864,14 @@ fun BackupTypesBottomSheet(
                     enabled = available(AccessItem.ExternalData),
                     icon = Icons.Outlined.SdCard,
                     checked = backupTypes.externalData,
-                    shapes = ListItemDefaults.segmentedShapes(index = 4, count = 13)
+                    shapes = ListItemDefaults.segmentedShapes(index = 4 + indexOffset, count = toggleCount)
                 ) {
                     onBackupTypesChange(backupTypes.copy(externalData = it))
                 }
                 ObbTypeToggle(
                     checked = backupTypes.obb,
                     available = available(AccessItem.Obb),
-                    shapes = ListItemDefaults.segmentedShapes(index = 5, count = 13)
+                    shapes = ListItemDefaults.segmentedShapes(index = 5 + indexOffset, count = toggleCount)
                 ) {
                     onBackupTypesChange(backupTypes.copy(obb = it))
                 }
@@ -876,7 +881,7 @@ fun BackupTypesBottomSheet(
                     enabled = available(AccessItem.Media),
                     icon = Icons.Outlined.PermMedia,
                     checked = backupTypes.media,
-                    shapes = ListItemDefaults.segmentedShapes(index = 6, count = 13)
+                    shapes = ListItemDefaults.segmentedShapes(index = 6 + indexOffset, count = toggleCount)
                 ) {
                     onBackupTypesChange(backupTypes.copy(media = it))
                 }
@@ -886,7 +891,7 @@ fun BackupTypesBottomSheet(
                     enabled = available(AccessItem.Permissions),
                     icon = Icons.Outlined.Key,
                     checked = backupTypes.permissions,
-                    shapes = ListItemDefaults.segmentedShapes(index = 7, count = 13)
+                    shapes = ListItemDefaults.segmentedShapes(index = 7 + indexOffset, count = toggleCount)
                 ) {
                     onBackupTypesChange(backupTypes.copy(permissions = it))
                 }
@@ -896,7 +901,7 @@ fun BackupTypesBottomSheet(
                     enabled = available(AccessItem.SpecialAccess),
                     icon = Icons.Outlined.AdminPanelSettings,
                     checked = backupTypes.specialAccess,
-                    shapes = ListItemDefaults.segmentedShapes(index = 8, count = 13)
+                    shapes = ListItemDefaults.segmentedShapes(index = 8 + indexOffset, count = toggleCount)
                 ) {
                     onBackupTypesChange(backupTypes.copy(specialAccess = it))
                 }
@@ -906,7 +911,7 @@ fun BackupTypesBottomSheet(
                     enabled = available(AccessItem.Accessibility),
                     icon = Icons.Outlined.AccessibilityNew,
                     checked = backupTypes.accessibility,
-                    shapes = ListItemDefaults.segmentedShapes(index = 9, count = 13)
+                    shapes = ListItemDefaults.segmentedShapes(index = 9 + indexOffset, count = toggleCount)
                 ) {
                     onBackupTypesChange(backupTypes.copy(accessibility = it))
                 }
@@ -916,31 +921,33 @@ fun BackupTypesBottomSheet(
                     enabled = available(AccessItem.NetworkPolicy),
                     icon = Icons.Outlined.DataUsage,
                     checked = backupTypes.networkPolicy,
-                    shapes = ListItemDefaults.segmentedShapes(index = 10, count = 13)
+                    shapes = ListItemDefaults.segmentedShapes(index = 10 + indexOffset, count = toggleCount)
                 ) {
                     onBackupTypesChange(backupTypes.copy(networkPolicy = it))
                 }
-                BackupTypeToggle(
-                    label = stringResource(R.string.backup_type_ssaid),
-                    description = stringResource(R.string.backup_type_ssaid_desc),
-                    enabled = available(AccessItem.Ssaid),
-                    icon = Icons.Outlined.Fingerprint,
-                    checked = backupTypes.ssaid,
-                    shapes = ListItemDefaults.segmentedShapes(index = 11, count = 13)
-                ) {
-                    onBackupTypesChange(backupTypes.copy(ssaid = it))
-                }
-                BackupTypeToggle(
-                    label = stringResource(R.string.backup_type_software_keys),
-                    description = stringResource(
-                        if (available(AccessItem.SoftwareKeys)) R.string.backup_type_software_keys_desc else R.string.softkeystore_module_required
-                    ),
-                    enabled = available(AccessItem.SoftwareKeys),
-                    icon = Icons.Outlined.VpnKey,
-                    checked = backupTypes.softwareKeys,
-                    shapes = ListItemDefaults.segmentedShapes(index = 12, count = 13)
-                ) {
-                    onBackupTypesChange(backupTypes.copy(softwareKeys = it))
+                if (!isSystemApp) {
+                    BackupTypeToggle(
+                        label = stringResource(R.string.backup_type_ssaid),
+                        description = stringResource(R.string.backup_type_ssaid_desc),
+                        enabled = available(AccessItem.Ssaid),
+                        icon = Icons.Outlined.Fingerprint,
+                        checked = backupTypes.ssaid,
+                        shapes = ListItemDefaults.segmentedShapes(index = 11 + indexOffset, count = toggleCount)
+                    ) {
+                        onBackupTypesChange(backupTypes.copy(ssaid = it))
+                    }
+                    BackupTypeToggle(
+                        label = stringResource(R.string.backup_type_software_keys),
+                        description = stringResource(
+                            if (available(AccessItem.SoftwareKeys)) R.string.backup_type_software_keys_desc else R.string.softkeystore_module_required
+                        ),
+                        enabled = available(AccessItem.SoftwareKeys),
+                        icon = Icons.Outlined.VpnKey,
+                        checked = backupTypes.softwareKeys,
+                        shapes = ListItemDefaults.segmentedShapes(index = 12 + indexOffset, count = toggleCount)
+                    ) {
+                        onBackupTypesChange(backupTypes.copy(softwareKeys = it))
+                    }
                 }
             }
 
@@ -1105,7 +1112,10 @@ fun BackupConfigScreen(
     onToggleSelectionFilter: (BackupSelectionFilter) -> Unit = {},
     onToggleCustomSettingsOnly: () -> Unit = {},
     hasRoot: Boolean = true,
-    hasShizuku: Boolean = false
+    hasShizuku: Boolean = false,
+    isSystemAppsMode: Boolean = false,
+    showAllSystemPackages: Boolean = false,
+    onToggleShowAllSystemPackages: () -> Unit = {}
 ) {
     val lifecycleOwner = LocalLifecycleOwner.current
     var selectedAppPackageName by remember { mutableStateOf<String?>(null) }
@@ -1176,7 +1186,9 @@ fun BackupConfigScreen(
                 onRemoveSelectionFilter = { appFilter.selection?.let(onToggleSelectionFilter) },
                 onRemoveCustomSettingsOnly = {
                     if (appFilter.customSettingsOnly) onToggleCustomSettingsOnly()
-                }
+                },
+                showAllSystemPackages = isSystemAppsMode && showAllSystemPackages,
+                onRemoveShowAllSystemPackages = onToggleShowAllSystemPackages
             )
         }
 
@@ -1217,6 +1229,11 @@ fun BackupConfigScreen(
                 val indexOffset = if (isSearching) 0 else 1
                 val totalRows = displayedApps.size + indexOffset
                 if (!isSearching) {
+                    if (isSystemAppsMode) {
+                        item(key = "system_apps_warning", contentType = "system_apps_warning") {
+                            SystemAppsWarningCard()
+                        }
+                    }
                     item(key = "keystore_warning", contentType = "keystore_warning") {
                         KeystoreWarningCard(
                             visible = apps.any {
@@ -1226,19 +1243,25 @@ fun BackupConfigScreen(
                             }
                         )
                     }
-                    item(key = "include_new_apps", contentType = "include_new_apps") {
-                        TaskRow(
-                            title = stringResource(R.string.backup_include_new_apps_title),
-                            subtitle = stringResource(R.string.backup_include_new_apps_subtitle),
-                            icon = Icons.Outlined.InstallMobile,
-                            checked = selectAllApps,
-                            onCheckedChange = onSetSelectAllApps,
-                            shapes = ListItemDefaults.segmentedShapes(index = 0, count = 1),
-                            modifier = Modifier.padding(bottom = 14.dp)
-                        )
+                    if (!isSystemAppsMode) {
+                        item(key = "include_new_apps", contentType = "include_new_apps") {
+                            TaskRow(
+                                title = stringResource(R.string.backup_include_new_apps_title),
+                                subtitle = stringResource(R.string.backup_include_new_apps_subtitle),
+                                icon = Icons.Outlined.InstallMobile,
+                                checked = selectAllApps,
+                                onCheckedChange = onSetSelectAllApps,
+                                shapes = ListItemDefaults.segmentedShapes(index = 0, count = 1),
+                                modifier = Modifier.padding(bottom = 14.dp)
+                            )
+                        }
                     }
                     item(key = "header", contentType = "header") {
-                        ExpressiveSectionHeader(title = stringResource(R.string.apps_title))
+                        ExpressiveSectionHeader(
+                            title = stringResource(
+                                if (isSystemAppsMode) R.string.run_tasks_system_apps else R.string.apps_title
+                            )
+                        )
                     }
                     item(key = "select_all", contentType = "select_all") {
                         SelectAllListItem(
@@ -1308,7 +1331,8 @@ fun BackupConfigScreen(
             onBackupTypesChange = { onSetSelectedAppsBackupTypes(it, scope.targetPackageNames) },
             onDismissRequest = { bulkBackupTypesSheetScope = null },
             hasRoot = hasRoot,
-            hasShizuku = hasShizuku
+            hasShizuku = hasShizuku,
+            isSystemApp = isSystemAppsMode
         )
     }
 
@@ -1322,6 +1346,7 @@ fun BackupConfigScreen(
                 onDismissRequest = { selectedAppPackageName = null },
                 hasRoot = hasRoot,
                 hasShizuku = hasShizuku,
+                isSystemApp = isSystemAppsMode,
                 appExclusions = appExcludedPaths[packageName].orEmpty(),
                 onAddExclusion = { excludePickerApp = app },
                 onToggleExclusion = { uri -> onToggleAppExcludedPath(packageName, uri) },
@@ -1352,9 +1377,12 @@ fun BackupConfigScreen(
 private fun ActiveBackupFilterChipsRow(
     filter: BackupAppFilter,
     onRemoveSelectionFilter: () -> Unit,
-    onRemoveCustomSettingsOnly: () -> Unit
+    onRemoveCustomSettingsOnly: () -> Unit,
+    showAllSystemPackages: Boolean = false,
+    onRemoveShowAllSystemPackages: () -> Unit = {}
 ) {
     val motionScheme = MaterialTheme.motionScheme
+    val isAnyActive = filter.isActive || showAllSystemPackages
     var lastActiveFilter by remember { mutableStateOf(filter) }
     if (filter.isActive) {
         lastActiveFilter = filter
@@ -1386,7 +1414,7 @@ private fun ActiveBackupFilterChipsRow(
     )
 
     AnimatedVisibility(
-        visible = filter.isActive,
+        visible = isAnyActive,
         enter = expandVertically(animationSpec = motionScheme.fastSpatialSpec()) +
             fadeIn(animationSpec = motionScheme.fastEffectsSpec()),
         exit = shrinkVertically(animationSpec = motionScheme.fastSpatialSpec()) +
@@ -1400,7 +1428,7 @@ private fun ActiveBackupFilterChipsRow(
             verticalAlignment = Alignment.CenterVertically
         ) {
             AnimatedVisibility(
-                visible = displayedFilter.selection != null,
+                visible = filter.selection != null,
                 enter = chipEnter,
                 exit = chipExit
             ) {
@@ -1418,13 +1446,24 @@ private fun ActiveBackupFilterChipsRow(
                 }
             }
             AnimatedVisibility(
-                visible = displayedFilter.customSettingsOnly,
+                visible = filter.customSettingsOnly,
                 enter = chipEnter,
                 exit = chipExit
             ) {
                 ActiveBackupFilterChip(
                     label = stringResource(R.string.filter_custom_settings),
                     onRemove = onRemoveCustomSettingsOnly,
+                    modifier = Modifier.padding(end = 8.dp)
+                )
+            }
+            AnimatedVisibility(
+                visible = showAllSystemPackages,
+                enter = chipEnter,
+                exit = chipExit
+            ) {
+                ActiveBackupFilterChip(
+                    label = stringResource(R.string.filter_show_all_system_packages),
+                    onRemove = onRemoveShowAllSystemPackages,
                     modifier = Modifier.padding(end = 8.dp)
                 )
             }
@@ -2574,6 +2613,27 @@ fun CheckConfigScreen(
     }
 }
 
+fun buildSystemAppsBackupSubtitle(
+    editor: TaskConfigEditorState,
+    context: android.content.Context
+): String {
+    val selectedPackages = editor.effectiveSelectedSystemPackageNames()
+    val defaultTypes = editor.systemAppsBackupTypes.forSystemApp()
+    val selectedTypes = selectedPackages
+        .map { pkg -> (editor.systemAppBackupTypes[pkg] ?: defaultTypes).forSystemApp() }
+        .distinct()
+    val typesSummary = when (selectedTypes.size) {
+        0 -> buildBackupTypesSummary(defaultTypes, context)
+        1 -> buildBackupTypesSummary(selectedTypes.first(), context)
+        else -> context.getString(R.string.backup_types_mixed)
+    }
+    return context.getString(
+        R.string.run_tasks_backup_subtitle,
+        selectedPackages.size,
+        typesSummary
+    )
+}
+
 fun buildBackupSubtitle(
     apps: List<AppInfo>,
     appBackupTypes: Map<String, BackupTypes>,
@@ -3139,6 +3199,25 @@ fun ExclusionConflictWarningCard(
                 }
             }
         }
+    }
+}
+
+@Composable
+fun SystemAppsWarningCard(
+    modifier: Modifier = Modifier
+) {
+    ExpressiveCallout(
+        icon = Icons.Outlined.WarningAmber,
+        headline = stringResource(R.string.warning_system_apps_header),
+        containerColor = MaterialTheme.colorScheme.errorContainer,
+        contentColor = MaterialTheme.colorScheme.onErrorContainer,
+        modifier = modifier.padding(bottom = 16.dp)
+    ) {
+        Text(
+            text = stringResource(R.string.warning_system_apps_body),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onErrorContainer.copy(alpha = 0.9f)
+        )
     }
 }
 

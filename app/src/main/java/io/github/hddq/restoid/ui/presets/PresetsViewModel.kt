@@ -669,6 +669,7 @@ class PresetsViewModel(
 
     // Delegated TaskConfigEditorController mutators
     fun setBackupEnabled(enabled: Boolean) = editorController.setBackupEnabled(enabled)
+    fun setSystemAppsBackupEnabled(enabled: Boolean) = editorController.setSystemAppsBackupEnabled(enabled)
     fun setCustomDirectoriesBackupEnabled(enabled: Boolean) = editorController.setCustomDirectoriesBackupEnabled(enabled)
     fun setSoftkeystoreIdentityBackupEnabled(enabled: Boolean) = editorController.setSoftkeystoreIdentityBackupEnabled(enabled)
     fun setDeviceDataBackupEnabled(enabled: Boolean) = editorController.setDeviceDataBackupEnabled(enabled)
@@ -737,7 +738,7 @@ internal fun hasPresetChanges(
 }
 
 private fun RunTasksConfig.hasBackup() =
-    backupEnabled || customDirectories.isNotEmpty() || deviceData.anyEnabled()
+    backupEnabled || systemAppsBackupEnabled || customDirectories.isNotEmpty() || deviceData.anyEnabled()
 
 /** True if [preset] backs something up and another backup preset in [presets] has the same tag set. */
 internal fun sharesBackupTags(preset: TaskPreset, presets: List<TaskPreset>): Boolean {

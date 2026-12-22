@@ -194,6 +194,7 @@ data class AppMetadata(
     val hasKeystoreKeys: Boolean = false,
     /** The app's software keys from the softkeystore module, in the module's keys file format. */
     val softwareKeys: String? = null,
+    val isSystemApp: Boolean = false,
     val detailedSizes: Map<String, Long> = emptyMap()
 ) {
     fun hasSpecialAccessBackup(): Boolean = specialAccess?.isEmpty() == false
