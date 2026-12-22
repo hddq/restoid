@@ -47,6 +47,7 @@ import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.FolderOff
+import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.SdStorage
 import androidx.compose.material.icons.outlined.Smartphone
 import androidx.compose.material.icons.outlined.Visibility
@@ -158,12 +159,15 @@ fun FolderPickerSheet(
     val createFailedMsg = stringResource(R.string.folder_browser_create_failed)
 
     LaunchedEffect(customRoots) {
+        val isRoot = withContext(Dispatchers.IO) {
+            runCatching { Shell.getShell().isRoot }.getOrDefault(false)
+        }
         val loadedVolumes = withContext(Dispatchers.IO) {
             if (customRoots != null) {
                 customRoots.filter { StorageUtils.isDirectoryPath(it.path) }
             } else {
                 StorageUtils.listStorageVolumes().let { volumes ->
-                    if (allowSystemPaths && runCatching { Shell.getShell().isRoot }.getOrDefault(false)) {
+                    if (allowSystemPaths && isRoot) {
                         listOf(StorageVolumeItem(path = "/", name = "", isPrimary = false)) + volumes
                     } else {
                         volumes
@@ -174,7 +178,7 @@ fun FolderPickerSheet(
         storageVolumes = loadedVolumes
         hasLoadedVolumes = true
 
-        val resolvedRootInitial = if (normalizedInitial == null && initialPath != null && allowSystemPaths) {
+        val resolvedRootInitial = if (normalizedInitial == null && initialPath != null && isRoot) {
             withContext(Dispatchers.IO) {
                 StorageUtils.resolveCustomDirectoryPath(initialPath)?.let { path ->
                     if (StorageUtils.isDirectoryPath(path)) {
@@ -477,6 +481,7 @@ fun FolderPickerSheet(
                                                 imageVector = when {
                                                     customRoots != null -> Icons.Outlined.Folder
                                                     volume.isPrimary -> Icons.Outlined.Smartphone
+                                                    volume.userId != null -> Icons.Outlined.Person
                                                     volume.path == "/" -> Icons.Outlined.Folder
                                                     else -> Icons.Outlined.SdStorage
                                                 },
@@ -490,6 +495,7 @@ fun FolderPickerSheet(
                                                 when {
                                                     customRoots != null -> volume.name
                                                     volume.isPrimary -> stringResource(R.string.folder_browser_internal_storage)
+                                                    volume.userId != null -> stringResource(R.string.folder_browser_user_storage, volume.userId)
                                                     volume.path == "/" -> stringResource(R.string.folder_browser_system_root)
                                                     else -> stringResource(R.string.folder_browser_external_storage, volume.name)
                                                 }

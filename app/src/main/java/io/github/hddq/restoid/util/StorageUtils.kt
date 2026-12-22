@@ -10,7 +10,8 @@ import java.net.URI
 data class StorageVolumeItem(
     val path: String,
     val name: String,
-    val isPrimary: Boolean
+    val isPrimary: Boolean,
+    val userId: Int? = null
 )
 
 data class StorageEntryItem(
@@ -240,9 +241,21 @@ object StorageUtils {
             )
         }
 
-        val mountLines = runCatching { File("/proc/mounts").readLines() }.getOrNull()
-            ?.takeIf { it.isNotEmpty() }
-            ?: runCatching { Shell.cmd("cat /proc/mounts").exec().out }.getOrDefault(emptyList())
+        val isRoot = runCatching { Shell.getShell().isRoot }.getOrDefault(false)
+        val mountLines = if (isRoot) {
+            runCatching { Shell.cmd("cat /proc/mounts").exec().out }.getOrNull()
+                ?.takeIf { it.isNotEmpty() }
+                ?: runCatching { File("/proc/mounts").readLines() }.getOrDefault(emptyList())
+        } else {
+            runCatching { File("/proc/mounts").readLines() }.getOrNull()
+                ?.takeIf { it.isNotEmpty() }
+                ?: runCatching { Shell.cmd("cat /proc/mounts").exec().out }.getOrDefault(emptyList())
+        }
+
+        if (isRoot) {
+            val currentUserId = runCatching { DeviceUtils.currentUserId() }.getOrDefault(0)
+            volumes.addAll(discoverOtherUserStorageVolumes(primaryPath, currentUserId, mountLines))
+        }
 
         val externalUuidRegex = Regex("^/(?:storage|mnt/media_rw)/([A-Fa-f0-9-]+)(?:/.*)?$")
         val discoveredUuids = linkedSetOf<String>()
@@ -286,6 +299,39 @@ object StorageUtils {
         return volumes
     }
 
+    internal fun discoverOtherUserStorageVolumes(
+        primaryPath: String,
+        currentUserId: Int,
+        mountLines: List<String>
+    ): List<StorageVolumeItem> {
+        val primaryUserId = Regex("^/storage/emulated/([0-9]+)$")
+            .matchEntire(primaryPath.trimEnd('/'))
+            ?.groupValues?.get(1)?.toIntOrNull()
+            ?: currentUserId
+        val userEmulatedRegex = Regex("^/mnt/user/([0-9]+)/emulated$")
+
+        return mountLines
+            .asSequence()
+            .mapNotNull { line ->
+                val parts = line.split(Regex("\\s+"))
+                if (parts.size < 2) return@mapNotNull null
+                val mountPoint = parts[1].replace("\\040", " ")
+                val userId = userEmulatedRegex.matchEntire(mountPoint)
+                    ?.groupValues?.get(1)?.toIntOrNull()
+                    ?: return@mapNotNull null
+                if (userId == primaryUserId) return@mapNotNull null
+                StorageVolumeItem(
+                    path = "/mnt/user/$userId/emulated/$userId",
+                    name = userId.toString(),
+                    isPrimary = false,
+                    userId = userId
+                )
+            }
+            .distinctBy { it.path }
+            .sortedBy { it.userId }
+            .toList()
+    }
+
     /**
      * Dynamically resolves a user-space path (e.g., /storage/UUID/...) to a root-space mount path
      * (e.g., /mnt/media_rw/UUID/...) when running in a root shell.
@@ -296,6 +342,18 @@ object StorageUtils {
      * directly via FUSE and /mnt/media_rw is blocked by permissions.
      */
     fun resolvePathForShell(inputPath: String): String {
+        val emulatedUserMatch = Regex("^/storage/emulated/([0-9]+)(/.*)?$").matchEntire(inputPath)
+        if (emulatedUserMatch != null && runCatching { Shell.getShell().isRoot }.getOrDefault(false)) {
+            val targetUserId = emulatedUserMatch.groupValues[1].toIntOrNull()
+            val currentUserId = runCatching { DeviceUtils.currentUserId() }.getOrDefault(0)
+            if (targetUserId != null && targetUserId != currentUserId) {
+                val userMountBase = "/mnt/user/$targetUserId/emulated/$targetUserId"
+                if (Shell.cmd("[ -d ${shellQuote(userMountBase)} ]").exec().isSuccess) {
+                    return "$userMountBase${emulatedUserMatch.groupValues[2]}"
+                }
+            }
+        }
+
         val externalUuidPattern = Regex("^/(?:storage|mnt/media_rw)/([A-Fa-f0-9-]+)(/.*)?$")
         val match = externalUuidPattern.find(inputPath)
 
