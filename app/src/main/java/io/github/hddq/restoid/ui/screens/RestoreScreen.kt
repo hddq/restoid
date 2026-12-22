@@ -43,6 +43,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.outlined.AccessibilityNew
+import androidx.compose.material.icons.outlined.AccountTree
 import androidx.compose.material.icons.outlined.AdminPanelSettings
 import androidx.compose.material.icons.outlined.Android
 import androidx.compose.material.icons.outlined.Apps
@@ -818,6 +819,16 @@ fun RestoreCustomDirectoriesConfigScreen(
                 )
             }
         } else {
+            item(key = "preserve_full_path") {
+                TaskRow(
+                    title = stringResource(R.string.restore_destination_preserve_full_path),
+                    subtitle = stringResource(R.string.restore_destination_preserve_full_path_desc),
+                    icon = Icons.Outlined.AccountTree,
+                    checked = uiState.preserveCustomDirectoryPaths,
+                    onCheckedChange = viewModel::setPreserveCustomDirectoryPaths,
+                    shapes = ListItemDefaults.segmentedShapes(index = 0, count = 1)
+                )
+            }
             item {
                 val isAllCustomDirsSelected = customDirectoriesList.all { it.second }
                 val totalRows = customDirectoriesList.size + 1
@@ -845,6 +856,7 @@ fun RestoreCustomDirectoriesConfigScreen(
                             savedIsDirectory = uiState.customDirectoryMetadata[path]?.isDirectory,
                             size = uiState.customDirectoryMetadata[path]?.size,
                             destinationParent = uiState.customDirectoryDestinations[path],
+                            preserveFullPath = uiState.preserveCustomDirectoryPaths,
                             isSelected = isSelected,
                             onClick = {
                                 editingBulkDestination = false
@@ -2062,6 +2074,7 @@ private fun RestoreCustomDirListItem(
     savedIsDirectory: Boolean?,
     size: Long?,
     destinationParent: String?,
+    preserveFullPath: Boolean,
     isSelected: Boolean,
     onClick: () -> Unit,
     onToggle: () -> Unit,
@@ -2069,7 +2082,7 @@ private fun RestoreCustomDirListItem(
     modifier: Modifier = Modifier
 ) {
     savedIsDirectory?.let { isDirectory ->
-        RestoreCustomDirListItemContent(path, isDirectory, size, destinationParent, isSelected, onClick, onToggle, shapes, modifier)
+        RestoreCustomDirListItemContent(path, isDirectory, size, destinationParent, preserveFullPath, isSelected, onClick, onToggle, shapes, modifier)
         return
     }
     val initialIsDir = io.github.hddq.restoid.util.StorageUtils.isDirectoryFast(path)
@@ -2083,7 +2096,7 @@ private fun RestoreCustomDirListItem(
             }
         }
     }
-    RestoreCustomDirListItemContent(path, isDirectory, size, destinationParent, isSelected, onClick, onToggle, shapes, modifier)
+    RestoreCustomDirListItemContent(path, isDirectory, size, destinationParent, preserveFullPath, isSelected, onClick, onToggle, shapes, modifier)
 }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -2093,6 +2106,7 @@ private fun RestoreCustomDirListItemContent(
     isDirectory: Boolean,
     size: Long?,
     destinationParent: String?,
+    preserveFullPath: Boolean,
     isSelected: Boolean,
     onClick: () -> Unit,
     onToggle: () -> Unit,
@@ -2133,7 +2147,7 @@ private fun RestoreCustomDirListItemContent(
                     Text(
                         text = stringResource(
                             R.string.restore_destination_target_arrow,
-                            resolveCustomDirectoryRestoreTarget(path, destinationParent)
+                            resolveCustomDirectoryRestoreTarget(path, destinationParent, preserveFullPath)
                         ),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.primary,

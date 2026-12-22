@@ -248,6 +248,73 @@ class RestoreSnapshotSelectionTest {
     }
 
     @Test
+    fun `resolveCustomDirectoryRestoreTarget preserves full directory tree when preserveFullPath is true`() {
+        assertEquals(
+            "/storage/emulated/0/Download/data/misc_de",
+            resolveCustomDirectoryRestoreTarget("/data/misc_de/", "/storage/emulated/0/Download/", preserveFullPath = true)
+        )
+        assertEquals(
+            "/storage/emulated/0/Download/storage/emulated/0/AppManager",
+            resolveCustomDirectoryRestoreTarget("/storage/emulated/0/AppManager/", "/storage/emulated/0/Download", preserveFullPath = true)
+        )
+        assertEquals(
+            "/storage/emulated/0/Restored/storage/emulated/0/Documents/notes.txt",
+            resolveCustomDirectoryRestoreTarget("/storage/emulated/0/Documents/notes.txt", "/storage/emulated/0/Restored/", preserveFullPath = true)
+        )
+        assertEquals(
+            "/storage/emulated/0/DCIM/Camera",
+            resolveCustomDirectoryRestoreTarget("/storage/emulated/0/DCIM/Camera/", "/", preserveFullPath = true)
+        )
+        assertEquals(
+            "/storage/emulated/0/DCIM/Camera",
+            resolveCustomDirectoryRestoreTarget("/storage/emulated/0/DCIM/Camera", null, preserveFullPath = true)
+        )
+        assertEquals(
+            "/storage/emulated/0/Download/x",
+            resolveCustomDirectoryRestoreTarget("/data/../../x", "/storage/emulated/0/Download", preserveFullPath = true)
+        )
+        assertEquals(
+            "/storage/emulated/0/Download/data/misc_de",
+            resolveCustomDirectoryRestoreTarget("/data/./foo/../misc_de/", "/storage/emulated/0/Download", preserveFullPath = true)
+        )
+        assertEquals(
+            "/storage/emulated/0/Download/data",
+            resolveCustomDirectoryRestoreTarget("/data/misc_de/..", "/storage/emulated/0/Download", preserveFullPath = false)
+        )
+    }
+
+    @Test
+    fun `findConflictingCustomDirectoryRestoreTarget avoids basename collisions when preserveFullPath is true`() {
+        assertEquals(
+            null,
+            findConflictingCustomDirectoryRestoreTarget(
+                selectedPaths = listOf(
+                    "/storage/emulated/0/A/notes.txt",
+                    "/storage/emulated/0/B/notes.txt"
+                ),
+                destinations = mapOf(
+                    "/storage/emulated/0/A/notes.txt" to "/storage/emulated/0/Restored",
+                    "/storage/emulated/0/B/notes.txt" to "/storage/emulated/0/Restored"
+                ),
+                preserveFullPath = true
+            )
+        )
+        assertEquals(
+            "/storage/emulated/0/Restored/data/misc_de",
+            findConflictingCustomDirectoryRestoreTarget(
+                selectedPaths = listOf(
+                    "/data/misc_de",
+                    "/storage/emulated/0/Restored/data/misc_de"
+                ),
+                destinations = mapOf(
+                    "/data/misc_de" to "/storage/emulated/0/Restored"
+                ),
+                preserveFullPath = true
+            )
+        )
+    }
+
+    @Test
     fun `app filter combines install, selection, and downgrade criteria`() {
         val details = listOf(
             sampleBackupDetail("com.notinstalled.selected", isInstalled = false, isSelected = true),
