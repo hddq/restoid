@@ -36,6 +36,7 @@ import androidx.compose.material.icons.outlined.Key
 import androidx.compose.material.icons.outlined.MonitorHeart
 import androidx.compose.material.icons.outlined.Sms
 import androidx.compose.material.icons.outlined.Tune
+import androidx.compose.material.icons.outlined.Wallpaper
 import androidx.compose.material.icons.outlined.Wifi
 import androidx.compose.material.icons.outlined.Call
 import androidx.compose.material.icons.outlined.Contacts
@@ -353,6 +354,7 @@ internal fun SnapshotDetailsContent(
                 val healthConnectMeta = metadata?.deviceData?.healthConnect
                 val androidSettingsMeta = metadata?.deviceData?.androidSettings
                 val wifiNetworksMeta = metadata?.deviceData?.wifiNetworks
+                val wallpaperMeta = metadata?.deviceData?.wallpaper
                 val deviceDataItemsCount =
                     (if (contactsMeta != null) 1 else 0) +
                         (if (callLogsMeta != null) 1 else 0) +
@@ -360,7 +362,8 @@ internal fun SnapshotDetailsContent(
                         (if (calendarMeta != null) 1 else 0) +
                         (if (healthConnectMeta != null) 1 else 0) +
                         (if (androidSettingsMeta != null) 1 else 0) +
-                        (if (wifiNetworksMeta != null) 1 else 0)
+                        (if (wifiNetworksMeta != null) 1 else 0) +
+                        (if (wallpaperMeta != null) 1 else 0)
 
                 LazyColumn(
                     modifier = Modifier.weight(1f),
@@ -506,9 +509,18 @@ internal fun SnapshotDetailsContent(
                                 )
                             }
                         }
+                        if (wallpaperMeta != null) {
+                            val currentIndex = deviceDataIndex++
+                            item(key = "device_data_wallpaper", contentType = "device_data_wallpaper") {
+                                BackedUpWallpaperItem(
+                                    metadata = wallpaperMeta,
+                                    shapes = ListItemDefaults.segmentedShapes(index = currentIndex, count = deviceDataItemsCount)
+                                )
+                            }
+                        }
                     }
 
-                    if (backupDetails.isEmpty() && !hasSoftkeystoreIdentity && customDirs.isEmpty() && contactsMeta == null && callLogsMeta == null && messagesMeta == null && calendarMeta == null && healthConnectMeta == null && androidSettingsMeta == null && wifiNetworksMeta == null && !isLoading) {
+                    if (backupDetails.isEmpty() && !hasSoftkeystoreIdentity && customDirs.isEmpty() && contactsMeta == null && callLogsMeta == null && messagesMeta == null && calendarMeta == null && healthConnectMeta == null && androidSettingsMeta == null && wifiNetworksMeta == null && wallpaperMeta == null && !isLoading) {
                         item(key = "empty_metadata", contentType = "empty_metadata") {
                             if (metadata == null) {
                                 Text(
@@ -1350,6 +1362,48 @@ fun BackedUpWifiNetworksItem(
         content = {
             Text(
                 stringResource(R.string.device_data_wifi_networks),
+                style = MaterialTheme.typography.titleMediumEmphasized
+            )
+        }
+    )
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+fun BackedUpWallpaperItem(
+    metadata: io.github.hddq.restoid.model.WallpaperBackupMetadata,
+    modifier: Modifier = Modifier,
+    shapes: ListItemShapes = ListItemDefaults.segmentedShapes(index = 0, count = 1)
+) {
+    val context = LocalContext.current
+    val targetText = when {
+        metadata.hasHome && (metadata.hasLock || metadata.lockSharesHome) -> stringResource(R.string.device_data_wallpaper_home_and_lock)
+        metadata.hasLock -> stringResource(R.string.device_data_wallpaper_lock)
+        else -> stringResource(R.string.device_data_wallpaper_home)
+    }
+    val sizeText = Formatter.formatShortFileSize(context, metadata.size)
+    val summaryText = stringResource(R.string.device_data_wallpaper_summary_size, targetText, sizeText)
+    SegmentedListItem(
+        shapes = shapes,
+        modifier = modifier,
+        verticalAlignment = Alignment.CenterVertically,
+        colors = expressiveListItemColors(),
+        leadingContent = {
+            Icon(
+                Icons.Outlined.Wallpaper,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary
+            )
+        },
+        supportingContent = {
+            Text(
+                summaryText,
+                style = MaterialTheme.typography.bodySmall
+            )
+        },
+        content = {
+            Text(
+                stringResource(R.string.device_data_wallpaper),
                 style = MaterialTheme.typography.titleMediumEmphasized
             )
         }

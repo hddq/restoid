@@ -334,6 +334,14 @@ class PreferencesRepository(private val context: Context) {
         return prefs.getBoolean("runtasks_device_data_wifi_networks_enabled", defaultEditorState.wifiNetworksBackupEnabled)
     }
 
+    fun saveDeviceDataWallpaperEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean("runtasks_device_data_wallpaper_enabled", enabled).apply()
+    }
+
+    fun loadDeviceDataWallpaperEnabled(): Boolean {
+        return prefs.getBoolean("runtasks_device_data_wallpaper_enabled", defaultEditorState.wallpaperBackupEnabled)
+    }
+
     fun saveDeviceDataMessagesEnabled(enabled: Boolean) {
         prefs.edit().putBoolean("runtasks_device_data_messages_enabled", enabled).apply()
     }

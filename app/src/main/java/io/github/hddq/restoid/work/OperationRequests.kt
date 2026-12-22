@@ -65,10 +65,11 @@ data class DeviceDataBackupSelection(
     val selectedCalendarKeys: Set<String> = emptySet(),
     val healthConnect: Boolean = false,
     val androidSettings: Boolean = false,
-    val wifiNetworks: Boolean = false
+    val wifiNetworks: Boolean = false,
+    val wallpaper: Boolean = false
 ) {
     fun anyEnabled(): Boolean =
-        contacts || callLogs || messages || calendar || healthConnect || androidSettings || wifiNetworks
+        contacts || callLogs || messages || calendar || healthConnect || androidSettings || wifiNetworks || wallpaper
 }
 
 @Serializable
@@ -86,10 +87,11 @@ data class DeviceDataRestoreSelection(
     val selectedCalendarKeys: Set<String> = emptySet(),
     val healthConnect: Boolean = false,
     val androidSettings: Boolean = false,
-    val wifiNetworks: Boolean = false
+    val wifiNetworks: Boolean = false,
+    val wallpaper: Boolean = false
 ) {
     fun anyEnabled(): Boolean =
-        contacts || callLogs || messages || calendar || healthConnect || androidSettings || wifiNetworks
+        contacts || callLogs || messages || calendar || healthConnect || androidSettings || wifiNetworks || wallpaper
 }
 
 @Serializable

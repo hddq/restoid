@@ -37,7 +37,8 @@ enum class AccessItem(val labelRes: Int) {
     Calendar(R.string.device_data_calendar),
     HealthConnect(R.string.device_data_health_connect),
     AndroidSettings(R.string.device_data_android_settings),
-    WifiNetworks(R.string.device_data_wifi_networks)
+    WifiNetworks(R.string.device_data_wifi_networks),
+    Wallpaper(R.string.device_data_wallpaper)
 }
 
 /** Unset fields count as missing, so a partial snapshot can only report too much, never too little. */
@@ -65,7 +66,7 @@ data class AccessSnapshot(
             root = root,
             shizuku = shizuku,
             obbAccess = DeviceUtils.hasObbAccess(),
-            allFilesAccess = Build.VERSION.SDK_INT < Build.VERSION_CODES.R || Environment.isExternalStorageManager(),
+            allFilesAccess = io.github.hddq.restoid.data.StoragePermissionRepository(context).hasStoragePermission(),
             grantedPermissions = RUNTIME_PERMISSIONS.filterTo(mutableSetOf()) {
                 context.checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED
             },
@@ -120,6 +121,7 @@ fun AccessItem.needs(op: AccessOp): List<Need> {
         AccessItem.AndroidSettings -> listOf(
             minSdk(Build.VERSION_CODES.R, R.string.device_data_android_settings_android_11_required), RootOrShizuku
         )
+        AccessItem.Wallpaper -> if (backup) listOf(RootOrAllFiles) else emptyList()
     }
 }
 
@@ -176,6 +178,7 @@ private fun DeviceDataType.item() = when (this) {
     DeviceDataType.HEALTH_CONNECT -> AccessItem.HealthConnect
     DeviceDataType.ANDROID_SETTINGS -> AccessItem.AndroidSettings
     DeviceDataType.WIFI_NETWORKS -> AccessItem.WifiNetworks
+    DeviceDataType.WALLPAPER -> AccessItem.Wallpaper
 }
 
 private fun DeviceDataBackupSelection.without(items: Set<AccessItem>) = copy(
@@ -183,7 +186,8 @@ private fun DeviceDataBackupSelection.without(items: Set<AccessItem>) = copy(
     messages = messages && AccessItem.Messages !in items, calendar = calendar && AccessItem.Calendar !in items,
     healthConnect = healthConnect && AccessItem.HealthConnect !in items,
     androidSettings = androidSettings && AccessItem.AndroidSettings !in items,
-    wifiNetworks = wifiNetworks && AccessItem.WifiNetworks !in items
+    wifiNetworks = wifiNetworks && AccessItem.WifiNetworks !in items,
+    wallpaper = wallpaper && AccessItem.Wallpaper !in items
 )
 
 private fun DeviceDataRestoreSelection.without(items: Set<AccessItem>) = copy(
@@ -191,7 +195,8 @@ private fun DeviceDataRestoreSelection.without(items: Set<AccessItem>) = copy(
     messages = messages && AccessItem.Messages !in items, calendar = calendar && AccessItem.Calendar !in items,
     healthConnect = healthConnect && AccessItem.HealthConnect !in items,
     androidSettings = androidSettings && AccessItem.AndroidSettings !in items,
-    wifiNetworks = wifiNetworks && AccessItem.WifiNetworks !in items
+    wifiNetworks = wifiNetworks && AccessItem.WifiNetworks !in items,
+    wallpaper = wallpaper && AccessItem.Wallpaper !in items
 )
 
 private fun backupItems(

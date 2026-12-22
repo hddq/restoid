@@ -28,6 +28,7 @@ import io.github.hddq.restoid.data.SnapshotInfo
 import io.github.hddq.restoid.data.SpecialPermissionsManager
 import io.github.hddq.restoid.data.Softkeystore
 import io.github.hddq.restoid.data.SsaidManager
+import io.github.hddq.restoid.data.WallpaperBackupRepository
 import io.github.hddq.restoid.data.WifiNetworksBackupRepository
 import io.github.hddq.restoid.data.runPrivilegedBridgeCallWithCancellation
 import io.github.hddq.restoid.data.bridgeCommandRunner
@@ -65,6 +66,7 @@ class RestoreOperationRunner(
     private val healthConnectBackupRepository: HealthConnectBackupRepository = HealthConnectBackupRepository(context),
     private val androidSettingsBackupRepository: AndroidSettingsBackupRepository = AndroidSettingsBackupRepository(context),
     private val wifiNetworksBackupRepository: WifiNetworksBackupRepository = WifiNetworksBackupRepository(context),
+    private val wallpaperBackupRepository: WallpaperBackupRepository = WallpaperBackupRepository(context),
     private val privilegedBridgeClient: PrivilegedBridgeClient = DefaultPrivilegedBridgeClient(context)
 ) {
 
@@ -876,7 +878,7 @@ class RestoreOperationRunner(
                     val onItemProcessed = { processed: Int, total: Int, label: String? ->
                         emitDeviceDataProgress(type, if (total > 0) processed.toFloat() / total.toFloat() else 1f, total == 0, label)
                     }
-                    if (type == DeviceDataType.HEALTH_CONNECT || type == DeviceDataType.ANDROID_SETTINGS || type == DeviceDataType.WIFI_NETWORKS) {
+                    if (type == DeviceDataType.HEALTH_CONNECT || type == DeviceDataType.ANDROID_SETTINGS || type == DeviceDataType.WIFI_NETWORKS || type == DeviceDataType.WALLPAPER) {
                         emitDeviceDataProgress(type, 0f, true)
                     }
                     val failed: List<String?> = when (type) {
@@ -933,6 +935,19 @@ class RestoreOperationRunner(
                             inputDir = sourceDir,
                             shouldStop = shouldStop
                         ).let { listOf(failure(it.failedCount, R.string.restore_failure_wifi_networks)) }
+                        DeviceDataType.WALLPAPER -> try {
+                            wallpaperBackupRepository.importWallpaper(
+                                inputDir = sourceDir,
+                                shouldStop = shouldStop
+                            )
+                            emptyList()
+                        } catch (e: kotlinx.coroutines.CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            if (shouldStop()) throw e
+                            Log.e("RestoreOperationRunner", "Failed to restore wallpaper", e)
+                            listOf(context.getString(R.string.restore_failure_wallpaper))
+                        }
                     }
                     throwIfCancelled()
                     val failureMessages = failed.filterNotNull()

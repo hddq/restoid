@@ -50,6 +50,7 @@ import androidx.compose.material.icons.outlined.Apps
 import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.MonitorHeart
 import androidx.compose.material.icons.outlined.Tune
+import androidx.compose.material.icons.outlined.Wallpaper
 import androidx.compose.material.icons.outlined.Wifi
 import androidx.compose.material.icons.outlined.Call
 import androidx.compose.material.icons.outlined.ChevronRight
@@ -397,6 +398,7 @@ internal fun RestoreContent(
     val healthConnectActive = uiState.healthConnectMetadata != null && uiState.restoreHealthConnectEnabled
     val androidSettingsActive = uiState.androidSettingsMetadata != null && uiState.restoreAndroidSettingsEnabled
     val wifiNetworksActive = uiState.wifiNetworksMetadata != null && uiState.restoreWifiNetworksEnabled
+    val wallpaperActive = uiState.wallpaperMetadata != null && uiState.restoreWallpaperEnabled
     val deviceDataSubtitle = if (!hasDeviceDataInSnapshot) {
         stringResource(R.string.device_data_not_in_snapshot)
     } else {
@@ -408,6 +410,7 @@ internal fun RestoreContent(
             healthConnectEnabled = healthConnectActive,
             androidSettingsEnabled = androidSettingsActive,
             wifiNetworksEnabled = wifiNetworksActive,
+            wallpaperEnabled = wallpaperActive,
             deviceDataBackupEnabled = uiState.restoreDeviceDataEnabled,
             hasReadContactsPermission = hasContactsPermissions,
             hasReadCallLogPermission = hasCallLogsPermissions,
@@ -1214,6 +1217,7 @@ fun RestoreDeviceDataConfigScreen(
         healthConnectMetadata = uiState.healthConnectMetadata,
         androidSettingsMetadata = uiState.androidSettingsMetadata,
         wifiNetworksMetadata = uiState.wifiNetworksMetadata,
+        wallpaperMetadata = uiState.wallpaperMetadata,
         hasRoot = hasRoot,
         hasShizuku = hasShizuku,
         restoreContactsEnabled = uiState.restoreContactsEnabled,
@@ -1224,6 +1228,7 @@ fun RestoreDeviceDataConfigScreen(
         restoreHealthConnectEnabled = uiState.restoreHealthConnectEnabled,
         restoreAndroidSettingsEnabled = uiState.restoreAndroidSettingsEnabled,
         restoreWifiNetworksEnabled = uiState.restoreWifiNetworksEnabled,
+        restoreWallpaperEnabled = uiState.restoreWallpaperEnabled,
         hasContactsPermission = hasWriteContactsPermission,
         hasCallLogsPermission = hasWriteCallLogPermission,
         hasCalendarPermission = hasWriteCalendarPermission,
@@ -1245,6 +1250,7 @@ fun RestoreDeviceDataConfigScreen(
         onHealthConnectEnabledChange = viewModel::setRestoreHealthConnectEnabled,
         onAndroidSettingsEnabledChange = viewModel::setRestoreAndroidSettingsEnabled,
         onWifiNetworksEnabledChange = viewModel::setRestoreWifiNetworksEnabled,
+        onWallpaperEnabledChange = viewModel::setRestoreWallpaperEnabled,
         onRequestContactsPermission = requestContactsPermissions,
         onRequestCallLogsPermission = requestCallLogsPermissions,
         onRequestCalendarPermission = requestCalendarPermissions,
@@ -1271,6 +1277,7 @@ internal fun RestoreDeviceDataConfigContent(
     healthConnectMetadata: HealthConnectBackupMetadata? = null,
     androidSettingsMetadata: io.github.hddq.restoid.model.AndroidSettingsBackupMetadata? = null,
     wifiNetworksMetadata: io.github.hddq.restoid.model.WifiNetworksBackupMetadata? = null,
+    wallpaperMetadata: io.github.hddq.restoid.model.WallpaperBackupMetadata? = null,
     hasRoot: Boolean = true,
     hasShizuku: Boolean = false,
     restoreContactsEnabled: Boolean,
@@ -1281,6 +1288,7 @@ internal fun RestoreDeviceDataConfigContent(
     restoreHealthConnectEnabled: Boolean = false,
     restoreAndroidSettingsEnabled: Boolean = false,
     restoreWifiNetworksEnabled: Boolean = false,
+    restoreWallpaperEnabled: Boolean = false,
     hasContactsPermission: Boolean = true,
     hasCallLogsPermission: Boolean = true,
     hasCalendarPermission: Boolean = true,
@@ -1302,6 +1310,7 @@ internal fun RestoreDeviceDataConfigContent(
     onHealthConnectEnabledChange: (Boolean) -> Unit = {},
     onAndroidSettingsEnabledChange: (Boolean) -> Unit = {},
     onWifiNetworksEnabledChange: (Boolean) -> Unit = {},
+    onWallpaperEnabledChange: (Boolean) -> Unit = {},
     onRequestContactsPermission: () -> Unit = {},
     onRequestCallLogsPermission: () -> Unit = {},
     onRequestCalendarPermission: () -> Unit = {},
@@ -1398,6 +1407,13 @@ internal fun RestoreDeviceDataConfigContent(
         else -> formatWifiNetworksSummary(context, wifiNetworksMetadata)
     }
 
+    val wallpaperAvailable = wallpaperMetadata != null
+    val wallpaperChecked = wallpaperAvailable && restoreWallpaperEnabled
+    val wallpaperSubtitle = when {
+        wallpaperMetadata == null -> stringResource(R.string.device_data_not_in_snapshot)
+        else -> formatWallpaperSummary(context, wallpaperMetadata)
+    }
+
     LaunchedEffect(showContactsOptionsSheet, contactsAvailable) {
         if (showContactsOptionsSheet && contactsAvailable) {
             latestLoadSnapshotContactAccounts()
@@ -1441,7 +1457,7 @@ internal fun RestoreDeviceDataConfigContent(
                         null
                     },
                     enabled = contactsAvailable,
-                    shapes = ListItemDefaults.segmentedShapes(index = 0, count = 7)
+                    shapes = ListItemDefaults.segmentedShapes(index = 0, count = 8)
                 )
                 TaskRow(
                     title = stringResource(R.string.device_data_call_logs),
@@ -1456,7 +1472,7 @@ internal fun RestoreDeviceDataConfigContent(
                         }
                     },
                     enabled = callLogsAvailable,
-                    shapes = ListItemDefaults.segmentedShapes(index = 1, count = 7)
+                    shapes = ListItemDefaults.segmentedShapes(index = 1, count = 8)
                 )
                 TaskRow(
                     title = stringResource(R.string.device_data_messages),
@@ -1470,7 +1486,7 @@ internal fun RestoreDeviceDataConfigContent(
                         null
                     },
                     enabled = messagesAvailable,
-                    shapes = ListItemDefaults.segmentedShapes(index = 2, count = 7)
+                    shapes = ListItemDefaults.segmentedShapes(index = 2, count = 8)
                 )
                 TaskRow(
                     title = stringResource(R.string.device_data_calendar),
@@ -1491,7 +1507,7 @@ internal fun RestoreDeviceDataConfigContent(
                         null
                     },
                     enabled = calendarAvailable,
-                    shapes = ListItemDefaults.segmentedShapes(index = 3, count = 7)
+                    shapes = ListItemDefaults.segmentedShapes(index = 3, count = 8)
                 )
                 TaskRow(
                     title = stringResource(R.string.device_data_health_connect),
@@ -1504,7 +1520,7 @@ internal fun RestoreDeviceDataConfigContent(
                         }
                     },
                     enabled = healthConnectAvailable || healthConnectChecked,
-                    shapes = ListItemDefaults.segmentedShapes(index = 4, count = 7)
+                    shapes = ListItemDefaults.segmentedShapes(index = 4, count = 8)
                 )
                 TaskRow(
                     title = stringResource(R.string.device_data_android_settings),
@@ -1517,7 +1533,7 @@ internal fun RestoreDeviceDataConfigContent(
                         }
                     },
                     enabled = androidSettingsAvailable || androidSettingsChecked,
-                    shapes = ListItemDefaults.segmentedShapes(index = 5, count = 7)
+                    shapes = ListItemDefaults.segmentedShapes(index = 5, count = 8)
                 )
                 TaskRow(
                     title = stringResource(R.string.device_data_wifi_networks),
@@ -1530,7 +1546,16 @@ internal fun RestoreDeviceDataConfigContent(
                         }
                     },
                     enabled = wifiNetworksAvailable || wifiNetworksChecked,
-                    shapes = ListItemDefaults.segmentedShapes(index = 6, count = 7)
+                    shapes = ListItemDefaults.segmentedShapes(index = 6, count = 8)
+                )
+                TaskRow(
+                    title = stringResource(R.string.device_data_wallpaper),
+                    subtitle = wallpaperSubtitle,
+                    icon = Icons.Outlined.Wallpaper,
+                    checked = wallpaperChecked,
+                    onCheckedChange = onWallpaperEnabledChange,
+                    enabled = wallpaperAvailable,
+                    shapes = ListItemDefaults.segmentedShapes(index = 7, count = 8)
                 )
             }
         }
@@ -1710,6 +1735,19 @@ private fun formatWifiNetworksSummary(
     )
     val sizeText = Formatter.formatShortFileSize(context, metadata.size)
     return context.getString(R.string.device_data_wifi_networks_count_size, countText, sizeText)
+}
+
+private fun formatWallpaperSummary(
+    context: Context,
+    metadata: io.github.hddq.restoid.model.WallpaperBackupMetadata
+): String {
+    val targetText = when {
+        metadata.hasHome && (metadata.hasLock || metadata.lockSharesHome) -> context.getString(R.string.device_data_wallpaper_home_and_lock)
+        metadata.hasLock -> context.getString(R.string.device_data_wallpaper_lock)
+        else -> context.getString(R.string.device_data_wallpaper_home)
+    }
+    val sizeText = Formatter.formatShortFileSize(context, metadata.size)
+    return context.getString(R.string.device_data_wallpaper_summary_size, targetText, sizeText)
 }
 
 private fun formatCalendarSummary(context: Context, metadata: CalendarBackupMetadata): String {

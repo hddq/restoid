@@ -167,6 +167,7 @@ class RunTasksViewModel(
             healthConnectBackupEnabled = preferencesRepository.loadDeviceDataHealthConnectEnabled(),
             androidSettingsBackupEnabled = preferencesRepository.loadDeviceDataAndroidSettingsEnabled(),
             wifiNetworksBackupEnabled = preferencesRepository.loadDeviceDataWifiNetworksEnabled(),
+            wallpaperBackupEnabled = preferencesRepository.loadDeviceDataWallpaperEnabled(),
             customDirectories = preferencesRepository.loadCustomDirectoriesAll().map { uri ->
                 CustomDirectory(uri = uri, isSelected = selectedCustomDirs.contains(uri))
             },
@@ -397,6 +398,7 @@ class RunTasksViewModel(
         preferencesRepository.saveDeviceDataHealthConnectEnabled(editor.healthConnectBackupEnabled)
         preferencesRepository.saveDeviceDataAndroidSettingsEnabled(editor.androidSettingsBackupEnabled)
         preferencesRepository.saveDeviceDataWifiNetworksEnabled(editor.wifiNetworksBackupEnabled)
+        preferencesRepository.saveDeviceDataWallpaperEnabled(editor.wallpaperBackupEnabled)
 
         val allCustomDirs = editor.customDirectories.map { it.uri }.toSet()
         val selectedCustomDirs = editor.customDirectories.filter { it.isSelected }.map { it.uri }.toSet()

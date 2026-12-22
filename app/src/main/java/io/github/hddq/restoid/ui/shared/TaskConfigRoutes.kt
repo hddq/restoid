@@ -198,6 +198,7 @@ internal fun NavGraphBuilder.taskConfigRoutes(
             healthConnectEnabled = editor.healthConnectBackupEnabled,
             androidSettingsEnabled = editor.androidSettingsBackupEnabled,
             wifiNetworksEnabled = editor.wifiNetworksBackupEnabled,
+            wallpaperEnabled = editor.wallpaperBackupEnabled,
             hasRoot = hasRoot,
             hasShizuku = shizukuAccessState == ShizukuAccessState.Granted,
             onContactsEnabledChange = controller::setContactsBackupEnabled,
@@ -214,6 +215,7 @@ internal fun NavGraphBuilder.taskConfigRoutes(
             onHealthConnectEnabledChange = controller::setHealthConnectBackupEnabled,
             onAndroidSettingsEnabledChange = controller::setAndroidSettingsBackupEnabled,
             onWifiNetworksEnabledChange = controller::setWifiNetworksBackupEnabled,
+            onWallpaperEnabledChange = controller::setWallpaperBackupEnabled,
             contentPadding = contentPadding
         )
     }
