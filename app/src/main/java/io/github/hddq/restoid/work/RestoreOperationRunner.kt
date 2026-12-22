@@ -1581,6 +1581,18 @@ internal fun buildPrivateAppDataRelabelCommand(
     }
 }
 
+private fun normalizeRelativePath(path: String): String {
+    val parts = ArrayDeque<String>()
+    for (segment in path.split('/')) {
+        when (segment) {
+            "", "." -> Unit
+            ".." -> if (parts.isNotEmpty()) parts.removeLast()
+            else -> parts.addLast(segment)
+        }
+    }
+    return parts.joinToString("/")
+}
+
 internal fun resolveCustomDirectoryRestoreTarget(
     sourcePath: String,
     destinationParent: String?,
@@ -1589,10 +1601,11 @@ internal fun resolveCustomDirectoryRestoreTarget(
     val cleanParent = destinationParent?.takeIf { it.isNotBlank() }
         ?.trimEnd('/')?.ifEmpty { "/" }
         ?: return sourcePath
+    val normalizedRelative = normalizeRelativePath(sourcePath)
     val suffix = if (preserveFullPath) {
-        sourcePath.trim('/')
+        normalizedRelative
     } else {
-        sourcePath.trimEnd('/').substringAfterLast('/')
+        normalizedRelative.substringAfterLast('/')
     }
     if (suffix.isEmpty()) return cleanParent
     return if (cleanParent == "/") "/$suffix" else "$cleanParent/$suffix"

@@ -269,6 +269,18 @@ class RestoreSnapshotSelectionTest {
             "/storage/emulated/0/DCIM/Camera",
             resolveCustomDirectoryRestoreTarget("/storage/emulated/0/DCIM/Camera", null, preserveFullPath = true)
         )
+        assertEquals(
+            "/storage/emulated/0/Download/x",
+            resolveCustomDirectoryRestoreTarget("/data/../../x", "/storage/emulated/0/Download", preserveFullPath = true)
+        )
+        assertEquals(
+            "/storage/emulated/0/Download/data/misc_de",
+            resolveCustomDirectoryRestoreTarget("/data/./foo/../misc_de/", "/storage/emulated/0/Download", preserveFullPath = true)
+        )
+        assertEquals(
+            "/storage/emulated/0/Download/data",
+            resolveCustomDirectoryRestoreTarget("/data/misc_de/..", "/storage/emulated/0/Download", preserveFullPath = false)
+        )
     }
 
     @Test

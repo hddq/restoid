@@ -992,14 +992,7 @@ class RestoreViewModel(
     }
 
     fun setPreserveCustomDirectoryPaths(preserve: Boolean) = _uiState.update { state ->
-        val updated = state.customDirectoryDestinations.entries.fold(emptyMap<String, String>()) { acc, (path, dest) ->
-            val normalized = normalizeDestinationForSource(path, dest, preserve)
-            if (normalized == null) acc else acc + (path to normalized)
-        }
-        state.copy(
-            preserveCustomDirectoryPaths = preserve,
-            customDirectoryDestinations = updated
-        )
+        state.copy(preserveCustomDirectoryPaths = preserve)
     }
 
     private fun normalizeDestinationForSource(
