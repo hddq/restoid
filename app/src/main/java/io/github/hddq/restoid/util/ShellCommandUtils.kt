@@ -77,6 +77,30 @@ private fun chownDirToApp(dir: File) {
 }
 
 /**
+ * Default CA certificate search path for Go binaries (`restic`, `rclone`) on Android.
+ * Go's `crypto/x509` checks `/system/etc/security/cacerts` and the obsolete
+ * `/data/misc/keychain/certs-added`, missing Android 14+ APEX system roots and
+ * user-installed CAs under `/data/misc/user/<userId>/cacerts-added`.
+ */
+fun androidSslCertDir(userId: Int = currentAndroidUserId()): String =
+    "/apex/com.android.conscrypt/cacerts:/system/etc/security/cacerts:/data/misc/user/$userId/cacerts-added"
+
+private fun currentAndroidUserId(): Int =
+    runCatching { android.os.Process.myUid() / 100_000 }.getOrDefault(0)
+
+fun withDefaultAndroidSslCertDir(
+    environmentVariables: Map<String, String>,
+    sslCertDir: String = androidSslCertDir()
+): Map<String, String> {
+    if (!environmentVariables["SSL_CERT_DIR"].isNullOrBlank() ||
+        !environmentVariables["SSL_CERT_FILE"].isNullOrBlank()
+    ) {
+        return environmentVariables
+    }
+    return environmentVariables + ("SSL_CERT_DIR" to sslCertDir)
+}
+
+/**
  * Builds a full restic invocation. [subcommand] is appended verbatim, so callers must
  * shell-quote any values inside it.
  */
@@ -91,7 +115,7 @@ fun buildResticCommand(
     retryLock: Boolean = true,
     timeoutSeconds: Int? = null
 ): String = buildString {
-    val envPrefix = buildShellEnvironmentPrefix(environmentVariables)
+    val envPrefix = buildShellEnvironmentPrefix(withDefaultAndroidSslCertDir(environmentVariables))
     if (envPrefix.isNotEmpty()) append(envPrefix).append(' ')
     // Clear user-set password sources; restic prefers them over RESTIC_PASSWORD.
     // Trim like restic did when it read the password from a file.
