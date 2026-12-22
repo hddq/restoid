@@ -1,0 +1,70 @@
+name: F-Droid Stats
+
+on:
+  schedule:
+    - cron: '0 6 * * 4'
+  workflow_dispatch:
+    inputs:
+      full_refresh:
+        description: 'Re-fetch all available 52 weeks instead of only recent weeks'
+        type: boolean
+        default: false
+
+concurrency:
+  group: fdroid-stats
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  update-fdroid-stats:
+    name: Update F-Droid download stats
+    if: github.repository_owner == 'hddq'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Fetch existing stats branch
+        run: |
+          mkdir -p /tmp/fdroid-stats
+          if git ls-remote --exit-code --heads origin fdroid-stats >/dev/null; then
+            git fetch --depth=1 origin +refs/heads/fdroid-stats:refs/remotes/origin/fdroid-stats
+            if git show origin/fdroid-stats:fdroid-downloads.json > /tmp/fdroid-stats/existing.json 2>/dev/null; then
+              mv /tmp/fdroid-stats/existing.json /tmp/fdroid-stats/fdroid-downloads.json
+            else
+              rm -f /tmp/fdroid-stats/existing.json
+            fi
+          fi
+
+      - name: Aggregate F-Droid download stats
+        env:
+          FULL_REFRESH: ${{ inputs.full_refresh }}
+        run: |
+          args=(--output /tmp/fdroid-stats/fdroid-downloads.json)
+          if [ "$FULL_REFRESH" = "true" ]; then
+            args+=(--full)
+          fi
+          python3 scripts/update_fdroid_stats.py "${args[@]}"
+
+      - name: Publish to fdroid-stats branch
+        run: |
+          tmpdir=$(mktemp -d)
+          if git show-ref --verify --quiet refs/remotes/origin/fdroid-stats; then
+            git worktree add -B fdroid-stats "$tmpdir" origin/fdroid-stats
+          else
+            git worktree add --orphan -b fdroid-stats "$tmpdir"
+          fi
+          cp /tmp/fdroid-stats/fdroid-downloads.json "$tmpdir/fdroid-downloads.json"
+          cd "$tmpdir"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add fdroid-downloads.json
+          if git diff --cached --quiet; then
+            echo "No stats changes to publish."
+            exit 0
+          fi
+          git commit -m "chore: update F-Droid download stats"
+          git push origin fdroid-stats
