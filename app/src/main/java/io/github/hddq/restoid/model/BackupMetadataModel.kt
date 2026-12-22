@@ -95,6 +95,7 @@ data class WifiNetworksBackupMetadata(
 data class WallpaperBackupMetadata(
     val hasHome: Boolean = false,
     val hasLock: Boolean = false,
+    val lockSharesHome: Boolean = false,
     val size: Long,
     val path: String
 )

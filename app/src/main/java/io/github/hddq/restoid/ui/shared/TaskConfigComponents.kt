@@ -3548,7 +3548,20 @@ fun DeviceDataConfigScreen(
     var showCalendarOptionsSheet by rememberSaveable { mutableStateOf(false) }
     val context = LocalContext.current
     val hasPrivilegedAccess = hasRoot || hasShizuku
-    val hasWallpaperAccess = hasRoot || io.github.hddq.restoid.data.StoragePermissionRepository(context).hasStoragePermission()
+    var hasStorageAccess by remember {
+        mutableStateOf(io.github.hddq.restoid.data.StoragePermissionRepository(context).hasStoragePermission())
+    }
+    val storageLifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(storageLifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                hasStorageAccess = io.github.hddq.restoid.data.StoragePermissionRepository(context).hasStoragePermission()
+            }
+        }
+        storageLifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { storageLifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+    val hasWallpaperAccess = hasRoot || hasStorageAccess
 
     LaunchedEffect(hasReadPermission) {
         if (hasReadPermission) {

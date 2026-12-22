@@ -882,6 +882,7 @@ class BackupOperationRunner(
                         wallpaper = WallpaperBackupMetadata(
                             hasHome = exported.hasHome,
                             hasLock = exported.hasLock,
+                            lockSharesHome = exported.lockSharesHome,
                             size = exported.totalSizeBytes,
                             path = exported.outputDir.absolutePath
                         )

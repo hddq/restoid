@@ -1510,7 +1510,7 @@ private fun formatWallpaperSummary(
     metadata: io.github.hddq.restoid.model.WallpaperBackupMetadata
 ): String {
     val targetText = when {
-        metadata.hasHome && metadata.hasLock -> context.getString(R.string.device_data_wallpaper_home_and_lock)
+        metadata.hasHome && (metadata.hasLock || metadata.lockSharesHome) -> context.getString(R.string.device_data_wallpaper_home_and_lock)
         metadata.hasLock -> context.getString(R.string.device_data_wallpaper_lock)
         else -> context.getString(R.string.device_data_wallpaper_home)
     }

@@ -35,6 +35,7 @@ data class WallpaperBackupPayload(
 data class ExportedWallpaperResult(
     val hasHome: Boolean,
     val hasLock: Boolean,
+    val lockSharesHome: Boolean = hasHome && !hasLock,
     val totalSizeBytes: Long,
     val outputDir: File
 )
@@ -51,7 +52,7 @@ internal interface WallpaperPlatform {
     fun isSetWallpaperAllowed(): Boolean
     fun openWallpaperStream(which: Int): InputStream?
     fun copySystemWallpaperViaRoot(which: Int, destination: File): Boolean
-    fun applyWallpaperStream(input: InputStream, which: Int)
+    fun applyWallpaperStream(input: InputStream, which: Int): Int
 }
 
 internal class AndroidWallpaperPlatform(
@@ -115,6 +116,7 @@ internal class AndroidWallpaperPlatform(
         }
         val uid = Process.myUid()
         val quotedDst = shellQuote(destination.absolutePath)
+        var sawExistingFailure = false
         for (src in candidates) {
             val quotedSrc = shellQuote(src)
             val result = Shell.cmd(
@@ -124,12 +126,19 @@ internal class AndroidWallpaperPlatform(
                 return true
             }
             destination.delete()
+            if (result.code != 2) {
+                sawExistingFailure = true
+            }
+        }
+        if (sawExistingFailure) {
+            val target = if (which == WallpaperManager.FLAG_LOCK) "lock" else "home"
+            throw IllegalStateException("Failed to copy existing $target wallpaper via root")
         }
         return false
     }
 
-    override fun applyWallpaperStream(input: InputStream, which: Int) {
-        wallpaperManager.setStream(input, null, true, which)
+    override fun applyWallpaperStream(input: InputStream, which: Int): Int {
+        return wallpaperManager.setStream(input, null, true, which)
     }
 }
 
@@ -200,6 +209,7 @@ class WallpaperBackupRepository internal constructor(
             ExportedWallpaperResult(
                 hasHome = hasHome,
                 hasLock = hasLock,
+                lockSharesHome = payload.lockSharesHome,
                 totalSizeBytes = totalSize,
                 outputDir = outputDir
             )
@@ -290,7 +300,10 @@ class WallpaperBackupRepository internal constructor(
                 WallpaperManager.FLAG_SYSTEM
             }
             homeFile.inputStream().use { input ->
-                platform.applyWallpaperStream(input, which)
+                val id = platform.applyWallpaperStream(input, which)
+                if (id == 0) {
+                    throw IllegalStateException("Failed to apply home wallpaper (WallpaperManager returned 0)")
+                }
             }
             restoredHome = true
             if (payload.lockSharesHome && !payload.hasLock) {
@@ -306,7 +319,10 @@ class WallpaperBackupRepository internal constructor(
                 throw IllegalStateException("Lock wallpaper image not found: ${lockFile.absolutePath}")
             }
             lockFile.inputStream().use { input ->
-                platform.applyWallpaperStream(input, WallpaperManager.FLAG_LOCK)
+                val id = platform.applyWallpaperStream(input, WallpaperManager.FLAG_LOCK)
+                if (id == 0) {
+                    throw IllegalStateException("Failed to apply lock wallpaper (WallpaperManager returned 0)")
+                }
             }
             restoredLock = true
         }

@@ -1377,7 +1377,7 @@ fun BackedUpWallpaperItem(
 ) {
     val context = LocalContext.current
     val targetText = when {
-        metadata.hasHome && metadata.hasLock -> stringResource(R.string.device_data_wallpaper_home_and_lock)
+        metadata.hasHome && (metadata.hasLock || metadata.lockSharesHome) -> stringResource(R.string.device_data_wallpaper_home_and_lock)
         metadata.hasLock -> stringResource(R.string.device_data_wallpaper_lock)
         else -> stringResource(R.string.device_data_wallpaper_home)
     }

@@ -29,7 +29,8 @@ class WallpaperBackupRepositoryTest {
         var lockBytes: ByteArray? = null,
         var throwSecurityOnStream: Boolean = false,
         var rootHomeBytes: ByteArray? = null,
-        var rootLockBytes: ByteArray? = null
+        var rootLockBytes: ByteArray? = null,
+        var applyReturnId: Int = 1
     ) : WallpaperPlatform {
         val applied = mutableListOf<Pair<Int, ByteArray>>()
 
@@ -51,8 +52,9 @@ class WallpaperBackupRepositoryTest {
             return true
         }
 
-        override fun applyWallpaperStream(input: InputStream, which: Int) {
+        override fun applyWallpaperStream(input: InputStream, which: Int): Int {
             applied.add(which to input.readBytes())
+            return applyReturnId
         }
     }
 
@@ -95,6 +97,7 @@ class WallpaperBackupRepositoryTest {
         val exported = repo.exportWallpaper(dir)
         assertTrue(exported.hasHome)
         assertFalse(exported.hasLock)
+        assertTrue(exported.lockSharesHome)
 
         val imported = repo.importWallpaper(dir)
         assertTrue(imported.restoredHome)
@@ -149,6 +152,7 @@ class WallpaperBackupRepositoryTest {
         val exported = repo.exportWallpaper(dir)
         assertTrue(exported.hasHome)
         assertFalse(exported.hasLock)
+        assertTrue(exported.lockSharesHome)
         assertArrayEquals(rootHome, File(dir, WallpaperBackupRepository.HOME_WALLPAPER_FILE_NAME).readBytes())
     }
 
@@ -164,6 +168,21 @@ class WallpaperBackupRepositoryTest {
             fail("Expected importWallpaper to fail when setting wallpaper is disallowed")
         } catch (e: IllegalStateException) {
             assertTrue(e.message!!.contains("not allowed"))
+        }
+    }
+
+    @Test
+    fun `import fails when setStream returns zero`() = runTest {
+        val platform = FakeWallpaperPlatform(homeBytes = byteArrayOf(1, 2), applyReturnId = 0)
+        val repo = WallpaperBackupRepository(platform)
+        val dir = File(tempFolder.root, "wallpaper_zero_id")
+        repo.exportWallpaper(dir)
+
+        try {
+            repo.importWallpaper(dir)
+            fail("Expected importWallpaper to fail when setStream returns 0")
+        } catch (e: IllegalStateException) {
+            assertTrue(e.message!!.contains("returned 0"))
         }
     }
 }
