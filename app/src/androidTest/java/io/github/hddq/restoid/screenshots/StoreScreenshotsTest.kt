@@ -20,6 +20,7 @@ import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.Restore
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -27,6 +28,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -41,6 +43,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import io.github.hddq.restoid.AdaptiveNavigationLayout
 import io.github.hddq.restoid.DestinationScaffold
+import io.github.hddq.restoid.LocalTopAppBarState
 import io.github.hddq.restoid.R
 import io.github.hddq.restoid.RestoidShortNavigationBar
 import io.github.hddq.restoid.Screen
@@ -173,7 +176,7 @@ class StoreScreenshotsTest {
     fun capture2_snapshotDetails() {
         val (snapshot, metadata, backupDetails) = ScreenshotFixtures.snapshotDetailsData(testContext)
         setScreenshotContent {
-            DestinationScaffold(
+            ScreenshotDestinationScaffold(
                 titleRes = R.string.topbar_snapshot_details,
                 isTopLevel = false,
                 onBack = {},
@@ -210,7 +213,7 @@ class StoreScreenshotsTest {
     fun capture3_runTasks() {
         val state = ScreenshotFixtures.runTasksUiState(testContext)
         setScreenshotContent {
-            DestinationScaffold(
+            ScreenshotDestinationScaffold(
                 titleRes = R.string.topbar_tasks,
                 isTopLevel = false,
                 onBack = {},
@@ -240,7 +243,7 @@ class StoreScreenshotsTest {
     fun capture4_backupConfigWithTypesSheet() {
         val apps = ScreenshotFixtures.sampleApps(testContext)
         setScreenshotContent {
-            DestinationScaffold(
+            ScreenshotDestinationScaffold(
                 titleRes = R.string.run_tasks_applications,
                 isTopLevel = false,
                 onBack = {},
@@ -279,7 +282,7 @@ class StoreScreenshotsTest {
         composeRule.mainClock.autoAdvance = false
         try {
             setScreenshotContent {
-                DestinationScaffold(
+                ScreenshotDestinationScaffold(
                     titleRes = R.string.topbar_operation_progress,
                     isTopLevel = false,
                     onBack = {}
@@ -331,7 +334,7 @@ class StoreScreenshotsTest {
     fun capture7_editSchedule() {
         val (state, conditionStatus) = ScreenshotFixtures.editScheduleUiState()
         setScreenshotContent {
-            DestinationScaffold(
+            ScreenshotDestinationScaffold(
                 titleRes = R.string.topbar_edit_schedule,
                 isTopLevel = false,
                 onBack = {},
@@ -375,7 +378,7 @@ class StoreScreenshotsTest {
     @Test
     fun capture9_addRepository() {
         setScreenshotContent {
-            DestinationScaffold(
+            ScreenshotDestinationScaffold(
                 titleRes = R.string.dialog_add_repository_title,
                 isTopLevel = false,
                 onBack = {}
@@ -478,7 +481,7 @@ class StoreScreenshotsTest {
         content: @Composable (PaddingValues) -> Unit
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
-            DestinationScaffold(
+            ScreenshotDestinationScaffold(
                 titleRes = titleRes,
                 isTopLevel = true,
                 reserveBottomNavSpace = true,
@@ -496,6 +499,45 @@ class StoreScreenshotsTest {
                     interactionEnabled = true,
                     onSelectScreen = {}
                 )
+            }
+        }
+    }
+
+    @Composable
+    private fun ScreenshotDestinationScaffold(
+        titleRes: Int,
+        isTopLevel: Boolean,
+        reserveBottomNavSpace: Boolean = false,
+        isHome: Boolean = false,
+        titleOverride: String? = null,
+        onBack: () -> Unit = {},
+        actions: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit = {},
+        floatingActionButton: @Composable () -> Unit = {},
+        content: @Composable (PaddingValues) -> Unit
+    ) {
+        DestinationScaffold(
+            titleRes = titleRes,
+            isTopLevel = isTopLevel,
+            reserveBottomNavSpace = reserveBottomNavSpace,
+            isHome = isHome,
+            titleOverride = titleOverride,
+            onBack = onBack,
+            actions = actions,
+            floatingActionButton = floatingActionButton
+        ) { contentPadding ->
+            CollapseTopAppBarEffect()
+            content(contentPadding)
+        }
+    }
+
+    @OptIn(ExperimentalMaterial3Api::class)
+    @Composable
+    private fun CollapseTopAppBarEffect() {
+        val topAppBarState = LocalTopAppBarState.current ?: return
+        val limit = topAppBarState.heightOffsetLimit
+        LaunchedEffect(topAppBarState, limit) {
+            if (limit < 0f && limit > -Float.MAX_VALUE / 2f) {
+                topAppBarState.heightOffset = limit
             }
         }
     }
