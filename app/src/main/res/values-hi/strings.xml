@@ -9,7 +9,6 @@
     <string name="screen_schedules">शेड्यूल</string>
     <string name="screen_operation_progress">प्रगति</string>
     <string name="topbar_tasks">कार्य</string>
-    <string name="topbar_backup_config">बैकअप कॉन्फ़िगरेशन</string>
     <string name="topbar_forget_config">हटाने की नीति (Forget)</string>
     <string name="topbar_check_config">अखंडता जांच (Integrity)</string>
     <string name="topbar_schedules">शेड्यूल</string>

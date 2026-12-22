@@ -9,7 +9,6 @@
     <string name="screen_schedules">Jadwal</string>
     <string name="screen_operation_progress">Kemajuan</string>
     <string name="topbar_tasks">Tugas</string>
-    <string name="topbar_backup_config">Konfigurasi Backup</string>
     <string name="topbar_forget_config">Kebijakan Retensi (Lupakan)</string>
     <string name="topbar_check_config">Cek Integritas</string>
     <string name="topbar_schedules">Jadwal</string>

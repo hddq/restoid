@@ -9,7 +9,6 @@
     <string name="screen_schedules">Rasporedi</string>
     <string name="screen_operation_progress">Napredak Operacije</string>
     <string name="topbar_tasks">Zadaci</string>
-    <string name="topbar_backup_config">Konfiguracija Sigurnosne Kopije</string>
     <string name="topbar_forget_config">Pravila brisanja (Forget)</string>
     <string name="topbar_check_config">Provjeri Integritet</string>
     <string name="topbar_schedules">Rasporedi</string>

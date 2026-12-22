@@ -9,7 +9,6 @@
     <string name="screen_schedules">スケジュール</string>
     <string name="screen_operation_progress">操作の進捗</string>
     <string name="topbar_tasks">タスク</string>
-    <string name="topbar_backup_config">バックアップ設定</string>
     <string name="topbar_forget_config">ポリシーを削除</string>
     <string name="topbar_check_config">整合性を確認</string>
     <string name="topbar_schedules">スケジュール</string>

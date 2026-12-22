@@ -9,7 +9,6 @@
     <string name="screen_schedules">Zamanlamalar</string>
     <string name="screen_operation_progress">İşlem İlerlemesi</string>
     <string name="topbar_tasks">Görevler</string>
-    <string name="topbar_backup_config">Yedekleme Yapılandırması</string>
     <string name="topbar_forget_config">İlkeyi Unut</string>
     <string name="topbar_check_config">Bütünlüğü Denetle</string>
     <string name="topbar_schedules">Zamanlamalar</string>

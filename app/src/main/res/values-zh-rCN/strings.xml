@@ -9,7 +9,6 @@
     <string name="screen_schedules">定时任务</string>
     <string name="screen_operation_progress">操作进度</string>
     <string name="topbar_tasks">任务</string>
-    <string name="topbar_backup_config">备份配置</string>
     <string name="topbar_forget_config">移除策略</string>
     <string name="topbar_check_config">完整性检查</string>
     <string name="topbar_schedules">定时任务</string>

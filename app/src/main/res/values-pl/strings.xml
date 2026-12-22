@@ -9,7 +9,6 @@
     <string name="screen_schedules">Harmonogramy</string>
     <string name="screen_operation_progress">Postęp operacji</string>
     <string name="topbar_tasks">Zadania</string>
-    <string name="topbar_backup_config">Konfiguracja backupu</string>
     <string name="topbar_forget_config">Zasady zapominania</string>
     <string name="topbar_check_config">Sprawdź integralność</string>
     <string name="topbar_schedules">Harmonogramy</string>
@@ -104,6 +103,8 @@
     <string name="restore_destination_original_bulk_desc">Przywróć każdy element do jego oryginalnej ścieżki</string>
     <string name="restore_destination_custom">Folder niestandardowy</string>
     <string name="restore_destination_custom_desc">Wybierz folder na tym urządzeniu</string>
+    <string name="restore_destination_preserve_full_path">Zachowaj pełną ścieżkę</string>
+    <string name="restore_destination_preserve_full_path_desc">Zachowaj oryginalną hierarchię folderów w folderze niestandardowym</string>
     <string name="restore_destination_target_arrow">→ %1$s</string>
     <string name="run_tasks_applications">Aplikacje</string>
     <string name="run_tasks_custom_directories">Niestandardowe pliki i foldery</string>
@@ -284,6 +285,7 @@
     <string name="folder_browser_up">W górę do folderu nadrzędnego</string>
     <string name="folder_browser_roots_title">Lokalizacje przechowywania</string>
     <string name="folder_browser_internal_storage">Pamięć wewnętrzna</string>
+    <string name="folder_browser_user_storage">Pamięć użytkownika %1$d</string>
     <string name="folder_browser_system_root">Katalog główny systemu (/)</string>
     <string name="folder_browser_external_storage">Pamięć zewnętrzna (%1$s)</string>
     <string name="folder_browser_edit_path">Wpisz ścieżkę ręcznie</string>

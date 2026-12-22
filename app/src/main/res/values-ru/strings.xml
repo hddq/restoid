@@ -9,7 +9,6 @@
     <string name="screen_schedules">Расписания</string>
     <string name="screen_operation_progress">Ход операции</string>
     <string name="topbar_tasks">Задачи</string>
-    <string name="topbar_backup_config">Настройка бэкапа</string>
     <string name="topbar_forget_config">Политика хранения</string>
     <string name="topbar_check_config">Проверка целостности</string>
     <string name="topbar_schedules">Расписания</string>
@@ -33,8 +32,7 @@
     <string name="operation_schedule_name">Расписание %1$s</string>
     <string name="operation_restore">Восстановление</string>
     <string name="operation_maintenance">Обслуживание</string>
-    <string name="run_tasks_phase_summary">%1$s:
-%2$s</string>
+    <string name="run_tasks_phase_summary">%1$s:\n%2$s</string>
     <string name="backup_type_apk">APK</string>
     <string name="backup_type_apk_desc">Файл пакета приложения</string>
     <string name="backup_type_data">Данные</string>
@@ -61,6 +59,9 @@
     <string name="backup_type_ssaid">SSAID</string>
     <string name="backup_type_ssaid_desc">Android ID приложения</string>
     <string name="restore_type_ssaid_desc">Android ID приложения (потребуется перезагрузка)</string>
+    <string name="backup_type_software_keys">Программный Android Keystore</string>
+    <string name="backup_type_software_keys_desc">Ключи приложения из модуля SoftKeystore (экспериментально)</string>
+    <string name="restore_type_software_keys_desc">Восстанавливает программные ключи приложения перед его данными (экспериментально)</string>
     <string name="apps_title">Приложения</string>
     <string name="search_apps_hint">Поиск приложений</string>
     <string name="search_apps_empty">Ничего не найдено</string>
@@ -120,6 +121,16 @@
     </plurals>
     <string name="run_tasks_custom_directories_subtitle_exclusions_only">Исключено: %1$d</string>
     <string name="run_tasks_device_data">Данные устройства</string>
+    <string name="run_tasks_softkeystore_identity">Идентификатор SoftKeystore (экспериментально)</string>
+    <string name="run_tasks_softkeystore_identity_subtitle">Открывает сохранённые в бэкапе программные ключи приложений</string>
+    <string name="softkeystore_module_required">Требуется модуль SoftKeystore</string>
+    <string name="softkeystore_info_what_title">Что такое SoftKeystore?</string>
+    <string name="softkeystore_info_what_desc">SoftKeystore — дополнительный root-модуль, который хранит ключи Android Keystore выбранных приложений программно вместо аппаратного хранилища, позволяя создавать их бэкап и восстанавливать вместе с данными приложения.</string>
+    <string name="softkeystore_info_identity_title">Зачем делать бэкап идентификатора?</string>
+    <string name="softkeystore_info_identity_desc">Идентификатор SoftKeystore нужен, чтобы разблокировать сохранённые программные ключи при восстановлении на другом устройстве или после сброса к заводским настройкам.</string>
+    <string name="softkeystore_info_read_more_install">Подробнее и установка</string>
+    <string name="backup_warning_softkeystore_status">Не удалось прочитать программные ключи: %1$s</string>
+    <string name="backup_warning_software_keys_export">Программные ключи не сохранены в бэкап: %1$s</string>
     <string name="title_device_data">Данные устройства</string>
     <string name="device_data_contacts">Контакты</string>
     <string name="device_data_contacts_permission_required">Требуется доступ к контактам</string>
@@ -174,8 +185,15 @@
         <item quantity="many">%1$d сообщений</item>
         <item quantity="other">%1$d сообщений</item>
     </plurals>
+    <plurals name="device_data_mms_count">
+        <item quantity="one">%1$d MMS</item>
+        <item quantity="few">%1$d MMS</item>
+        <item quantity="many">%1$d MMS</item>
+        <item quantity="other">%1$d MMS</item>
+    </plurals>
     <string name="device_data_messages_sms_mms_count">%1$s, %2$s</string>
     <string name="device_data_sms_count_size">%1$s · Размер: %2$s</string>
+    <string name="device_data_health_connect">Health Connect</string>
     <string name="device_data_health_connect_root_required">Требуется root-доступ</string>
     <string name="device_data_health_connect_android_14_required">Требуется Android 14 или выше</string>
     <string name="device_data_health_connect_android_16_required">Требуется Android 16 или выше</string>
@@ -428,6 +446,7 @@
         <item quantity="many">Создан бэкап (%1$d):</item>
         <item quantity="other">Создан бэкап (%1$d):</item>
     </plurals>
+    <string name="no_backup_info_for_snapshot">Для этого снимка нет сведений о бэкапе.</string>
     <string name="metadata_missing_or_corrupted">Метаданные отсутствуют или повреждены.</string>
     <string name="metadata_restore_success">Метаданные успешно восстановлены.</string>
     <string name="time_just_now">только что</string>
@@ -787,6 +806,7 @@
     <string name="backup_item_accessibility">Спецвозможности</string>
     <string name="backup_item_network_policy">Сетевые ограничения</string>
     <string name="backup_item_ssaid">SSAID</string>
+    <string name="backup_item_software_keys">Программные ключи</string>
     <string name="backup_item_unknown">Неизвестные элементы</string>
     <string name="backup_item_obb">OBB</string>
     <string name="backup_item_media">Медиа</string>
@@ -859,6 +879,12 @@
     <string name="restore_failure_network_policy_app_not_installed">%1$s: не удалось восстановить сетевые ограничения — приложение не установлено.</string>
     <string name="restore_failure_network_policy_partial">%1$s: не удалось восстановить сетевые ограничения (%2$s)</string>
     <string name="restore_failure_ssaid_app_not_installed">%1$s: не удалось восстановить SSAID — приложение не установлено.</string>
+    <string name="restore_failure_software_keys_app_not_installed">%1$s: не удалось восстановить программные ключи, так как приложение не установлено. Его данные не восстановлены.</string>
+    <string name="restore_failure_software_keys">%1$s: не удалось восстановить программные ключи, поэтому данные приложения не восстановлены: %2$s</string>
+    <string name="restore_failure_softkeystore_identity">Ничего не восстановлено: не удалось восстановить идентификатор SoftKeystore: %1$s</string>
+    <string name="restore_failure_softkeystore_identity_missing">Ничего не восстановлено: в этом снимке нет идентификатора SoftKeystore.</string>
+    <string name="restore_failure_softkeystore_identity_conflict">Ничего не восстановлено: на этом телефоне уже есть программные ключи под другим идентификатором SoftKeystore, поэтому восстановленные не удалось открыть. Очистите данные приложений с программными ключами и повторите восстановление.</string>
+    <string name="restore_failure_softkeystore_identity_conflict_apps">Ничего не восстановлено: на этом телефоне уже есть программные ключи под другим идентификатором SoftKeystore, поэтому восстановленные не удалось открыть. Очистите данные этих приложений и повторите восстановление: %1$s</string>
     <string name="restore_failure_ssaid_missing">%1$s: SSAID не найден в снимке.</string>
     <string name="restore_failure_ssaid_app">%1$s: не удалось восстановить SSAID (%2$s).</string>
     <string name="restore_failure_ssaid_batch">Не удалось восстановить SSAID: %1$s</string>
@@ -1113,8 +1139,15 @@
     <string name="tasks_guide_forget_vs_prune_title">«Забыть» (Forget) или «Очистить» (Prune): в чём разница?</string>
     <string name="tasks_guide_forget_vs_prune_desc">Представьте «Забыть» (Forget) как удаление карточек из каталога библиотеки, а «Очистить репозиторий» (Prune) — как физическое удаление ненужных книг из здания. Сначала выполняется «Забыть», чтобы выбрать, что убрать, а затем — «Очистить репозиторий», чтобы реально освободить место.</string>
     <string name="tasks_guide_apps_title">Приложения</string>
+    <string name="tasks_guide_apps_desc">Бэкап установленных приложений, включая APK, данные приложений, защищённые данные устройства и данные на внешнем накопителе.</string>
+    <string name="tasks_guide_softkeystore_title">Идентификатор SoftKeystore</string>
+    <string name="tasks_guide_softkeystore_desc">Создаёт бэкап идентификатора дополнительного root-модуля SoftKeystore, чтобы сохранённые программные ключи приложений можно было разблокировать при восстановлении.</string>
+    <string name="tasks_guide_files_title">Файлы и папки</string>
     <string name="tasks_guide_files_desc">Бэкап пользовательских файлов и папок, выбранных в памяти устройства.</string>
     <string name="tasks_guide_device_data_title">Данные устройства</string>
+    <string name="tasks_guide_device_data_desc">Создаёт бэкап контактов, журнала вызовов, сообщений, календарей, данных Health Connect, настроек Android и сетей Wi-Fi.</string>
+    <string name="tasks_guide_tags_title">Теги бэкапов</string>
+    <string name="tasks_guide_tags_desc">Добавляет собственные теги к снимкам, чтобы упорядочивать бэкапы и применять политики хранения «Забыть» к отдельным группам.</string>
     <string name="tasks_guide_docs_button">Официальная документация Restic</string>
     <string name="no_browser_available">Браузер для открытия ссылки не найден. URL скопирован в буфер обмена.</string>
     <!-- Forget Policy Guide -->
@@ -1306,4 +1339,6 @@
     <string name="app_has_keystore_keys">Использует ключи Android Keystore. Зашифрованные ими данные могут не работать после восстановления.</string>
     <string name="warning_keystore_header">Приложения со значком предупреждения хранят данные, зашифрованные ключами Android Keystore</string>
     <string name="warning_keystore_body">Эти данные могут не восстановиться на новом устройстве или в другом профиле пользователя. Если в приложении есть встроенный экспорт данных, выгрузите их и включите полученный файл в бэкап через «Выбранные файлы и папки». Чтобы проверить, что именно не перенесётся, восстановите приложение во втором профиле на этом же устройстве — там используются другие ключи.</string>
+    <string name="warning_keystore_software_keys">(Экспериментально) Приложения со значком ключа используют программные ключи из модуля SoftKeystore вместо аппаратных. Если включить в бэкап «Программные ключи» и «Идентификатор SoftKeystore», их можно восстановить.</string>
+    <string name="app_has_software_keys">Использует программные ключи из модуля SoftKeystore, которые можно сохранить в бэкап</string>
 </resources>

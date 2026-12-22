@@ -9,7 +9,6 @@
     <string name="screen_schedules">Agendamentos</string>
     <string name="screen_operation_progress">Progresso da Operação</string>
     <string name="topbar_tasks">Tarefas</string>
-    <string name="topbar_backup_config">Configuração de Backup</string>
     <string name="topbar_forget_config">Política de Descarte</string>
     <string name="topbar_check_config">Verificar Integridade</string>
     <string name="topbar_schedules">Agendamentos</string>

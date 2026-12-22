@@ -9,7 +9,6 @@
     <string name="screen_schedules">Lịch trình</string>
     <string name="screen_operation_progress">Tiến trình hoạt động</string>
     <string name="topbar_tasks">Tác vụ</string>
-    <string name="topbar_backup_config">Cấu hình sao lưu</string>
     <string name="topbar_forget_config">Chính sách xóa (Forget)</string>
     <string name="topbar_check_config">Kiểm tra tính toàn vẹn</string>
     <string name="topbar_schedules">Lịch trình</string>

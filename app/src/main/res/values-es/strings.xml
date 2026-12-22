@@ -9,7 +9,6 @@
     <string name="screen_schedules">Horarios</string>
     <string name="screen_operation_progress">Progreso</string>
     <string name="topbar_tasks">Tareas</string>
-    <string name="topbar_backup_config">Configuración de Backup</string>
     <string name="topbar_forget_config">Política de eliminación</string>
     <string name="topbar_check_config">Comprobar integridad</string>
     <string name="topbar_schedules">Horarios</string>
