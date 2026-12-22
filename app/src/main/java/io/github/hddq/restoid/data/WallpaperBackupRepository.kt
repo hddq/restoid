@@ -284,16 +284,32 @@ class WallpaperBackupRepository internal constructor(
             throw IllegalStateException("Wallpaper backup contains no wallpaper images")
         }
 
+        val homeFile = if (payload.hasHome) {
+            resolveWallpaperImageFile(
+                inputDir = inputDir,
+                fileName = payload.homeFileName ?: HOME_WALLPAPER_FILE_NAME,
+                allowedFileName = HOME_WALLPAPER_FILE_NAME,
+                label = "Home"
+            )
+        } else {
+            null
+        }
+        val lockFile = if (payload.hasLock) {
+            resolveWallpaperImageFile(
+                inputDir = inputDir,
+                fileName = payload.lockFileName ?: LOCK_WALLPAPER_FILE_NAME,
+                allowedFileName = LOCK_WALLPAPER_FILE_NAME,
+                label = "Lock"
+            )
+        } else {
+            null
+        }
+
         var restoredHome = false
         var restoredLock = false
 
-        if (payload.hasHome) {
+        if (homeFile != null) {
             if (shouldStop()) throw IllegalStateException("Wallpaper restore cancelled")
-            val homeFileName = payload.homeFileName ?: HOME_WALLPAPER_FILE_NAME
-            val homeFile = File(inputDir, homeFileName)
-            if (!homeFile.isFile || homeFile.length() == 0L) {
-                throw IllegalStateException("Home wallpaper image not found: ${homeFile.absolutePath}")
-            }
             val which = if (payload.lockSharesHome && !payload.hasLock) {
                 WallpaperManager.FLAG_SYSTEM or WallpaperManager.FLAG_LOCK
             } else {
@@ -311,13 +327,8 @@ class WallpaperBackupRepository internal constructor(
             }
         }
 
-        if (payload.hasLock) {
+        if (lockFile != null) {
             if (shouldStop()) throw IllegalStateException("Wallpaper restore cancelled")
-            val lockFileName = payload.lockFileName ?: LOCK_WALLPAPER_FILE_NAME
-            val lockFile = File(inputDir, lockFileName)
-            if (!lockFile.isFile || lockFile.length() == 0L) {
-                throw IllegalStateException("Lock wallpaper image not found: ${lockFile.absolutePath}")
-            }
             lockFile.inputStream().use { input ->
                 val id = platform.applyWallpaperStream(input, WallpaperManager.FLAG_LOCK)
                 if (id == 0) {
@@ -331,6 +342,26 @@ class WallpaperBackupRepository internal constructor(
             restoredHome = restoredHome,
             restoredLock = restoredLock
         )
+    }
+
+    private fun resolveWallpaperImageFile(
+        inputDir: File,
+        fileName: String,
+        allowedFileName: String,
+        label: String
+    ): File {
+        if (fileName != allowedFileName || fileName.contains('/') || fileName.contains('\\') || fileName.contains("..")) {
+            throw IllegalStateException("Invalid $label wallpaper file name: $fileName")
+        }
+        val canonicalDir = inputDir.canonicalFile
+        val resolved = File(canonicalDir, fileName).canonicalFile
+        if (resolved.parentFile != canonicalDir) {
+            throw IllegalStateException("$label wallpaper path escapes backup directory: $fileName")
+        }
+        if (!resolved.isFile || resolved.length() == 0L) {
+            throw IllegalStateException("$label wallpaper image not found: ${resolved.absolutePath}")
+        }
+        return resolved
     }
 
     companion object {

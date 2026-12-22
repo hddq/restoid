@@ -185,4 +185,29 @@ class WallpaperBackupRepositoryTest {
             assertTrue(e.message!!.contains("returned 0"))
         }
     }
+
+    @Test
+    fun `import rejects manifest image name with path traversal`() = runTest {
+        val platform = FakeWallpaperPlatform()
+        val repo = WallpaperBackupRepository(platform)
+        val outsideFile = File(tempFolder.root, "secret.png").apply { writeBytes(byteArrayOf(9, 9, 9)) }
+        val dir = File(tempFolder.root, "wallpaper_traversal").apply { mkdirs() }
+        File(dir, WallpaperBackupRepository.WALLPAPER_MANIFEST_FILE_NAME).writeText(
+            Json.encodeToString(
+                WallpaperBackupPayload.serializer(),
+                WallpaperBackupPayload(
+                    hasHome = true,
+                    homeFileName = "../${outsideFile.name}"
+                )
+            )
+        )
+
+        try {
+            repo.importWallpaper(dir)
+            fail("Expected importWallpaper to reject path traversal")
+        } catch (e: IllegalStateException) {
+            assertTrue(e.message!!.contains("Invalid Home wallpaper file name"))
+            assertTrue(platform.applied.isEmpty())
+        }
+    }
 }
