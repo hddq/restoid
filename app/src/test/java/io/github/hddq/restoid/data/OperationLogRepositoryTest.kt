@@ -463,16 +463,16 @@ class OperationLogRepositoryTest {
             )
         )
 
-        val migratedRepo = OperationLogRepository(
-            legacyPrefs,
-            File(tempFolder.root, "active_migrated.json"),
-            Dispatchers.Unconfined
-        )
+        val migratedFile = File(tempFolder.root, "active_migrated.json")
+        val migratedRepo = OperationLogRepository(legacyPrefs, migratedFile, Dispatchers.Unconfined)
 
         val recovered = migratedRepo.getLogById("legacy-active")
         assertEquals(OperationStatus.CANCELLED, recovered?.status)
         assertEquals(listOf(OperationAction.BACKUP), recovered?.actions)
         assertNull(legacyPrefs.getString(OperationLogRepository.KEY_ACTIVE_LOG, null))
+
+        val reloaded = OperationLogRepository(FakeSharedPreferences(), migratedFile, Dispatchers.Unconfined)
+        assertEquals(OperationStatus.CANCELLED, reloaded.getLogById("legacy-active")?.status)
     }
 
     @Test

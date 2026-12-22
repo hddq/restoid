@@ -307,11 +307,7 @@ class OperationLogRepository(
             logsFile.parentFile?.mkdirs()
             val tmp = File(logsFile.parentFile, "${logsFile.name}.tmp")
             tmp.writeText(encoded)
-            if (!tmp.renameTo(logsFile)) {
-                logsFile.writeText(encoded)
-                tmp.delete()
-            }
-            true
+            tmp.renameTo(logsFile).also { renamed -> if (!renamed) tmp.delete() }
         }.getOrDefault(false)
     }
 
