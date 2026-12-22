@@ -184,6 +184,7 @@ import io.github.hddq.restoid.data.RestrictedSettingsManager
 import io.github.hddq.restoid.data.SnapshotInfo
 import io.github.hddq.restoid.ui.components.AppSearchBar
 import io.github.hddq.restoid.ui.components.ExpressiveEmptyState
+import io.github.hddq.restoid.ui.components.ExpressiveInfoFooter
 import io.github.hddq.restoid.ui.components.ForgetGuideBottomSheet
 import io.github.hddq.restoid.ui.home.SnapshotWithMetadata
 import io.github.hddq.restoid.ui.screens.SnapshotItem
@@ -2770,300 +2771,277 @@ fun CustomDirectoriesConfigScreen(
         contentPadding = PaddingValues(
             start = 16.dp,
             end = 16.dp,
-            bottom = 80.dp + contentPadding.calculateBottomPadding(),
+            bottom = 24.dp + contentPadding.calculateBottomPadding(),
             top = 8.dp
         ),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        item {
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(
-                    text = stringResource(R.string.custom_directories_description),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurface
+        item(key = "include_section") {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                ExpressiveSectionHeader(
+                    title = stringResource(R.string.custom_directories_section_include)
                 )
-                if (customDirectories.isNotEmpty() || excludedDirectories.isNotEmpty()) {
-                    Text(
-                        text = stringResource(R.string.custom_directories_long_press_hint),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
-        }
 
-        item {
-            ExpressiveSectionHeader(
-                title = stringResource(R.string.custom_directories_section_include)
-            )
-        }
+                if (customDirectories.isNotEmpty()) {
+                    ExpressiveCardGroup {
+                        customDirectories.forEachIndexed { index, customDir ->
+                            key(customDir.uri) {
+                                val resolvedPath = io.github.hddq.restoid.util.StorageUtils.resolveCustomDirectoryPath(customDir.uri)
+                                val displayPath = resolvedPath ?: runCatching {
+                                    android.net.Uri.parse(customDir.uri).lastPathSegment
+                                }.getOrNull() ?: customDir.uri
 
-        if (customDirectories.isNotEmpty()) {
-            item {
-                ExpressiveCardGroup {
-                    customDirectories.forEachIndexed { index, customDir ->
-                        key(customDir.uri) {
-                        val resolvedPath = io.github.hddq.restoid.util.StorageUtils.resolveCustomDirectoryPath(customDir.uri)
-                        val displayPath = resolvedPath ?: runCatching {
-                            android.net.Uri.parse(customDir.uri).lastPathSegment
-                        }.getOrNull() ?: customDir.uri
-
-                        val initialIsDir = io.github.hddq.restoid.util.StorageUtils.isDirectoryFast(customDir.uri)
-                        val isDirectory by produceState(
-                            initialValue = initialIsDir ?: true,
-                            key1 = customDir.uri
-                        ) {
-                            if (initialIsDir == null) {
-                                value = withContext(Dispatchers.IO) {
-                                    io.github.hddq.restoid.util.StorageUtils.isDirectoryPath(customDir.uri)
+                                val initialIsDir = io.github.hddq.restoid.util.StorageUtils.isDirectoryFast(customDir.uri)
+                                val isDirectory by produceState(
+                                    initialValue = initialIsDir ?: true,
+                                    key1 = customDir.uri
+                                ) {
+                                    if (initialIsDir == null) {
+                                        value = withContext(Dispatchers.IO) {
+                                            io.github.hddq.restoid.util.StorageUtils.isDirectoryPath(customDir.uri)
+                                        }
+                                    }
                                 }
-                            }
-                        }
 
-                        Box(modifier = Modifier.fillMaxWidth()) {
-                            SegmentedListItem(
-                                onClick = { onToggleDirectory(customDir.uri) },
-                                onLongClick = { menuExpandedForUri = customDir.uri },
-                                shapes = ListItemDefaults.segmentedShapes(index = index, count = customDirectories.size),
-                                verticalAlignment = Alignment.CenterVertically,
-        colors = expressiveListItemColors(),
-                                leadingContent = {
-                                    Icon(
-                                        imageVector = if (isDirectory) Icons.Outlined.Folder else Icons.Outlined.Description,
-                                        contentDescription = null,
-                                        tint = if (customDir.isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                },
-                                supportingContent = {
-                                    Text(
-                                        text = displayPath,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        style = MaterialTheme.typography.bodySmall
-                                    )
-                                },
-                                trailingContent = {
-                                    Switch(
-                                        checked = customDir.isSelected,
-                                        onCheckedChange = { onToggleDirectory(customDir.uri) },
-                                        thumbContent = if (customDir.isSelected) {
-                                            {
-                                                Icon(
-                                                    imageVector = Icons.Filled.Check,
-                                                    contentDescription = null,
-                                                    modifier = Modifier.size(SwitchDefaults.IconSize)
-                                                )
-                                            }
-                                        } else {
-                                            null
+                                Box(modifier = Modifier.fillMaxWidth()) {
+                                    SegmentedListItem(
+                                        onClick = { onToggleDirectory(customDir.uri) },
+                                        onLongClick = { menuExpandedForUri = customDir.uri },
+                                        shapes = ListItemDefaults.segmentedShapes(index = index, count = customDirectories.size),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        colors = expressiveListItemColors(),
+                                        leadingContent = {
+                                            Icon(
+                                                imageVector = if (isDirectory) Icons.Outlined.Folder else Icons.Outlined.Description,
+                                                contentDescription = null,
+                                                tint = if (customDir.isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        },
+                                        supportingContent = {
+                                            Text(
+                                                text = displayPath,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                                style = MaterialTheme.typography.bodySmall
+                                            )
+                                        },
+                                        trailingContent = {
+                                            Switch(
+                                                checked = customDir.isSelected,
+                                                onCheckedChange = { onToggleDirectory(customDir.uri) },
+                                                thumbContent = if (customDir.isSelected) {
+                                                    {
+                                                        Icon(
+                                                            imageVector = Icons.Filled.Check,
+                                                            contentDescription = null,
+                                                            modifier = Modifier.size(SwitchDefaults.IconSize)
+                                                        )
+                                                    }
+                                                } else {
+                                                    null
+                                                }
+                                            )
+                                        },
+                                        content = {
+                                            val title = displayPath.substringAfterLast("/")
+                                            Text(
+                                                text = title.ifEmpty { displayPath },
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
                                         }
                                     )
-                                },
-                                content = {
-                                    val title = displayPath.substringAfterLast("/")
-                                    Text(
-                                        text = title.ifEmpty { displayPath },
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
-                            )
 
-                            DropdownMenu(
-                                expanded = menuExpandedForUri == customDir.uri,
-                                onDismissRequest = { menuExpandedForUri = null }
-                            ) {
-                                DropdownMenuItem(
-                                    text = {
-                                        Text(text = stringResource(R.string.action_exclude_subfolder))
-                                    },
-                                    leadingIcon = {
-                                        Icon(
-                                            imageVector = Icons.Outlined.FolderOff,
-                                            contentDescription = null
+                                    DropdownMenu(
+                                        expanded = menuExpandedForUri == customDir.uri,
+                                        onDismissRequest = { menuExpandedForUri = null }
+                                    ) {
+                                        DropdownMenuItem(
+                                            text = {
+                                                Text(text = stringResource(R.string.action_exclude_subfolder))
+                                            },
+                                            leadingIcon = {
+                                                Icon(
+                                                    imageVector = Icons.Outlined.FolderOff,
+                                                    contentDescription = null
+                                                )
+                                            },
+                                            onClick = {
+                                                menuExpandedForUri = null
+                                                excludePickerInitialPath = resolvedPath ?: customDir.uri
+                                                showExcludePicker = true
+                                            }
                                         )
-                                    },
-                                    onClick = {
-                                        menuExpandedForUri = null
-                                        excludePickerInitialPath = resolvedPath ?: customDir.uri
-                                        showExcludePicker = true
+                                        DropdownMenuItem(
+                                            text = {
+                                                Text(
+                                                    text = stringResource(R.string.action_delete),
+                                                    color = MaterialTheme.colorScheme.error
+                                                )
+                                            },
+                                            leadingIcon = {
+                                                Icon(
+                                                    imageVector = Icons.Outlined.Delete,
+                                                    contentDescription = null,
+                                                    tint = MaterialTheme.colorScheme.error
+                                                )
+                                            },
+                                            onClick = {
+                                                menuExpandedForUri = null
+                                                onRemoveDirectory(customDir.uri)
+                                            }
+                                        )
                                     }
-                                )
-                                DropdownMenuItem(
-                                    text = {
-                                        Text(
-                                            text = stringResource(R.string.action_delete),
-                                            color = MaterialTheme.colorScheme.error
-                                        )
-                                    },
-                                    leadingIcon = {
-                                        Icon(
-                                            imageVector = Icons.Outlined.Delete,
-                                            contentDescription = null,
-                                            tint = MaterialTheme.colorScheme.error
-                                        )
-                                    },
-                                    onClick = {
-                                        menuExpandedForUri = null
-                                        onRemoveDirectory(customDir.uri)
-                                    }
-                                )
+                                }
                             }
-                        }
                         }
                     }
                 }
+
+                FilledTonalButton(
+                    onClick = { showFolderPicker = true },
+                    shapes = ButtonDefaults.shapes(),
+                    modifier = if (customDirectories.isNotEmpty()) Modifier.padding(top = 12.dp) else Modifier
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.Add,
+                        contentDescription = null
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(stringResource(R.string.action_add_directory))
+                }
             }
         }
 
-        item {
-            FilledTonalButton(
-                onClick = { showFolderPicker = true },
-                shapes = ButtonDefaults.shapes(),
-                modifier = Modifier.padding(top = 4.dp)
-            ) {
-                Icon(
-                    imageVector = Icons.Outlined.Add,
-                    contentDescription = null
-                )
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(stringResource(R.string.action_add_directory))
-            }
-        }
-
-        item {
-            Spacer(modifier = Modifier.height(8.dp))
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        item(key = "exclude_section") {
+            Column(modifier = Modifier.fillMaxWidth()) {
                 ExpressiveSectionHeader(
                     title = stringResource(R.string.custom_directories_section_exclude)
                 )
-                Text(
-                    text = stringResource(R.string.custom_directories_exclude_description),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-        }
 
-        if (excludedDirectories.isNotEmpty()) {
-            item {
-                ExpressiveCardGroup {
-                    excludedDirectories.forEachIndexed { index, excludedDir ->
-                        key(excludedDir.uri) {
-                            val resolvedPath = io.github.hddq.restoid.util.StorageUtils.resolveCustomDirectoryPath(excludedDir.uri)
-                            val displayPath = resolvedPath ?: runCatching {
-                                android.net.Uri.parse(excludedDir.uri).lastPathSegment
-                            }.getOrNull() ?: excludedDir.uri
+                if (excludedDirectories.isNotEmpty()) {
+                    ExpressiveCardGroup {
+                        excludedDirectories.forEachIndexed { index, excludedDir ->
+                            key(excludedDir.uri) {
+                                val resolvedPath = io.github.hddq.restoid.util.StorageUtils.resolveCustomDirectoryPath(excludedDir.uri)
+                                val displayPath = resolvedPath ?: runCatching {
+                                    android.net.Uri.parse(excludedDir.uri).lastPathSegment
+                                }.getOrNull() ?: excludedDir.uri
 
-                            val initialIsDir = io.github.hddq.restoid.util.StorageUtils.isDirectoryFast(excludedDir.uri)
-                            val isDirectory by produceState(
-                                initialValue = initialIsDir ?: true,
-                                key1 = excludedDir.uri
-                            ) {
-                                if (initialIsDir == null) {
-                                    value = withContext(Dispatchers.IO) {
-                                        io.github.hddq.restoid.util.StorageUtils.isDirectoryPath(excludedDir.uri)
+                                val initialIsDir = io.github.hddq.restoid.util.StorageUtils.isDirectoryFast(excludedDir.uri)
+                                val isDirectory by produceState(
+                                    initialValue = initialIsDir ?: true,
+                                    key1 = excludedDir.uri
+                                ) {
+                                    if (initialIsDir == null) {
+                                        value = withContext(Dispatchers.IO) {
+                                            io.github.hddq.restoid.util.StorageUtils.isDirectoryPath(excludedDir.uri)
+                                        }
                                     }
                                 }
-                            }
 
-                            Box(modifier = Modifier.fillMaxWidth()) {
-                                SegmentedListItem(
-                                    onClick = { onToggleExcludedDirectory(excludedDir.uri) },
-                                    onLongClick = { menuExpandedForExcludedUri = excludedDir.uri },
-                                    shapes = ListItemDefaults.segmentedShapes(index = index, count = excludedDirectories.size),
-                                    verticalAlignment = Alignment.CenterVertically,
-        colors = expressiveListItemColors(),
-                                    leadingContent = {
-                                        Icon(
-                                            imageVector = if (isDirectory) Icons.Outlined.FolderOff else Icons.Outlined.Description,
-                                            contentDescription = null,
-                                            tint = if (excludedDir.isSelected) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                    },
-                                    supportingContent = {
-                                        Text(
-                                            text = displayPath,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                            style = MaterialTheme.typography.bodySmall
-                                        )
-                                    },
-                                    trailingContent = {
-                                        Switch(
-                                            checked = excludedDir.isSelected,
-                                            onCheckedChange = { onToggleExcludedDirectory(excludedDir.uri) },
-                                            thumbContent = if (excludedDir.isSelected) {
-                                                {
-                                                    Icon(
-                                                        imageVector = Icons.Filled.Check,
-                                                        contentDescription = null,
-                                                        modifier = Modifier.size(SwitchDefaults.IconSize)
-                                                    )
-                                                }
-                                            } else {
-                                                null
-                                            }
-                                        )
-                                    },
-                                    content = {
-                                        val title = displayPath.substringAfterLast("/")
-                                        Text(
-                                            text = title.ifEmpty { displayPath },
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                    }
-                                )
-
-                                DropdownMenu(
-                                    expanded = menuExpandedForExcludedUri == excludedDir.uri,
-                                    onDismissRequest = { menuExpandedForExcludedUri = null }
-                                ) {
-                                    DropdownMenuItem(
-                                        text = {
-                                            Text(
-                                                text = stringResource(R.string.action_delete),
-                                                color = MaterialTheme.colorScheme.error
-                                            )
-                                        },
-                                        leadingIcon = {
+                                Box(modifier = Modifier.fillMaxWidth()) {
+                                    SegmentedListItem(
+                                        onClick = { onToggleExcludedDirectory(excludedDir.uri) },
+                                        onLongClick = { menuExpandedForExcludedUri = excludedDir.uri },
+                                        shapes = ListItemDefaults.segmentedShapes(index = index, count = excludedDirectories.size),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        colors = expressiveListItemColors(),
+                                        leadingContent = {
                                             Icon(
-                                                imageVector = Icons.Outlined.Delete,
+                                                imageVector = if (isDirectory) Icons.Outlined.FolderOff else Icons.Outlined.Description,
                                                 contentDescription = null,
-                                                tint = MaterialTheme.colorScheme.error
+                                                tint = if (excludedDir.isSelected) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
                                             )
                                         },
-                                        onClick = {
-                                            menuExpandedForExcludedUri = null
-                                            onRemoveExcludedDirectory(excludedDir.uri)
+                                        supportingContent = {
+                                            Text(
+                                                text = displayPath,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                                style = MaterialTheme.typography.bodySmall
+                                            )
+                                        },
+                                        trailingContent = {
+                                            Switch(
+                                                checked = excludedDir.isSelected,
+                                                onCheckedChange = { onToggleExcludedDirectory(excludedDir.uri) },
+                                                thumbContent = if (excludedDir.isSelected) {
+                                                    {
+                                                        Icon(
+                                                            imageVector = Icons.Filled.Check,
+                                                            contentDescription = null,
+                                                            modifier = Modifier.size(SwitchDefaults.IconSize)
+                                                        )
+                                                    }
+                                                } else {
+                                                    null
+                                                }
+                                            )
+                                        },
+                                        content = {
+                                            val title = displayPath.substringAfterLast("/")
+                                            Text(
+                                                text = title.ifEmpty { displayPath },
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
                                         }
                                     )
+
+                                    DropdownMenu(
+                                        expanded = menuExpandedForExcludedUri == excludedDir.uri,
+                                        onDismissRequest = { menuExpandedForExcludedUri = null }
+                                    ) {
+                                        DropdownMenuItem(
+                                            text = {
+                                                Text(
+                                                    text = stringResource(R.string.action_delete),
+                                                    color = MaterialTheme.colorScheme.error
+                                                )
+                                            },
+                                            leadingIcon = {
+                                                Icon(
+                                                    imageVector = Icons.Outlined.Delete,
+                                                    contentDescription = null,
+                                                    tint = MaterialTheme.colorScheme.error
+                                                )
+                                            },
+                                            onClick = {
+                                                menuExpandedForExcludedUri = null
+                                                onRemoveExcludedDirectory(excludedDir.uri)
+                                            }
+                                        )
+                                    }
                                 }
                             }
                         }
                     }
                 }
-            }
-        }
 
-        item {
-            FilledTonalButton(
-                onClick = {
-                    excludePickerInitialPath = customDirectories.firstOrNull()?.let {
-                        io.github.hddq.restoid.util.StorageUtils.resolveCustomDirectoryPath(it.uri)
-                    }
-                    showExcludePicker = true
-                },
-                shapes = ButtonDefaults.shapes(),
-                modifier = Modifier.padding(top = 4.dp)
-            ) {
-                Icon(
-                    imageVector = Icons.Outlined.Add,
-                    contentDescription = null
-                )
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(stringResource(R.string.action_add_excluded_directory))
+                FilledTonalButton(
+                    onClick = {
+                        excludePickerInitialPath = customDirectories.firstOrNull()?.let {
+                            io.github.hddq.restoid.util.StorageUtils.resolveCustomDirectoryPath(it.uri)
+                        }
+                        showExcludePicker = true
+                    },
+                    shapes = ButtonDefaults.shapes(),
+                    modifier = if (excludedDirectories.isNotEmpty()) Modifier.padding(top = 12.dp) else Modifier
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.Add,
+                        contentDescription = null
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(stringResource(R.string.action_add_excluded_directory))
+                }
+
+                if (customDirectories.isNotEmpty() || excludedDirectories.isNotEmpty()) {
+                    ExpressiveInfoFooter(
+                        text = stringResource(R.string.custom_directories_long_press_hint)
+                    )
+                }
             }
         }
     }
