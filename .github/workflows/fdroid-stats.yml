@@ -22,6 +22,7 @@ jobs:
     name: Update F-Droid download stats
     if: github.repository_owner == 'hddq'
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -29,14 +30,21 @@ jobs:
       - name: Fetch existing stats branch
         run: |
           mkdir -p /tmp/fdroid-stats
-          if git fetch --depth=1 origin fdroid-stats 2>/dev/null; then
-            git show origin/fdroid-stats:fdroid-downloads.json > /tmp/fdroid-stats/fdroid-downloads.json || true
+          if git ls-remote --exit-code --heads origin fdroid-stats >/dev/null; then
+            git fetch --depth=1 origin +refs/heads/fdroid-stats:refs/remotes/origin/fdroid-stats
+            if git show origin/fdroid-stats:fdroid-downloads.json > /tmp/fdroid-stats/existing.json 2>/dev/null; then
+              mv /tmp/fdroid-stats/existing.json /tmp/fdroid-stats/fdroid-downloads.json
+            else
+              rm -f /tmp/fdroid-stats/existing.json
+            fi
           fi
 
       - name: Aggregate F-Droid download stats
+        env:
+          FULL_REFRESH: ${{ inputs.full_refresh }}
         run: |
           args=(--output /tmp/fdroid-stats/fdroid-downloads.json)
-          if [ "${{ inputs.full_refresh }}" = "true" ]; then
+          if [ "$FULL_REFRESH" = "true" ]; then
             args+=(--full)
           fi
           python3 scripts/update_fdroid_stats.py "${args[@]}"
@@ -45,8 +53,7 @@ jobs:
         run: |
           tmpdir=$(mktemp -d)
           if git show-ref --verify --quiet refs/remotes/origin/fdroid-stats; then
-            git worktree add "$tmpdir" origin/fdroid-stats
-            git -C "$tmpdir" checkout -B fdroid-stats
+            git worktree add -B fdroid-stats "$tmpdir" origin/fdroid-stats
           else
             git worktree add --orphan -b fdroid-stats "$tmpdir"
           fi

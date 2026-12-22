@@ -11,7 +11,6 @@ from __future__ import annotations
 import argparse
 from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor, as_completed
-from datetime import datetime, timezone
 import json
 from pathlib import Path
 import re
@@ -59,7 +58,7 @@ def fetch_version_map(package: str) -> dict[str, str]:
     try:
         text = fetch_text(FDROIDDATA_META_URL.format(package=package), timeout=20)
         pairs = re.findall(r"versionName:\s*([^\s]+)\s+versionCode:\s*(\d+)", text)
-        return {vc: vn for vn, vc in pairs}
+        return {vc: vn.strip("'\"") for vn, vc in pairs}
     except Exception as exc:
         print(f"Warning: failed to fetch fdroiddata metadata ({exc})", file=sys.stderr)
         return {}
@@ -112,18 +111,23 @@ def main() -> int:
 
     servers = discover_servers()
     tasks: list[tuple[str, str]] = []
+    failures = 0
     for server in servers:
-        dates = fetch_server_index(server)
+        try:
+            dates = fetch_server_index(server)
+        except Exception as exc:
+            failures += 1
+            print(f"Warning: failed to fetch index for {server}: {exc}", file=sys.stderr)
+            continue
         if not dates:
             continue
         selected = dates if full_fetch else dates[-RECENT_WEEKS_TO_REFRESH:]
         for week in selected:
             tasks.append((server, week))
 
-    apk_regex = re.compile(rf"/repo/{re.escape(args.package)}_(\d+)\.apk")
+    apk_regex = re.compile(rf"/(?:repo|archive)/{re.escape(args.package)}_(\d+)\.apk")
     print(f"Fetching {len(tasks)} weekly files across {len(servers)} servers (full={full_fetch})...")
 
-    failures = 0
     with ThreadPoolExecutor(max_workers=args.workers) as pool:
         futures = [pool.submit(fetch_week_hits, s, w, apk_regex) for s, w in tasks]
         for fut in as_completed(futures):
@@ -136,12 +140,13 @@ def main() -> int:
             if hits:
                 weeks.setdefault(week, {})[server] = dict(sorted(hits.items(), key=lambda kv: int(kv[0])))
             elif week in weeks and server in weeks[week]:
+                # Drop stale server entry if a re-fetched week no longer reports hits.
                 del weeks[week][server]
                 if not weeks[week]:
                     del weeks[week]
 
-    if tasks and failures == len(tasks):
-        print("Error: all fetches failed", file=sys.stderr)
+    if not tasks or (full_fetch and failures) or failures == len(tasks):
+        print(f"Error: aborting due to fetch failures ({failures})", file=sys.stderr)
         return 1
 
     vc_totals: dict[str, int] = defaultdict(int)
@@ -151,34 +156,22 @@ def main() -> int:
                 vc_totals[vc] += count
 
     version_map = fetch_version_map(args.package)
-    release_totals: dict[str, int] = {}
-    for vc, count in sorted(vc_totals.items(), key=lambda kv: int(kv[0])):
-        release = version_map.get(vc, f"versionCode:{vc}")
-        release_totals[release] = release_totals.get(release, 0) + count
+    if version_map:
+        release_totals: dict[str, int] = {}
+        for vc, count in sorted(vc_totals.items(), key=lambda kv: int(kv[0])):
+            release = version_map.get(vc, f"versionCode:{vc}")
+            release_totals[release] = release_totals.get(release, 0) + count
+    else:
+        release_totals = existing.get("releases", {})
 
     sorted_weeks = {
         week: dict(sorted(server_map.items()))
         for week, server_map in sorted(weeks.items())
     }
     sorted_vc_totals = dict(sorted(vc_totals.items(), key=lambda kv: int(kv[0])))
-    total_downloads = sum(vc_totals.values())
-
-    unchanged = (
-        existing.get("package_id") == args.package
-        and existing.get("total_downloads") == total_downloads
-        and existing.get("releases") == release_totals
-        and existing.get("version_codes") == sorted_vc_totals
-        and existing.get("weeks") == sorted_weeks
-    )
-    updated_at = (
-        existing["updated_at"]
-        if unchanged and "updated_at" in existing
-        else datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
-    )
     output = {
         "package_id": args.package,
-        "updated_at": updated_at,
-        "total_downloads": total_downloads,
+        "total_downloads": sum(vc_totals.values()),
         "releases": release_totals,
         "version_codes": sorted_vc_totals,
         "weeks": sorted_weeks,
