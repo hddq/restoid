@@ -423,4 +423,32 @@ class SelectAllAppsBackupTest {
         assertEquals(listOf("com.android.deskclock"), roundTripped.selectedSystemPackageNames)
         assertFalse(roundTripped.systemAppsBackupTypes.apk)
     }
+
+    @Test
+    fun systemApps_overridesPreservedWhenUnloadedFromDiscoveryList() {
+        val nonLaunchableOverride = BackupTypeSelection(
+            apk = false,
+            data = false,
+            deviceProtectedData = true,
+            ssaid = false,
+            softwareKeys = false
+        )
+        val config = RunTasksConfig(
+            systemAppsBackupEnabled = true,
+            selectedSystemPackageNames = listOf("com.android.hidden.service"),
+            systemAppsBackupTypes = BackupTypeSelection(apk = false, data = true),
+            systemAppBackupTypes = mapOf("com.android.hidden.service" to nonLaunchableOverride)
+        )
+
+        // Simulate launchable-only system apps already loaded without com.android.hidden.service
+        val loadedState = TaskConfigEditorState(
+            systemApps = listOf(testApp("com.android.launcher3", isSelected = false).copy(isSystemApp = true)),
+            hasLoadedSystemApps = true
+        )
+        val applied = loadedState.withAppliedRunTasksConfig(config, existingApps = emptyList())
+        val saved = applied.toRunTasksConfig()
+
+        assertEquals(listOf("com.android.hidden.service"), saved.selectedSystemPackageNames)
+        assertEquals(nonLaunchableOverride, saved.systemAppBackupTypes["com.android.hidden.service"])
+    }
 }

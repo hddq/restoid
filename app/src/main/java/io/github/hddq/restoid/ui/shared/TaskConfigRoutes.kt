@@ -113,7 +113,7 @@ internal fun NavGraphBuilder.taskConfigRoutes(
         name = "system_apps_config",
         titleRes = R.string.run_tasks_system_apps,
         actions = { vm, editor ->
-            if (!editor.isLoadingSystemApps && editor.systemApps.isNotEmpty()) {
+            if (!editor.isLoadingSystemApps) {
                 val controller = vm.editorController
                 BackupConfigTopBarActions(
                     filter = editor.systemAppFilter,

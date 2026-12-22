@@ -477,13 +477,6 @@ fun TaskConfigEditorState.withAppliedRunTasksConfig(
     } else {
         emptyList()
     }
-    val updatedSystemAppBackupTypes = resolveEditorAppBackupTypes(
-        apps = updatedSystemApps,
-        defaultBackupTypes = defaultSystemTypes,
-        existingBackupTypes = configSystemAppTypes,
-        selectAllApps = false,
-        excludedPackageNames = emptySet()
-    )
     return copy(
         apps = updatedApps,
         backupEnabled = config.backupEnabled,
@@ -497,7 +490,7 @@ fun TaskConfigEditorState.withAppliedRunTasksConfig(
         systemApps = updatedSystemApps,
         systemAppsBackupEnabled = config.systemAppsBackupEnabled,
         systemAppsBackupTypes = defaultSystemTypes,
-        systemAppBackupTypes = updatedSystemAppBackupTypes,
+        systemAppBackupTypes = configSystemAppTypes,
         systemAppExcludedPaths = config.systemAppExcludedPaths
             .mapValues { (_, paths) -> paths.map { CustomDirectory(it, true) } }
             .filterValues { it.isNotEmpty() },
@@ -759,13 +752,14 @@ class TaskConfigEditorController(
         val existingApps = if (reloadApps) emptyList() else readState().apps
         updateState { state ->
             val baseState = if (reloadApps) {
-                state.copy(systemApps = emptyList(), hasLoadedSystemApps = false, isLoadingSystemApps = false)
+                state.copy(systemApps = emptyList(), hasLoadedSystemApps = false)
             } else {
                 state
             }
             recomputeConflicts(
                 baseState.withAppliedRunTasksConfig(config, existingApps = existingApps).copy(
                     isLoadingApps = existingApps.isEmpty(),
+                    isLoadingSystemApps = false,
                     isLoadingContactAccounts = false,
                     isLoadingCalendars = false,
                     isRunningForgetDryRun = false,
@@ -844,20 +838,14 @@ class TaskConfigEditorController(
                 )
             }
             val sortedApps = sortApps(mappedApps, stateSnapshot.systemAppSortOrder)
-            val resolvedTypes = resolveEditorAppBackupTypes(
-                apps = sortedApps,
-                defaultBackupTypes = defaultSystemTypes,
-                existingBackupTypes = stateSnapshot.systemAppBackupTypes.mapValues { it.value.forSystemApp() },
-                selectAllApps = false,
-                excludedPackageNames = emptySet()
-            )
+            val sanitizedOverrides = stateSnapshot.systemAppBackupTypes.mapValues { it.value.forSystemApp() }
             updateState { state ->
                 if (systemAppsLoadSessionId != sessionId) return@updateState state
                 recomputeConflicts(
                     state.copy(
                         systemApps = sortedApps,
                         systemAppsBackupTypes = defaultSystemTypes,
-                        systemAppBackupTypes = resolvedTypes,
+                        systemAppBackupTypes = sanitizedOverrides,
                         isLoadingSystemApps = false,
                         hasLoadedSystemApps = true
                     )

@@ -717,12 +717,21 @@ class RestoreViewModel(
             systemAppRestoreTypes = state.systemAppRestoreTypes + selectedPackageNames.associateWith { sanitized }
         )
     }
-    fun dismissSystemAppsRestoreConfirmDialog() = _uiState.update {
-        it.copy(showSystemAppsRestoreConfirmDialog = false)
+    private var systemAppsConfirmBlockedItems: List<io.github.hddq.restoid.ui.shared.SkippedTaskItem>? = null
+
+    fun dismissSystemAppsRestoreConfirmDialog() {
+        systemAppsConfirmBlockedItems = null
+        _uiState.update { it.copy(showSystemAppsRestoreConfirmDialog = false) }
     }
     fun confirmSystemAppsRestore() {
+        val blocked = systemAppsConfirmBlockedItems
+        systemAppsConfirmBlockedItems = null
         _uiState.update { it.copy(showSystemAppsRestoreConfirmDialog = false) }
-        startRestore(confirmedSystemApps = true)
+        startRestore(
+            afterPermissionPrompt = true,
+            confirmedBlockedItems = blocked,
+            confirmedSystemApps = true
+        )
     }
     fun setRestoreCustomDirectoriesEnabled(enabled: Boolean) = _uiState.update {
         it.copy(restoreCustomDirectoriesEnabled = enabled && it.hasCustomDirectoriesInSnapshot)
@@ -927,7 +936,7 @@ class RestoreViewModel(
         startRestore(
             afterPermissionPrompt = true,
             confirmedBlockedItems = pending.blockedItems,
-            confirmedSystemApps = true
+            confirmedSystemApps = false
         )
     }
 
@@ -969,13 +978,6 @@ class RestoreViewModel(
         val selected = s.toRestoreRequest(selectedRepoKey, currentSnapshot.id)
         if (!selected.hasItems()) {
             failPreflight(application.getString(R.string.restore_error_no_items_selected))
-            return
-        }
-
-        val hasSelectedSystemApps = s.restoreSystemAppsEnabled &&
-            s.systemAppBackupDetails.any { it.appInfo.isSelected && it.isInstalled }
-        if (hasSelectedSystemApps && !confirmedSystemApps) {
-            _uiState.update { it.copy(showSystemAppsRestoreConfirmDialog = true) }
             return
         }
 
@@ -1067,6 +1069,14 @@ class RestoreViewModel(
 
         if (operationWorkRepository.operationState.value.isRunning) {
             _uiState.update { it.copy(operationBlocked = true) }
+            return
+        }
+
+        val systemPackages = s.systemAppBackupDetails.mapTo(mutableSetOf()) { it.appInfo.packageName }
+        val requestIncludesSystemApps = request.selectedApps.any { it.packageName in systemPackages }
+        if (requestIncludesSystemApps && !confirmedSystemApps) {
+            systemAppsConfirmBlockedItems = confirmedBlockedItems
+            _uiState.update { it.copy(showSystemAppsRestoreConfirmDialog = true) }
             return
         }
 
