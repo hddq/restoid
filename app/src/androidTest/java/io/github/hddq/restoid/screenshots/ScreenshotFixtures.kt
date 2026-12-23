@@ -216,6 +216,21 @@ internal object ScreenshotFixtures {
 
         val snap1Apps = snap1Details.map { it.appInfo }
 
+        // Older incremental "daily" snapshots so Home shows multiple identical daily backups
+        // while keeping the full list and bottom hint visible on screen (within the Tasks forget policy).
+        val olderDailySnapshots = listOf(
+            "a4e91c7b3d820f6e1c5a9b4d7e2f8a0c3b6d9e1f4a7c2b5d8e0f3a6c9b1d4e7f" to 1L,
+            "f7b204d9c1e83a5b6d0f2e4a8c1b3d5e7f9a0c2b4d6e8f1a3c5b7d9e0f2a4c6b" to 2L
+        ).map { (id, daysAgo) ->
+            SnapshotWithMetadata(
+                snapshotInfo = snap1Info.copy(
+                    id = id,
+                    time = now.minus(daysAgo, ChronoUnit.DAYS).minus(12, ChronoUnit.MINUTES).toString()
+                ),
+                metadata = snap1Metadata
+            )
+        }
+
         val snap3Apps = listOf(
             apps.first { it.packageName == "paige.navic" },
             apps.first { it.packageName == "com.beemdevelopment.aegis" },
@@ -273,13 +288,16 @@ internal object ScreenshotFixtures {
             )
         )
 
+        val snapshots = listOf(snap1, snap2, snap3) + olderDailySnapshots
+
         return HomeUiState(
-            snapshotsWithMetadata = listOf(snap1, snap2, snap3),
-            appInfoMap = mapOf(
-                snap1Id to snap1Apps,
-                snap2Id to emptyList(),
-                snap3Id to snap3Apps
-            ),
+            snapshotsWithMetadata = snapshots,
+            appInfoMap = buildMap {
+                put(snap1Id, snap1Apps)
+                olderDailySnapshots.forEach { put(it.snapshotInfo.id, snap1Apps) }
+                put(snap2Id, emptyList())
+                put(snap3Id, snap3Apps)
+            },
             selectedRepo = PRIMARY_REPO_KEY,
             resticState = resticState,
             isRepoReady = true,
