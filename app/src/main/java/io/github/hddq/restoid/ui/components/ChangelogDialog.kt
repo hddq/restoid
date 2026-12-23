@@ -4,6 +4,7 @@ package io.github.hddq.restoid.ui.components
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -17,22 +18,25 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsBottomHeight
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.outlined.NewReleases
-import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SheetState
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -314,27 +318,38 @@ fun ChangelogDialog(
                     highlights = items,
                     fullChangelog = fullChangelog
                 )
+                if (fullChangelogUrl.isBlank()) {
+                    Spacer(Modifier.windowInsetsBottomHeight(WindowInsets.navigationBars))
+                }
             }
 
-            val ctaHeight = ButtonDefaults.MediumContainerHeight
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .graphicsLayer { translationY = -sheetState.offsetOrZero() }
-                    .background(MaterialTheme.colorScheme.surfaceContainerLow)
-                    .windowInsetsPadding(WindowInsets.navigationBars)
-                    .padding(top = 8.dp, bottom = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                if (fullChangelogUrl.isNotBlank()) {
-                    TextButton(
+            if (fullChangelogUrl.isNotBlank()) {
+                val ctaHeight = ButtonDefaults.MediumContainerHeight
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .graphicsLayer { translationY = -sheetState.offsetOrZero() }
+                        .background(MaterialTheme.colorScheme.surfaceContainerLow)
+                        .windowInsetsPadding(WindowInsets.navigationBars)
+                        .padding(top = 8.dp, bottom = 12.dp)
+                ) {
+                    FilledTonalButton(
                         onClick = {
                             runCatching { uriHandler.openUri(fullChangelogUrl) }
                                 .onSuccess { onDismiss() }
                         },
-                        shapes = ButtonDefaults.shapes(),
-                        modifier = Modifier.fillMaxWidth()
+                        shapes = ButtonDefaults.shapesFor(ctaHeight),
+                        contentPadding = ButtonDefaults.contentPaddingFor(ctaHeight),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = ctaHeight)
                     ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.OpenInNew,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(Modifier.width(8.dp))
                         Text(
                             text = stringResource(
                                 if (fullChangelog.isNotBlank()) {
@@ -342,22 +357,10 @@ fun ChangelogDialog(
                                 } else {
                                     R.string.action_full_changelog
                                 }
-                            )
+                            ),
+                            style = ButtonDefaults.textStyleFor(ctaHeight)
                         )
                     }
-                }
-                Button(
-                    onClick = onDismiss,
-                    shapes = ButtonDefaults.shapesFor(ctaHeight),
-                    contentPadding = ButtonDefaults.contentPaddingFor(ctaHeight),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = ctaHeight)
-                ) {
-                    Text(
-                        text = stringResource(R.string.action_got_it),
-                        style = ButtonDefaults.textStyleFor(ctaHeight)
-                    )
                 }
             }
         }
