@@ -399,11 +399,11 @@ class ResticRepositoryForgetCommandTest {
     }
 
     @Test
-    fun buildForgetMetadataSnapshotsCommand_requiresBothTagsAndUsesGlobalGrouping() {
+    fun buildForgetMetadataSnapshotsCommand_requiresBothTagsAndGroupsByHost() {
         val repository = createRepository()
 
         assertEquals(
-            "forget --keep-last 5 --group-by '' --tag 'restoid,metadata'",
+            "forget --keep-last 5 --group-by host --tag 'restoid,metadata'",
             repository.buildForgetMetadataSnapshotsCommand()
         )
     }

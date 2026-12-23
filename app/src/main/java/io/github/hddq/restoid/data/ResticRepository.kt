@@ -849,7 +849,7 @@ class ResticRepository(
     }
 
     internal fun buildForgetMetadataSnapshotsCommand(): String =
-        "forget --keep-last 5 --group-by '' --tag 'restoid,metadata'"
+        "forget --keep-last 5 --group-by host --tag 'restoid,metadata'"
 
     suspend fun forgetMetadataSnapshots(
         repoPath: String,
