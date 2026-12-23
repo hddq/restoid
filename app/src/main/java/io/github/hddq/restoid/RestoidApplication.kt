@@ -93,7 +93,6 @@ class RestoidApplication : Application() {
         notificationRepository = NotificationRepository(applicationContext)
         appInfoRepository = AppInfoRepository(applicationContext)
         metadataRepository = MetadataRepository(applicationContext)
-        scheduleRepository = ScheduleRepository(applicationContext, metadataRepository, repositoriesRepository)
         preferencesRepository = PreferencesRepository(applicationContext)
         operationLockManager = OperationLockManager(applicationContext)
         operationRequestStore = OperationRequestStore(applicationContext)
@@ -111,6 +110,12 @@ class RestoidApplication : Application() {
             operationRequestStore,
             operationRuntimeRepository,
             enqueueMutex = shellOperationMutex
+        )
+        scheduleRepository = ScheduleRepository(
+            context = applicationContext,
+            metadataRepository = metadataRepository,
+            repositoriesRepository = repositoriesRepository,
+            operationWorkRepository = operationWorkRepository
         )
         taskPresetRepository = TaskPresetRepository(
             metadataRepository = metadataRepository,
