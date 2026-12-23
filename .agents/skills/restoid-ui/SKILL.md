@@ -67,14 +67,18 @@ If the content *is* the user's goal, make it a screen; if it only *helps* finish
 - Reference screen form: `AddEditScheduleScreen` in `ui/schedules/SchedulesScreens.kt`.
 - **Leaving composition is not closing a screen.** App lock removes the whole NavHost from composition (and config changes recreate it) while the back stack stays. Never reset or clear state in a screen's `onDispose`; reset it on an explicit user action, or in the route's `onDispose` only when its entry is gone from `navController.currentBackStack`. Likewise, resolve shared ViewModel owners by route (`getBackStackEntry(...)`), never via `previousBackStackEntry`/`currentDestination`, which describe the current top, not this entry.
 
-## 3. Two-Step `ModalBottomSheet` Pattern
+## 3. Adaptive & Two-Step `ModalBottomSheet` Pattern
 
-Every `ModalBottomSheet` must use the **two-step partially-expanded behavior** by default (opens half-screen, swipes up to full-screen, and settles back to half-screen instead of dismissing on downward overscroll), unless explicitly requested otherwise:
+Every `ModalBottomSheet` must use the **two-step partially-expanded behavior** by default (never skip `SheetValue.PartiallyExpanded` and never use deprecated `rememberModalBottomSheetState`):
 
-- Use `rememberBottomSheetState(initialValue = SheetValue.Hidden)` (never skip `SheetValue.PartiallyExpanded` and never use deprecated `rememberModalBottomSheetState`).
-- **Sheet content must be `fillMaxSize()`, never wrap-content.** In material3 1.5.0, a wrap-content sheet whose content reaches the status bar changes height while flinging to full screen; its anchors update mid-fling, `sheetState.isAnimationRunning` stays stuck `true`, and the sheet then swallows every tap (scrolling still works). It is device-dependent (reproduced on Xiaomi, not on a Moto) and not fixed in material3 1.6.0-alpha02.
-- **No dismiss-only buttons** ("Cancel", "Done", "Got it", "Close" — sheets dismiss via swipe, scrim tap, or back) and **no `HorizontalDivider` above the bottom button**. Only show a pinned bottom CTA when the sheet has an actual action (save, apply, copy, open docs).
-- Use a single full-width `ButtonDefaults.MediumContainerHeight` primary CTA pinned to the visible bottom edge with `graphicsLayer { translationY = -sheetState.offsetOrZero() }`:
+- **Prefer adaptive wrap-content (`fillMaxWidth()`)** for short or dynamic-height sheets (info cards, option/tag/preset/host pickers, toggle lists):
+  - When content is ≤ 50% of screen height, Material 3 opens the sheet directly to its natural height (no forced half-screen gap).
+  - When content exceeds 50% of screen height, Material 3 automatically opens half-screen (`PartiallyExpanded`), expands to full screen, and settles back to half-screen on downward swipe.
+  - **CRITICAL (material3 1.5.0 touch-freeze fix):** On every wrap-content `ModalBottomSheet`, apply `modifier = modifier.statusBarsPadding()` and pass `contentWindowInsets = { WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal) }` (excluding `Top`). With the default `contentWindowInsets` (`Top + Bottom`), Material 3's internal `SheetWindowInsets` dynamically grows top padding as the sheet approaches the status bar; that resizes wrap-content sheets mid-fling, recalculates anchors, leaves `sheetState.isAnimationRunning` stuck `true`, and swallows every tap (scrolling still works; device-dependent, reproduced on Xiaomi, still present in material3 1.6.0-alpha02).
+  - Keep any action button in normal column flow below the content (wrap the column in `verticalScroll(rememberScrollState())` so it stays reachable on small screens or large font scales).
+- **Use `fillMaxSize()` + pinned CTA** only for always-tall sheets that need a permanently visible bottom CTA while scrolling (e.g. `FolderPickerSheet`, `ChangelogDialog`, `GuideBottomSheet`, `OperationLogFilterSheet`).
+- **No dismiss-only buttons** ("Cancel", "Done", "Got it", "Close" — sheets dismiss via swipe, scrim tap, or back) and **no `HorizontalDivider` above the bottom button**. Only show a CTA when the sheet has an actual action (save, apply, copy, open docs).
+- For always-tall sheets with a pinned CTA, use a single full-width `ButtonDefaults.MediumContainerHeight` primary CTA pinned to the visible bottom edge with `graphicsLayer { translationY = -sheetState.offsetOrZero() }`:
 
 ```kotlin
 val sheetState = rememberBottomSheetState(initialValue = SheetValue.Hidden)
