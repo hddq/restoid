@@ -53,7 +53,7 @@ class ScheduleWorker(
         )
         val enqueued = app.operationWorkRepository.enqueueRunTasks(workRequest)
         if (!enqueued) {
-            return Result.retry()
+            return if (forceRun) Result.failure() else Result.retry()
         }
 
         // Update last run timestamp on both schedule and linked preset

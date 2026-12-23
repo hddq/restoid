@@ -14,6 +14,7 @@ import io.github.hddq.restoid.data.TriggerConditionStatusSnapshot
 import io.github.hddq.restoid.model.Schedule
 import io.github.hddq.restoid.model.TaskPreset
 import io.github.hddq.restoid.model.TriggerConditions
+import io.github.hddq.restoid.work.OperationWorkRepository
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -30,7 +31,8 @@ data class SchedulesUiState(
     val schedules: List<Schedule> = emptyList(),
     val presetsById: Map<String, TaskPreset> = emptyMap(),
     val selectedRepoKey: String? = null,
-    val isLoading: Boolean = false
+    val isLoading: Boolean = false,
+    val isOperationRunning: Boolean = false
 )
 
 data class AddEditScheduleUiState(
@@ -56,7 +58,8 @@ class SchedulesViewModel(
     private val scheduleRepository: ScheduleRepository,
     private val taskPresetRepository: TaskPresetRepository,
     private val repositoriesRepository: RepositoriesRepository,
-    private val rootRepository: RootRepository
+    private val rootRepository: RootRepository,
+    private val operationWorkRepository: OperationWorkRepository
 ) : ViewModel() {
 
     private val conditionMonitor = ScheduleConditionMonitor(application)
@@ -87,6 +90,11 @@ class SchedulesViewModel(
             repositoriesRepository.selectedRepository.collect { repoKey ->
                 _uiState.update { it.copy(selectedRepoKey = repoKey) }
                 loadSchedules()
+            }
+        }
+        viewModelScope.launch {
+            operationWorkRepository.operationState.collect { opState ->
+                _uiState.update { it.copy(isOperationRunning = opState.isRunning || opState.stopRequested) }
             }
         }
     }
@@ -188,8 +196,21 @@ class SchedulesViewModel(
         }
     }
 
+    private fun isOperationActive(): Boolean {
+        val opState = operationWorkRepository.operationState.value
+        return opState.isRunning || opState.stopRequested
+    }
+
     fun runNow(schedule: Schedule) {
         val repoKey = _uiState.value.selectedRepoKey ?: return
+        if (isOperationActive()) {
+            Toast.makeText(
+                application,
+                application.getString(R.string.error_operation_already_running),
+                Toast.LENGTH_SHORT
+            ).show()
+            return
+        }
         scheduleRepository.runNow(repoKey, schedule)
         Toast.makeText(
             application,
@@ -304,6 +325,14 @@ class SchedulesViewModel(
         val repoKey = _uiState.value.selectedRepoKey ?: repositoriesRepository.selectedRepository.value ?: return
         val repository = repositoriesRepository.getRepositoryByKey(repoKey) ?: return
         val repoId = repository.id ?: return
+        if (isOperationActive()) {
+            Toast.makeText(
+                application,
+                application.getString(R.string.error_operation_already_running),
+                Toast.LENGTH_SHORT
+            ).show()
+            return
+        }
         val sessionId = addEditSessionId
         val state = _addEditState.value
         val schedule = buildScheduleFromState(state)
@@ -332,6 +361,14 @@ class SchedulesViewModel(
                     initialState = synced
                 }
                 loadSchedules()
+            }
+            if (isOperationActive()) {
+                Toast.makeText(
+                    application,
+                    application.getString(R.string.error_operation_already_running),
+                    Toast.LENGTH_SHORT
+                ).show()
+                return@launch
             }
             scheduleRepository.runNow(repoKey, schedule)
             Toast.makeText(

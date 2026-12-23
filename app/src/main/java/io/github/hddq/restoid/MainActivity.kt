@@ -2136,7 +2136,8 @@ private fun RestoidApplication.schedulesViewModelFactory() = viewModelFactory {
             scheduleRepository = scheduleRepository,
             taskPresetRepository = taskPresetRepository,
             repositoriesRepository = repositoriesRepository,
-            rootRepository = rootRepository
+            rootRepository = rootRepository,
+            operationWorkRepository = operationWorkRepository
         )
     }
 }

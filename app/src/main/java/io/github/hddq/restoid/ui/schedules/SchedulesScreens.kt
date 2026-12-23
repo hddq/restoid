@@ -168,6 +168,7 @@ fun SchedulesScreen(
                             ScheduleItem(
                                 schedule = schedule,
                                 preset = uiState.presetsById[schedule.presetId],
+                                canRunNow = !uiState.isOperationRunning,
                                 shapes = ListItemDefaults.segmentedShapes(index = index, count = schedules.size),
                                 onEdit = { onEditSchedule(schedule) },
                                 onDelete = { scheduleToDelete = schedule },
@@ -762,6 +763,7 @@ internal fun TaskPresetPickerBottomSheet(
 private fun ScheduleItem(
     schedule: Schedule,
     preset: TaskPreset?,
+    canRunNow: Boolean,
     shapes: ListItemShapes,
     onEdit: () -> Unit,
     onDelete: () -> Unit,
@@ -788,6 +790,7 @@ private fun ScheduleItem(
                 label = stringResource(R.string.action_run_now),
                 containerColor = MaterialTheme.colorScheme.primaryContainer,
                 contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                enabled = canRunNow,
                 onTrigger = onRunNow
             ),
             endToStartAction = SwipeAction(
