@@ -848,13 +848,16 @@ class ResticRepository(
         )
     }
 
+    internal fun buildForgetMetadataSnapshotsCommand(): String =
+        "forget --keep-last 5 --group-by '' --tag 'restoid,metadata'"
+
     suspend fun forgetMetadataSnapshots(
         repoPath: String,
         password: String,
         environmentVariables: Map<String, String> = emptyMap(),
         resticOptions: Map<String, String> = emptyMap()
     ): Result<String> {
-        val command = "forget --keep-last 5 --tag 'restoid' --tag 'metadata'"
+        val command = buildForgetMetadataSnapshotsCommand()
         return executor.execute(
             repoPath,
             password,
