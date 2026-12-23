@@ -58,6 +58,7 @@
     <string name="no_app_data_found_in_snapshot">Nenhum dado de aplicativo encontrado neste snapshot.</string>
     <string name="run_tasks_custom_directories">Diretórios Personalizados</string>
     <string name="run_tasks_custom_directories_subtitle_none">Nenhum diretório selecionado</string>
+    <string name="device_data_wallpaper_home">Início</string>
     <string name="permission_reason_all_files_access">Acesso a todos os ficheiros obrigatório</string>
     <string name="action_add_directory">Adicionar Diretório</string>
     <string name="action_add_excluded_directory">Excluir Ficheiro ou Pasta</string>
@@ -523,6 +524,11 @@
     <string name="operation_logs_clear_confirm_desc">Isto irá apagar todo o histórico de registos de operações guardados.</string>
     <string name="operation_logs_duration">Duração: %1$s</string>
     <string name="operation_logs_copied">Registo copiado para a área de transferência</string>
+    <string name="operation_action_unlock">Desbloquear</string>
+    <string name="operation_action_forget">Esquecer</string>
+    <string name="operation_action_prune">Podar</string>
+    <string name="operation_action_check">Verificar</string>
+    <string name="operation_action_change_password">Alterar palavra-passe</string>
     <string name="operation_status_success">Sucesso</string>
     <string name="operation_status_failed">Falhou</string>
     <string name="action_expand">Expandir</string>

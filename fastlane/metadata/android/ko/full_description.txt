@@ -1,13 +1,13 @@
 Restoid는 restic 기반의 안드로이드용 무료 오픈소스 백업 앱입니다. 백업은 암호화 및 중복 제거되며, restic CLI가 설치된 모든 컴퓨터에서 열 수 있는 표준 restic 저장소에 저장됩니다.
 
 백업 가능한 항목
-• 앱 (root): APK, 앱 데이터, 외부 데이터, OBB 및 미디어, 권한 및 SSAID.
+• 앱(root 또는 Shizuku): Shizuku를 통한 APK, OBB 및 권한; root를 사용한 앱 데이터, 외부/미디어 데이터, SSAID, 네트워크 정책, 시스템 앱 data 및 선택적 SoftKeystore 키 추가.
 • 앱별 제외 설정: 메신저의 미디어 캐시 등 앱 내 특정 파일과 폴더는 건너뛰고 데이터베이스와 설정은 유지합니다.
 • 사진, 문서, 다운로드 등 기기의 모든 폴더.
-• 연락처, 통화 기록, SMS 및 MMS, 캘린더.
+• 연락처, 통화 기록, SMS 및 MMS, 캘린더 및 배경화면.
 • Health Connect (Android 16+), 안드로이드 설정 및 Wi-Fi 네트워크 (root 또는 Shizuku 필요).
 
-앱 데이터 백업에만 root가 필요합니다. 파일, 연락처, 통화 기록, 메시지, 캘린더는 root나 Shizuku 없이 작동합니다.
+Root는 앱 데이터 및 Keystore 키에만 필요합니다. 파일, 연락처, 통화 기록, 메시지, 캘린더 및 배경화면은 root나 Shizuku 없이 작동합니다.
 
 백업 저장 위치
 • 내부 저장소, SD 카드 또는 USB 드라이브

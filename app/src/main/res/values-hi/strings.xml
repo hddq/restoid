@@ -58,6 +58,7 @@
     <string name="no_app_data_found_in_snapshot">इस स्नैपशॉट में कोई ऐप डेटा नहीं मिला।</string>
     <string name="run_tasks_custom_directories">कस्टम डायरेक्टरी</string>
     <string name="run_tasks_custom_directories_subtitle_none">कोई डायरेक्टरी चयनित नहीं</string>
+    <string name="device_data_wallpaper_home">होम</string>
     <string name="permission_reason_all_files_access">सभी फ़ाइलों तक एक्सेस आवश्यक</string>
     <string name="action_add_directory">डायरेक्टरी जोड़ें</string>
     <string name="action_add_excluded_directory">फ़ाइल या फ़ोल्डर छोड़ें</string>
@@ -523,6 +524,11 @@
     <string name="operation_logs_clear_confirm_desc">इससे सभी संग्रहीत ऑपरेशन लॉग इतिहास हट जाएगा।</string>
     <string name="operation_logs_duration">अवधि: %1$s</string>
     <string name="operation_logs_copied">लॉग क्लिपबोर्ड पर कॉपी किया गया</string>
+    <string name="operation_action_unlock">अनलॉक</string>
+    <string name="operation_action_forget">हटाएं</string>
+    <string name="operation_action_prune">साफ करें</string>
+    <string name="operation_action_check">जांचें</string>
+    <string name="operation_action_change_password">पासवर्ड बदलें</string>
     <string name="operation_status_success">सफल</string>
     <string name="operation_status_failed">विफल</string>
     <string name="action_expand">विस्तार करें</string>

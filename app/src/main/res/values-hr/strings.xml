@@ -57,6 +57,7 @@
     <string name="no_app_data_found_in_snapshot">U ovom snapshotu nisu pronađeni podaci aplikacije.</string>
     <string name="run_tasks_custom_directories">Prilagođeni direktoriji</string>
     <string name="run_tasks_custom_directories_subtitle_none">Nijedan direktorij nije odabran</string>
+    <string name="device_data_wallpaper_home">Početna</string>
     <string name="permission_reason_all_files_access">Potreban pristup svim datotekama</string>
     <string name="action_add_directory">Dodaj direktorij</string>
     <string name="action_add_excluded_directory">Isključi datoteku ili mapu</string>
@@ -538,6 +539,11 @@
     <string name="operation_logs_clear_confirm_desc">Ovo će izbrisati svu spremljenu povijest dnevnika operacija.</string>
     <string name="operation_logs_duration">Trajanje: %1$s</string>
     <string name="operation_logs_copied">Dnevnik kopiran u međuspremnik</string>
+    <string name="operation_action_unlock">Otključaj</string>
+    <string name="operation_action_forget">Ukloni</string>
+    <string name="operation_action_prune">Očisti</string>
+    <string name="operation_action_check">Provjeri</string>
+    <string name="operation_action_change_password">Promijeni lozinku</string>
     <string name="operation_status_success">Uspješno</string>
     <string name="operation_status_failed">Nije uspjelo</string>
     <string name="action_expand">Proširi</string>

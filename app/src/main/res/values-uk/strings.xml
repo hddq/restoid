@@ -207,6 +207,8 @@
     <string name="device_data_android_settings">Налаштування Android</string>
     <string name="device_data_android_settings_android_11_required">Потрібен Android 11 або новіший</string>
     <string name="device_data_wifi_networks">Мережі Wi-Fi</string>
+    <string name="device_data_wallpaper_home">Головна</string>
+    <string name="device_data_wallpaper_summary_size">%1$s · Розмір: %2$s</string>
     <string name="device_data_privileged_access_required">Потрібен Root або Shizuku</string>
     <plurals name="device_data_android_settings_count">
         <item quantity="one">%1$d параметр</item>
@@ -1143,7 +1145,6 @@
     <string name="tasks_guide_files_title">Файли та папки</string>
     <string name="tasks_guide_files_desc">Створює бекап вибраних файлів і папок із пам’яті пристрою.</string>
     <string name="tasks_guide_device_data_title">Дані пристрою</string>
-    <string name="tasks_guide_device_data_desc">Створює бекап контактів, журналу викликів, повідомлень, календарів, даних Health Connect, налаштувань Android та мереж Wi-Fi.</string>
     <string name="tasks_guide_tags_title">Теги бекапів</string>
     <string name="tasks_guide_tags_desc">Додає власні теги до знімків, щоб упорядковувати бекапи та застосовувати політики зберігання «Забути» до окремих груп.</string>
     <string name="tasks_guide_docs_button">Офіційна документація Restic</string>
@@ -1171,6 +1172,15 @@
     <string name="operation_logs_clear_confirm_desc">Усю збережену історію журналів операцій буде видалено.</string>
     <string name="operation_logs_duration">Тривалість: %1$s</string>
     <string name="operation_logs_copied">Журнал скопійовано до буфера обміну</string>
+    <string name="operation_logs_meta_schedule">Розклад</string>
+    <string name="operation_logs_meta_preset">Пресет</string>
+    <string name="operation_trigger_external_intent">Зовнішній Intent</string>
+    <string name="operation_action_unlock">Розблокування</string>
+    <string name="operation_action_forget">Забути</string>
+    <string name="operation_action_prune">Очистити репозиторій</string>
+    <string name="operation_action_check">Перевірка</string>
+    <string name="operation_action_change_password">Змінити пароль</string>
+    <string name="action_reset">Скинути</string>
     <string name="path_copied_to_clipboard">Шлях скопійовано до буфера обміну</string>
     <string name="operation_status_success">Успішно</string>
     <string name="operation_status_failed">Помилка</string>

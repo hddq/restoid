@@ -58,6 +58,7 @@
     <string name="no_app_data_found_in_snapshot">이 스냅샷에서 앱 데이터를 찾을 수 없습니다.</string>
     <string name="run_tasks_custom_directories">사용자 지정 디렉터리</string>
     <string name="run_tasks_custom_directories_subtitle_none">선택된 디렉터리 없음</string>
+    <string name="device_data_wallpaper_home">홈</string>
     <string name="permission_reason_all_files_access">모든 파일 액세스 권한 필요</string>
     <string name="action_add_directory">디렉터리 추가</string>
     <string name="action_add_excluded_directory">파일 또는 폴더 제외</string>
@@ -507,6 +508,11 @@
     <string name="operation_logs_clear_confirm_desc">저장된 모든 작업 로그 기록이 삭제됩니다.</string>
     <string name="operation_logs_duration">소요 시간: %1$s</string>
     <string name="operation_logs_copied">클립보드에 복사됨</string>
+    <string name="operation_action_unlock">잠금 해제</string>
+    <string name="operation_action_forget">삭제</string>
+    <string name="operation_action_prune">정리</string>
+    <string name="operation_action_check">검사</string>
+    <string name="operation_action_change_password">비밀번호 변경</string>
     <string name="operation_status_success">성공</string>
     <string name="operation_status_failed">실패</string>
     <string name="action_expand">펼치기</string>

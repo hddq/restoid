@@ -1,13 +1,13 @@
 Restoid je besplatna aplikacija otvorenog koda za sigurnosnu kopiju za Android temeljena na alatu restic. Sigurnosne kopije su šifrirane, deduplicirane i pohranjene u standardnom spremištu alata restic koje možete otvoriti na bilo kojem računalu pomoću sučelja naredbenog retka alata restic.
 
 Što možete pohraniti u sigurnosnu kopiju
-• Aplikacije (root): APK, podatci aplikacije, vanjski podatci, OBB i mediji, plus dozvole i SSAID.
+• Aplikacije (root ili Shizuku): APK, OBB i dozvole sa Shizukuom; dodavanje podatka aplikacija, vanjskih/medijskih podataka, SSAID-a, mrežnih pravila, podataka sistemskih aplikacija i opcionalnih SoftKeystore ključeva s root-om.
 • Izuzimanja po aplikaciji: preskočite odabrane datoteke i mape unutar aplikacije, kao što je predmemorija medija aplikacije za poruke, uz zadržavanje njezinih baza podataka i postavki.
 • Bilo koja mapa na vašem uređaju, kao što su fotografije, dokumenti ili preuzimanja.
-• Kontakti, dnevnici poziva, SMS i MMS te kalendari.
+• Kontakti, zapisi poziva, SMS i MMS, kalendari i pozadine.
 • Health Connect (Android 16+), Android postavke i Wi-Fi mreže (root ili Shizuku).
 
-Root je potreban samo za podatke aplikacija. Datoteke, kontakti, dnevnici poziva, poruke i kalendari rade bez root-a ili Shizukua.
+Root je potreban samo za podatke aplikacija i Keystore ključeve. Datoteke, kontakti, zapisi poziva, poruke, kalendari i pozadine rade bez root-a ili Shizukua.
 
 Kamo odlaze sigurnosne kopije
 • Interna memorija, SD kartica ili USB pogon

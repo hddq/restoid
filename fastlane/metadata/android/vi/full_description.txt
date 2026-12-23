@@ -1,13 +1,13 @@
 Restoid là một ứng dụng sao lưu mã nguồn mở miễn phí cho Android, được xây dựng dựa trên restic. Các bản sao lưu được mã hóa, khử trùng lặp và lưu trữ trong một kho lưu trữ restic tiêu chuẩn mà bạn có thể mở trên bất kỳ máy tính nào có CLI restic.
 
 Những gì bạn có thể sao lưu
-• Ứng dụng (root): APK, dữ liệu ứng dụng, dữ liệu bên ngoài, OBB và phương tiện, cùng với quyền và SSAID.
+• Ứng dụng (root hoặc Shizuku): APK, OBB và quyền với Shizuku; thêm dữ liệu ứng dụng, dữ liệu bên ngoài/đa phương tiện, SSAID, chính sách mạng, dữ liệu ứng dụng hệ thống và các khóa SoftKeystore tùy chọn với root.
 • Loại trừ theo từng ứng dụng: bỏ qua các tệp và thư mục đã chọn bên trong ứng dụng, chẳng hạn như bộ nhớ đệm phương tiện của ứng dụng nhắn tin, trong khi vẫn giữ nguyên cơ sở dữ liệu và cài đặt của ứng dụng đó.
 • Bất kỳ thư mục nào trên thiết bị của bạn, chẳng hạn như ảnh, tài liệu hoặc tệp tải xuống.
-• Danh bạ, nhật ký cuộc gọi, SMS và MMS, và lịch.
+• Danh bạ, nhật ký cuộc gọi, SMS và MMS, lịch và hình nền.
 • Health Connect (Android 16+), cài đặt Android và mạng Wi-Fi (root hoặc Shizuku).
 
-Root chỉ cần thiết cho dữ liệu ứng dụng. Tệp, danh bạ, nhật ký cuộc gọi, tin nhắn và lịch hoạt động mà không cần root hoặc Shizuku.
+Root chỉ cần thiết cho dữ liệu ứng dụng và khóa Keystore. Tệp, danh bạ, nhật ký cuộc gọi, tin nhắn, lịch và hình nền hoạt động mà không cần root hoặc Shizuku.
 
 Nơi lưu trữ bản sao lưu
 • Bộ nhớ trong, thẻ SD hoặc ổ đĩa USB

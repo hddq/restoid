@@ -1,13 +1,13 @@
 Restoid adalah aplikasi cadangan gratis dan bersumber terbuka untuk Android yang dibangun di atas restic. Cadangan dienkripsi, dideduplikasi, dan disimpan dalam repositori restic standar yang dapat Anda buka di komputer mana pun menggunakan CLI restic.
 
 Yang dapat Anda cadangkan
-• Aplikasi (root): APK, data aplikasi, data eksternal, OBB dan media, beserta izin dan SSAID.
+• Aplikasi (root atau Shizuku): APK, OBB, dan izin dengan Shizuku; tambahkan data aplikasi, data eksternal/media, SSAID, kebijakan jaringan, data aplikasi sistem, dan kunci SoftKeystore opsional dengan root.
 • Pengecualian per aplikasi: lewati file dan folder pilihan di dalam aplikasi, seperti cache media aplikasi perpesanan, sambil mempertahankan basis data dan pengaturan aplikasi.
 • Folder apa pun di perangkat Anda, seperti foto, dokumen, atau unduhan.
-• Kontak, riwayat panggilan, SMS dan MMS, serta kalender.
+• Kontak, riwayat panggilan, SMS dan MMS, kalender, dan wallpaper.
 • Health Connect (Android 16+), pengaturan Android, dan jaringan Wi-Fi (root atau Shizuku).
 
-Root hanya diperlukan untuk data aplikasi. File, kontak, riwayat panggilan, pesan, dan kalender berfungsi tanpa root atau Shizuku.
+Root hanya diperlukan untuk data aplikasi dan kunci Keystore. File, kontak, riwayat panggilan, pesan, kalender, dan wallpaper dapat berfungsi tanpa root atau Shizuku.
 
 Tempat penyimpanan cadangan
 • Penyimpanan internal, kartu SD, atau drive USB
