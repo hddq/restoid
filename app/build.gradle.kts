@@ -1,4 +1,5 @@
 import com.android.build.api.variant.BuildConfigField
+import com.android.build.api.variant.ResValue
 import org.gradle.api.provider.Provider
 
 plugins {
@@ -197,6 +198,7 @@ android {
     buildFeatures {
         compose = true
         buildConfig = true
+        resValues = true
         aidl = true
     }
 
@@ -212,9 +214,20 @@ android {
 }
 
 val baseAppVersionCode = checkNotNull(android.defaultConfig.versionCode)
+val isBetaRelease = checkNotNull(android.defaultConfig.versionName).contains("-")
 
 androidComponents {
     onVariants { variant ->
+        if (variant.buildType == "release" && isBetaRelease) {
+            variant.resValues.put(
+                variant.makeResValueKey("string", "app_name"),
+                ResValue("Restoid Beta")
+            )
+            variant.resValues.put(
+                variant.makeResValueKey("color", "ic_launcher_background"),
+                ResValue("#673AB7")
+            )
+        }
         val gitBranchField = if (variant.buildType == "debug") {
             debugBuildGitBranch.map { branch ->
                 BuildConfigField("String", "\"${escapeBuildConfigString(branch)}\"", "Git branch for debug builds")
