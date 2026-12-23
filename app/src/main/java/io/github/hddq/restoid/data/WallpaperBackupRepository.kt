@@ -144,8 +144,8 @@ internal class AndroidWallpaperPlatform(
     override fun exportBuiltInWallpaper(destination: File): Boolean {
         val drawable = wallpaperManager.builtInDrawable ?: return false
         var allocatedBitmap: Bitmap? = null
-        val bitmap = if (drawable is BitmapDrawable && drawable.bitmap != null) {
-            drawable.bitmap
+        val bitmap = if (drawable is BitmapDrawable) {
+            drawable.bitmap ?: return false
         } else {
             val width = drawable.intrinsicWidth.takeIf { it > 0 }
                 ?: wallpaperManager.desiredMinimumWidth.takeIf { it > 0 }
@@ -161,10 +161,10 @@ internal class AndroidWallpaperPlatform(
             }
         }
         return try {
-            destination.outputStream().use { output ->
+            val compressed = destination.outputStream().use { output ->
                 bitmap.compress(Bitmap.CompressFormat.PNG, 100, output)
             }
-            if (destination.isFile && destination.length() > 0L) {
+            if (compressed && destination.isFile && destination.length() > 0L) {
                 true
             } else {
                 destination.delete()
