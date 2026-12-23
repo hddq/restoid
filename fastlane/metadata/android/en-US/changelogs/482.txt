@@ -1,0 +1,7 @@
+* Back up and restore SoftKeystore software keys and identity
+* Data-only system apps backup and restore
+* Wallpaper backup and restore in Device Data
+* Redesigned Operation Logs with filters and retention limits
+* Preserve full path on custom folder restores and browse other users' storage with root
+* Collapsing top app bars, UI polish, and complete Ukrainian translation
+* Trust Android user-installed CA certificates in restic and rclone
