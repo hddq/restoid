@@ -3,6 +3,9 @@ package io.github.hddq.restoid.data
 import android.annotation.SuppressLint
 import android.app.WallpaperManager
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.drawable.BitmapDrawable
 import android.os.Build
 import android.os.Environment
 import android.os.Process
@@ -52,6 +55,7 @@ internal interface WallpaperPlatform {
     fun isSetWallpaperAllowed(): Boolean
     fun openWallpaperStream(which: Int): InputStream?
     fun copySystemWallpaperViaRoot(which: Int, destination: File): Boolean
+    fun exportBuiltInWallpaper(destination: File): Boolean
     fun applyWallpaperStream(input: InputStream, which: Int): Int
 }
 
@@ -120,13 +124,13 @@ internal class AndroidWallpaperPlatform(
         for (src in candidates) {
             val quotedSrc = shellQuote(src)
             val result = Shell.cmd(
-                "if [ -s $quotedSrc ]; then cp -f $quotedSrc $quotedDst && chown $uid:$uid $quotedDst && chmod 600 $quotedDst; else exit 2; fi"
+                "if [ -s $quotedSrc ]; then cp -f $quotedSrc $quotedDst && chown $uid:$uid $quotedDst && chmod 600 $quotedDst; else printf '__MISSING__\\n'; fi"
             ).exec()
             if (result.isSuccess && destination.isFile && destination.length() > 0L) {
                 return true
             }
             destination.delete()
-            if (result.code != 2) {
+            if (!result.isSuccess || result.out.none { it == "__MISSING__" }) {
                 sawExistingFailure = true
             }
         }
@@ -135,6 +139,40 @@ internal class AndroidWallpaperPlatform(
             throw IllegalStateException("Failed to copy existing $target wallpaper via root")
         }
         return false
+    }
+
+    override fun exportBuiltInWallpaper(destination: File): Boolean {
+        val drawable = wallpaperManager.builtInDrawable ?: return false
+        var allocatedBitmap: Bitmap? = null
+        val bitmap = if (drawable is BitmapDrawable && drawable.bitmap != null) {
+            drawable.bitmap
+        } else {
+            val width = drawable.intrinsicWidth.takeIf { it > 0 }
+                ?: wallpaperManager.desiredMinimumWidth.takeIf { it > 0 }
+                ?: return false
+            val height = drawable.intrinsicHeight.takeIf { it > 0 }
+                ?: wallpaperManager.desiredMinimumHeight.takeIf { it > 0 }
+                ?: return false
+            Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888).also { bmp ->
+                allocatedBitmap = bmp
+                val canvas = Canvas(bmp)
+                drawable.setBounds(0, 0, canvas.width, canvas.height)
+                drawable.draw(canvas)
+            }
+        }
+        return try {
+            destination.outputStream().use { output ->
+                bitmap.compress(Bitmap.CompressFormat.PNG, 100, output)
+            }
+            if (destination.isFile && destination.length() > 0L) {
+                true
+            } else {
+                destination.delete()
+                false
+            }
+        } finally {
+            allocatedBitmap?.recycle()
+        }
     }
 
     override fun applyWallpaperStream(input: InputStream, which: Int): Int {
@@ -179,13 +217,20 @@ class WallpaperBackupRepository internal constructor(
             val homeFile = File(outputDir, HOME_WALLPAPER_FILE_NAME)
             val lockFile = File(outputDir, LOCK_WALLPAPER_FILE_NAME)
 
-            val hasHome = exportTarget(WallpaperManager.FLAG_SYSTEM, homeFile, hasStorageAccess, hasRootAccess, shouldStop)
+            var hasHome = exportTarget(WallpaperManager.FLAG_SYSTEM, homeFile, hasStorageAccess, hasRootAccess, shouldStop)
             if (shouldStop()) {
                 throw IllegalStateException("Wallpaper export cancelled")
             }
             val hasLock = exportTarget(WallpaperManager.FLAG_LOCK, lockFile, hasStorageAccess, hasRootAccess, shouldStop)
             if (shouldStop()) {
                 throw IllegalStateException("Wallpaper export cancelled")
+            }
+
+            if (!hasHome) {
+                hasHome = platform.exportBuiltInWallpaper(homeFile)
+                if (shouldStop()) {
+                    throw IllegalStateException("Wallpaper export cancelled")
+                }
             }
 
             if (!hasHome && !hasLock) {

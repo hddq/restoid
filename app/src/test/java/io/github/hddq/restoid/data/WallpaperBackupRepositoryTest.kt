@@ -30,6 +30,7 @@ class WallpaperBackupRepositoryTest {
         var throwSecurityOnStream: Boolean = false,
         var rootHomeBytes: ByteArray? = null,
         var rootLockBytes: ByteArray? = null,
+        var builtInBytes: ByteArray? = null,
         var applyReturnId: Int = 1
     ) : WallpaperPlatform {
         val applied = mutableListOf<Pair<Int, ByteArray>>()
@@ -48,6 +49,12 @@ class WallpaperBackupRepositoryTest {
         override fun copySystemWallpaperViaRoot(which: Int, destination: File): Boolean {
             val bytes = if (which == WallpaperManager.FLAG_LOCK) rootLockBytes else rootHomeBytes
             if (bytes == null) return false
+            destination.writeBytes(bytes)
+            return true
+        }
+
+        override fun exportBuiltInWallpaper(destination: File): Boolean {
+            val bytes = builtInBytes ?: return false
             destination.writeBytes(bytes)
             return true
         }
@@ -120,6 +127,20 @@ class WallpaperBackupRepositoryTest {
             assertTrue(e.message!!.contains("Live wallpapers"))
             assertFalse(dir.exists())
         }
+    }
+
+    @Test
+    fun `export falls back to built-in wallpaper when no custom wallpaper file exists`() = runTest {
+        val builtInData = byteArrayOf(7, 8, 9, 10)
+        val platform = FakeWallpaperPlatform(homeBytes = null, lockBytes = null, builtInBytes = builtInData)
+        val repo = WallpaperBackupRepository(platform)
+        val dir = File(tempFolder.root, "wallpaper_builtin")
+
+        val exported = repo.exportWallpaper(dir)
+        assertTrue(exported.hasHome)
+        assertFalse(exported.hasLock)
+        assertTrue(exported.lockSharesHome)
+        assertArrayEquals(builtInData, File(dir, WallpaperBackupRepository.HOME_WALLPAPER_FILE_NAME).readBytes())
     }
 
     @Test
