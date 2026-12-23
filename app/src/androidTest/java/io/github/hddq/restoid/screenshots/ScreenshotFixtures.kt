@@ -216,20 +216,11 @@ internal object ScreenshotFixtures {
 
         val snap1Apps = snap1Details.map { it.appInfo }
 
-        // Older incremental "daily" snapshots retained under the Tasks forget policy
-        // (keep last 5, daily 7, weekly 4, monthly 6).
+        // Older incremental "daily" snapshots so Home shows multiple identical daily backups
+        // while keeping the full list and bottom hint visible on screen (within the Tasks forget policy).
         val olderDailySnapshots = listOf(
             "a4e91c7b3d820f6e1c5a9b4d7e2f8a0c3b6d9e1f4a7c2b5d8e0f3a6c9b1d4e7f" to 1L,
-            "f7b204d9c1e83a5b6d0f2e4a8c1b3d5e7f9a0c2b4d6e8f1a3c5b7d9e0f2a4c6b" to 2L,
-            "c3d85e16a7b94f2c0e1d3a5b7c9e2f4a6b8d0e1c3f5a7b9d2e4c6f8a0b1d3e5f" to 3L,
-            "5b91a4e2d6c83f0a1b7e9d2c4f6a8b0d3e5c7f9a1b2d4e6c8f0a3b5d7e9c1f2a" to 4L,
-            "9e4c72b1f3a85d0e6c2b4a7f9d1e3c5b8a0f2d4e6c8b1a3f5d7e9c0b2a4f6d8e" to 5L,
-            "1d6f83a5c9e24b7d0a3f5c8e1b4d6f9a2c5e7b0d3f6a8c1e4b7d9f0a2c5e8b1d" to 6L,
-            "7c2a95e4b1d86f3a0c5e7b9d2f4a6c8e1b3d5f7a9c0e2b4d6f8a1c3e5b7d9f0a" to 13L,
-            "4a8e19d7f2c53b6e0a4d8f1c3b5e7a9d2c4f6b8e0a1d3c5f7b9e2a4d6c8f0b1e" to 20L,
-            "e6b340c8a9f12d7e5b0c3a6f8d1e4b7c9a2f5d8e0b3c6a9f1d4e7b0c2a5f8d1e" to 27L,
-            "3f7d28a1e5c94b6f0d2a5e8c1b4f7d9a3c6e0b2f5d8a1c4e7b9f0d3a6c8e1b4f" to 35L,
-            "b8c561e9d2a47f3b0e6c8d1a4f7b9e2c5d8a0f3b6e9c1d4a7f0b2e5c8d1a4f7b" to 65L
+            "f7b204d9c1e83a5b6d0f2e4a8c1b3d5e7f9a0c2b4d6e8f1a3c5b7d9e0f2a4c6b" to 2L
         ).map { (id, daysAgo) ->
             SnapshotWithMetadata(
                 snapshotInfo = snap1Info.copy(
