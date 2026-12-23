@@ -1,13 +1,13 @@
 Restoid 是一款基于 restic 构建的免费、开源 Android 备份应用。备份经过加密和去重，并存储在标准的 restic 仓库中，您可以使用任何带有 restic CLI 的计算机打开它。
 
 您可以备份的内容
-• 应用（root）：APK、应用数据、外部数据、OBB 和媒体，以及权限和 SSAID。
+• 应用（root 或 Shizuku）：使用 Shizuku 备份 APK、OBB 和权限；使用 root 备份应用数据、外部/媒体数据、SSAID、网络策略、系统应用数据以及可选的 SoftKeystore 密钥。
 • 应用级排除：跳过应用内选定的文件和文件夹（例如聊天软件的媒体缓存），同时保留其数据库和设置。
 • 设备上的任何文件夹，例如照片、文档或下载内容。
-• 联系人、通话记录、短信、彩信和日历。
+• 联系人、通话记录、短信和彩信、日历以及壁纸。
 • Health Connect（Android 16+）、Android 设置和 Wi-Fi 网络（需要 root 或 Shizuku）。
 
-仅应用数据需要 root 权限。文件、联系人、通话记录、短信和日历无需 root 或 Shizuku 即可工作。
+仅当备份应用数据和 Keystore 密钥时才需要 root。文件、联系人、通话记录、消息、日历和壁纸无需 root 或 Shizuku 即可正常工作。
 
 备份去向
 • 内部存储、SD 卡或 U 盘

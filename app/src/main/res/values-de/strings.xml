@@ -125,6 +125,7 @@
     <string name="device_data_messages_include_mms_description">MMS Nachrichten und Anhänge sichern (Fotos, Videos, Gruppenchats)</string>
     <string name="device_data_messages_restore_include_mms_description">MMS-Nachrichten und Anhänge aus diesem Schnappschuss wiederherstellen</string>
     <string name="device_data_not_in_snapshot">Nicht in diesem Snapshot enthalten</string>
+    <string name="device_data_wallpaper_home">Start</string>
     <string name="permission_reason_all_files_access">Zugriff auf alle Dateien erforderlich</string>
     <string name="action_add_directory">Verzeichnis hinzufügen</string>
     <string name="action_add_excluded_directory">Datei oder Ordner ausschließen</string>
@@ -597,6 +598,11 @@
     <string name="operation_logs_clear_confirm_desc">Dadurch wird der gesamte Verlauf der gespeicherten Vorgangsprotokolle gelöscht.</string>
     <string name="operation_logs_duration">Dauer: %1$s</string>
     <string name="operation_logs_copied">Protokoll in die Zwischenablage kopiert</string>
+    <string name="operation_action_unlock">Entsperren</string>
+    <string name="operation_action_forget">Vergessen</string>
+    <string name="operation_action_prune">Bereinigen (Prune)</string>
+    <string name="operation_action_check">Prüfen</string>
+    <string name="operation_action_change_password">Passwort ändern</string>
     <string name="operation_status_success">Erfolgreich</string>
     <string name="operation_status_failed">Fehlgeschlagen</string>
     <string name="action_expand">Erweitern</string>

@@ -1,13 +1,13 @@
 Restoid, restic tabanlı Android için ücretsiz ve açık kaynaklı bir yedekleme uygulamasıdır. Yedeklemeler şifrelenir, tekilleştirilir ve restic CLI ile herhangi bir bilgisayarda açabileceğiniz standart bir restic deposunda saklanır.
 
 Neleri yedekleyebilirsiniz
-• Uygulamalar (root): APK, uygulama verileri, harici veriler, OBB ve medya ile izinler ve SSAID.
+• Uygulamalar (root veya Shizuku): Shizuku ile APK, OBB ve izinler; root ile uygulama verileri, harici/medya verileri, SSAID, ağ politikası, sistem uygulama verileri ve isteğe bağlı SoftKeystore anahtarları ekleyin.
 • Uygulama bazlı hariç tutmalar: Veritabanlarını ve ayarlarını korurken, bir mesajlaşma uygulamasının medya önbelleği gibi seçilen dosya ve klasörleri atlayın.
 • Fotoğraflar, belgeler veya indirmeler gibi cihazınızdaki herhangi bir klasör.
-• Kişiler, arama günlükleri, SMS ve MMS ile takvimler.
+• Kişiler, arama kayıtları, SMS ve MMS, takvimler ve duvar kağıtları.
 • Health Connect (Android 16+), Android ayarları ve Wi-Fi ağları (root veya Shizuku).
 
-Root yalnızca uygulama verileri için gereklidir. Dosyalar, kişiler, arama günlükleri, mesajlar ve takvimler root veya Shizuku olmadan çalışır.
+Root yalnızca uygulama verileri ve Keystore anahtarları için gereklidir. Dosyalar, kişiler, arama kayıtları, mesajlar, takvimler ve duvar kağıtları root veya Shizuku olmadan çalışır.
 
 Yedeklerin gittiği yer
 • Dahili depolama, SD kart veya USB sürücü

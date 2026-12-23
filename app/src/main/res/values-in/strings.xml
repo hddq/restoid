@@ -58,6 +58,7 @@
     <string name="no_app_data_found_in_snapshot">Tidak ada data aplikasi di snapshot ini.</string>
     <string name="run_tasks_custom_directories">Direktori Kustom</string>
     <string name="run_tasks_custom_directories_subtitle_none">Tidak ada direktori yang dipilih</string>
+    <string name="device_data_wallpaper_home">Beranda</string>
     <string name="permission_reason_all_files_access">Akses semua file diperlukan</string>
     <string name="action_add_directory">Tambah Direktori</string>
     <string name="action_add_excluded_directory">Kecualikan File atau Folder</string>
@@ -507,6 +508,11 @@
     <string name="operation_logs_clear_confirm_desc">Ini akan menghapus semua riwayat log operasi yang tersimpan.</string>
     <string name="operation_logs_duration">Durasi: %1$s</string>
     <string name="operation_logs_copied">Log disalin ke papan klip</string>
+    <string name="operation_action_unlock">Buka Kunci</string>
+    <string name="operation_action_forget">Lupakan</string>
+    <string name="operation_action_prune">Bersihkan</string>
+    <string name="operation_action_check">Cek</string>
+    <string name="operation_action_change_password">Ubah password</string>
     <string name="operation_status_success">Berhasil</string>
     <string name="operation_status_failed">Gagal</string>
     <string name="action_expand">Perluas</string>

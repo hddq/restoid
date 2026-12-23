@@ -58,6 +58,7 @@
     <string name="no_app_data_found_in_snapshot">このスナップショットにアプリデータが見つかりません。</string>
     <string name="run_tasks_custom_directories">カスタムディレクトリ</string>
     <string name="run_tasks_custom_directories_subtitle_none">ディレクトリが選択されていません</string>
+    <string name="device_data_wallpaper_home">ホーム</string>
     <string name="permission_reason_all_files_access">すべてのファイルへのアクセスが必要です</string>
     <string name="action_add_directory">ディレクトリを追加</string>
     <string name="action_add_excluded_directory">ファイルまたはフォルダを除外</string>
@@ -507,6 +508,11 @@
     <string name="operation_logs_clear_confirm_desc">保存されているすべての操作ログの履歴が削除されます。</string>
     <string name="operation_logs_duration">期間: %1$s</string>
     <string name="operation_logs_copied">ログをクリップボードにコピーしました</string>
+    <string name="operation_action_unlock">ロック解除</string>
+    <string name="operation_action_forget">削除</string>
+    <string name="operation_action_prune">整理</string>
+    <string name="operation_action_check">確認</string>
+    <string name="operation_action_change_password">パスワードを変更</string>
     <string name="operation_status_success">成功</string>
     <string name="operation_status_failed">失敗</string>
     <string name="action_expand">展開</string>

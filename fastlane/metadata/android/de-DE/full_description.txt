@@ -1,13 +1,13 @@
 Restoid ist eine kostenlose Open-Source-Backup-App für Android, basierend auf restic. Backups sind verschlüsselt, dedupliziert und werden in einem Standard-restic-Repository gespeichert, das du auf jedem Computer mit der restic CLI öffnen kannst.
 
 Was du sichern kannst
-• Apps (root): APK, App-Daten, externe Daten, OBB und Medien sowie Berechtigungen und SSAID.
+• Apps (Root oder Shizuku): APK, OBB und Berechtigungen mit Shizuku; App-Daten, externe Daten/Mediendaten, SSAID, Netzwerkrichtlinien, System-App-Daten und optional SoftKeystore-Schlüssel mit Root hinzufügen.
 • App-spezifische Ausnahmen: Ausgewählte Dateien und Ordner innerhalb einer App überspringen (wie den Mediencache eines Messengers), während Datenbanken und Einstellungen erhalten bleiben.
 • Beliebte Ordner auf deinem Gerät wie Fotos, Dokumente oder Downloads.
-• Kontakte, Anruflisten, SMS und MMS sowie Kalender.
+• Kontakte, Anruflisten, SMS und MMS, Kalender und Hintergrundbilder.
 • Health Connect (Android 16+), Android-Einstellungen und WLAN-Netzwerke (root oder Shizuku).
 
-Root ist nur für App-Daten erforderlich. Dateien, Kontakte, Anruflisten, Nachrichten und Kalender funktionieren ohne root oder Shizuku.
+Root ist nur für App-Daten und Keystore-Schlüssel erforderlich. Dateien, Kontakte, Anruflisten, Nachrichten, Kalender und Hintergrundbilder funktionieren ohne Root oder Shizuku.
 
 Wohin Backups gehen
 • Interne Speicher, SD-Karte oder USB-Laufwerk

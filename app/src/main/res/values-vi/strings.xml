@@ -58,6 +58,7 @@
     <string name="no_app_data_found_in_snapshot">Không tìm thấy dữ liệu ứng dụng trong snapshot này.</string>
     <string name="run_tasks_custom_directories">Thư mục tùy chỉnh</string>
     <string name="run_tasks_custom_directories_subtitle_none">Chưa chọn thư mục nào</string>
+    <string name="device_data_wallpaper_home">Trang chủ</string>
     <string name="permission_reason_all_files_access">Yêu cầu quyền truy cập tất cả tệp tin</string>
     <string name="action_add_directory">Thêm thư mục</string>
     <string name="action_add_excluded_directory">Loại trừ Tệp hoặc Thư mục</string>
@@ -507,6 +508,11 @@
     <string name="operation_logs_clear_confirm_desc">Thao tác này sẽ xóa toàn bộ lịch sử nhật ký thao tác đã lưu.</string>
     <string name="operation_logs_duration">Thời lượng: %1$s</string>
     <string name="operation_logs_copied">Đã sao chép nhật ký vào 클립보드</string>
+    <string name="operation_action_unlock">Mở khóa</string>
+    <string name="operation_action_forget">Xóa</string>
+    <string name="operation_action_prune">Dọn dẹp</string>
+    <string name="operation_action_check">Kiểm tra</string>
+    <string name="operation_action_change_password">Đổi mật khẩu</string>
     <string name="operation_status_success">Thành công</string>
     <string name="operation_status_failed">Thất bại</string>
     <string name="action_expand">Mở rộng</string>

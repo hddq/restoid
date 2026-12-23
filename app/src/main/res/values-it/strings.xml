@@ -169,6 +169,8 @@
     <string name="device_data_android_settings">Impostazioni Android</string>
     <string name="device_data_android_settings_android_11_required">Richiede Android 11 o successivo</string>
     <string name="device_data_wifi_networks">Reti Wi-Fi</string>
+    <string name="device_data_wallpaper_home">Home</string>
+    <string name="device_data_wallpaper_summary_size">%1$s - Dimensione: %2$s</string>
     <string name="device_data_privileged_access_required">È richiesto l’accesso root o tramite Shizuku</string>
     <plurals name="device_data_android_settings_count">
         <item quantity="one">%1$d impostazione</item>
@@ -1051,6 +1053,15 @@
     <string name="operation_logs_clear_confirm_desc">Questa operazione eliminerà tutta la cronologia dei registri salvati.</string>
     <string name="operation_logs_duration">Durata: %1$s</string>
     <string name="operation_logs_copied">Registro copiato negli appunti</string>
+    <string name="operation_logs_meta_schedule">Pianificazione</string>
+    <string name="operation_logs_meta_preset">Preset</string>
+    <string name="operation_trigger_external_intent">Intent esterno</string>
+    <string name="operation_action_unlock">Sblocca</string>
+    <string name="operation_action_forget">Rimuovi</string>
+    <string name="operation_action_prune">Pulisci</string>
+    <string name="operation_action_check">Verifica</string>
+    <string name="operation_action_change_password">Cambia password</string>
+    <string name="action_reset">Reimposta</string>
     <string name="path_copied_to_clipboard">Percorso copiato negli appunti</string>
     <string name="operation_status_success">Riuscito</string>
     <string name="operation_status_failed">Non riuscito</string>

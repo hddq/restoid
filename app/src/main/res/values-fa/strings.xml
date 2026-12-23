@@ -58,6 +58,7 @@
     <string name="no_app_data_found_in_snapshot">داده‌ای از برنامه در این اسنپ‌شات یافت نشد.</string>
     <string name="run_tasks_custom_directories">دایرکتوری‌های سفارشی</string>
     <string name="run_tasks_custom_directories_subtitle_none">هیچ دایرکتوری انتخاب نشده است</string>
+    <string name="device_data_wallpaper_home">خانه</string>
     <string name="permission_reason_all_files_access">دسترسی به تمام فایل‌ها مورد نیاز است</string>
     <string name="action_add_directory">افزودن دایرکتوری</string>
     <string name="action_add_excluded_directory">افزودن فایل یا پوشه</string>
@@ -523,6 +524,11 @@
     <string name="operation_logs_clear_confirm_desc">با این کار تمام تاریخچه گزارش‌های عملیات ذخیره‌شده حذف خواهد شد.</string>
     <string name="operation_logs_duration">مدت زمان: %1$s</string>
     <string name="operation_logs_copied">گزارش در کلیپ‌بورد کپی شد</string>
+    <string name="operation_action_unlock">باز کردن قفل</string>
+    <string name="operation_action_forget">فراموشی</string>
+    <string name="operation_action_prune">هرس (Prune)</string>
+    <string name="operation_action_check">بررسی</string>
+    <string name="operation_action_change_password">تغییر گذرواژه</string>
     <string name="operation_status_success">موفق</string>
     <string name="operation_status_failed">ناموفق</string>
     <string name="action_expand">گسترش</string>

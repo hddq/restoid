@@ -58,6 +58,7 @@
     <string name="no_app_data_found_in_snapshot">Bu anlık görüntüde hiçbir uygulama verisi bulunamadı.</string>
     <string name="run_tasks_custom_directories">Özel Dizinler</string>
     <string name="run_tasks_custom_directories_subtitle_none">Dizin seçilmedi</string>
+    <string name="device_data_wallpaper_home">Ana Sayfa</string>
     <string name="permission_reason_all_files_access">Tüm dosyalara erişim gerekli</string>
     <string name="action_add_directory">Dizin Ekle</string>
     <string name="action_add_excluded_directory">Dosya veya Klasör Hariç Tut</string>
@@ -523,6 +524,11 @@
     <string name="operation_logs_clear_confirm_desc">Bu işlem, saklanan tüm işlem günlüğü geçmişini silecektir.</string>
     <string name="operation_logs_duration">Süre: %1$s</string>
     <string name="operation_logs_copied">Günlük panoya kopyalandı</string>
+    <string name="operation_action_unlock">Kilidi Aç</string>
+    <string name="operation_action_forget">Unut</string>
+    <string name="operation_action_prune">Budamayı Temizle</string>
+    <string name="operation_action_check">Denetle</string>
+    <string name="operation_action_change_password">Parolayı değiştir</string>
     <string name="operation_status_success">Başarılı</string>
     <string name="operation_status_failed">Başarısız</string>
     <string name="action_expand">Genişlet</string>

@@ -58,6 +58,7 @@
     <string name="no_app_data_found_in_snapshot">لم يتم العثور على بيانات تطبيقات في هذه اللقطة.</string>
     <string name="run_tasks_custom_directories">مجلدات مخصصة</string>
     <string name="run_tasks_custom_directories_subtitle_none">لم يتم اختيار أي مجلدات</string>
+    <string name="device_data_wallpaper_home">الرئيسية</string>
     <string name="permission_reason_all_files_access">يتطلب الوصول لجميع الملفات</string>
     <string name="action_add_directory">إضافة مجلد</string>
     <string name="action_add_excluded_directory">استثناء ملف أو مجلد</string>
@@ -587,6 +588,11 @@
     <string name="operation_logs_clear_confirm_desc">سيؤدي هذا إلى حذف كل سجلات العمليات المحفوظة.</string>
     <string name="operation_logs_duration">المدة: %1$s</string>
     <string name="operation_logs_copied">تم نسخ السجل إلى الحافظة</string>
+    <string name="operation_action_unlock">إلغاء القفل</string>
+    <string name="operation_action_forget">نسيان</string>
+    <string name="operation_action_prune">تقليم</string>
+    <string name="operation_action_check">فحص</string>
+    <string name="operation_action_change_password">تغيير كلمة المرور</string>
     <string name="operation_status_success">نجاح</string>
     <string name="operation_status_failed">فشل</string>
     <string name="action_expand">توسيع</string>

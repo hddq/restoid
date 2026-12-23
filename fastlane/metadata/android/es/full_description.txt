@@ -1,13 +1,13 @@
 Restoid es una aplicación de copias de seguridad gratuita y de código abierto para Android basada en restic. Las copias de seguridad están cifradas, deduplicadas y se almacenan en un repositorio estándar de restic que puedes abrir en cualquier ordenador con la CLI de restic.
 
 Qué puedes respaldar
-• Aplicaciones (root): APK, datos de aplicaciones, datos externos, OBB y multimedia, además de permisos y SSAID.
+• Apps (root o Shizuku): APK, OBB y permisos con Shizuku; añade datos de aplicaciones, datos externos/multimedia, SSAID, directiva de red, datos de aplicaciones del sistema y claves SoftKeystore opcionales con root.
 • Exclusiones por aplicación: omite archivos y carpetas elegidos dentro de una aplicación, como la caché multimedia de una aplicación de mensajería, conservando sus bases de datos y ajustes.
 • Cualquier carpeta de tu dispositivo, como fotos, documentos o descargas.
-• Contactos, registros de llamadas, SMS, MMS y calendarios.
+• Contactos, registros de llamadas, SMS y MMS, calendarios y fondos de pantalla.
 • Health Connect (Android 16+), ajustes de Android y redes Wi-Fi (root o Shizuku).
 
-El acceso root solo es necesario para los datos de las aplicaciones. Los archivos, contactos, registros de llamadas, mensajes y calendarios funcionan sin root ni Shizuku.
+Root solo es necesario para los datos de aplicaciones y las claves de Keystore. Los archivos, contactos, registros de llamadas, mensajes, calendarios y fondos de pantalla funcionan sin root ni Shizuku.
 
 Dónde se guardan las copias de seguridad
 • Almacenamiento interno, tarjeta SD o unidad USB
