@@ -1,11 +1,14 @@
 package io.github.hddq.restoid.e2e
 
+import android.annotation.SuppressLint
 import android.app.Activity
+import android.app.WallpaperManager
 import android.content.ContentProviderOperation
 import android.content.ContentUris
 import android.content.ContentValues
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.net.Uri
 import android.os.Build
@@ -72,6 +75,8 @@ internal data class DeviceDataSeedManifest(
     val hcSteps: Long,
     val hcStartMs: Long,
     val hcEndMs: Long,
+    val wallpaperHomeColor: Int,
+    val wallpaperLockColor: Int,
     val customStoragePayloadHash: String,
     val customAdbPayloadHash: String
 ) {
@@ -100,6 +105,8 @@ internal data class DeviceDataSeedManifest(
         put("hcSteps", hcSteps)
         put("hcStartMs", hcStartMs)
         put("hcEndMs", hcEndMs)
+        put("wallpaperHomeColor", wallpaperHomeColor)
+        put("wallpaperLockColor", wallpaperLockColor)
         put("customStoragePayloadHash", customStoragePayloadHash)
         put("customAdbPayloadHash", customAdbPayloadHash)
     }
@@ -130,6 +137,8 @@ internal data class DeviceDataSeedManifest(
             hcSteps = json.getLong("hcSteps"),
             hcStartMs = json.getLong("hcStartMs"),
             hcEndMs = json.getLong("hcEndMs"),
+            wallpaperHomeColor = json.getInt("wallpaperHomeColor"),
+            wallpaperLockColor = json.getInt("wallpaperLockColor"),
             customStoragePayloadHash = json.getString("customStoragePayloadHash"),
             customAdbPayloadHash = json.getString("customAdbPayloadHash")
         )
@@ -199,6 +208,11 @@ internal object DeviceDataE2eHelper {
     private const val EXTRA_HC_END_MS = "hc_end_ms"
     private const val EXTRA_HC_EXPECT_ABSENT = "hc_expect_absent"
 
+    private val WALLPAPER_HOME_COLOR = Color.rgb(0x1E, 0x88, 0xE5)
+    private val WALLPAPER_LOCK_COLOR = Color.rgb(0x43, 0xA0, 0x47)
+    private val WALLPAPER_CORRUPT_COLOR = Color.rgb(0xD8, 0x1B, 0x60)
+    private const val WALLPAPER_COLOR_TOLERANCE = 8
+
     fun seedAll(
         context: Context,
         audit: E2eAuditLog,
@@ -258,6 +272,15 @@ internal object DeviceDataE2eHelper {
         seedHealthConnect(context, hcSteps, hcStartMs, hcEndMs)
         audit.log("SEED", "HealthConnect: StepsRecord count=$hcSteps ($hcStartMs..$hcEndMs)")
 
+        seedWallpapers(context, WALLPAPER_HOME_COLOR, WALLPAPER_LOCK_COLOR)
+        audit.log(
+            "SEED",
+            "Wallpaper: home=#%06X, lock=#%06X".format(
+                WALLPAPER_HOME_COLOR and 0xFFFFFF,
+                WALLPAPER_LOCK_COLOR and 0xFFFFFF
+            )
+        )
+
         val (storageHash, adbHash) = seedCustomDirectories(random, includeAdbCustomDir)
         if (includeAdbCustomDir) {
             audit.log("SEED", "CustomDirs: $CUSTOM_STORAGE_DIR (sha256=$storageHash) and $CUSTOM_ADB_DIR (sha256=$adbHash, 0600 root:root + symlink)")
@@ -290,6 +313,8 @@ internal object DeviceDataE2eHelper {
             hcSteps = hcSteps,
             hcStartMs = hcStartMs,
             hcEndMs = hcEndMs,
+            wallpaperHomeColor = WALLPAPER_HOME_COLOR,
+            wallpaperLockColor = WALLPAPER_LOCK_COLOR,
             customStoragePayloadHash = storageHash,
             customAdbPayloadHash = adbHash
         )
@@ -324,8 +349,18 @@ internal object DeviceDataE2eHelper {
         clearHealthConnect(context)
         assertHealthConnectStepsAbsent(context, manifest)
 
+        corruptWallpapers(context)
+        assertTrue(
+            "Home wallpaper not corrupted",
+            colorsClose(readWallpaperCenterColor(context, WallpaperManager.FLAG_SYSTEM), WALLPAPER_CORRUPT_COLOR)
+        )
+        assertTrue(
+            "Lock wallpaper not corrupted",
+            colorsClose(readWallpaperCenterColor(context, WallpaperManager.FLAG_LOCK), WALLPAPER_CORRUPT_COLOR)
+        )
+
         corruptCustomDirectories(includeAdbCustomDir)
-        audit.log("CORRUPT", "Cleared/corrupted and verified absence of all 7 Device Data types and Custom Directories")
+        audit.log("CORRUPT", "Cleared/corrupted and verified absence of all 8 Device Data types and Custom Directories")
     }
 
     fun clearForCleanStage2(
@@ -415,6 +450,14 @@ internal object DeviceDataE2eHelper {
             }
         }
         assertFalse(
+            "Home wallpaper must NOT already match seeded color on clean VM before restore",
+            colorsClose(readWallpaperCenterColor(context, WallpaperManager.FLAG_SYSTEM), manifest.wallpaperHomeColor)
+        )
+        assertFalse(
+            "Lock wallpaper must NOT already match seeded color on clean VM before restore",
+            colorsClose(readWallpaperCenterColor(context, WallpaperManager.FLAG_LOCK), manifest.wallpaperLockColor)
+        )
+        assertFalse(
             "Custom storage dir must NOT exist on clean VM before restore",
             File(CUSTOM_STORAGE_DIR).exists()
         )
@@ -424,7 +467,7 @@ internal object DeviceDataE2eHelper {
                 Shell.cmd("[ -e ${shellQuote(CUSTOM_ADB_DIR)} ]").exec().isSuccess
             )
         }
-        audit.log("PRE_CHECK", "Verified ALL 7 Device Data types and Custom Directories are absent on wiped VM #2")
+        audit.log("PRE_CHECK", "Verified ALL 8 Device Data types and Custom Directories are absent on wiped VM #2")
     }
 
     fun verifyAllRestored(
@@ -456,6 +499,9 @@ internal object DeviceDataE2eHelper {
 
         verifyHealthConnect(context, manifest)
         audit.log("VERIFY", "HealthConnect OK: StepsRecord count=${manifest.hcSteps} read back via HealthConnectManager")
+
+        verifyWallpapers(context, manifest)
+        audit.log("VERIFY", "Wallpaper OK: home and lock static wallpapers restored")
 
         verifyCustomDirectories(manifest, expectExcludedCustomFileAbsent, includeAdbCustomDir)
         if (includeAdbCustomDir) {
@@ -1050,6 +1096,69 @@ internal object DeviceDataE2eHelper {
         } finally {
             Shell.cmd("rm -f ${shellQuote(tmpCopy.absolutePath)}").exec()
         }
+    }
+
+    // ── Wallpaper ─────────────────────────────────────────────────────────────
+
+    private fun setSolidWallpaper(context: Context, color: Int, which: Int) {
+        val manager = WallpaperManager.getInstance(context)
+        val bitmap = Bitmap.createBitmap(64, 64, Bitmap.Config.ARGB_8888)
+        try {
+            bitmap.eraseColor(color)
+            val id = manager.setBitmap(bitmap, null, true, which)
+            assertTrue("WallpaperManager.setBitmap(which=$which) returned 0", id != 0)
+        } finally {
+            bitmap.recycle()
+        }
+    }
+
+    private fun seedWallpapers(context: Context, homeColor: Int, lockColor: Int) {
+        setSolidWallpaper(context, homeColor, WallpaperManager.FLAG_SYSTEM)
+        setSolidWallpaper(context, lockColor, WallpaperManager.FLAG_LOCK)
+    }
+
+    private fun corruptWallpapers(context: Context) {
+        setSolidWallpaper(context, WALLPAPER_CORRUPT_COLOR, WallpaperManager.FLAG_SYSTEM)
+        setSolidWallpaper(context, WALLPAPER_CORRUPT_COLOR, WallpaperManager.FLAG_LOCK)
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun readWallpaperCenterColor(context: Context, which: Int): Int? {
+        val pfd = WallpaperManager.getInstance(context).getWallpaperFile(which) ?: return null
+        return pfd.use { descriptor ->
+            val bitmap = BitmapFactory.decodeFileDescriptor(descriptor.fileDescriptor) ?: return null
+            try {
+                bitmap.getPixel(bitmap.width / 2, bitmap.height / 2)
+            } finally {
+                bitmap.recycle()
+            }
+        }
+    }
+
+    private fun colorsClose(actual: Int?, expected: Int): Boolean {
+        if (actual == null) return false
+        return kotlin.math.abs(Color.red(actual) - Color.red(expected)) <= WALLPAPER_COLOR_TOLERANCE &&
+            kotlin.math.abs(Color.green(actual) - Color.green(expected)) <= WALLPAPER_COLOR_TOLERANCE &&
+            kotlin.math.abs(Color.blue(actual) - Color.blue(expected)) <= WALLPAPER_COLOR_TOLERANCE
+    }
+
+    private fun verifyWallpapers(context: Context, manifest: DeviceDataSeedManifest) {
+        val actualHome = readWallpaperCenterColor(context, WallpaperManager.FLAG_SYSTEM)
+        assertTrue(
+            "Home wallpaper color mismatch: expected=#%06X actual=%s".format(
+                manifest.wallpaperHomeColor and 0xFFFFFF,
+                actualHome?.let { "#%06X".format(it and 0xFFFFFF) }
+            ),
+            colorsClose(actualHome, manifest.wallpaperHomeColor)
+        )
+        val actualLock = readWallpaperCenterColor(context, WallpaperManager.FLAG_LOCK)
+        assertTrue(
+            "Lock wallpaper color mismatch: expected=#%06X actual=%s".format(
+                manifest.wallpaperLockColor and 0xFFFFFF,
+                actualLock?.let { "#%06X".format(it and 0xFFFFFF) }
+            ),
+            colorsClose(actualLock, manifest.wallpaperLockColor)
+        )
     }
 
     // ── Custom Directories (/storage/emulated/0/... & /data/adb/...) ──────────

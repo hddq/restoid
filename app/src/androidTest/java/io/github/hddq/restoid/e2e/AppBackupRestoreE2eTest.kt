@@ -12,6 +12,7 @@ import io.github.hddq.restoid.data.HealthConnectBackupBridgeImpl
 import io.github.hddq.restoid.data.RepositoryBackendType
 import io.github.hddq.restoid.data.ShizukuAccessState
 import io.github.hddq.restoid.data.SpecialPermissionsParser
+import io.github.hddq.restoid.data.WallpaperBackupRepository
 import io.github.hddq.restoid.util.DeviceUtils
 import io.github.hddq.restoid.util.shellQuote
 import io.github.hddq.restoid.work.BackupOperationRunner
@@ -203,7 +204,7 @@ class AppBackupRestoreE2eTest {
                 assertDefaultExclusions(lsLines, expectNoBackup = false)
             }
 
-            // Verify all 7 Device Data staging files + Custom Directories in snapshot tree
+            // Verify all 8 Device Data staging files + Custom Directories in snapshot tree
             for (type in DeviceDataType.entries) {
                 val expectedSuffix = "/${type.relativeStagingPath}/${type.fileName}"
                 assertTrue(
@@ -215,6 +216,16 @@ class AppBackupRestoreE2eTest {
             assertTrue(
                 "Expected Health Connect SQLite DB ($hcDbSuffix) in snapshot",
                 lsLines.any { it.trimEnd().endsWith(hcDbSuffix) }
+            )
+            val homeWallpaperSuffix = "/${DeviceDataType.WALLPAPER.relativeStagingPath}/${WallpaperBackupRepository.HOME_WALLPAPER_FILE_NAME}"
+            assertTrue(
+                "Expected home wallpaper image ($homeWallpaperSuffix) in snapshot",
+                lsLines.any { it.trimEnd().endsWith(homeWallpaperSuffix) }
+            )
+            val lockWallpaperSuffix = "/${DeviceDataType.WALLPAPER.relativeStagingPath}/${WallpaperBackupRepository.LOCK_WALLPAPER_FILE_NAME}"
+            assertTrue(
+                "Expected lock wallpaper image ($lockWallpaperSuffix) in snapshot",
+                lsLines.any { it.trimEnd().endsWith(lockWallpaperSuffix) }
             )
             assertTrue(
                 "Expected custom storage payload in snapshot",
@@ -230,7 +241,7 @@ class AppBackupRestoreE2eTest {
                     lsLines.any { it.trimEnd().endsWith(" ${DeviceDataE2eHelper.CUSTOM_ADB_DIR}/secret_module.conf") }
                 )
             }
-            audit.log("SNAPSHOT_CONTRACT", "Verified all app, 7 device-data, and custom-dir entries in restic ls -l")
+            audit.log("SNAPSHOT_CONTRACT", "Verified all app, 8 device-data, and custom-dir entries in restic ls -l")
 
             // Verify saved metadata captured all expected app, device-data, and custom-dir properties
             val repoId = requireNotNull(app.repositoriesRepository.getRepositoryByKey(repoPath)?.id)
@@ -268,6 +279,8 @@ class AppBackupRestoreE2eTest {
             assertTrue("Expected healthConnect record count >= 1, got ${ddMeta.healthConnect?.count}", (ddMeta.healthConnect?.count ?: 0) >= 1)
             assertTrue("Expected androidSettings count >= 1, got ${ddMeta.androidSettings?.count}", (ddMeta.androidSettings?.count ?: 0) >= 1)
             assertTrue("Expected wifiNetworks count >= 1, got ${ddMeta.wifiNetworks?.count}", (ddMeta.wifiNetworks?.count ?: 0) >= 1)
+            assertTrue("Expected wallpaper hasHome=true in metadata", ddMeta.wallpaper?.hasHome == true)
+            assertTrue("Expected wallpaper hasLock=true in metadata", ddMeta.wallpaper?.hasLock == true)
             assertTrue(
                 "Expected ${DeviceDataE2eHelper.CUSTOM_STORAGE_DIR} in metadata.customDirectories",
                 DeviceDataE2eHelper.CUSTOM_STORAGE_DIR in savedMeta.customDirectories
@@ -282,7 +295,8 @@ class AppBackupRestoreE2eTest {
                 "METADATA",
                 "contacts=${ddMeta.contacts?.count}, calls=${ddMeta.callLogs?.count}, sms=${ddMeta.messages?.smsCount}, " +
                     "cal=${ddMeta.calendar?.count}, hc=${ddMeta.healthConnect?.count}, settings=${ddMeta.androidSettings?.count}, " +
-                    "wifi=${ddMeta.wifiNetworks?.count}, customDirs=${savedMeta.customDirectories.keys}"
+                    "wifi=${ddMeta.wifiNetworks?.count}, wallpaper=${ddMeta.wallpaper?.hasHome}/${ddMeta.wallpaper?.hasLock}, " +
+                    "customDirs=${savedMeta.customDirectories.keys}"
             )
 
             // Run a second incremental backup to exercise parent-snapshot overlap selection.
@@ -605,7 +619,7 @@ class AppBackupRestoreE2eTest {
                 }
             )
 
-            // Verify all 7 Device Data types and Custom Directories (including excluded file absence)
+            // Verify all 8 Device Data types and Custom Directories (including excluded file absence)
             DeviceDataE2eHelper.verifyAllRestored(
                 context = app,
                 manifest = deviceManifest,
@@ -898,7 +912,8 @@ class AppBackupRestoreE2eTest {
             calendar = true,
             healthConnect = true,
             androidSettings = true,
-            wifiNetworks = true
+            wifiNetworks = true,
+            wallpaper = true
         )
 
         private val ALL_DEVICE_DATA_RESTORE = DeviceDataRestoreSelection(
@@ -909,7 +924,8 @@ class AppBackupRestoreE2eTest {
             calendar = true,
             healthConnect = true,
             androidSettings = true,
-            wifiNetworks = true
+            wifiNetworks = true,
+            wallpaper = true
         )
     }
 }
