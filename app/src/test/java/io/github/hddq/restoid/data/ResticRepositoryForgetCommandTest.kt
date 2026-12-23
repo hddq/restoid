@@ -397,4 +397,14 @@ class ResticRepositoryForgetCommandTest {
 
         assertEquals(mapOf("2222" to "3333"), matches)
     }
+
+    @Test
+    fun buildForgetMetadataSnapshotsCommand_requiresBothTagsAndGroupsByHost() {
+        val repository = createRepository()
+
+        assertEquals(
+            "forget --keep-last 5 --group-by host --tag 'restoid,metadata'",
+            repository.buildForgetMetadataSnapshotsCommand()
+        )
+    }
 }
