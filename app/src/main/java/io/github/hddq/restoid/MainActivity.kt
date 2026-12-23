@@ -2105,7 +2105,8 @@ private fun RestoidApplication.settingsViewModelFactory() = viewModelFactory {
             notificationRepository,
             preferencesRepository,
             storagePermissionRepository,
-            localNetworkPermissionRepository
+            localNetworkPermissionRepository,
+            operationLogRepository
         )
     }
 }

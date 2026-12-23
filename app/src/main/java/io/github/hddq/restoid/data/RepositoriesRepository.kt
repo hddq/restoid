@@ -64,7 +64,8 @@ enum class MissingCredential(@StringRes val errorRes: Int, @StringRes val summar
 class RepositoriesRepository(
     private val context: Context,
     private val passwordManager: PasswordManager,
-    private val binaryManager: ResticBinaryManager
+    private val binaryManager: ResticBinaryManager,
+    private val operationLogRepository: OperationLogRepository? = null
 ) {
     private companion object {
         private const val MISSING_S3_BUCKET_ERROR = "The specified bucket does not exist"
@@ -1181,6 +1182,7 @@ class RepositoriesRepository(
         val repoId = repo.id
             ?: return Result.failure(Exception(context.getString(R.string.error_repository_password_or_id_not_found)))
 
+        val startTimeMillis = System.currentTimeMillis()
         val executionEnvironment = getExecutionEnvironmentVariables(selectedRepoKey)
         val resticOptions = getExecutionResticOptions(selectedRepoKey)
 
@@ -1192,15 +1194,67 @@ class RepositoriesRepository(
             resticOptions
         )
 
-        return result.map {
-            ids.forEach { snapshotId ->
-                try {
-                    metadataRepository.deleteMetadataForSnapshot(repoId, snapshotId)
-                } catch (e: Exception) {
-                    Log.w("RepoRepo", "Failed to delete metadata after forgetting snapshot $snapshotId", e)
+        val endTimeMillis = System.currentTimeMillis()
+        val durationSeconds = ((endTimeMillis - startTimeMillis) / 1000L).coerceAtLeast(0L)
+        val shortIds = ids.joinToString(", ") { it.take(8) }
+
+        return result.fold(
+            onSuccess = {
+                ids.forEach { snapshotId ->
+                    try {
+                        metadataRepository.deleteMetadataForSnapshot(repoId, snapshotId)
+                    } catch (e: Exception) {
+                        Log.w("RepoRepo", "Failed to delete metadata after forgetting snapshot $snapshotId", e)
+                    }
                 }
+                withContext(Dispatchers.IO) {
+                    operationLogRepository?.addLog(
+                        operationType = OperationType.MAINTENANCE,
+                        trigger = OperationTrigger.MANUAL,
+                        status = OperationStatus.SUCCESS,
+                        actions = listOf(OperationAction.FORGET_SNAPSHOT),
+                        repositoryName = repo.name,
+                        repositoryKey = selectedRepoKey,
+                        startTimeMillis = startTimeMillis,
+                        endTimeMillis = endTimeMillis,
+                        durationSeconds = durationSeconds,
+                        stageTitle = context.getString(R.string.operation_log_forget_snapshot_complete),
+                        summary = context.resources.getQuantityString(
+                            R.plurals.operation_log_forget_snapshot_summary,
+                            ids.size,
+                            ids.size,
+                            shortIds
+                        )
+                    )
+                }
+                Result.success(Unit)
+            },
+            onFailure = { error ->
+                val errorMessage = error.message ?: context.getString(R.string.error_unknown)
+                withContext(Dispatchers.IO) {
+                    operationLogRepository?.addLog(
+                        operationType = OperationType.MAINTENANCE,
+                        trigger = OperationTrigger.MANUAL,
+                        status = OperationStatus.FAILED,
+                        actions = listOf(OperationAction.FORGET_SNAPSHOT),
+                        repositoryName = repo.name,
+                        repositoryKey = selectedRepoKey,
+                        startTimeMillis = startTimeMillis,
+                        endTimeMillis = endTimeMillis,
+                        durationSeconds = durationSeconds,
+                        stageTitle = context.getString(R.string.operation_log_forget_snapshot_failed),
+                        summary = context.resources.getQuantityString(
+                            R.plurals.operation_log_forget_snapshot_failed_summary,
+                            ids.size,
+                            ids.size,
+                            shortIds
+                        ),
+                        error = errorMessage
+                    )
+                }
+                Result.failure(error)
             }
-        }
+        )
     }
 
     suspend fun updateSnapshotTags(

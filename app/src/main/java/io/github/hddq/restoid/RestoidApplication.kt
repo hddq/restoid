@@ -80,9 +80,15 @@ class RestoidApplication : Application() {
         resticExecutor = ResticExecutor(applicationContext, resticBinaryManager)
         resticRepository = ResticRepository(applicationContext, resticExecutor)
 
+        operationLogRepository = OperationLogRepository(applicationContext)
         passwordManager = PasswordManager(applicationContext)
         // RepositoriesRepository now needs BinaryManager to check installation status
-        repositoriesRepository = RepositoriesRepository(applicationContext, passwordManager, resticBinaryManager)
+        repositoriesRepository = RepositoriesRepository(
+            applicationContext,
+            passwordManager,
+            resticBinaryManager,
+            operationLogRepository
+        )
 
         notificationRepository = NotificationRepository(applicationContext)
         appInfoRepository = AppInfoRepository(applicationContext)
@@ -100,7 +106,6 @@ class RestoidApplication : Application() {
             checkMutex = shellOperationMutex
         )
         shizukuRepository = ShizukuRepository()
-        operationLogRepository = OperationLogRepository(applicationContext)
         operationWorkRepository = OperationWorkRepository(
             applicationContext,
             operationRequestStore,

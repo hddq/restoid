@@ -7,6 +7,7 @@ import androidx.work.ForegroundInfo
 import androidx.work.WorkerParameters
 import io.github.hddq.restoid.R
 import io.github.hddq.restoid.RestoidApplication
+import io.github.hddq.restoid.data.OperationTrigger
 import io.github.hddq.restoid.ui.shared.OperationProgress
 import kotlinx.coroutines.CancellationException
 
@@ -47,7 +48,8 @@ class ScheduleWorker(
             repositoryKey = repoKey,
             presetName = preset.name,
             scheduleName = effectiveScheduleName,
-            requireUnmeteredNetwork = schedule.triggerConditions.requireUnmeteredNetwork
+            requireUnmeteredNetwork = schedule.triggerConditions.requireUnmeteredNetwork,
+            trigger = if (forceRun) OperationTrigger.MANUAL else OperationTrigger.SCHEDULED
         )
         val enqueued = app.operationWorkRepository.enqueueRunTasks(workRequest)
         if (!enqueued) {

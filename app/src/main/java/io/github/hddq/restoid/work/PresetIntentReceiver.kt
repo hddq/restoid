@@ -11,6 +11,7 @@ import androidx.work.WorkerParameters
 import io.github.hddq.restoid.R
 import io.github.hddq.restoid.RestoidApplication
 import io.github.hddq.restoid.data.LocalRepository
+import io.github.hddq.restoid.data.OperationTrigger
 import io.github.hddq.restoid.model.TaskPreset
 import kotlinx.coroutines.CancellationException
 
@@ -86,7 +87,8 @@ class PresetIntentWorker(
                 val repoKey = app.repositoriesRepository.repositoryKey(resolution.repository)
                 val workRequest = resolution.preset.config.toWorkRequest(
                     repositoryKey = repoKey,
-                    presetName = resolution.preset.name
+                    presetName = resolution.preset.name,
+                    trigger = OperationTrigger.EXTERNAL_INTENT
                 )
                 val enqueued = app.operationWorkRepository.enqueueRunTasks(workRequest)
                 if (!enqueued) {

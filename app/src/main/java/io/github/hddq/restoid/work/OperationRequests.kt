@@ -1,5 +1,6 @@
 package io.github.hddq.restoid.work
 
+import io.github.hddq.restoid.data.OperationTrigger
 import io.github.hddq.restoid.model.BackupTagRules
 import kotlinx.serialization.Serializable
 
@@ -229,14 +230,16 @@ data class RunTasksWorkRequest(
     val forgetGroupByTags: Boolean = true,
     val presetName: String? = null,
     val scheduleName: String? = null,
-    val requireUnmeteredNetwork: Boolean = false
+    val requireUnmeteredNetwork: Boolean = false,
+    val trigger: OperationTrigger = OperationTrigger.MANUAL
 )
 
 fun RunTasksConfig.toWorkRequest(
     repositoryKey: String,
     presetName: String? = null,
     scheduleName: String? = null,
-    requireUnmeteredNetwork: Boolean = false
+    requireUnmeteredNetwork: Boolean = false,
+    trigger: OperationTrigger = OperationTrigger.MANUAL
 ): RunTasksWorkRequest {
     val backupAppsEnabled = backupEnabled
     val effectiveSelectAllApps = backupAppsEnabled && selectAllApps
@@ -287,7 +290,8 @@ fun RunTasksConfig.toWorkRequest(
         forgetGroupByTags = forgetGroupByTags,
         presetName = presetName,
         scheduleName = scheduleName,
-        requireUnmeteredNetwork = requireUnmeteredNetwork
+        requireUnmeteredNetwork = requireUnmeteredNetwork,
+        trigger = trigger
     )
 }
 
