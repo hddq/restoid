@@ -47,11 +47,11 @@ Restoid is a free, open-source backup app for Android built on restic. Backups a
 ## ✨ Features
 
 **What you can back up**
-* **Apps** (root): APK, app data, external data, OBB and media, plus permissions and SSAID.
+* **Apps** (root or Shizuku): APK, OBB and permissions with Shizuku; add app data, external/media data, SSAID, network policy, system app data and optional [SoftKeystore](https://github.com/hddq/SoftKeystore) keys with root.
 * **Per-app exclusions**: skip chosen files and folders inside an app, such as a messenger's media cache, while keeping its databases and settings.
 * **Keystore warnings** (root, Android 12+): apps whose data is encrypted with Android Keystore keys get a warning icon when you back up or restore their data, because that data may not work on a new device or in another user profile.
 * **Files**: any folder on your device, such as photos, documents or downloads.
-* **Personal data**: contacts, call logs, SMS and MMS, and calendars.
+* **Personal data**: contacts, call logs, SMS and MMS, calendars and wallpapers.
 * **System data** (root or Shizuku): Health Connect (Android 16+), Android settings and Wi-Fi networks.
 
 **Where backups go**
@@ -69,7 +69,7 @@ Restoid is a free, open-source backup app for Android built on restic. Backups a
 
 ## ⚠️ Limitations
 
-* **Android Keystore**: Apps that encrypt their local data using the hardware-backed Android Keystore cannot be restored across a clean flash or to a new device. This is a platform limitation of every Android backup app and cannot be worked around.
+* **Android Keystore**: Apps that encrypt their local data with Android's hardware-backed Keystore cannot be restored across a clean flash or to a new device. Those keys never leave the device's secure hardware, so the encrypted data cannot be decrypted by any backup app or tool—this is an Android platform limitation, not a Restoid bug. Restoid flags affected apps with a warning icon in the app list. If you want to back up and restore Keystore keys with Restoid, pair it with the optional [SoftKeystore](https://github.com/hddq/SoftKeystore) root module, which stores newly created Keystore keys for selected apps in software instead of hardware. Without it:
   * **Banking and similar security-focused apps** will simply require you to log in again after a restore.
   * **Encrypted messengers** (such as Signal and similar apps) should be configured to create local backups/database exports in their own app settings; you can then include that backup folder in Restoid's **Files** backup.
 
