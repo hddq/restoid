@@ -3,7 +3,11 @@ package io.github.hddq.restoid.data
 import android.content.Context
 import androidx.work.*
 import io.github.hddq.restoid.model.Schedule
+import io.github.hddq.restoid.model.TaskPreset
+import io.github.hddq.restoid.work.OperationWorkRepository
+import io.github.hddq.restoid.work.RunTasksWorkRequest
 import io.github.hddq.restoid.work.ScheduleWorker
+import io.github.hddq.restoid.work.toWorkRequest
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.util.concurrent.TimeUnit
@@ -12,7 +16,8 @@ class ScheduleRepository internal constructor(
     private val metadataRepository: MetadataRepository,
     private val repositoriesRepository: RepositoriesRepository?,
     private val workManagerProvider: (() -> WorkManager)?,
-    private val onCancelWorkOverride: ((String) -> Unit)? = null
+    private val onCancelWorkOverride: ((String) -> Unit)? = null,
+    private val enqueueRunTasks: (suspend (RunTasksWorkRequest) -> Boolean)? = null
 ) {
     private companion object {
         val mutationMutex = Mutex()
@@ -20,12 +25,14 @@ class ScheduleRepository internal constructor(
     constructor(
         context: Context,
         metadataRepository: MetadataRepository,
-        repositoriesRepository: RepositoriesRepository
+        repositoriesRepository: RepositoriesRepository,
+        operationWorkRepository: OperationWorkRepository
     ) : this(
         metadataRepository = metadataRepository,
         repositoriesRepository = repositoriesRepository,
         workManagerProvider = { WorkManager.getInstance(context) },
-        onCancelWorkOverride = null
+        onCancelWorkOverride = null,
+        enqueueRunTasks = operationWorkRepository::enqueueRunTasks
     )
 
     private val workManager: WorkManager?
@@ -156,18 +163,25 @@ class ScheduleRepository internal constructor(
 
     private fun getWorkName(scheduleId: String): String = "schedule_$scheduleId"
 
-    fun runNow(repoKey: String, schedule: Schedule) {
-        val wm = workManager ?: return
-        val workRequest = OneTimeWorkRequestBuilder<ScheduleWorker>()
-            .setInputData(
-                workDataOf(
-                    ScheduleWorker.KEY_REPO_KEY to repoKey,
-                    ScheduleWorker.KEY_SCHEDULE_ID to schedule.id,
-                    ScheduleWorker.KEY_FORCE_RUN to true
-                )
-            )
-            .build()
-        wm.enqueue(workRequest)
+    suspend fun runNow(
+        repoKey: String,
+        repoId: String,
+        schedule: Schedule,
+        preset: TaskPreset
+    ): Boolean {
+        val effectiveScheduleName = schedule.name?.takeIf { it.isNotBlank() } ?: preset.name
+        val workRequest = preset.config.toWorkRequest(
+            repositoryKey = repoKey,
+            presetName = preset.name,
+            scheduleName = effectiveScheduleName,
+            requireUnmeteredNetwork = schedule.triggerConditions.requireUnmeteredNetwork,
+            trigger = OperationTrigger.MANUAL
+        )
+        val enqueued = enqueueRunTasks?.invoke(workRequest) ?: return false
+        if (enqueued) {
+            updateLastRunTimestamp(repoId, schedule.id)
+        }
+        return enqueued
     }
 
     suspend fun reconcileAllSchedules() {

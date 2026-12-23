@@ -36,8 +36,7 @@ class ScheduleWorker(
         if (scheduleIndex == -1) return Result.failure()
 
         val schedule = schedules[scheduleIndex]
-        val forceRun = inputData.getBoolean(KEY_FORCE_RUN, false)
-        if (!schedule.isEnabled && !forceRun) return Result.success()
+        if (!schedule.isEnabled) return Result.success()
 
         val preset = app.metadataRepository.getTaskPresets(repoId)
             .firstOrNull { it.id == schedule.presetId }
@@ -49,11 +48,11 @@ class ScheduleWorker(
             presetName = preset.name,
             scheduleName = effectiveScheduleName,
             requireUnmeteredNetwork = schedule.triggerConditions.requireUnmeteredNetwork,
-            trigger = if (forceRun) OperationTrigger.MANUAL else OperationTrigger.SCHEDULED
+            trigger = OperationTrigger.SCHEDULED
         )
         val enqueued = app.operationWorkRepository.enqueueRunTasks(workRequest)
         if (!enqueued) {
-            return if (forceRun) Result.failure() else Result.retry()
+            return Result.retry()
         }
 
         // Update last run timestamp on both schedule and linked preset
@@ -85,6 +84,5 @@ class ScheduleWorker(
     companion object {
         const val KEY_REPO_KEY = "repo_key"
         const val KEY_SCHEDULE_ID = "schedule_id"
-        const val KEY_FORCE_RUN = "force_run"
     }
 }

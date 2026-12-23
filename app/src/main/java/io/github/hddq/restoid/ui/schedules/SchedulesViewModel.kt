@@ -15,6 +15,7 @@ import io.github.hddq.restoid.model.Schedule
 import io.github.hddq.restoid.model.TaskPreset
 import io.github.hddq.restoid.model.TriggerConditions
 import io.github.hddq.restoid.work.OperationWorkRepository
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -25,6 +26,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.util.UUID
 
 data class SchedulesUiState(
@@ -203,6 +205,7 @@ class SchedulesViewModel(
 
     fun runNow(schedule: Schedule) {
         val repoKey = _uiState.value.selectedRepoKey ?: return
+        val repoId = repositoriesRepository.getRepositoryByKey(repoKey)?.id ?: return
         if (isOperationActive()) {
             Toast.makeText(
                 application,
@@ -211,12 +214,45 @@ class SchedulesViewModel(
             ).show()
             return
         }
-        scheduleRepository.runNow(repoKey, schedule)
-        Toast.makeText(
-            application,
-            application.getString(R.string.toast_schedule_triggered),
-            Toast.LENGTH_SHORT
-        ).show()
+        viewModelScope.launch {
+            val preset = _uiState.value.presetsById[schedule.presetId]
+                ?: taskPresetRepository.getPresetById(repoId, schedule.presetId)
+            if (preset == null) {
+                Toast.makeText(
+                    application,
+                    application.getString(R.string.schedule_error_preset_required),
+                    Toast.LENGTH_LONG
+                ).show()
+                return@launch
+            }
+            enqueueScheduleRun(repoKey, repoId, schedule, preset)
+        }
+    }
+
+    private suspend fun enqueueScheduleRun(
+        repoKey: String,
+        repoId: String,
+        schedule: Schedule,
+        preset: TaskPreset
+    ) {
+        val enqueued = withContext(Dispatchers.IO) {
+            scheduleRepository.runNow(repoKey, repoId, schedule, preset)
+        }
+        if (enqueued) {
+            taskPresetRepository.updateLastRunTimestamp(repoId, preset.id)
+            loadSchedules()
+            Toast.makeText(
+                application,
+                application.getString(R.string.toast_schedule_triggered),
+                Toast.LENGTH_SHORT
+            ).show()
+        } else {
+            Toast.makeText(
+                application,
+                application.getString(R.string.error_operation_already_running),
+                Toast.LENGTH_SHORT
+            ).show()
+        }
     }
 
     fun startAddSchedule(preselectedPresetId: String? = null) {
@@ -336,7 +372,8 @@ class SchedulesViewModel(
         val sessionId = addEditSessionId
         val state = _addEditState.value
         val schedule = buildScheduleFromState(state)
-        if (schedule == null) {
+        val preset = schedule?.let { s -> state.availablePresets.firstOrNull { it.id == s.presetId } }
+        if (schedule == null || preset == null) {
             Toast.makeText(
                 application,
                 application.getString(R.string.schedule_error_preset_required),
@@ -362,20 +399,7 @@ class SchedulesViewModel(
                 }
                 loadSchedules()
             }
-            if (isOperationActive()) {
-                Toast.makeText(
-                    application,
-                    application.getString(R.string.error_operation_already_running),
-                    Toast.LENGTH_SHORT
-                ).show()
-                return@launch
-            }
-            scheduleRepository.runNow(repoKey, schedule)
-            Toast.makeText(
-                application,
-                application.getString(R.string.toast_schedule_triggered),
-                Toast.LENGTH_SHORT
-            ).show()
+            enqueueScheduleRun(repoKey, repoId, schedule, preset)
         }
     }
 
