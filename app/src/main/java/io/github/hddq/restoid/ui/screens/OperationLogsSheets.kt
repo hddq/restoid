@@ -29,6 +29,7 @@ import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
@@ -461,14 +462,16 @@ internal fun OperationLogRetentionSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
+        modifier = Modifier.statusBarsPadding(),
         containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-        contentWindowInsets = { WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal) }
+        contentWindowInsets = { WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal) }
     ) {
         Column(
             modifier = Modifier
-                .fillMaxSize()
-                .imePadding()
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
                 .padding(horizontal = 16.dp)
+                .padding(bottom = 12.dp)
         ) {
             Text(
                 text = stringResource(R.string.operation_logs_retention_title),
@@ -478,57 +481,56 @@ internal fun OperationLogRetentionSheet(
 
             Spacer(Modifier.height(12.dp))
 
-            Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .verticalScroll(rememberScrollState())
-                    .padding(bottom = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp)
-            ) {
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    ExpressiveSectionHeader(title = stringResource(R.string.operation_logs_retention_section))
-                    ExpressiveCardGroup {
-                        options.forEachIndexed { index, count ->
-                            val isSelected = selectedLimit == count
-                            SegmentedListItem(
-                                onClick = { selectedLimit = count },
-                                selected = isSelected,
-                                shapes = ListItemDefaults.segmentedShapes(index = index, count = options.size),
-                                colors = expressiveListItemColors(),
-                                trailingContent = if (isSelected) {
-                                    {
-                                        Icon(
-                                            imageVector = Icons.Filled.Check,
-                                            contentDescription = null
-                                        )
-                                    }
-                                } else {
-                                    null
-                                },
-                                content = {
-                                    Text(
-                                        text = pluralStringResource(
-                                            R.plurals.operation_logs_retention_entries,
-                                            count,
-                                            count
-                                        ),
-                                        style = MaterialTheme.typography.bodyLarge
+            Column(modifier = Modifier.fillMaxWidth()) {
+                ExpressiveSectionHeader(title = stringResource(R.string.operation_logs_retention_section))
+                ExpressiveCardGroup {
+                    options.forEachIndexed { index, count ->
+                        val isSelected = selectedLimit == count
+                        SegmentedListItem(
+                            onClick = { selectedLimit = count },
+                            selected = isSelected,
+                            shapes = ListItemDefaults.segmentedShapes(index = index, count = options.size),
+                            colors = expressiveListItemColors(),
+                            trailingContent = if (isSelected) {
+                                {
+                                    Icon(
+                                        imageVector = Icons.Filled.Check,
+                                        contentDescription = null
                                     )
                                 }
-                            )
-                        }
+                            } else {
+                                null
+                            },
+                            content = {
+                                Text(
+                                    text = pluralStringResource(
+                                        R.plurals.operation_logs_retention_entries,
+                                        count,
+                                        count
+                                    ),
+                                    style = MaterialTheme.typography.bodyLarge
+                                )
+                            }
+                        )
                     }
-                    ExpressiveInfoFooter(text = stringResource(R.string.operation_logs_retention_desc))
                 }
+                ExpressiveInfoFooter(text = stringResource(R.string.operation_logs_retention_desc))
             }
 
-            PinnedSheetButton(
-                sheetState = sheetState,
-                onClick = { onSave(selectedLimit) }
+            Spacer(Modifier.height(16.dp))
+
+            val ctaHeight = ButtonDefaults.MediumContainerHeight
+            Button(
+                onClick = { onSave(selectedLimit) },
+                shapes = ButtonDefaults.shapesFor(ctaHeight),
+                contentPadding = ButtonDefaults.contentPaddingFor(ctaHeight),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = ctaHeight)
             ) {
                 Text(
                     text = stringResource(R.string.action_save),
-                    style = ButtonDefaults.textStyleFor(ButtonDefaults.MediumContainerHeight)
+                    style = ButtonDefaults.textStyleFor(ctaHeight)
                 )
             }
         }
