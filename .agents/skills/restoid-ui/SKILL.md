@@ -73,7 +73,7 @@ Every `ModalBottomSheet` must use the **two-step partially-expanded behavior** b
 
 - Use `rememberBottomSheetState(initialValue = SheetValue.Hidden)` (never skip `SheetValue.PartiallyExpanded` and never use deprecated `rememberModalBottomSheetState`).
 - **Sheet content must be `fillMaxSize()`, never wrap-content.** In material3 1.5.0, a wrap-content sheet whose content reaches the status bar changes height while flinging to full screen; its anchors update mid-fling, `sheetState.isAnimationRunning` stays stuck `true`, and the sheet then swallows every tap (scrolling still works). It is device-dependent (reproduced on Xiaomi, not on a Moto) and not fixed in material3 1.6.0-alpha02.
-- **No Cancel button** (sheets dismiss via swipe, scrim tap, or back) and **no `HorizontalDivider` above the bottom button**.
+- **No dismiss-only buttons** ("Cancel", "Done", "Got it", "Close" — sheets dismiss via swipe, scrim tap, or back) and **no `HorizontalDivider` above the bottom button**. Only show a pinned bottom CTA when the sheet has an actual action (save, apply, copy, open docs).
 - Use a single full-width `ButtonDefaults.MediumContainerHeight` primary CTA pinned to the visible bottom edge with `graphicsLayer { translationY = -sheetState.offsetOrZero() }`:
 
 ```kotlin
