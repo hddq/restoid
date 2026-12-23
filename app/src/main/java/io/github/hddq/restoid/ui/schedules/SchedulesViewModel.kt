@@ -215,26 +215,24 @@ class SchedulesViewModel(
             return
         }
         viewModelScope.launch {
-            val preset = _uiState.value.presetsById[schedule.presetId]
-                ?: taskPresetRepository.getPresetById(repoId, schedule.presetId)
-            if (preset == null) {
-                Toast.makeText(
-                    application,
-                    application.getString(R.string.schedule_error_preset_required),
-                    Toast.LENGTH_LONG
-                ).show()
-                return@launch
-            }
-            enqueueScheduleRun(repoKey, repoId, schedule, preset)
+            enqueueScheduleRun(repoKey, repoId, schedule)
         }
     }
 
     private suspend fun enqueueScheduleRun(
         repoKey: String,
         repoId: String,
-        schedule: Schedule,
-        preset: TaskPreset
+        schedule: Schedule
     ) {
+        val preset = taskPresetRepository.getPresetById(repoId, schedule.presetId)
+        if (preset == null) {
+            Toast.makeText(
+                application,
+                application.getString(R.string.schedule_error_preset_required),
+                Toast.LENGTH_LONG
+            ).show()
+            return
+        }
         val enqueued = withContext(Dispatchers.IO) {
             scheduleRepository.runNow(repoKey, repoId, schedule, preset)
         }
@@ -372,8 +370,7 @@ class SchedulesViewModel(
         val sessionId = addEditSessionId
         val state = _addEditState.value
         val schedule = buildScheduleFromState(state)
-        val preset = schedule?.let { s -> state.availablePresets.firstOrNull { it.id == s.presetId } }
-        if (schedule == null || preset == null) {
+        if (schedule == null) {
             Toast.makeText(
                 application,
                 application.getString(R.string.schedule_error_preset_required),
@@ -399,7 +396,7 @@ class SchedulesViewModel(
                 }
                 loadSchedules()
             }
-            enqueueScheduleRun(repoKey, repoId, schedule, preset)
+            enqueueScheduleRun(repoKey, repoId, schedule)
         }
     }
 
