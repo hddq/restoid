@@ -1,0 +1,4 @@
+* Discard incomplete snapshots and skip Forget Snapshots when a backup fails
+* Fixed errors when restoring large custom directories with many files
+* Faster custom directory restores by overwriting regular files in place
+* Fixed bottom sheet sizing, scrolling, and extra bottom padding
