@@ -136,6 +136,9 @@ internal class SnapshotBackedUpItemsResolver(
         unknownLabel = context.getString(R.string.backup_item_unknown)
     )
 
+    fun hasApk(packageName: String): Boolean =
+        SnapshotPathItemType.APK in pathItemsByPackage[packageName].orEmpty()
+
     fun resolve(packageName: String, appMeta: AppMetadata): List<String> {
         val items = ArrayList<String>()
         pathItemsByPackage[packageName]?.forEach { type ->

@@ -1,0 +1,122 @@
+package io.github.hddq.restoid.data
+
+import android.graphics.drawable.ColorDrawable
+import io.github.hddq.restoid.model.AppInfo
+import io.github.hddq.restoid.model.BackupDetail
+import io.github.hddq.restoid.ui.restore.RestoreAppFilter
+import io.github.hddq.restoid.ui.restore.RestoreInstallFilter
+import io.github.hddq.restoid.ui.restore.RestoreUiState
+import io.github.hddq.restoid.ui.restore.applyLoadedSnapshotToState
+import io.github.hddq.restoid.ui.restore.filterRestoreBackupDetails
+import io.github.hddq.restoid.ui.restore.toRestoreRequest
+import io.github.hddq.restoid.ui.restore.RestoreTypes
+import io.github.hddq.restoid.work.BackupTypeSelection
+import io.github.hddq.restoid.work.generateFilePathsForApp
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class AppInfoRepositoryArchivedTest {
+
+    @Test
+    fun matchesCachedApkState_tracksInstalledAndArchivedTransitions() {
+        val installedApk = "/data/app/~~abc/com.example.app/base.apk"
+
+        assertTrue(matchesCachedApkState(listOf(installedApk), installedApk))
+        assertTrue(matchesCachedApkState(emptyList(), null))
+
+        // Installed -> archived and archived -> installed must invalidate cache.
+        assertFalse(matchesCachedApkState(listOf(installedApk), null))
+        assertFalse(matchesCachedApkState(emptyList(), installedApk))
+    }
+
+    @Test
+    fun generateFilePathsForApp_skipsApksWhenArchivedAppHasNoApkPaths() {
+        val archivedApp = AppInfo(
+            name = "Archived App",
+            packageName = "com.example.archived",
+            versionName = "1.0",
+            versionCode = 1L,
+            icon = ColorDrawable(),
+            apkPaths = emptyList(),
+            firstInstallTime = 123L,
+            isArchived = true
+        )
+
+        val paths = generateFilePathsForApp(
+            app = archivedApp,
+            backupTypes = BackupTypeSelection(apk = true, data = true, deviceProtectedData = true),
+            currentUserId = 0
+        )
+
+        assertEquals(
+            listOf(
+                "/data/user/0/com.example.archived",
+                "/data/user_de/0/com.example.archived"
+            ),
+            paths
+        )
+    }
+
+    @Test
+    fun mixedSnapshot_disablesApkRestoreOnlyForAppsWithoutApkBackup() {
+        val archivedDetail = BackupDetail(
+            appInfo = AppInfo(
+                name = "Archived App",
+                packageName = "com.example.archived",
+                versionName = "1.0",
+                versionCode = 1L,
+                icon = ColorDrawable(),
+                apkPaths = emptyList(),
+                firstInstallTime = 123L,
+                isArchived = true
+            ),
+            backedUpItems = listOf("Data"),
+            versionName = "1.0",
+            versionCode = 1L,
+            backupSize = 100L,
+            isDowngrade = false,
+            isInstalled = false,
+            hasApkBackup = false
+        )
+        val installedDetail = BackupDetail(
+            appInfo = AppInfo(
+                name = "Installed App",
+                packageName = "com.example.installed",
+                versionName = "2.0",
+                versionCode = 2L,
+                icon = ColorDrawable(),
+                apkPaths = listOf("/data/app/base.apk"),
+                firstInstallTime = 456L,
+                isArchived = false
+            ),
+            backedUpItems = listOf("APK", "Data"),
+            versionName = "2.0",
+            versionCode = 2L,
+            backupSize = 200L,
+            isDowngrade = false,
+            isInstalled = true,
+            hasApkBackup = true
+        )
+
+        val loaded = applyLoadedSnapshotToState(
+            state = RestoreUiState(restoreTypes = RestoreTypes(apk = true, data = true)),
+            metadata = null,
+            details = listOf(archivedDetail, installedDetail)
+        )
+        val request = loaded.toRestoreRequest(repositoryKey = "repo", snapshotId = "snap1")
+
+        assertFalse(request.appRestoreTypes.getValue("com.example.archived").apk)
+        assertTrue(request.appRestoreTypes.getValue("com.example.archived").data)
+        assertTrue(request.appRestoreTypes.getValue("com.example.installed").apk)
+        assertTrue(request.appRestoreTypes.getValue("com.example.installed").data)
+
+        val notInstalled = filterRestoreBackupDetails(
+            details = loaded.backupDetails,
+            filter = RestoreAppFilter(install = RestoreInstallFilter.NOT_INSTALLED),
+            allowDowngrade = false
+        )
+        assertEquals(listOf("com.example.archived"), notInstalled.map { it.appInfo.packageName })
+    }
+}

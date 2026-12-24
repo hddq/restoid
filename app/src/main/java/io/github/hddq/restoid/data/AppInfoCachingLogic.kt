@@ -22,7 +22,8 @@ data class CachedAppInfo(
     // Default keeps caches written by older app versions readable.
     val firstInstallTime: Long = 0L,
     val isSystemApp: Boolean = false,
-    val isLaunchable: Boolean = true
+    val isLaunchable: Boolean = true,
+    val isArchived: Boolean = false
 )
 
 fun CachedAppInfo.toAppInfo(context: Context): AppInfo {
@@ -35,7 +36,8 @@ fun CachedAppInfo.toAppInfo(context: Context): AppInfo {
         icon = this.iconBase64.base64ToDrawable(context),
         firstInstallTime = this.firstInstallTime,
         isSystemApp = this.isSystemApp,
-        isLaunchable = this.isLaunchable
+        isLaunchable = this.isLaunchable,
+        isArchived = this.isArchived
     )
 }
 
@@ -49,7 +51,8 @@ fun AppInfo.toCachedAppInfo(): CachedAppInfo {
         iconBase64 = this.icon.toBase64(),
         firstInstallTime = this.firstInstallTime,
         isSystemApp = this.isSystemApp,
-        isLaunchable = this.isLaunchable
+        isLaunchable = this.isLaunchable,
+        isArchived = this.isArchived
     )
 }
 

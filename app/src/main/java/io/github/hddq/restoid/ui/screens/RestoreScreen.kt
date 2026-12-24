@@ -697,7 +697,8 @@ fun RestoreAppsConfigScreen(
             onRestoreTypesChange = { viewModel.setSelectedAppsRestoreTypes(it, activeFilterPackageNames) },
             onDismissRequest = { showBulkRestoreTypesSheet = false },
             hasRoot = hasRoot,
-            hasShizuku = hasShizuku
+            hasShizuku = hasShizuku,
+            apkAvailableInSnapshot = displayedSelectableDetails.any { it.appInfo.isSelected && it.hasApkBackup }
         )
     }
 
@@ -710,7 +711,8 @@ fun RestoreAppsConfigScreen(
                 onRestoreTypesChange = { viewModel.setAppRestoreTypes(packageName, it) },
                 onDismissRequest = { selectedAppPackageName = null },
                 hasRoot = hasRoot,
-                hasShizuku = hasShizuku
+                hasShizuku = hasShizuku,
+                apkAvailableInSnapshot = detail.hasApkBackup
             )
         }
     }
@@ -1973,7 +1975,8 @@ private fun RestoreTypesBottomSheet(
     onDismissRequest: () -> Unit,
     hasRoot: Boolean = true,
     hasShizuku: Boolean = false,
-    isSystemApp: Boolean = false
+    isSystemApp: Boolean = false,
+    apkAvailableInSnapshot: Boolean = true
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val softkeystoreAvailable by Softkeystore.available.collectAsStateWithLifecycle()
@@ -2010,9 +2013,9 @@ private fun RestoreTypesBottomSheet(
                     RestoreTypeToggle(
                         label = stringResource(R.string.backup_type_apk),
                         description = stringResource(R.string.backup_type_apk_desc),
-                        enabled = available(AccessItem.Apk),
+                        enabled = apkAvailableInSnapshot && available(AccessItem.Apk),
                         icon = Icons.Outlined.Android,
-                        checked = restoreTypes.apk,
+                        checked = apkAvailableInSnapshot && restoreTypes.apk,
                         shapes = ListItemDefaults.segmentedShapes(index = 0, count = toggleCount)
                     ) {
                         onRestoreTypesChange(restoreTypes.copy(apk = it))

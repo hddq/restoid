@@ -1,6 +1,8 @@
 package io.github.hddq.restoid.data
 
 import android.content.Context
+import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Process
 import io.github.hddq.restoid.privileged.IPrivilegedBridge
 import kotlinx.coroutines.CancellationException
@@ -195,6 +197,18 @@ class NetworkPolicyManagerHelper(
     }
 
     private fun resolvePackageUid(packageName: String): Int? = runCatching {
-        context.packageManager.getApplicationInfo(packageName, 0).uid
+        val pm = context.packageManager
+        val appInfo = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) {
+            pm.getApplicationInfo(
+                packageName,
+                PackageManager.ApplicationInfoFlags.of(PackageManager.MATCH_ARCHIVED_PACKAGES)
+            )
+        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            pm.getApplicationInfo(packageName, PackageManager.ApplicationInfoFlags.of(0L))
+        } else {
+            @Suppress("DEPRECATION")
+            pm.getApplicationInfo(packageName, 0)
+        }
+        appInfo.uid
     }.getOrNull()?.takeIf { it >= Process.FIRST_APPLICATION_UID }
 }
