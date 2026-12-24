@@ -165,7 +165,7 @@ fun buildCustomDirectoryRestoreCommand(sourcePath: String, targetPath: String): 
         append("if [ -e \"\$target\" ] && [ ! -d \"\$target\" ]; then ")
         append("rm -rf \"\$target\"; ")
         append("fi; ")
-        append("else ")
+        append("elif [ -e \"\$target\" ]; then ")
         append("rm -rf \"\$target\"; ")
         append("fi; ")
         append("done")
@@ -173,8 +173,9 @@ fun buildCustomDirectoryRestoreCommand(sourcePath: String, targetPath: String): 
 
     return "if [ -L $quotedTarget ] || [ ! -d $quotedTarget ]; then " +
         "rm -rf $quotedTarget && mkdir -p $quotedTarget; " +
+        "else " +
+        "(set -o pipefail 2>/dev/null || true; cd $quotedSource && find . -mindepth 1 -print0 | xargs -0 -r -n 200 sh -c '$cleanupScript' sh $quotedTarget); " +
         "fi && " +
-        "(cd $quotedSource && find . -mindepth 1 -exec sh -c '$cleanupScript' sh $quotedTarget {} +) && " +
         "cp -a $quotedSourceContents $quotedTargetDir"
 }
 
@@ -246,6 +247,6 @@ fun buildCustomSelinuxRestoreCommand(
         append("exit \$rc")
     }
 
-    return "(cd $quotedSource && find . -exec sh -c '$relabelScript' sh $quotedSource $quotedTarget $quotedDefaultContext {} +)"
+    return "(set -o pipefail 2>/dev/null || true; cd $quotedSource && find . -print0 | xargs -0 -r -n 200 sh -c '$relabelScript' sh $quotedSource $quotedTarget $quotedDefaultContext)"
 }
 
