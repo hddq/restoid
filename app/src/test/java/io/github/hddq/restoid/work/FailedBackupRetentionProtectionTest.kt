@@ -39,6 +39,11 @@ class FailedBackupRetentionProtectionTest {
                 "Save(<data/1234abcd>) returned error, retrying after 500ms: EOF"
             )
         )
+        assertTrue(
+            isRecoveredResticRetryDiagnostic(
+                "Save(<data/1234abcd>) operation successful after 1 retries"
+            )
+        )
         assertFalse(
             isRecoveredResticRetryDiagnostic(
                 "/data/local/tmp/missing.txt does not exist, skipping"

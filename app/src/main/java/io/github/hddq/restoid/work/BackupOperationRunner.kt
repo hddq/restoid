@@ -1265,7 +1265,9 @@ internal fun appendLowStorageHintIfNeeded(context: Context, errorMessage: String
     return "$errorMessage\n$hint"
 }
 
-private val RESTIC_RETRY_DIAGNOSTIC = Regex("^[A-Za-z]+\\([^)]*\\) returned error, retrying after \\S+: ")
+private val RESTIC_RETRY_DIAGNOSTIC = Regex(
+    "^[A-Za-z]+\\([^)]*\\) (returned error, retrying after \\S+: |operation successful after \\d+ retries$)"
+)
 
 internal fun isRecoveredResticRetryDiagnostic(line: String): Boolean =
     RESTIC_RETRY_DIAGNOSTIC.containsMatchIn(line)
