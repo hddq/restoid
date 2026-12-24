@@ -412,7 +412,7 @@ class BackupOperationRunner(
                         // Fall through to treat malformed stderr line as unsafe error.
                     }
                 }
-                if (isStderr) {
+                if (isStderr && !isRecoveredResticRetryDiagnostic(trimmed)) {
                     sawUnsafeError = true
                     errorMessages.add(trimmed)
                 }
@@ -446,18 +446,10 @@ class BackupOperationRunner(
                 }
             }
             val result = Shell.cmd(command).to(stdoutCallback, stderrCallback).exec()
-            throwIfCancelled()
 
             val isOnlySafeErrors = sawSafeError && !sawUnsafeError
             val isResticSuccess = result.isSuccess || (result.code == 3 && isOnlySafeErrors)
-            if (!isResticSuccess || snapshotId == null) {
-                val baseError = if (errorMessages.isNotEmpty()) {
-                    errorMessages.joinToString("\n")
-                } else {
-                    stderr.joinToString("\n")
-                }.ifEmpty {
-                    context.getString(R.string.backup_error_command_failed_with_code, result.code)
-                }
+            if (!isResticSuccess) {
                 val cleanup = cleanupIncompleteSnapshotIfNeeded(snapshotId) { failedSnapshotId ->
                     resticRepository.forgetSnapshot(
                         repoPath = currentRepoPath,
@@ -466,6 +458,14 @@ class BackupOperationRunner(
                         environmentVariables = repositoryEnvironment,
                         resticOptions = repositoryResticOptions
                     )
+                }
+                throwIfCancelled()
+                val baseError = if (errorMessages.isNotEmpty()) {
+                    errorMessages.joinToString("\n")
+                } else {
+                    stderr.joinToString("\n")
+                }.ifEmpty {
+                    context.getString(R.string.backup_error_command_failed_with_code, result.code)
                 }
                 val cleanupNote = when (cleanup.outcome) {
                     IncompleteSnapshotCleanupOutcome.NOT_NEEDED -> null
@@ -480,6 +480,17 @@ class BackupOperationRunner(
                     )
                 }
                 throw IllegalStateException(listOfNotNull(baseError, cleanupNote).joinToString("\n"))
+            }
+            throwIfCancelled()
+            if (snapshotId == null) {
+                val baseError = if (errorMessages.isNotEmpty()) {
+                    errorMessages.joinToString("\n")
+                } else {
+                    stderr.joinToString("\n")
+                }.ifEmpty {
+                    context.getString(R.string.backup_error_command_failed_with_code, result.code)
+                }
+                throw IllegalStateException(baseError)
             }
 
             currentStage = 3
@@ -1250,6 +1261,9 @@ internal fun appendLowStorageHintIfNeeded(context: Context, errorMessage: String
     }
     return "$errorMessage\n$hint"
 }
+
+internal fun isRecoveredResticRetryDiagnostic(line: String): Boolean =
+    line.contains("returned error, retrying after ")
 
 internal enum class IncompleteSnapshotCleanupOutcome {
     NOT_NEEDED,

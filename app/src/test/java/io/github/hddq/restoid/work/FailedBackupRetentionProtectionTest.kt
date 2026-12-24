@@ -33,6 +33,20 @@ class FailedBackupRetentionProtectionTest {
     )
 
     @Test
+    fun retryDiagnosticClassifierMatchesResticRetriesOnly() {
+        assertTrue(
+            isRecoveredResticRetryDiagnostic(
+                "Save(<data/1234abcd>) returned error, retrying after 500ms: EOF"
+            )
+        )
+        assertFalse(
+            isRecoveredResticRetryDiagnostic(
+                "/data/local/tmp/missing.txt does not exist, skipping"
+            )
+        )
+    }
+
+    @Test
     fun cleanupIncompleteSnapshotSkipsWhenNoSnapshotCreated() = runTest {
         var called = false
         val result = cleanupIncompleteSnapshotIfNeeded(null) {
