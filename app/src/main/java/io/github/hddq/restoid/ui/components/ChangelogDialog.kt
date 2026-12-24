@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsBottomHeight
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -330,8 +331,10 @@ fun ChangelogDialog(
                         .fillMaxWidth()
                         .graphicsLayer { translationY = -sheetState.offsetOrZero() }
                         .background(MaterialTheme.colorScheme.surfaceContainerLow)
-                        .windowInsetsPadding(WindowInsets.navigationBars)
-                        .padding(top = 8.dp, bottom = 12.dp)
+                        .windowInsetsPadding(
+                            WindowInsets.navigationBars.union(WindowInsets(bottom = 12.dp))
+                        )
+                        .padding(top = 8.dp)
                 ) {
                     FilledTonalButton(
                         onClick = {

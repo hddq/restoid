@@ -33,6 +33,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
@@ -640,8 +641,10 @@ fun FolderPickerSheet(
                         // Keep the bar on the visible bottom edge while the sheet is partially expanded.
                         .graphicsLayer { translationY = -sheetState.offsetOrZero() }
                         .background(MaterialTheme.colorScheme.surfaceContainerLow)
-                        .windowInsetsPadding(WindowInsets.navigationBars)
-                        .padding(vertical = 12.dp)
+                        .windowInsetsPadding(
+                            WindowInsets.navigationBars.union(WindowInsets(bottom = 12.dp))
+                        )
+                        .padding(top = 8.dp)
                 ) {
                     Button(
                         onClick = { onSelectPath(currentPath) },
