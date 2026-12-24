@@ -76,7 +76,11 @@ Every `ModalBottomSheet` must use the **two-step partially-expanded behavior** b
   - When content exceeds 50% of screen height, Material 3 automatically opens half-screen (`PartiallyExpanded`), expands to full screen, and settles back to half-screen on downward swipe.
   - **CRITICAL (material3 1.5.0 touch-freeze fix):** On every wrap-content `ModalBottomSheet`, apply `modifier = modifier.statusBarsPadding()` and pass `contentWindowInsets = { WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal) }` (excluding `Top`). With the default `contentWindowInsets` (`Top + Bottom`), Material 3's internal `SheetWindowInsets` dynamically grows top padding as the sheet approaches the status bar; that resizes wrap-content sheets mid-fling, recalculates anchors, leaves `sheetState.isAnimationRunning` stuck `true`, and swallows every tap (scrolling still works; device-dependent, reproduced on Xiaomi, still present in material3 1.6.0-alpha02).
   - Keep any action button in normal column flow below the content (wrap the column in `verticalScroll(rememberScrollState())` so it stays reachable on small screens or large font scales).
-- **Use `fillMaxSize()` + pinned CTA** only for always-tall sheets that need a permanently visible bottom CTA while scrolling (e.g. `FolderPickerSheet`, `ChangelogDialog`, `GuideBottomSheet`, `OperationLogFilterSheet`).
+- **Use `fillMaxSize()` + pinned CTA** for sheets that either (a) are always tall and need a permanently visible bottom CTA while scrolling (e.g. `FolderPickerSheet`, `ChangelogDialog`, `GuideBottomSheet`, `OperationLogFilterSheet`) or (b) **load a scrollable list asynchronously** (e.g. `RestoreMetadataSheet`). Do NOT use wrap-content for async-loaded list sheets: when the sheet opens in a short loading state (< 50% screen height), Material 3 drops the `PartiallyExpanded` anchor and settles at `Expanded`, so once the list loads the sheet snaps abruptly to full screen without animation.
+- **Avoid doubled bottom margins below bottom-sheet CTAs/content:**
+  - On wrap-content sheets, pass `contentWindowInsets = { WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal).union(WindowInsets(bottom = 12.dp)) }` and use `.padding(horizontal = 16.dp)` with **no extra `.padding(bottom = ...)`** on the inner `Column` — `union` guarantees at least `12.dp` when `navigationBars` is 0 while avoiding stacking `12.dp`–`32.dp` on top of the gesture/nav bar inset.
+  - On `fillMaxSize()` sheets with a pinned CTA (`contentWindowInsets` excludes `Bottom`), apply `.windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets(bottom = 12.dp)))` (or `.exclude(WindowInsets.ime).union(WindowInsets(bottom = 12.dp))` when keyboard-aware) + `.padding(top = 8.dp)` and **no extra `.padding(bottom = ...)`**.
+- **Compact two-line `SegmentedListItem` rows:** Using `supportingContent` triggers Material 3's taller two-line minimum height and default vertical padding. For compact multi-line picker rows (e.g. timestamp + ID/label), put the lines inside `content = { Column(verticalArrangement = Arrangement.spacedBy(2.dp)) { ... } }` with explicit `contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp)`.
 - **No dismiss-only buttons** ("Cancel", "Done", "Got it", "Close" — sheets dismiss via swipe, scrim tap, or back) and **no `HorizontalDivider` above the bottom button**. Only show a CTA when the sheet has an actual action (save, apply, copy, open docs).
 - For always-tall sheets with a pinned CTA, use a single full-width `ButtonDefaults.MediumContainerHeight` primary CTA pinned to the visible bottom edge with `graphicsLayer { translationY = -sheetState.offsetOrZero() }`:
 
@@ -118,8 +122,10 @@ ModalBottomSheet(
                 .fillMaxWidth()
                 .graphicsLayer { translationY = -sheetState.offsetOrZero() }
                 .background(MaterialTheme.colorScheme.surfaceContainerLow)
-                .windowInsetsPadding(WindowInsets.navigationBars.exclude(WindowInsets.ime))
-                .padding(top = 8.dp, bottom = 12.dp)
+                .windowInsetsPadding(
+                    WindowInsets.navigationBars.exclude(WindowInsets.ime).union(WindowInsets(bottom = 12.dp))
+                )
+                .padding(top = 8.dp)
         ) {
             Button(
                 onClick = onConfirm,
