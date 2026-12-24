@@ -138,15 +138,18 @@ class ShellCommandUtilsTest {
         assertTrue(command.contains("rm -rf '/sdcard/Download/dir' && mkdir -p '/sdcard/Download/dir'"))
         assertTrue(command.contains("find . -mindepth 1 -print0 | xargs -0 -r -n 200 sh -c"))
         assertFalse(command.contains("{} +"))
-        assertTrue(command.contains("cp -a '/cache/staged/dir/.' '/sdcard/Download/dir/'"))
+        assertTrue(command.contains("cp -af '/cache/staged/dir/.' '/sdcard/Download/dir/'"))
     }
 
     @Test
     fun customDirectoryRestoreCommand_preservesRootSlash() {
         val command = buildCustomDirectoryRestoreCommand("/cache/staged", "/")
         assertTrue(command.contains("mkdir -p '/'"))
-        assertTrue(command.contains("cp -a '/cache/staged/.' '/'"))
+        assertTrue(command.contains("cp -a --remove-destination '/cache/staged/.' '/'"))
         assertFalse(command.contains("mkdir -p ''"))
+
+        val rawVolumeCommand = buildCustomDirectoryRestoreCommand("/cache/staged/dir", "/mnt/media_rw/1234-5678/dir")
+        assertTrue(rawVolumeCommand.contains("cp -a --remove-destination '/cache/staged/dir/.' '/mnt/media_rw/1234-5678/dir/'"))
     }
 
     @Test
@@ -208,11 +211,28 @@ class ShellCommandUtilsTest {
             val srcDirBecomesFile = File(sourceDir, "dir_becomes_file").apply { mkdirs() }
             File(srcDirBecomesFile, "child.txt").writeText("restored child")
 
+            // Conflict 3: symlink in snapshot over existing regular file at destination
+            val srcLinkOverFile = File(sourceDir, "link_over_file")
+            Files.createSymbolicLink(srcLinkOverFile.toPath(), File(sourceDir, "normal.txt").toPath())
+
+            // Read-only regular file at destination overwritten via cp
+            File(sourceDir, "readonly.txt").writeText("updated readonly")
+
+            // Hard-linked file at destination must not clobber its peer on internal storage
+            File(sourceDir, "hardlinked.txt").writeText("restored hardlink")
+
             // Destination setup
             val destDir = File(tempDir, "dst").apply { mkdirs() }
             File(destDir, "normal.txt").writeText("old normal")
             File(destDir, "absent_from_snapshot.txt").writeText("must be preserved")
             File(File(destDir, "subdir").apply { mkdirs() }, "nested_preserved.txt").writeText("preserve nested")
+            File(destDir, "link_over_file").writeText("old regular file")
+            File(destDir, "readonly.txt").apply {
+                writeText("old readonly")
+                setReadOnly()
+            }
+            val hardlinkPeer = File(destDir, "hardlink_peer.txt").apply { writeText("original peer") }
+            Files.createLink(File(destDir, "hardlinked.txt").toPath(), hardlinkPeer.toPath())
 
             // Create destination conflicts
             val dstFileBecomesDir = File(destDir, "file_becomes_dir").apply { mkdirs() }
@@ -241,6 +261,10 @@ class ShellCommandUtilsTest {
             assertEquals("restored file", File(destDir, "file_becomes_dir").readText())
             assertTrue(File(destDir, "dir_becomes_file").isDirectory)
             assertEquals("restored child", File(destDir, "dir_becomes_file/child.txt").readText())
+            assertTrue(Files.isSymbolicLink(File(destDir, "link_over_file").toPath()))
+            assertEquals("updated readonly", File(destDir, "readonly.txt").readText())
+            assertEquals("restored hardlink", File(destDir, "hardlinked.txt").readText())
+            assertEquals("original peer", File(destDir, "hardlink_peer.txt").readText())
 
             // Verify symlink was replaced safely without affecting external target
             assertFalse(Files.isSymbolicLink(dstLink.toPath()))
