@@ -55,6 +55,7 @@
     <string name="settings_system_permission_local_network">Local Network Access</string>
     <string name="backup_type_permissions">Permissions</string>
     <string name="backup_type_permissions_desc">Granted runtime permissions</string>
+    <string name="restore_type_requires_apk_desc">Requires restoring APK files or having the app installed</string>
     <string name="backup_type_special_access">Special access</string>
     <string name="backup_type_special_access_desc">All files access, overlay, device admin, notification access, unrestricted battery, etc.</string>
     <string name="backup_type_accessibility">Accessibility</string>
@@ -854,6 +855,9 @@
     <string name="restore_failure_write_apk_splits">%1$s: Failed to write APK splits.</string>
     <string name="restore_failure_create_install_session">%1$s: Failed to create install session.</string>
     <string name="restore_failure_no_apk_files">%1$s: No APK files found in restored data.</string>
+    <string name="restore_failure_archive_missing_metadata">%1$s: Cannot restore as archived because this snapshot lacks app archive metadata.</string>
+    <string name="restore_failure_archive_missing_installer">%1$s: Cannot restore as archived because no installer package was recorded.</string>
+    <string name="restore_failure_archive_install">%1$s: Failed to install as archived: %2$s</string>
     <string name="restore_failure_data_restore">%1$s: Data restore failed or incomplete.</string>
     <string name="restore_failure_permissions_app_not_installed">%1$s: Failed to restore permissions because the app is not installed.</string>
     <string name="restore_failure_permissions_partial">%1$s: Failed to restore some permissions: %2$s</string>

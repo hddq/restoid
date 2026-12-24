@@ -1,26 +1,43 @@
 package io.github.hddq.restoid.data
 
 import android.content.AttributionSource
+import android.content.ComponentName
+import android.content.Intent
+import android.content.IntentSender
+import android.content.pm.ArchivedActivityInfo
+import android.content.pm.ArchivedPackageInfo
+import android.content.pm.PackageInstaller
+import android.content.pm.Signature
+import android.content.pm.SigningInfo
 import android.net.wifi.WifiConfiguration
 import android.net.wifi.WifiManager
+import android.os.Binder
 import android.os.Build
 import android.os.Bundle
 import android.os.IBinder
+import android.os.Parcel
 import android.os.ParcelFileDescriptor
+import android.os.UserHandle
+import android.util.Base64
 import android.util.Log
 import dalvik.system.PathClassLoader
+import io.github.hddq.restoid.model.AppArchiveMetadata
+import io.github.hddq.restoid.model.InstallArchivedPackagePayload
 import io.github.hddq.restoid.privileged.IPrivilegedBridge
 import io.github.hddq.restoid.work.createInstallSession
 import kotlinx.serialization.json.Json
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.BufferedReader
+import java.io.ByteArrayInputStream
 import java.io.File
 import java.io.InputStreamReader
 import java.lang.reflect.Method
 import java.lang.reflect.Modifier
+import java.security.cert.CertificateFactory
 import java.util.Collections
 import java.util.IdentityHashMap
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
@@ -675,6 +692,151 @@ class PrivilegedBridgeImpl : IPrivilegedBridge.Stub() {
             if (sessionId != null && !committed) abandonInstallSession(sessionId)
             // Descriptors a split write did not consume would otherwise stay open after an early return.
             apks.forEach { runCatching { it.close() } }
+        }
+    }
+
+    override fun installArchivedPackage(payloadJson: String): String {
+        if (cancelled.get()) return errorJson(ERR_CANCELLED)
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.VANILLA_ICE_CREAM) {
+            return errorJson("Installing archived packages requires Android 15 or newer")
+        }
+        return try {
+            val req = json.decodeFromString(InstallArchivedPackagePayload.serializer(), payloadJson)
+            val userId = req.userId
+            val packageName = req.packageName.trim()
+            val installerPackageName = req.installerPackageName.trim()
+            val packageSource = req.packageSource ?: 0
+            val versionCode = req.versionCode
+            val archiveInfo = req.archiveInfo
+            if (packageName.isEmpty()) return errorJson("Missing packageName")
+            if (installerPackageName.isEmpty()) return errorJson("Missing installerPackageName")
+            if (archiveInfo.apkContentsSigners.isEmpty()) {
+                return errorJson("Missing signing certificates")
+            }
+
+            val certFactory = CertificateFactory.getInstance("X.509")
+            val apkSigners = ArrayList<Signature>(archiveInfo.apkContentsSigners.size)
+            val publicKeys = LinkedHashSet<java.security.PublicKey>(archiveInfo.apkContentsSigners.size)
+            for (b64 in archiveInfo.apkContentsSigners) {
+                val certBytes = Base64.decode(b64, Base64.DEFAULT)
+                apkSigners.add(Signature(certBytes))
+                val cert = certFactory.generateCertificate(ByteArrayInputStream(certBytes))
+                publicKeys.add(cert.publicKey)
+            }
+            val history = archiveInfo.signingCertificateHistory.map { b64 ->
+                Signature(Base64.decode(b64, Base64.DEFAULT))
+            }
+            val signingInfo = SigningInfo(
+                archiveInfo.signingSchemeVersion,
+                apkSigners,
+                publicKeys,
+                history.ifEmpty { null }
+            )
+
+            val activities = archiveInfo.launcherActivities.mapNotNull { activity ->
+                ComponentName.unflattenFromString(activity.componentName)?.let { component ->
+                    ArchivedActivityInfo(activity.label, component)
+                }
+            }
+            val archivedPackageInfo = ArchivedPackageInfo(packageName, signingInfo, activities).apply {
+                setVersionCode((versionCode and 0xFFFFFFFFL).toInt())
+                setVersionCodeMajor((versionCode ushr 32).toInt())
+                if (archiveInfo.targetSdkVersion > 0) {
+                    setTargetSdkVersion(archiveInfo.targetSdkVersion)
+                }
+                archiveInfo.defaultToDeviceProtectedStorage?.let { setDefaultToDeviceProtectedStorage(it) }
+                archiveInfo.requestLegacyExternalStorage?.let { setRequestLegacyExternalStorage(it) }
+                archiveInfo.userDataFragile?.let { setUserDataFragile(it) }
+            }
+
+            val getParcel = ArchivedPackageInfo::class.java.getDeclaredMethod("getParcel").apply {
+                isAccessible = true
+            }
+            val archivedParcel = getParcel.invoke(archivedPackageInfo)
+                ?: return errorJson("Failed to build ArchivedPackageParcel")
+
+            val sessionParams = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL).apply {
+                setAppPackageName(packageName)
+                setInstallerPackageName(installerPackageName)
+                if (packageSource > 0) {
+                    setPackageSource(packageSource)
+                }
+            }
+
+            val smClass = Class.forName("android.os.ServiceManager")
+            val pmBinder = smClass.getMethod("getService", String::class.java).invoke(null, "package") as? IBinder
+                ?: return errorJson("IPackageManager service unavailable")
+            val ipm = Class.forName("android.content.pm.IPackageManager\$Stub")
+                .getMethod("asInterface", IBinder::class.java)
+                .invoke(null, pmBinder)
+                ?: return errorJson("IPackageManager unavailable")
+            val packageInstaller = ipm.javaClass.getMethod("getPackageInstaller").invoke(ipm)
+                ?: return errorJson("IPackageInstaller unavailable")
+
+            val latch = CountDownLatch(1)
+            val resultIntentRef = AtomicReference<Intent?>(null)
+            val resultBinder = object : Binder() {
+                override fun onTransact(code: Int, data: Parcel, reply: Parcel?, flags: Int): Boolean {
+                    if (code == FIRST_CALL_TRANSACTION) {
+                        data.enforceInterface("android.content.IIntentSender")
+                        data.readInt() // result code
+                        val intent = if (data.readInt() != 0) Intent.CREATOR.createFromParcel(data) else null
+                        resultIntentRef.set(intent)
+                        latch.countDown()
+                        return true
+                    }
+                    return super.onTransact(code, data, reply, flags)
+                }
+            }
+            val intentSender = IntentSender::class.java
+                .getConstructor(IBinder::class.java)
+                .newInstance(resultBinder)
+            val userHandle = UserHandle::class.java
+                .getMethod("of", Int::class.javaPrimitiveType)
+                .invoke(null, userId) as UserHandle
+
+            val installArchivedMethod = packageInstaller.javaClass.getMethod(
+                "installPackageArchived",
+                archivedParcel.javaClass,
+                PackageInstaller.SessionParams::class.java,
+                IntentSender::class.java,
+                String::class.java,
+                UserHandle::class.java
+            )
+            installArchivedMethod.invoke(
+                packageInstaller,
+                archivedParcel,
+                sessionParams,
+                intentSender,
+                installerPackageName,
+                userHandle
+            )
+
+            val deadlineNanos = System.nanoTime() + TimeUnit.SECONDS.toNanos(30)
+            while (!latch.await(250, TimeUnit.MILLISECONDS)) {
+                if (cancelled.get()) return errorJson(ERR_CANCELLED)
+                if (System.nanoTime() >= deadlineNanos) {
+                    return errorJson("Timed out waiting for archived install result")
+                }
+            }
+            val resultIntent = resultIntentRef.get()
+                ?: return errorJson("Archived install returned no status")
+            val status = resultIntent.getIntExtra(
+                PackageInstaller.EXTRA_STATUS,
+                PackageInstaller.STATUS_FAILURE
+            )
+            if (status == PackageInstaller.STATUS_SUCCESS) {
+                JSONObject().apply { put("ok", true) }.toString()
+            } else {
+                val message = resultIntent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE)
+                    ?.trim()
+                    .orEmpty()
+                errorJson(message.ifBlank { "Archived install failed with status $status" })
+            }
+        } catch (t: Throwable) {
+            val cause = (t as? java.lang.reflect.InvocationTargetException)?.targetException ?: t
+            Log.e(TAG, "installArchivedPackage failed", cause)
+            errorJson(cause.message ?: cause.javaClass.simpleName)
         }
     }
 
