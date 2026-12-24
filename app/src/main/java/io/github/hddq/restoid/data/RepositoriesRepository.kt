@@ -26,6 +26,8 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.encodeToString
 import java.io.File
 import java.security.MessageDigest
+import java.time.Instant
+import java.time.OffsetDateTime
 import java.util.Base64
 
 // Represents the state of the "Add Repository" operation
@@ -1051,7 +1053,10 @@ class RepositoriesRepository(
 
             val targetSnapshotId = snapshotId ?: snapshots
                 ?.filter { it.tags.contains("restoid") && it.tags.contains("metadata") }
-                ?.maxByOrNull { it.time }
+                ?.maxWithOrNull(
+                    compareBy<SnapshotInfo> { parseSnapshotInstant(it.time) ?: Instant.MIN }
+                        .thenBy { it.time }
+                )
                 ?.id
 
             val restoreOutcome = if (targetSnapshotId != null) {
@@ -1158,6 +1163,11 @@ class RepositoriesRepository(
             tempRestoreDir.deleteRecursively()
         }
     }
+
+    private fun parseSnapshotInstant(rawTime: String): Instant? =
+        runCatching { OffsetDateTime.parse(rawTime).toInstant() }
+            .recoverCatching { Instant.parse(rawTime) }
+            .getOrNull()
 
     suspend fun forgetSnapshot(
         snapshotId: String,
