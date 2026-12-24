@@ -171,7 +171,10 @@ fun buildCustomDirectoryRestoreCommand(sourcePath: String, targetPath: String): 
         append("done")
     }
 
-    val copyFlags = if (isExternalStoragePath(cleanTargetPath)) "-af" else "-a --remove-destination"
+    val useInPlaceCopy = isExternalStoragePath(cleanTargetPath) &&
+        cleanTargetPath != "/mnt/media_rw" &&
+        !cleanTargetPath.startsWith("/mnt/media_rw/")
+    val copyFlags = if (useInPlaceCopy) "-af" else "-a --remove-destination"
 
     return "if [ -L $quotedTarget ] || [ ! -d $quotedTarget ]; then " +
         "rm -rf $quotedTarget && mkdir -p $quotedTarget; " +

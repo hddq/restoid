@@ -147,6 +147,9 @@ class ShellCommandUtilsTest {
         assertTrue(command.contains("mkdir -p '/'"))
         assertTrue(command.contains("cp -a --remove-destination '/cache/staged/.' '/'"))
         assertFalse(command.contains("mkdir -p ''"))
+
+        val rawVolumeCommand = buildCustomDirectoryRestoreCommand("/cache/staged/dir", "/mnt/media_rw/1234-5678/dir")
+        assertTrue(rawVolumeCommand.contains("cp -a --remove-destination '/cache/staged/dir/.' '/mnt/media_rw/1234-5678/dir/'"))
     }
 
     @Test
