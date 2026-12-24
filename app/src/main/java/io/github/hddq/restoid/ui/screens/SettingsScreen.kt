@@ -58,6 +58,7 @@ fun SettingsScreen(
 ) {
     val showMetadataWarning by viewModel.showMetadataWarning.collectAsStateWithLifecycle()
     val metadataRestoreSuccess by viewModel.metadataRestoreSuccess.collectAsStateWithLifecycle()
+    val metadataRestoreSheetState by viewModel.metadataRestoreSheetState.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
 
@@ -127,6 +128,16 @@ fun SettingsScreen(
                     Text(stringResource(R.string.action_ok))
                 }
             }
+        )
+    }
+
+    metadataRestoreSheetState?.let { sheetState ->
+        RestoreMetadataSheet(
+            state = sheetState,
+            onSelectSnapshot = viewModel::selectMetadataSnapshot,
+            onRetryLoad = { viewModel.openMetadataRestoreSheet(sheetState.repositoryKey) },
+            onConfirmRestore = viewModel::confirmRestoreMetadata,
+            onDismiss = viewModel::dismissMetadataRestoreSheet
         )
     }
 

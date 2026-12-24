@@ -423,6 +423,10 @@
     <string name="no_backup_info_for_snapshot">No backup information available for this snapshot.</string>
     <string name="metadata_missing_or_corrupted">Metadata is missing or corrupted.</string>
     <string name="metadata_restore_success">Metadata restored successfully.</string>
+    <string name="restore_metadata_sheet_title">Restore metadata snapshot</string>
+    <string name="restore_metadata_load_failed_title">Failed to load metadata snapshots</string>
+    <string name="restore_metadata_empty_title">No metadata snapshots</string>
+    <string name="restore_metadata_empty_subtitle">This repository does not contain any Restoid metadata snapshots yet.</string>
 
     <string name="time_just_now">just now</string>
     <plurals name="time_mins_ago">

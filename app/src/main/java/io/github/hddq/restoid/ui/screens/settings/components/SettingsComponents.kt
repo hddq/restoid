@@ -370,7 +370,7 @@ fun SelectableRepositoryRow(
                         )
                     },
                     onClick = {
-                        viewModel.restoreMetadata(repoKey)
+                        viewModel.openMetadataRestoreSheet(repoKey)
                         showMenu = false
                     }
                 )
