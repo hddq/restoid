@@ -220,6 +220,11 @@ class AppInfoRepository(private val context: Context) {
         val currentFirstInstallTime = currentPackageInfo.firstInstallTime
         val currentIsSystemApp = ((currentAppInfo?.flags ?: 0) and ApplicationInfo.FLAG_SYSTEM) != 0
         val currentIsLaunchable = packageName in launchablePackages
+        val currentIsArchived = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) {
+            currentAppInfo?.isArchived == true
+        } else {
+            false
+        }
 
         // 1. Check hot in-memory cache.
         val hotCached = cacheMutex.withLock { appInfoCache[packageName] }
@@ -227,6 +232,7 @@ class AppInfoRepository(private val context: Context) {
             hotCached != null &&
             hotCached.versionCode == currentVersionCode &&
             hotCached.firstInstallTime == currentFirstInstallTime &&
+            hotCached.isArchived == currentIsArchived &&
             matchesCachedApkState(hotCached.apkPaths, currentSourceDir)
         ) {
             return if (hotCached.isSystemApp != currentIsSystemApp || hotCached.isLaunchable != currentIsLaunchable) {
@@ -244,6 +250,7 @@ class AppInfoRepository(private val context: Context) {
             warmCached != null &&
             warmCached.versionCode == currentVersionCode &&
             warmCached.firstInstallTime == currentFirstInstallTime &&
+            warmCached.isArchived == currentIsArchived &&
             matchesCachedApkState(warmCached.apkPaths, currentSourceDir)
         ) {
             val appInfo = warmCached.toAppInfo(context).copy(
@@ -279,7 +286,8 @@ class AppInfoRepository(private val context: Context) {
                     isSelected = preservedSelection,
                     firstInstallTime = currentFirstInstallTime,
                     isSystemApp = currentIsSystemApp,
-                    isLaunchable = currentIsLaunchable
+                    isLaunchable = currentIsLaunchable,
+                    isArchived = currentIsArchived
                 )
 
                 // Update caches and mark disk cache as dirty for batch save.

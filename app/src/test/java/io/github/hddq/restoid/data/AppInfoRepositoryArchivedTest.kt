@@ -2,6 +2,14 @@ package io.github.hddq.restoid.data
 
 import android.graphics.drawable.ColorDrawable
 import io.github.hddq.restoid.model.AppInfo
+import io.github.hddq.restoid.model.BackupDetail
+import io.github.hddq.restoid.ui.restore.RestoreAppFilter
+import io.github.hddq.restoid.ui.restore.RestoreInstallFilter
+import io.github.hddq.restoid.ui.restore.RestoreUiState
+import io.github.hddq.restoid.ui.restore.applyLoadedSnapshotToState
+import io.github.hddq.restoid.ui.restore.filterRestoreBackupDetails
+import io.github.hddq.restoid.ui.restore.toRestoreRequest
+import io.github.hddq.restoid.ui.restore.RestoreTypes
 import io.github.hddq.restoid.work.BackupTypeSelection
 import io.github.hddq.restoid.work.generateFilePathsForApp
 import org.junit.Assert.assertEquals
@@ -32,7 +40,8 @@ class AppInfoRepositoryArchivedTest {
             versionCode = 1L,
             icon = ColorDrawable(),
             apkPaths = emptyList(),
-            firstInstallTime = 123L
+            firstInstallTime = 123L,
+            isArchived = true
         )
 
         val paths = generateFilePathsForApp(
@@ -48,5 +57,66 @@ class AppInfoRepositoryArchivedTest {
             ),
             paths
         )
+    }
+
+    @Test
+    fun mixedSnapshot_disablesApkRestoreOnlyForAppsWithoutApkBackup() {
+        val archivedDetail = BackupDetail(
+            appInfo = AppInfo(
+                name = "Archived App",
+                packageName = "com.example.archived",
+                versionName = "1.0",
+                versionCode = 1L,
+                icon = ColorDrawable(),
+                apkPaths = emptyList(),
+                firstInstallTime = 123L,
+                isArchived = true
+            ),
+            backedUpItems = listOf("Data"),
+            versionName = "1.0",
+            versionCode = 1L,
+            backupSize = 100L,
+            isDowngrade = false,
+            isInstalled = false,
+            hasApkBackup = false
+        )
+        val installedDetail = BackupDetail(
+            appInfo = AppInfo(
+                name = "Installed App",
+                packageName = "com.example.installed",
+                versionName = "2.0",
+                versionCode = 2L,
+                icon = ColorDrawable(),
+                apkPaths = listOf("/data/app/base.apk"),
+                firstInstallTime = 456L,
+                isArchived = false
+            ),
+            backedUpItems = listOf("APK", "Data"),
+            versionName = "2.0",
+            versionCode = 2L,
+            backupSize = 200L,
+            isDowngrade = false,
+            isInstalled = true,
+            hasApkBackup = true
+        )
+
+        val loaded = applyLoadedSnapshotToState(
+            state = RestoreUiState(restoreTypes = RestoreTypes(apk = true, data = true)),
+            metadata = null,
+            details = listOf(archivedDetail, installedDetail)
+        )
+        val request = loaded.toRestoreRequest(repositoryKey = "repo", snapshotId = "snap1")
+
+        assertFalse(request.appRestoreTypes.getValue("com.example.archived").apk)
+        assertTrue(request.appRestoreTypes.getValue("com.example.archived").data)
+        assertTrue(request.appRestoreTypes.getValue("com.example.installed").apk)
+        assertTrue(request.appRestoreTypes.getValue("com.example.installed").data)
+
+        val notInstalled = filterRestoreBackupDetails(
+            details = loaded.backupDetails,
+            filter = RestoreAppFilter(install = RestoreInstallFilter.NOT_INSTALLED),
+            allowDowngrade = false
+        )
+        assertEquals(listOf("com.example.archived"), notInstalled.map { it.appInfo.packageName })
     }
 }

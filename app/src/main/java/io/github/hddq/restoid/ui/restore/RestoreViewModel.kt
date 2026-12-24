@@ -146,6 +146,9 @@ data class RestorePermissionPreflight(
     val hasRunnableItems: Boolean
 )
 
+internal fun RestoreTypes.forBackupDetail(detail: BackupDetail): RestoreTypes =
+    if (detail.hasApkBackup || !apk) this else copy(apk = false)
+
 internal fun applyLoadedSnapshotToState(
     state: RestoreUiState,
     metadata: RestoidMetadata?,
@@ -172,6 +175,7 @@ internal fun applyLoadedSnapshotToState(
         systemAppBackupDetails = sortBackupDetails(systemDetails, state.systemAppSortOrder),
         appRestoreTypes = userDetails.associate { detail ->
             detail.appInfo.packageName to (state.appRestoreTypes[detail.appInfo.packageName] ?: state.restoreTypes)
+                .forBackupDetail(detail)
         },
         systemAppRestoreTypes = systemDetails.associate { detail ->
             detail.appInfo.packageName to (state.systemAppRestoreTypes[detail.appInfo.packageName] ?: defaultSystemRestoreTypes).forSystemApp()
@@ -217,7 +221,9 @@ internal fun RestoreUiState.toRestoreRequest(repositoryKey: String, snapshotId: 
     }
     val apps = userApps + systemApps
     val userAppTypes = userApps.associate {
-        it.appInfo.packageName to (appRestoreTypes[it.appInfo.packageName] ?: restoreTypes).toSelection()
+        it.appInfo.packageName to (appRestoreTypes[it.appInfo.packageName] ?: restoreTypes)
+            .forBackupDetail(it)
+            .toSelection()
     }
     val systemAppTypes = systemApps.associate {
         it.appInfo.packageName to (systemAppRestoreTypes[it.appInfo.packageName] ?: systemAppsRestoreTypes).forSystemApp().toSelection()
@@ -333,7 +339,7 @@ internal fun toggleRestoreSelectionInState(
     val targetSelectablePackages = selectableDetails.mapTo(mutableSetOf()) { it.appInfo.packageName }
     return state.copy(
         appRestoreTypes = selectableDetails.fold(state.appRestoreTypes) { acc, detail ->
-            if (acc.containsKey(detail.appInfo.packageName)) acc else acc + (detail.appInfo.packageName to state.restoreTypes)
+            if (acc.containsKey(detail.appInfo.packageName)) acc else acc + (detail.appInfo.packageName to state.restoreTypes.forBackupDetail(detail))
         },
         backupDetails = state.backupDetails.map { detail ->
             if (detail.appInfo.packageName in targetSelectablePackages) {
@@ -571,12 +577,8 @@ class RestoreViewModel(
                     val appInfo = appInfoMap[packageName]
                     val items = itemsResolver.resolve(packageName, appMeta)
 
-                    val isInstalled = appInfo != null
-                    val isDowngrade = if (isInstalled) {
-                        appMeta.versionCode < appInfo.versionCode
-                    } else {
-                        false
-                    }
+                    val isInstalled = appInfo != null && !appInfo.isArchived
+                    val isDowngrade = appInfo != null && appMeta.versionCode < appInfo.versionCode
 
                     val isSystemApp = appMeta.isSystemApp || appInfo?.isSystemApp == true
                     val finalAppInfo = appInfo ?: AppInfo(
@@ -604,7 +606,8 @@ class RestoreViewModel(
                         isDowngrade = isDowngrade,
                         isInstalled = isInstalled,
                         isSystemApp = isSystemApp,
-                        detailedSizes = appMeta.detailedSizes
+                        detailedSizes = appMeta.detailedSizes,
+                        hasApkBackup = itemsResolver.hasApk(packageName)
                     )
                 }
             }
@@ -1117,13 +1120,15 @@ class RestoreViewModel(
     fun consumeOperationBlocked() = _uiState.update { it.copy(operationBlocked = false) }
 
     fun toggleRestoreAppSelection(packageName: String) = _uiState.update { state ->
+        val detail = state.backupDetails.find { it.appInfo.packageName == packageName }
+        val defaultTypes = detail?.let { state.restoreTypes.forBackupDetail(it) } ?: state.restoreTypes
         state.copy(
-            appRestoreTypes = state.appRestoreTypes.ensurePackage(packageName, state.restoreTypes),
-            backupDetails = state.backupDetails.map { detail ->
-                if (detail.appInfo.packageName == packageName && (state.allowDowngrade || !detail.isDowngrade)) {
-                    detail.copy(appInfo = detail.appInfo.copy(isSelected = !detail.appInfo.isSelected))
+            appRestoreTypes = state.appRestoreTypes.ensurePackage(packageName, defaultTypes),
+            backupDetails = state.backupDetails.map { item ->
+                if (item.appInfo.packageName == packageName && (state.allowDowngrade || !item.isDowngrade)) {
+                    item.copy(appInfo = item.appInfo.copy(isSelected = !item.appInfo.isSelected))
                 } else {
-                    detail
+                    item
                 }
             }
         )
@@ -1190,24 +1195,27 @@ class RestoreViewModel(
 
     fun setRestoreInstallSource(value: Boolean) = _uiState.update { it.copy(restoreInstallSource = value) }
 
-    fun setAppRestoreTypes(packageName: String, restoreTypes: RestoreTypes) = _uiState.update {
-        it.copy(appRestoreTypes = it.appRestoreTypes + (packageName to restoreTypes))
+    fun setAppRestoreTypes(packageName: String, restoreTypes: RestoreTypes) = _uiState.update { state ->
+        val detail = state.backupDetails.find { it.appInfo.packageName == packageName }
+        val sanitized = detail?.let { restoreTypes.forBackupDetail(it) } ?: restoreTypes
+        state.copy(appRestoreTypes = state.appRestoreTypes + (packageName to sanitized))
     }
 
     fun setSelectedAppsRestoreTypes(
         restoreTypes: RestoreTypes,
         targetPackageNames: Set<String>? = null
     ) = _uiState.update { state ->
-        val selectedPackageNames = state.backupDetails
+        val selectedDetails = state.backupDetails
             .filter { detail ->
                 detail.appInfo.isSelected &&
                     (state.allowDowngrade || !detail.isDowngrade) &&
                     (targetPackageNames == null || detail.appInfo.packageName in targetPackageNames)
             }
-            .map { it.appInfo.packageName }
         state.copy(
             restoreTypes = if (targetPackageNames == null) restoreTypes else state.restoreTypes,
-            appRestoreTypes = state.appRestoreTypes + selectedPackageNames.associateWith { restoreTypes }
+            appRestoreTypes = state.appRestoreTypes + selectedDetails.associate { detail ->
+                detail.appInfo.packageName to restoreTypes.forBackupDetail(detail)
+            }
         )
     }
 

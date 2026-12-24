@@ -196,12 +196,8 @@ class SnapshotDetailsViewModel(
                 val appInfo = appInfoMap[packageName]
                 val items = itemsResolver.resolve(packageName, appMeta)
 
-                val isInstalled = appInfo != null
-                val isDowngrade = if (isInstalled) {
-                    appMeta.versionCode < appInfo.versionCode
-                } else {
-                    false
-                }
+                val isInstalled = appInfo != null && !appInfo.isArchived
+                val isDowngrade = appInfo != null && appMeta.versionCode < appInfo.versionCode
 
                 val finalAppInfo = appInfo ?: AppInfo(
                     name = appMeta.appName ?: packageName,
@@ -214,7 +210,17 @@ class SnapshotDetailsViewModel(
                     firstInstallTime = 0L
                 )
 
-                BackupDetail(finalAppInfo, items, appMeta.versionName, appMeta.versionCode, appMeta.size, isDowngrade, isInstalled, appMeta.detailedSizes)
+                BackupDetail(
+                    appInfo = finalAppInfo,
+                    backedUpItems = items,
+                    versionName = appMeta.versionName,
+                    versionCode = appMeta.versionCode,
+                    backupSize = appMeta.size,
+                    isDowngrade = isDowngrade,
+                    isInstalled = isInstalled,
+                    detailedSizes = appMeta.detailedSizes,
+                    hasApkBackup = itemsResolver.hasApk(packageName)
+                )
             }
 
             sortBackupDetails(details, sortOrder)
