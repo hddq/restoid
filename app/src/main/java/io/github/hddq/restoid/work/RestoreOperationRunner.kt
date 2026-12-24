@@ -793,6 +793,11 @@ class RestoreOperationRunner(
                         val copyResult = Shell.cmd(restoreCommand).exec()
                         if (!copyResult.isSuccess) {
                             processSuccess = false
+                            val errorDetail = (copyResult.err + copyResult.out).joinToString(" ").trim()
+                            Log.w(
+                                "RestoreOperationRunner",
+                                "Failed to restore custom path $targetPath (exit=${copyResult.code}): $errorDetail"
+                            )
                             failureDetails.add(context.getString(R.string.restore_failure_custom_directory, path))
                         } else {
                             if (isRoot && (targetPath.startsWith("/storage/") || targetPath.startsWith("/sdcard/"))) {
@@ -812,8 +817,12 @@ class RestoreOperationRunner(
                                 val relabelResult = Shell.cmd(relabelCommand).exec()
                                 if (!relabelResult.isSuccess) {
                                     processSuccess = false
+                                    val errorDetail = (relabelResult.err + relabelResult.out).joinToString(" ").trim()
                                     failureDetails.add(context.getString(R.string.restore_failure_custom_directory_selinux, path))
-                                    Log.w("RestoreOperationRunner", "Failed to restore SELinux labels for custom path $targetPath")
+                                    Log.w(
+                                        "RestoreOperationRunner",
+                                        "Failed to restore SELinux labels for custom path $targetPath (exit=${relabelResult.code}): $errorDetail"
+                                    )
                                 }
                             }
                         }

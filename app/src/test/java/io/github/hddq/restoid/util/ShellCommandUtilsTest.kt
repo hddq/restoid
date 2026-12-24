@@ -136,6 +136,8 @@ class ShellCommandUtilsTest {
     fun customDirectoryRestoreCommand_formatsCorrectly() {
         val command = buildCustomDirectoryRestoreCommand("/cache/staged/dir", "/sdcard/Download/dir")
         assertTrue(command.contains("rm -rf '/sdcard/Download/dir' && mkdir -p '/sdcard/Download/dir'"))
+        assertTrue(command.contains("find . -mindepth 1 -print0 | xargs -0 -r -n 200 sh -c"))
+        assertFalse(command.contains("{} +"))
         assertTrue(command.contains("cp -a '/cache/staged/dir/.' '/sdcard/Download/dir/'"))
     }
 
@@ -303,6 +305,48 @@ class ShellCommandUtilsTest {
     }
 
     @Test
+    fun customDirectoryRestore_handlesBatchedCleanupAndFreshDestination() {
+        val tempDir = Files.createTempDirectory("batched_dir_restore_test").toFile()
+        try {
+            val sourceDir = File(tempDir, "src").apply { mkdirs() }
+            val srcMedia = File(sourceDir, "collection.media").apply { mkdirs() }
+            for (i in 0 until 450) {
+                File(srcMedia, "item $i's file.txt").writeText("v$i")
+            }
+
+            // 1. Fresh (non-existent) destination
+            val freshDest = File(tempDir, "fresh_dst")
+            val freshCmd = buildCustomDirectoryRestoreCommand(sourceDir.absolutePath, freshDest.absolutePath)
+            assertEquals(0, ProcessBuilder("/bin/sh", "-c", freshCmd).start().waitFor())
+            assertEquals("v0", File(freshDest, "collection.media/item 0's file.txt").readText())
+            assertEquals("v449", File(freshDest, "collection.media/item 449's file.txt").readText())
+
+            // 2. Existing destination with conflicts across multiple xargs batches
+            val existingDest = File(tempDir, "existing_dst").apply { mkdirs() }
+            val existingMedia = File(existingDest, "collection.media").apply { mkdirs() }
+            File(existingMedia, "item 0's file.txt").apply { mkdirs(); File(this, "stale.txt").writeText("stale") }
+            File(existingMedia, "item 449's file.txt").apply { mkdirs(); File(this, "stale.txt").writeText("stale") }
+            File(existingMedia, "keep_me.txt").writeText("preserved")
+
+            val mergeCmd = buildCustomDirectoryRestoreCommand(sourceDir.absolutePath, existingDest.absolutePath)
+            assertEquals(0, ProcessBuilder("/bin/sh", "-c", mergeCmd).start().waitFor())
+            assertTrue(File(existingMedia, "item 0's file.txt").isFile)
+            assertEquals("v0", File(existingMedia, "item 0's file.txt").readText())
+            assertTrue(File(existingMedia, "item 449's file.txt").isFile)
+            assertEquals("v449", File(existingMedia, "item 449's file.txt").readText())
+            assertEquals("preserved", File(existingMedia, "keep_me.txt").readText())
+
+            // 3. Empty source directory into existing destination
+            val emptySource = File(tempDir, "empty_src").apply { mkdirs() }
+            val emptyCmd = buildCustomDirectoryRestoreCommand(emptySource.absolutePath, existingDest.absolutePath)
+            assertEquals(0, ProcessBuilder("/bin/sh", "-c", emptyCmd).start().waitFor())
+            assertEquals("preserved", File(existingMedia, "keep_me.txt").readText())
+        } finally {
+            tempDir.deleteRecursively()
+        }
+    }
+
+    @Test
     fun isExternalStoragePath_classifiesStorageAndSystemPaths() {
         assertTrue(isExternalStoragePath("/sdcard"))
         assertTrue(isExternalStoragePath("/sdcard/Download"))
@@ -412,6 +456,8 @@ class ShellCommandUtilsTest {
                 stagingDefaultContext = defaultCtx,
                 useSnapshotContexts = true
             )
+            assertTrue(dirCmd.contains("find . -print0 | xargs -0 -r -n 200 sh -c"))
+            assertFalse(dirCmd.contains("{} +"))
             val pb = ProcessBuilder("/bin/sh", "-c", dirCmd)
             pb.environment()["PATH"] = "${binDir.absolutePath}:${System.getenv("PATH") ?: "/usr/bin:/bin"}"
             val exitCode = pb.start().waitFor()
