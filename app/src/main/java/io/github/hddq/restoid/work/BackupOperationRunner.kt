@@ -699,7 +699,7 @@ class BackupOperationRunner(
                 warnings.add("Network policy skipped for ${app.name}: package UID not eligible or unavailable")
             }
             val backupTypesList = mutableListOf<String>().apply {
-                if (effectiveBackupTypes.apk) add("apk")
+                if (effectiveBackupTypes.apk && app.apkPaths.isNotEmpty()) add("apk")
                 if (effectiveBackupTypes.data) add("data")
                 if (effectiveBackupTypes.deviceProtectedData) add("user_de")
                 if (effectiveBackupTypes.externalData) add("external_data")
