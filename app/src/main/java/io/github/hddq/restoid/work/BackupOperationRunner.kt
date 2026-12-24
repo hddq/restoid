@@ -60,7 +60,9 @@ import io.github.hddq.restoid.util.chownResticCacheToApp
 import io.github.hddq.restoid.util.resticCacheDir
 import io.github.hddq.restoid.util.shellQuote
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.Json
 import java.io.File
 
@@ -450,14 +452,18 @@ class BackupOperationRunner(
             val isOnlySafeErrors = sawSafeError && !sawUnsafeError
             val isResticSuccess = result.isSuccess || (result.code == 3 && isOnlySafeErrors)
             if (!isResticSuccess) {
-                val cleanup = cleanupIncompleteSnapshotIfNeeded(snapshotId) { failedSnapshotId ->
-                    resticRepository.forgetSnapshot(
-                        repoPath = currentRepoPath,
-                        password = currentPassword,
-                        snapshotId = failedSnapshotId,
-                        environmentVariables = repositoryEnvironment,
-                        resticOptions = repositoryResticOptions
-                    )
+                val cleanup = withContext(NonCancellable) {
+                    cleanupIncompleteSnapshotIfNeeded(snapshotId) { failedSnapshotId ->
+                        withTimeout(INCOMPLETE_SNAPSHOT_CLEANUP_TIMEOUT_MS) {
+                            resticRepository.forgetSnapshot(
+                                repoPath = currentRepoPath,
+                                password = currentPassword,
+                                snapshotId = failedSnapshotId,
+                                environmentVariables = repositoryEnvironment,
+                                resticOptions = repositoryResticOptions
+                            )
+                        }
+                    }
                 }
                 throwIfCancelled()
                 val baseError = if (errorMessages.isNotEmpty()) {
@@ -1261,6 +1267,8 @@ internal fun appendLowStorageHintIfNeeded(context: Context, errorMessage: String
     }
     return "$errorMessage\n$hint"
 }
+
+internal const val INCOMPLETE_SNAPSHOT_CLEANUP_TIMEOUT_MS = 15_000L
 
 internal fun isRecoveredResticRetryDiagnostic(line: String): Boolean =
     line.contains("returned error, retrying after ")
