@@ -44,6 +44,11 @@ class FailedBackupRetentionProtectionTest {
                 "/data/local/tmp/missing.txt does not exist, skipping"
             )
         )
+        assertFalse(
+            isRecoveredResticRetryDiagnostic(
+                "/data/local/tmp/foo returned error, retrying after 500ms: bar does not exist, skipping"
+            )
+        )
     }
 
     @Test

@@ -62,7 +62,6 @@ import io.github.hddq.restoid.util.shellQuote
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.Json
 import java.io.File
 
@@ -454,15 +453,13 @@ class BackupOperationRunner(
             if (!isResticSuccess) {
                 val cleanup = withContext(NonCancellable) {
                     cleanupIncompleteSnapshotIfNeeded(snapshotId) { failedSnapshotId ->
-                        withTimeout(INCOMPLETE_SNAPSHOT_CLEANUP_TIMEOUT_MS) {
-                            resticRepository.forgetSnapshot(
-                                repoPath = currentRepoPath,
-                                password = currentPassword,
-                                snapshotId = failedSnapshotId,
-                                environmentVariables = repositoryEnvironment,
-                                resticOptions = repositoryResticOptions
-                            )
-                        }
+                        resticRepository.forgetSnapshot(
+                            repoPath = currentRepoPath,
+                            password = currentPassword,
+                            snapshotId = failedSnapshotId,
+                            environmentVariables = repositoryEnvironment,
+                            resticOptions = repositoryResticOptions
+                        )
                     }
                 }
                 throwIfCancelled()
@@ -1268,10 +1265,10 @@ internal fun appendLowStorageHintIfNeeded(context: Context, errorMessage: String
     return "$errorMessage\n$hint"
 }
 
-internal const val INCOMPLETE_SNAPSHOT_CLEANUP_TIMEOUT_MS = 15_000L
+private val RESTIC_RETRY_DIAGNOSTIC = Regex("^[A-Za-z]+\\([^)]*\\) returned error, retrying after \\S+: ")
 
 internal fun isRecoveredResticRetryDiagnostic(line: String): Boolean =
-    line.contains("returned error, retrying after ")
+    RESTIC_RETRY_DIAGNOSTIC.containsMatchIn(line)
 
 internal enum class IncompleteSnapshotCleanupOutcome {
     NOT_NEEDED,
