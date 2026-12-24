@@ -12,7 +12,10 @@ import io.github.hddq.restoid.R
 import io.github.hddq.restoid.util.SftpRepositorySpec
 import io.github.hddq.restoid.util.isValidEnvironmentVariableName
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
+import java.time.Instant
+import java.time.OffsetDateTime
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -54,6 +57,17 @@ data class AddRepoUiState(
 }
 
 enum class ChangePasswordState { Idle, InProgress, Success, Error }
+
+data class MetadataRestoreSheetState(
+    val repositoryKey: String,
+    val repositoryName: String,
+    val snapshots: List<SnapshotInfo> = emptyList(),
+    internal val allSnapshots: List<SnapshotInfo> = emptyList(),
+    val selectedSnapshotId: String? = null,
+    val isLoading: Boolean = true,
+    val isRestoring: Boolean = false,
+    val error: String? = null
+)
 
 data class DeviceDataPermissionsState(
     val contactsGranted: Boolean = false,
@@ -130,6 +144,11 @@ class SettingsViewModel(
 
     private val _metadataRestoreSuccess = MutableStateFlow<String?>(null)
     val metadataRestoreSuccess = _metadataRestoreSuccess.asStateFlow()
+
+    private val _metadataRestoreSheetState = MutableStateFlow<MetadataRestoreSheetState?>(null)
+    val metadataRestoreSheetState = _metadataRestoreSheetState.asStateFlow()
+
+    private var metadataLoadJob: Job? = null
 
     fun dismissMetadataWarning() {
         _showMetadataWarning.value = null
@@ -316,57 +335,166 @@ class SettingsViewModel(
         viewModelScope.launch { repositoriesRepository.deleteRepository(key) }
     }
 
-    fun restoreMetadata(key: String) {
+    fun openMetadataRestoreSheet(key: String) {
+        val repository = repositoriesRepository.getRepositoryByKey(key) ?: return
+        metadataLoadJob?.cancel()
+        _metadataRestoreSheetState.value = MetadataRestoreSheetState(
+            repositoryKey = key,
+            repositoryName = repository.name,
+            isLoading = true
+        )
+        metadataLoadJob = viewModelScope.launch {
+            if (!resticBinaryManager.isInstalled) {
+                _metadataRestoreSheetState.update { state ->
+                    if (state?.repositoryKey == key) {
+                        state.copy(isLoading = false, error = context.getString(R.string.error_restic_not_installed))
+                    } else state
+                }
+                return@launch
+            }
+
+            val password = repositoriesRepository.getRepositoryPassword(key)
+            if (password.isNullOrBlank()) {
+                _metadataRestoreSheetState.update { state ->
+                    if (state?.repositoryKey == key) {
+                        state.copy(isLoading = false, error = context.getString(R.string.error_repository_password_or_id_not_found))
+                    } else state
+                }
+                return@launch
+            }
+
+            val snapshotsResult = resticRepository.getSnapshots(
+                repository.path,
+                password,
+                repositoriesRepository.getExecutionEnvironmentVariables(key),
+                repositoriesRepository.getExecutionResticOptions(key)
+            )
+
+            if (snapshotsResult.isFailure) {
+                val errorMessage = snapshotsResult.exceptionOrNull()?.message
+                    ?: context.getString(R.string.error_unknown)
+                _metadataRestoreSheetState.update { state ->
+                    if (state?.repositoryKey == key) {
+                        state.copy(isLoading = false, error = errorMessage)
+                    } else state
+                }
+                return@launch
+            }
+
+            val allSnapshots = snapshotsResult.getOrNull().orEmpty()
+            val metadataSnapshots = allSnapshots
+                .filter { it.tags.contains("restoid") && it.tags.contains("metadata") }
+                .sortedWith(
+                    compareByDescending<SnapshotInfo> { parseSnapshotInstant(it.time) ?: Instant.MIN }
+                        .thenByDescending { it.time }
+                )
+
+            _metadataRestoreSheetState.update { state ->
+                if (state?.repositoryKey == key) {
+                    state.copy(
+                        snapshots = metadataSnapshots,
+                        allSnapshots = allSnapshots,
+                        selectedSnapshotId = metadataSnapshots.firstOrNull()?.id,
+                        isLoading = false,
+                        error = null
+                    )
+                } else state
+            }
+        }
+    }
+
+    fun selectMetadataSnapshot(snapshotId: String) {
+        _metadataRestoreSheetState.update { state ->
+            if (state != null && !state.isRestoring) {
+                state.copy(selectedSnapshotId = snapshotId, error = null)
+            } else state
+        }
+    }
+
+    fun dismissMetadataRestoreSheet() {
+        if (_metadataRestoreSheetState.value?.isRestoring == true) return
+        metadataLoadJob?.cancel()
+        metadataLoadJob = null
+        _metadataRestoreSheetState.value = null
+    }
+
+    fun confirmRestoreMetadata() {
+        val currentState = _metadataRestoreSheetState.value ?: return
+        if (currentState.isLoading || currentState.isRestoring) return
+        val selectedSnapshotId = currentState.selectedSnapshotId ?: return
+        val key = currentState.repositoryKey
+
+        _metadataRestoreSheetState.update { it?.copy(isRestoring = true, error = null) }
+
         viewModelScope.launch {
             if (!resticBinaryManager.isInstalled) {
-                _showMetadataWarning.value = context.getString(R.string.error_restic_not_installed)
+                _metadataRestoreSheetState.update {
+                    it?.copy(isRestoring = false, error = context.getString(R.string.error_restic_not_installed))
+                }
                 return@launch
             }
 
             val repository = repositoriesRepository.getRepositoryByKey(key)
             val password = repositoriesRepository.getRepositoryPassword(key)
             if (repository == null || password.isNullOrBlank()) {
-                _showMetadataWarning.value = context.getString(R.string.error_repository_password_or_id_not_found)
+                _metadataRestoreSheetState.update {
+                    it?.copy(isRestoring = false, error = context.getString(R.string.error_repository_password_or_id_not_found))
+                }
                 return@launch
             }
 
+            val env = repositoriesRepository.getExecutionEnvironmentVariables(key)
+            val options = repositoriesRepository.getExecutionResticOptions(key)
             val repoId = repository.id ?: run {
-                val configResult = resticRepository.getConfig(
-                    repository.path,
-                    password,
-                    repositoriesRepository.getExecutionEnvironmentVariables(key),
-                    repositoriesRepository.getExecutionResticOptions(key)
-                )
+                val configResult = resticRepository.getConfig(repository.path, password, env, options)
                 if (configResult.isFailure) {
-                    _showMetadataWarning.value = context.getString(R.string.repo_error_failed_get_id)
+                    _metadataRestoreSheetState.update {
+                        it?.copy(isRestoring = false, error = context.getString(R.string.repo_error_failed_get_id))
+                    }
                     return@launch
                 }
                 configResult.getOrNull()?.id
             }
 
             if (repoId.isNullOrBlank()) {
-                _showMetadataWarning.value = context.getString(R.string.repo_error_failed_get_id)
+                _metadataRestoreSheetState.update {
+                    it?.copy(isRestoring = false, error = context.getString(R.string.repo_error_failed_get_id))
+                }
                 return@launch
             }
+
+            val previousScheduleIds = scheduleRepository.getSchedules(repoId).mapTo(mutableSetOf()) { it.id }
 
             val restoreResult = repositoriesRepository.restoreMetadataForRepo(
                 repoId = repoId,
                 repoPath = repository.path,
                 password = password,
                 resticRepository = resticRepository,
-                environmentVariables = repositoriesRepository.getExecutionEnvironmentVariables(key),
-                resticOptions = repositoriesRepository.getExecutionResticOptions(key)
+                environmentVariables = env,
+                resticOptions = options,
+                snapshotId = selectedSnapshotId,
+                prefetchedSnapshots = currentState.allSnapshots
             )
 
             if (restoreResult.isFailure) {
-                _showMetadataWarning.value = restoreResult.exceptionOrNull()?.message
+                val message = restoreResult.exceptionOrNull()?.message
                     ?: context.getString(R.string.repo_warning_metadata_restore_failed)
+                _metadataRestoreSheetState.update {
+                    it?.copy(isRestoring = false, error = message)
+                }
             } else {
-                scheduleRepository.reconcileAllSchedules()
+                val restoredScheduleIds = scheduleRepository.getSchedules(repoId).mapTo(mutableSetOf()) { it.id }
+                scheduleRepository.reconcileAllSchedules(previousScheduleIds - restoredScheduleIds)
+                _metadataRestoreSheetState.value = null
                 _metadataRestoreSuccess.value = context.getString(R.string.metadata_restore_success)
             }
         }
     }
+
+    private fun parseSnapshotInstant(rawTime: String): Instant? =
+        runCatching { OffsetDateTime.parse(rawTime).toInstant() }
+            .recoverCatching { Instant.parse(rawTime) }
+            .getOrNull()
 
     fun changePassword(key: String, oldPassword: String, newPassword: String) {
         viewModelScope.launch {

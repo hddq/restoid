@@ -184,7 +184,10 @@ class ScheduleRepository internal constructor(
         return enqueued
     }
 
-    suspend fun reconcileAllSchedules() {
+    suspend fun reconcileAllSchedules(removedScheduleIds: Set<String> = emptySet()) {
+        for (scheduleId in removedScheduleIds) {
+            cancelWork(scheduleId)
+        }
         val reposRepo = repositoriesRepository ?: return
         val reposList = reposRepo.repositories.value
         for (repository in reposList) {

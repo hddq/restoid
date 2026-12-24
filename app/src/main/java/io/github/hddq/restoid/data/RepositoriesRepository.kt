@@ -26,6 +26,8 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.encodeToString
 import java.io.File
 import java.security.MessageDigest
+import java.time.Instant
+import java.time.OffsetDateTime
 import java.util.Base64
 
 // Represents the state of the "Add Repository" operation
@@ -1035,25 +1037,33 @@ class RepositoriesRepository(
         password: String,
         resticRepository: ResticRepository,
         environmentVariables: Map<String, String>,
-        resticOptions: Map<String, String>
+        resticOptions: Map<String, String>,
+        snapshotId: String? = null,
+        prefetchedSnapshots: List<SnapshotInfo>? = null
     ): Result<Unit> {
         val tempRestoreDir = File(context.cacheDir, "metadata_restore_${System.currentTimeMillis()}").also { it.mkdirs() }
         return try {
-            val snapshotsResult = resticRepository.getSnapshots(repoPath, password, environmentVariables, resticOptions)
-            if (snapshotsResult.isFailure) {
-                return Result.failure(Exception("Failed to load snapshots for metadata restoration: ${snapshotsResult.exceptionOrNull()?.message}"))
+            val snapshots = prefetchedSnapshots ?: run {
+                val snapshotsResult = resticRepository.getSnapshots(repoPath, password, environmentVariables, resticOptions)
+                if (snapshotsResult.isFailure) {
+                    return Result.failure(Exception("Failed to load snapshots for metadata restoration: ${snapshotsResult.exceptionOrNull()?.message}"))
+                }
+                snapshotsResult.getOrNull()
             }
-            
-            val snapshots = snapshotsResult.getOrNull()
-            val metadataSnapshot = snapshots
-                ?.filter { it.tags.contains("restoid") && it.tags.contains("metadata") }
-                ?.maxByOrNull { it.time }
 
-            val restoreOutcome = if (metadataSnapshot != null) {
+            val targetSnapshotId = snapshotId ?: snapshots
+                ?.filter { it.tags.contains("restoid") && it.tags.contains("metadata") }
+                ?.maxWithOrNull(
+                    compareBy<SnapshotInfo> { parseSnapshotInstant(it.time) ?: Instant.MIN }
+                        .thenBy { it.time }
+                )
+                ?.id
+
+            val restoreOutcome = if (targetSnapshotId != null) {
                 val restoreResult = resticRepository.restore(
                     repoPath = repoPath,
                     password = password,
-                    snapshotId = metadataSnapshot.id,
+                    snapshotId = targetSnapshotId,
                     targetPath = tempRestoreDir.absolutePath,
                     pathsToRestore = emptyList(),
                     environmentVariables = environmentVariables,
@@ -1153,6 +1163,11 @@ class RepositoriesRepository(
             tempRestoreDir.deleteRecursively()
         }
     }
+
+    private fun parseSnapshotInstant(rawTime: String): Instant? =
+        runCatching { OffsetDateTime.parse(rawTime).toInstant() }
+            .recoverCatching { Instant.parse(rawTime) }
+            .getOrNull()
 
     suspend fun forgetSnapshot(
         snapshotId: String,
