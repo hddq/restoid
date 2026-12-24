@@ -795,6 +795,8 @@
     <string name="backup_stage_finalizing">[%1$d/%2$d] Finalizing backup…</string>
     <string name="backup_error_no_files_selected_for_items">No files found to back up for the selected items.</string>
     <string name="backup_error_command_failed_with_code">Restic command failed with exit code %1$d.</string>
+    <string name="backup_error_incomplete_snapshot_discarded">Incomplete snapshot %1$s was discarded.</string>
+    <string name="backup_error_incomplete_snapshot_discard_failed">Could not discard incomplete snapshot %1$s: %2$s</string>
     <string name="backup_warning_metadata_not_saved">Warning: Could not save backup metadata file locally.</string>
     <string name="backup_warning_android_settings_partial">Warning: Some Android settings namespaces could not be read (%1$s).</string>
     <plurals name="backup_summary_success_items">
@@ -913,6 +915,7 @@
     <string name="maintenance_task_failed">%1$s failed:\n%2$s\n\n</string>
     <string name="maintenance_error_one_or_more_failed">One or more tasks failed.</string>
     <string name="run_tasks_error_one_or_more_failed">One or more run tasks failed.</string>
+    <string name="run_tasks_forget_skipped_backup_failed">Skipped to protect retention because backup failed.</string>
     <string name="maintenance_error_no_tasks">No tasks selected.</string>
     <string name="maintenance_summary_no_tasks">No maintenance tasks were selected.</string>
 

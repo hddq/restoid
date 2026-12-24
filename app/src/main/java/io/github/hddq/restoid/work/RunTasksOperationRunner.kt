@@ -82,13 +82,18 @@ class RunTasksOperationRunner(
         )
         val summaries = mutableListOf<String>()
         var overallSuccess = true
+        var backupSucceeded = true
         var wasCancelled = false
 
-        fun mapChildProgress(child: OperationProgress, spanTasks: Int): OperationProgress {
-            val isSingleTask = totalEnabledTasks == 1
+        fun mapChildProgress(
+            child: OperationProgress,
+            spanTasks: Int,
+            totalTasks: Int = totalEnabledTasks
+        ): OperationProgress {
+            val isSingleTask = totalTasks == 1
             val remappedOverall = (
                 completedTaskUnits + (child.overallPercentage.coerceIn(0f, 1f) * spanTasks)
-            ) / totalEnabledTasks.toFloat()
+            ) / totalTasks.toFloat()
 
             return child.copy(
                 overallPercentage = remappedOverall,
@@ -143,44 +148,41 @@ class RunTasksOperationRunner(
                     context.getString(R.string.operation_backup),
                     result.progress.finalSummary
                 )
+                backupSucceeded = result.success
                 overallSuccess = overallSuccess && result.success
                 throwIfCancelled()
             }
 
-            if (maintenanceTaskCount > 0) {
-                val maintenanceRequest = MaintenanceWorkRequest(
-                    repositoryKey = request.repositoryKey,
-                    checkRepo = request.checkRepo,
-                    pruneRepo = request.pruneRepo,
-                    unlockRepo = request.unlockRepo,
-                    readData = request.readData,
-                    forgetSnapshots = request.forgetSnapshots,
-                    keepLast = request.keepLast,
-                    keepDaily = request.keepDaily,
-                    keepWeekly = request.keepWeekly,
-                    keepMonthly = request.keepMonthly,
-                    keepYearly = request.keepYearly,
-                    forgetAllHosts = request.forgetAllHosts,
-                    forgetHosts = request.forgetHosts,
-                    forgetTags = request.forgetTags,
-                    forgetGroupByHost = request.forgetGroupByHost,
-                    forgetGroupByTags = request.forgetGroupByTags
+            val maintenancePlan = buildPostBackupMaintenancePlan(request, backupSucceeded)
+            if (maintenancePlan.skippedForgetDueToFailedBackup) {
+                summaries += context.getString(
+                    R.string.run_tasks_phase_summary,
+                    context.getString(R.string.maintenance_task_forget),
+                    context.getString(R.string.run_tasks_forget_skipped_backup_failed)
                 )
+            }
 
+            val maintenanceRequest = maintenancePlan.request
+            if (maintenanceRequest != null) {
+                val effectiveTotalTasks = backupStageCount + maintenancePlan.taskCount
                 val result = maintenanceRunner.run(
                     request = maintenanceRequest,
                     onProgress = { childProgress ->
-                        progressState = mapChildProgress(childProgress, maintenanceTaskCount)
+                        progressState = mapChildProgress(
+                            child = childProgress,
+                            spanTasks = maintenancePlan.taskCount,
+                            totalTasks = effectiveTotalTasks
+                        )
                         onProgress(progressState)
                     },
                     shouldStop = shouldStop,
                     stageContext = OperationStageContext(
                         completedStagesBefore = completedTaskUnits,
-                        totalStages = totalEnabledTasks
+                        totalStages = effectiveTotalTasks
                     )
                 )
 
-                completedTaskUnits += maintenanceTaskCount
+                completedTaskUnits += maintenancePlan.taskCount
                 summaries += context.getString(
                     R.string.run_tasks_phase_summary,
                     context.getString(R.string.operation_maintenance),
@@ -221,4 +223,51 @@ class RunTasksOperationRunner(
             )
         )
     }
+}
+
+internal data class PostBackupMaintenancePlan(
+    val request: MaintenanceWorkRequest?,
+    val taskCount: Int,
+    val skippedForgetDueToFailedBackup: Boolean
+)
+
+internal fun buildPostBackupMaintenancePlan(
+    request: RunTasksWorkRequest,
+    backupSucceeded: Boolean
+): PostBackupMaintenancePlan {
+    val skipForget = request.backupEnabled && !backupSucceeded && request.forgetSnapshots
+    val effectiveForget = request.forgetSnapshots && !skipForget
+    val effectiveTaskCount = listOf(
+        request.unlockRepo,
+        effectiveForget,
+        request.pruneRepo,
+        request.checkRepo
+    ).count { it }
+    val maintenanceRequest = if (effectiveTaskCount > 0) {
+        MaintenanceWorkRequest(
+            repositoryKey = request.repositoryKey,
+            checkRepo = request.checkRepo,
+            pruneRepo = request.pruneRepo,
+            unlockRepo = request.unlockRepo,
+            readData = request.readData,
+            forgetSnapshots = effectiveForget,
+            keepLast = request.keepLast,
+            keepDaily = request.keepDaily,
+            keepWeekly = request.keepWeekly,
+            keepMonthly = request.keepMonthly,
+            keepYearly = request.keepYearly,
+            forgetAllHosts = request.forgetAllHosts,
+            forgetHosts = request.forgetHosts,
+            forgetTags = request.forgetTags,
+            forgetGroupByHost = request.forgetGroupByHost,
+            forgetGroupByTags = request.forgetGroupByTags
+        )
+    } else {
+        null
+    }
+    return PostBackupMaintenancePlan(
+        request = maintenanceRequest,
+        taskCount = effectiveTaskCount,
+        skippedForgetDueToFailedBackup = skipForget
+    )
 }
