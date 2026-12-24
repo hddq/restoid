@@ -60,6 +60,7 @@ import io.github.hddq.restoid.util.chownResticCacheToApp
 import io.github.hddq.restoid.util.resticCacheDir
 import io.github.hddq.restoid.util.shellQuote
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import java.io.File
@@ -388,25 +389,39 @@ class BackupOperationRunner(
             }
 
             val errorMessages = mutableListOf<String>()
-            var isOnlySafeErrors = true
-            fun parseErrorJsonLine(line: String) {
-                try {
-                    val json = org.json.JSONObject(line)
-                    if (json.optString("message_type") == "error") {
-                        val item = json.optString("item")
-                        val message = json.optJSONObject("error")?.optString("message") ?: ""
-                        val isSafe = item == "/data/user/0" && message.contains("user.serial")
-                        if (!isSafe) {
-                            isOnlySafeErrors = false
-                            errorMessages.add("Error in $item: $message")
+            var sawSafeError = false
+            var sawUnsafeError = false
+            fun parseErrorLine(line: String, isStderr: Boolean) {
+                val trimmed = line.trim()
+                if (trimmed.isEmpty()) return
+                if (trimmed.startsWith("{")) {
+                    try {
+                        val json = org.json.JSONObject(trimmed)
+                        if (json.optString("message_type") == "error") {
+                            val item = json.optString("item")
+                            val message = json.optJSONObject("error")?.optString("message") ?: ""
+                            val isSafe = item == "/data/user/0" && message.contains("user.serial")
+                            if (isSafe) {
+                                sawSafeError = true
+                            } else {
+                                sawUnsafeError = true
+                                errorMessages.add("Error in $item: $message")
+                            }
                         }
+                        return
+                    } catch (_: Exception) {
+                        // Fall through to treat malformed stderr line as unsafe error.
                     }
-                } catch (_: Exception) {}
+                }
+                if (isStderr && !isRecoveredResticRetryDiagnostic(trimmed)) {
+                    sawUnsafeError = true
+                    errorMessages.add(trimmed)
+                }
             }
 
             val stdoutCallback = object : CallbackList<String>(Runnable::run) {
                 override fun onAddElement(line: String) {
-                    parseErrorJsonLine(line)
+                    parseErrorLine(line, isStderr = false)
 
                     ResticOutputParser.parse(line, context)?.let { progressUpdate ->
                         if (progressUpdate.isFinished) {
@@ -428,22 +443,57 @@ class BackupOperationRunner(
             val stderrCallback = object : CallbackList<String>(Runnable::run) {
                 override fun onAddElement(line: String) {
                     stderr.add(line)
-                    parseErrorJsonLine(line)
+                    parseErrorLine(line, isStderr = true)
                 }
             }
             val result = Shell.cmd(command).to(stdoutCallback, stderrCallback).exec()
-            throwIfCancelled()
 
+            val isOnlySafeErrors = sawSafeError && !sawUnsafeError
             val isResticSuccess = result.isSuccess || (result.code == 3 && isOnlySafeErrors)
-            if (!isResticSuccess || snapshotId == null) {
-                val errorOutput = if (errorMessages.isNotEmpty()) errorMessages.joinToString("\n") else stderr.joinToString("\n")
-                throw IllegalStateException(
-                    if (errorOutput.isEmpty()) {
-                        context.getString(R.string.backup_error_command_failed_with_code, result.code)
-                    } else {
-                        errorOutput
+            if (!isResticSuccess) {
+                val cleanup = withContext(NonCancellable) {
+                    cleanupIncompleteSnapshotIfNeeded(snapshotId) { failedSnapshotId ->
+                        resticRepository.forgetSnapshot(
+                            repoPath = currentRepoPath,
+                            password = currentPassword,
+                            snapshotId = failedSnapshotId,
+                            environmentVariables = repositoryEnvironment,
+                            resticOptions = repositoryResticOptions
+                        )
                     }
-                )
+                }
+                throwIfCancelled()
+                val baseError = if (errorMessages.isNotEmpty()) {
+                    errorMessages.joinToString("\n")
+                } else {
+                    stderr.joinToString("\n")
+                }.ifEmpty {
+                    context.getString(R.string.backup_error_command_failed_with_code, result.code)
+                }
+                val cleanupNote = when (cleanup.outcome) {
+                    IncompleteSnapshotCleanupOutcome.NOT_NEEDED -> null
+                    IncompleteSnapshotCleanupOutcome.DISCARDED -> context.getString(
+                        R.string.backup_error_incomplete_snapshot_discarded,
+                        cleanup.snapshotShortId.orEmpty()
+                    )
+                    IncompleteSnapshotCleanupOutcome.FAILED -> context.getString(
+                        R.string.backup_error_incomplete_snapshot_discard_failed,
+                        cleanup.snapshotShortId.orEmpty(),
+                        cleanup.errorMessage.orEmpty()
+                    )
+                }
+                throw IllegalStateException(listOfNotNull(baseError, cleanupNote).joinToString("\n"))
+            }
+            throwIfCancelled()
+            if (snapshotId == null) {
+                val baseError = if (errorMessages.isNotEmpty()) {
+                    errorMessages.joinToString("\n")
+                } else {
+                    stderr.joinToString("\n")
+                }.ifEmpty {
+                    context.getString(R.string.backup_error_command_failed_with_code, result.code)
+                }
+                throw IllegalStateException(baseError)
             }
 
             currentStage = 3
@@ -1213,4 +1263,46 @@ internal fun appendLowStorageHintIfNeeded(context: Context, errorMessage: String
         context.getString(R.string.error_low_storage_hint)
     }
     return "$errorMessage\n$hint"
+}
+
+private val RESTIC_RETRY_DIAGNOSTIC = Regex(
+    "^[A-Za-z]+\\([^)]*\\) (returned error, retrying after \\S+: |operation successful after \\d+ retries$)"
+)
+
+internal fun isRecoveredResticRetryDiagnostic(line: String): Boolean =
+    RESTIC_RETRY_DIAGNOSTIC.containsMatchIn(line)
+
+internal enum class IncompleteSnapshotCleanupOutcome {
+    NOT_NEEDED,
+    DISCARDED,
+    FAILED
+}
+
+internal data class IncompleteSnapshotCleanupResult(
+    val outcome: IncompleteSnapshotCleanupOutcome,
+    val snapshotShortId: String? = null,
+    val errorMessage: String? = null
+)
+
+internal suspend fun cleanupIncompleteSnapshotIfNeeded(
+    snapshotId: String?,
+    forgetSnapshot: suspend (String) -> Result<Unit>
+): IncompleteSnapshotCleanupResult {
+    val failedSnapshotId = snapshotId?.trim()?.takeIf { it.isNotEmpty() }
+        ?: return IncompleteSnapshotCleanupResult(IncompleteSnapshotCleanupOutcome.NOT_NEEDED)
+    val shortId = failedSnapshotId.take(8)
+    val forgetResult = runCatching { forgetSnapshot(failedSnapshotId) }
+        .getOrElse { Result.failure(it) }
+    return if (forgetResult.isSuccess) {
+        IncompleteSnapshotCleanupResult(
+            outcome = IncompleteSnapshotCleanupOutcome.DISCARDED,
+            snapshotShortId = shortId
+        )
+    } else {
+        IncompleteSnapshotCleanupResult(
+            outcome = IncompleteSnapshotCleanupOutcome.FAILED,
+            snapshotShortId = shortId,
+            errorMessage = forgetResult.exceptionOrNull()?.message.orEmpty()
+        )
+    }
 }
