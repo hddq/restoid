@@ -145,7 +145,7 @@ class ShellCommandUtilsTest {
     fun customDirectoryRestoreCommand_preservesRootSlash() {
         val command = buildCustomDirectoryRestoreCommand("/cache/staged", "/")
         assertTrue(command.contains("mkdir -p '/'"))
-        assertTrue(command.contains("cp -af '/cache/staged/.' '/'"))
+        assertTrue(command.contains("cp -a --remove-destination '/cache/staged/.' '/'"))
         assertFalse(command.contains("mkdir -p ''"))
     }
 
@@ -212,8 +212,11 @@ class ShellCommandUtilsTest {
             val srcLinkOverFile = File(sourceDir, "link_over_file")
             Files.createSymbolicLink(srcLinkOverFile.toPath(), File(sourceDir, "normal.txt").toPath())
 
-            // Read-only regular file at destination overwritten in place via cp -af
+            // Read-only regular file at destination overwritten via cp
             File(sourceDir, "readonly.txt").writeText("updated readonly")
+
+            // Hard-linked file at destination must not clobber its peer on internal storage
+            File(sourceDir, "hardlinked.txt").writeText("restored hardlink")
 
             // Destination setup
             val destDir = File(tempDir, "dst").apply { mkdirs() }
@@ -225,6 +228,8 @@ class ShellCommandUtilsTest {
                 writeText("old readonly")
                 setReadOnly()
             }
+            val hardlinkPeer = File(destDir, "hardlink_peer.txt").apply { writeText("original peer") }
+            Files.createLink(File(destDir, "hardlinked.txt").toPath(), hardlinkPeer.toPath())
 
             // Create destination conflicts
             val dstFileBecomesDir = File(destDir, "file_becomes_dir").apply { mkdirs() }
@@ -255,6 +260,8 @@ class ShellCommandUtilsTest {
             assertEquals("restored child", File(destDir, "dir_becomes_file/child.txt").readText())
             assertTrue(Files.isSymbolicLink(File(destDir, "link_over_file").toPath()))
             assertEquals("updated readonly", File(destDir, "readonly.txt").readText())
+            assertEquals("restored hardlink", File(destDir, "hardlinked.txt").readText())
+            assertEquals("original peer", File(destDir, "hardlink_peer.txt").readText())
 
             // Verify symlink was replaced safely without affecting external target
             assertFalse(Files.isSymbolicLink(dstLink.toPath()))

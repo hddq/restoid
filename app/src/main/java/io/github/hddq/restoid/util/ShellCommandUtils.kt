@@ -171,12 +171,14 @@ fun buildCustomDirectoryRestoreCommand(sourcePath: String, targetPath: String): 
         append("done")
     }
 
+    val copyFlags = if (isExternalStoragePath(cleanTargetPath)) "-af" else "-a --remove-destination"
+
     return "if [ -L $quotedTarget ] || [ ! -d $quotedTarget ]; then " +
         "rm -rf $quotedTarget && mkdir -p $quotedTarget; " +
         "else " +
         "(if (set -o pipefail) 2>/dev/null; then set -o pipefail; fi; cd $quotedSource && find . -mindepth 1 -print0 | xargs -0 -r -n 200 sh -c '$cleanupScript' sh $quotedTarget); " +
         "fi && " +
-        "cp -af $quotedSourceContents $quotedTargetDir"
+        "cp $copyFlags $quotedSourceContents $quotedTargetDir"
 }
 
 private val USER_EMULATED_STORAGE_REGEX = Regex("^/mnt/user/[0-9]+/emulated(?:/.*)?$", RegexOption.DOT_MATCHES_ALL)
