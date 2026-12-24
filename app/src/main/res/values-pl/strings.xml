@@ -826,6 +826,8 @@
     <string name="backup_stage_finalizing">[%1$d/%2$d] Zakańczanie backupu…</string>
     <string name="backup_error_no_files_selected_for_items">Nie znaleziono plików do zarchiwizowania dla wybranych elementów.</string>
     <string name="backup_error_command_failed_with_code">Polecenie restic zakończyło się błędem z kodem %1$d.</string>
+    <string name="backup_error_incomplete_snapshot_discarded">Niekompletny snapshot %1$s został odrzucony.</string>
+    <string name="backup_error_incomplete_snapshot_discard_failed">Nie udało się odrzucić niekompletnego snapshotu %1$s: %2$s</string>
     <string name="backup_warning_metadata_not_saved">Ostrzeżenie: Nie udało się lokalnie zapisać pliku z metadanymi backupu.</string>
     <string name="backup_warning_android_settings_partial">Ostrzeżenie: Niektóre przestrzenie nazw ustawień systemu Android nie mogły zostać odczytane (%1$s).</string>
     <plurals name="backup_summary_success_items">
@@ -947,6 +949,7 @@
     <string name="maintenance_task_failed">%1$s nie powiodło się:\n%2$s\n\n</string>
     <string name="maintenance_error_one_or_more_failed">Jedno lub więcej zadań zawiodło.</string>
     <string name="run_tasks_error_one_or_more_failed">Uruchomienie jednego lub więcej zadań zawiodło.</string>
+    <string name="run_tasks_forget_skipped_backup_failed">Pominięto ochronę przechowywania, ponieważ backup nie powiódł się.</string>
     <string name="maintenance_error_no_tasks">Brak wybranych zadań.</string>
     <string name="maintenance_summary_no_tasks">Żadne zadania konserwacji nie zostały wybrane.</string>
     <string name="home_error_repository_id_not_found">Nie znaleziono ID repozytorium</string>
