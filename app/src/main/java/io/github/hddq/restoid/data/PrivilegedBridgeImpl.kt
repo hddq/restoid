@@ -803,6 +803,7 @@ class PrivilegedBridgeImpl : IPrivilegedBridge.Stub() {
                 String::class.java,
                 UserHandle::class.java
             )
+            if (cancelled.get()) return errorJson(ERR_CANCELLED)
             installArchivedMethod.invoke(
                 packageInstaller,
                 archivedParcel,

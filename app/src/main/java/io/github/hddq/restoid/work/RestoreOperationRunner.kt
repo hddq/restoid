@@ -657,7 +657,7 @@ class RestoreOperationRunner(
                             NetworkPolicyManagerHelper(
                                 context = context,
                                 privilegedBridgeClient = privilegedBridgeClient,
-                                existingBridge = appBridge
+                                existingBridge = appBridge?.takeIf { it.asBinder().isBinderAlive }
                             )
                         } else {
                             null
@@ -1503,13 +1503,6 @@ class RestoreOperationRunner(
             ?: return context.getString(R.string.restore_failure_archive_missing_metadata, appName)
         val installerPackageName = appMeta.installerPackageName?.trim()?.takeIf { it.isNotEmpty() }
             ?: return context.getString(R.string.restore_failure_archive_missing_installer, appName)
-        if (bridge == null) {
-            return context.getString(
-                R.string.restore_failure_archive_install,
-                appName,
-                "Root or Shizuku bridge unavailable"
-            )
-        }
         val payloadJson = buildInstallArchivedPayloadJson(
             userId = targetUserId,
             packageName = packageName,
@@ -1518,11 +1511,35 @@ class RestoreOperationRunner(
             versionCode = appMeta.versionCode,
             archiveInfo = archiveInfo
         )
-        val rawResponse = runPrivilegedBridgeCallWithCancellation(
-            bridge = bridge,
-            shouldStop = shouldStop
-        ) {
-            bridge.installArchivedPackage(payloadJson)
+        suspend fun invokeOnBridge(activeBridge: IPrivilegedBridge): String =
+            runPrivilegedBridgeCallWithCancellation(
+                bridge = activeBridge,
+                shouldStop = shouldStop
+            ) {
+                activeBridge.installArchivedPackage(payloadJson)
+            }
+
+        val rawResponse = try {
+            val reusableBridge = bridge?.takeIf { it.asBinder().isBinderAlive }
+            if (reusableBridge != null) {
+                try {
+                    invokeOnBridge(reusableBridge)
+                } catch (e: android.os.RemoteException) {
+                    if (shouldStop()) throw e
+                    privilegedBridgeClient.withBridge { freshBridge -> invokeOnBridge(freshBridge) }
+                }
+            } else {
+                privilegedBridgeClient.withBridge { freshBridge -> invokeOnBridge(freshBridge) }
+            }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            if (shouldStop()) throw e
+            return context.getString(
+                R.string.restore_failure_archive_install,
+                appName,
+                e.message ?: e.javaClass.simpleName
+            )
         }
         val response = runCatching { org.json.JSONObject(rawResponse) }.getOrNull()
         if (response?.optBoolean("ok", false) == true) {
