@@ -33,10 +33,14 @@ import io.github.hddq.restoid.data.WifiNetworksBackupRepository
 import io.github.hddq.restoid.data.runPrivilegedBridgeCallWithCancellation
 import io.github.hddq.restoid.data.bridgeCommandRunner
 import io.github.hddq.restoid.data.rootCommandRunner
+import io.github.hddq.restoid.model.AppArchiveMetadata
+import io.github.hddq.restoid.model.AppMetadata
+import io.github.hddq.restoid.model.InstallArchivedPackagePayload
 import io.github.hddq.restoid.privileged.IPrivilegedBridge
 import io.github.hddq.restoid.ui.shared.OperationProgress
 import io.github.hddq.restoid.util.ApkSnapshotPaths
 import io.github.hddq.restoid.util.DeviceUtils
+import io.github.hddq.restoid.util.LenientJson
 import io.github.hddq.restoid.util.ResticOutputParser
 import io.github.hddq.restoid.util.buildCustomDirectoryRestoreCommand
 import io.github.hddq.restoid.util.buildCustomFileRestoreCommand
@@ -460,8 +464,15 @@ class RestoreOperationRunner(
                     (effectiveRestoreTypes[pkg] ?: request.restoreTypes).networkPolicy &&
                         metadata?.apps?.get(pkg)?.hasNetworkPolicyBackup() == true
                 }
+                val anyArchivedInstallNeeded = Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM &&
+                    selectedAppPackages.any { pkg ->
+                        val appMeta = metadata?.apps?.get(pkg)
+                        if (appMeta?.isSystemApp == true) return@any false
+                        val types = effectiveRestoreTypes[pkg] ?: request.restoreTypes
+                        !types.apk && types.anyEnabled() && getPackageInstallState(pkg) == PackageInstallState.NOT_INSTALLED
+                    }
 
-                suspend fun processSelectedApps(networkPolicyBridge: IPrivilegedBridge?) {
+                suspend fun processSelectedApps(appBridge: IPrivilegedBridge?) {
                     for ((index, packageName) in selectedAppPackages.withIndex()) {
                     throwIfCancelled()
                     val appName = selectedAppNames[packageName] ?: packageName
@@ -555,6 +566,25 @@ class RestoreOperationRunner(
                             appProcessSuccess = false
                             failureDetails.add(context.getString(R.string.restore_failure_no_apk_files, appName))
                         }
+                    } else if (
+                        appMeta?.isSystemApp != true &&
+                        appRestoreTypes.anyEnabled() &&
+                        Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM &&
+                        getPackageInstallState(packageName) == PackageInstallState.NOT_INSTALLED
+                    ) {
+                        throwIfCancelled()
+                        val archivedInstallError = installArchivedApp(
+                            bridge = appBridge,
+                            packageName = packageName,
+                            appName = appName,
+                            appMeta = appMeta,
+                            targetUserId = DeviceUtils.currentUserId(),
+                            shouldStop = shouldStop
+                        )
+                        if (archivedInstallError != null) {
+                            appProcessSuccess = false
+                            failureDetails.add(archivedInstallError)
+                        }
                     }
 
                     // Keys go in before the data, while the app is stopped, so it never starts without them.
@@ -566,7 +596,7 @@ class RestoreOperationRunner(
                     var softwareKeysFailed = false
                     if (appProcessSuccess && softwareKeysToRestore != null) {
                         throwIfCancelled()
-                        if (!isPackageInstalled(packageName)) {
+                        if (getPackageInstallState(packageName) == PackageInstallState.NOT_INSTALLED) {
                             softwareKeysFailed = true
                             failureDetails.add(context.getString(R.string.restore_failure_software_keys_app_not_installed, appName))
                         } else {
@@ -617,7 +647,7 @@ class RestoreOperationRunner(
                         null
                     }
 
-                    if (permissionsToRestore.isNotEmpty() || specialAccessToRestore != null || accessibilityToRestore.isNotEmpty() || shouldRestoreNetworkPolicy || ssaidToRestore != null) {
+                    if (appProcessSuccess && (permissionsToRestore.isNotEmpty() || specialAccessToRestore != null || accessibilityToRestore.isNotEmpty() || shouldRestoreNetworkPolicy || ssaidToRestore != null)) {
                         val specialPermissionsManager = if (specialAccessToRestore != null || accessibilityToRestore.isNotEmpty()) {
                             SpecialPermissionsManager(context, commandRunner)
                         } else {
@@ -627,16 +657,18 @@ class RestoreOperationRunner(
                             NetworkPolicyManagerHelper(
                                 context = context,
                                 privilegedBridgeClient = privilegedBridgeClient,
-                                existingBridge = networkPolicyBridge
+                                existingBridge = appBridge?.takeIf { it.asBinder().isBinderAlive }
                             )
                         } else {
                             null
                         }
                         val currentUserId = DeviceUtils.currentUserId()
-                        val installed = isPackageInstalled(packageName)
+                        val installState = getPackageInstallState(packageName)
+                        val installedFull = installState == PackageInstallState.INSTALLED
+                        val installedOrArchived = installState != PackageInstallState.NOT_INSTALLED
 
                         if (!restoreMetadataGrant(
-                                installed = installed,
+                                installed = installedFull,
                                 appName = appName,
                                 shouldRestore = permissionsToRestore.isNotEmpty(),
                                 notInstalledResId = R.string.restore_failure_permissions_app_not_installed,
@@ -650,7 +682,7 @@ class RestoreOperationRunner(
                         }
 
                         if (!restoreMetadataGrant(
-                                installed = installed,
+                                installed = installedFull,
                                 appName = appName,
                                 shouldRestore = specialAccessToRestore != null,
                                 notInstalledResId = R.string.restore_failure_special_access_app_not_installed,
@@ -664,7 +696,7 @@ class RestoreOperationRunner(
                         }
 
                         if (!restoreMetadataGrant(
-                                installed = installed,
+                                installed = installedFull,
                                 appName = appName,
                                 shouldRestore = accessibilityToRestore.isNotEmpty(),
                                 notInstalledResId = R.string.restore_failure_accessibility_app_not_installed,
@@ -678,7 +710,7 @@ class RestoreOperationRunner(
                         }
 
                         if (!restoreMetadataGrant(
-                                installed = installed,
+                                installed = installedOrArchived,
                                 appName = appName,
                                 shouldRestore = shouldRestoreNetworkPolicy,
                                 notInstalledResId = R.string.restore_failure_network_policy_app_not_installed,
@@ -692,7 +724,7 @@ class RestoreOperationRunner(
                         }
 
                         if (ssaidToRestore != null) {
-                            if (!installed) {
+                            if (!installedOrArchived) {
                                 appProcessSuccess = false
                                 failureDetails.add(context.getString(R.string.restore_failure_ssaid_app_not_installed, appName))
                             } else {
@@ -726,12 +758,12 @@ class RestoreOperationRunner(
                     }
                 }
 
-                if (bridge == null && anyNetworkPolicyToRestore) {
+                if (bridge == null && (anyNetworkPolicyToRestore || anyArchivedInstallNeeded)) {
                     var blockStarted = false
                     try {
-                        privilegedBridgeClient.withBridge { npBridge ->
+                        privilegedBridgeClient.withBridge { appBridge ->
                             blockStarted = true
-                            processSelectedApps(npBridge)
+                            processSelectedApps(appBridge)
                         }
                     } catch (e: kotlinx.coroutines.CancellationException) {
                         throw e
@@ -1424,24 +1456,98 @@ class RestoreOperationRunner(
         return failures
     }
 
-    private fun isPackageInstalled(packageName: String): Boolean {
+    private enum class PackageInstallState {
+        NOT_INSTALLED,
+        ARCHIVED,
+        INSTALLED
+    }
+
+    private fun getPackageInstallState(packageName: String): PackageInstallState {
         return try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                context.packageManager.getPackageInfo(
+            val pm = context.packageManager
+            val packageInfo = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) {
+                pm.getPackageInfo(
+                    packageName,
+                    android.content.pm.PackageManager.PackageInfoFlags.of(
+                        android.content.pm.PackageManager.MATCH_ARCHIVED_PACKAGES
+                    )
+                )
+            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                pm.getPackageInfo(
                     packageName,
                     android.content.pm.PackageManager.PackageInfoFlags.of(0)
                 )
             } else {
                 @Suppress("DEPRECATION")
-                context.packageManager.getPackageInfo(
-                    packageName,
-                    0
-                )
+                pm.getPackageInfo(packageName, 0)
             }
-            true
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM && packageInfo.applicationInfo?.isArchived == true) {
+                PackageInstallState.ARCHIVED
+            } else {
+                PackageInstallState.INSTALLED
+            }
         } catch (_: Exception) {
-            false
+            PackageInstallState.NOT_INSTALLED
         }
+    }
+
+    private suspend fun installArchivedApp(
+        bridge: IPrivilegedBridge?,
+        packageName: String,
+        appName: String,
+        appMeta: AppMetadata?,
+        targetUserId: Int,
+        shouldStop: () -> Boolean
+    ): String? {
+        val archiveInfo = appMeta?.archiveInfo
+            ?: return context.getString(R.string.restore_failure_archive_missing_metadata, appName)
+        val installerPackageName = appMeta.installerPackageName?.trim()?.takeIf { it.isNotEmpty() }
+            ?: return context.getString(R.string.restore_failure_archive_missing_installer, appName)
+        val payloadJson = buildInstallArchivedPayloadJson(
+            userId = targetUserId,
+            packageName = packageName,
+            installerPackageName = installerPackageName,
+            packageSource = appMeta.packageSource,
+            versionCode = appMeta.versionCode,
+            archiveInfo = archiveInfo
+        )
+        suspend fun invokeOnBridge(activeBridge: IPrivilegedBridge): String =
+            runPrivilegedBridgeCallWithCancellation(
+                bridge = activeBridge,
+                shouldStop = shouldStop
+            ) {
+                activeBridge.installArchivedPackage(payloadJson)
+            }
+
+        val rawResponse = try {
+            val reusableBridge = bridge?.takeIf { it.asBinder().isBinderAlive }
+            if (reusableBridge != null) {
+                try {
+                    invokeOnBridge(reusableBridge)
+                } catch (e: android.os.RemoteException) {
+                    if (shouldStop()) throw e
+                    privilegedBridgeClient.withBridge { freshBridge -> invokeOnBridge(freshBridge) }
+                }
+            } else {
+                privilegedBridgeClient.withBridge { freshBridge -> invokeOnBridge(freshBridge) }
+            }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            if (shouldStop()) throw e
+            return context.getString(
+                R.string.restore_failure_archive_install,
+                appName,
+                e.message ?: e.javaClass.simpleName
+            )
+        }
+        val response = runCatching { org.json.JSONObject(rawResponse) }.getOrNull()
+        if (response?.optBoolean("ok", false) == true) {
+            return null
+        }
+        val error = response?.optString("error")?.trim()?.takeIf { it.isNotEmpty() }
+            ?: rawResponse.trim().ifEmpty { "unknown error" }
+        return context.getString(R.string.restore_failure_archive_install, appName, error)
     }
 
     private fun formatElapsedTime(seconds: Long): String {
@@ -1471,6 +1577,27 @@ internal fun parseRestoredApkStatOutput(lines: List<String>): List<RestoredApkFi
         if (size < 0L || path.isBlank()) return@mapNotNull null
         RestoredApkFile(file = File(path), sizeBytes = size)
     }.sortedBy { it.file.absolutePath }
+}
+
+internal fun buildInstallArchivedPayloadJson(
+    userId: Int,
+    packageName: String,
+    installerPackageName: String,
+    packageSource: Int?,
+    versionCode: Long,
+    archiveInfo: AppArchiveMetadata
+): String {
+    return LenientJson.encodeToString(
+        InstallArchivedPackagePayload.serializer(),
+        InstallArchivedPackagePayload(
+            userId = userId,
+            packageName = packageName,
+            installerPackageName = installerPackageName,
+            packageSource = packageSource?.takeIf { it > 0 },
+            versionCode = versionCode,
+            archiveInfo = archiveInfo
+        )
+    )
 }
 
 internal fun buildInstallCreateCommands(

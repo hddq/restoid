@@ -14,4 +14,5 @@ interface IPrivilegedBridge {
     String runCommand(String command) = 10;
     String exportNetworkPolicies(String requestJson) = 11;
     String importNetworkPolicy(String payloadJson) = 12;
+    String installArchivedPackage(String payloadJson) = 13;
 }

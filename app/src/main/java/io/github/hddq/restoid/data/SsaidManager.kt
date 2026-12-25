@@ -528,7 +528,7 @@ class SsaidManager(private val context: Context) {
     }
 
     private fun queryInstalledPackageUids(userId: Int): Map<String, Int> {
-        val result = Shell.cmd("pm list packages -U --user $userId").exec()
+        val result = Shell.cmd("pm list packages -u -U --user $userId").exec()
         if (!result.isSuccess) return emptyMap()
         return SsaidXmlCodec.parsePackageUids(result.out, userId)
     }

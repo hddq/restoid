@@ -760,6 +760,12 @@ class BackupOperationRunner(
             } else {
                 null
             }
+            val isSystemApp = isSystemTarget(app)
+            val archiveInfo = if (!isSystemApp) {
+                appInfoRepository.getAppArchiveMetadata(app.packageName)
+            } else {
+                null
+            }
             appMetadataMap[app.packageName] = AppMetadata(
                 size = 0L,
                 types = backupTypesList,
@@ -780,7 +786,8 @@ class BackupOperationRunner(
                         counts == null || counts.hardware > 0 || app.packageName !in softwareKeysByPackage
                     },
                 softwareKeys = softwareKeysByPackage[app.packageName],
-                isSystemApp = isSystemTarget(app),
+                isSystemApp = isSystemApp,
+                archiveInfo = archiveInfo,
                 detailedSizes = emptyMap()
             )
         }

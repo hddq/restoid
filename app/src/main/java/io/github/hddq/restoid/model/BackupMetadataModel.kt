@@ -137,6 +137,37 @@ data class SoftkeystoreIdentityMetadata(
 )
 
 @Serializable
+data class ArchivedActivityMetadata(
+    val componentName: String,
+    val label: String
+)
+
+/**
+ * Metadata required on Android 15+ to install a missing app as an archived stub without APKs.
+ */
+@Serializable
+data class AppArchiveMetadata(
+    val signingSchemeVersion: Int,
+    val apkContentsSigners: List<String>,
+    val signingCertificateHistory: List<String> = emptyList(),
+    val targetSdkVersion: Int,
+    val launcherActivities: List<ArchivedActivityMetadata> = emptyList(),
+    val defaultToDeviceProtectedStorage: String? = null,
+    val requestLegacyExternalStorage: String? = null,
+    val userDataFragile: String? = null
+)
+
+@Serializable
+data class InstallArchivedPackagePayload(
+    val userId: Int = 0,
+    val packageName: String,
+    val installerPackageName: String,
+    val packageSource: Int? = null,
+    val versionCode: Long = 0L,
+    val archiveInfo: AppArchiveMetadata
+)
+
+@Serializable
 data class AppOpPermission(
     val op: String,
     val isUidMode: Boolean = false
@@ -205,6 +236,7 @@ data class AppMetadata(
     /** The app's software keys from the softkeystore module, in the module's keys file format. */
     val softwareKeys: String? = null,
     val isSystemApp: Boolean = false,
+    val archiveInfo: AppArchiveMetadata? = null,
     val detailedSizes: Map<String, Long> = emptyMap()
 ) {
     fun hasSpecialAccessBackup(): Boolean = specialAccess?.isEmpty() == false

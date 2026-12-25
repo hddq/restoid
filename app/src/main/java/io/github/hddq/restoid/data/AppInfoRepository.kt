@@ -1,5 +1,6 @@
 package io.github.hddq.restoid.data
 
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ApplicationInfo
@@ -7,8 +8,12 @@ import android.content.pm.PackageInfo
 import android.content.pm.PackageInstaller
 import android.content.pm.PackageManager
 import android.content.pm.PermissionInfo
+import android.content.pm.SigningInfo
 import android.os.Build
+import android.util.Base64
+import io.github.hddq.restoid.model.AppArchiveMetadata
 import io.github.hddq.restoid.model.AppInfo
+import io.github.hddq.restoid.model.ArchivedActivityMetadata
 import io.github.hddq.restoid.util.LenientJson
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
@@ -373,6 +378,117 @@ class AppInfoRepository(private val context: Context) {
         } catch (_: Exception) {
             AppInstallSource()
         }
+    }
+
+    /**
+     * Captures the signing, target SDK, and launcher activity metadata needed on Android 15+
+     * to install this package as an archived stub without APKs.
+     */
+    suspend fun getAppArchiveMetadata(packageName: String): AppArchiveMetadata? = withContext(Dispatchers.IO) {
+        val pm = context.packageManager
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) {
+                pm.getArchivedPackage(packageName)?.let { archived ->
+                    val signers = extractArchiveMetadataFromSigningInfo(archived.signingInfo) ?: return@let null
+                    val activities = archived.launcherActivities.map { activity ->
+                        ArchivedActivityMetadata(
+                            componentName = activity.componentName.flattenToString(),
+                            label = activity.label.toString()
+                        )
+                    }
+                    return@withContext AppArchiveMetadata(
+                        signingSchemeVersion = signers.schemeVersion,
+                        apkContentsSigners = signers.apkContentsSigners,
+                        signingCertificateHistory = signers.signingCertificateHistory,
+                        targetSdkVersion = archived.targetSdkVersion,
+                        launcherActivities = activities,
+                        defaultToDeviceProtectedStorage = archived.defaultToDeviceProtectedStorage,
+                        requestLegacyExternalStorage = archived.requestLegacyExternalStorage,
+                        userDataFragile = archived.userDataFragile
+                    )
+                }
+            }
+
+            val packageInfo = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) {
+                pm.getPackageInfo(
+                    packageName,
+                    PackageManager.PackageInfoFlags.of(
+                        PackageManager.GET_SIGNING_CERTIFICATES.toLong() or PackageManager.MATCH_ARCHIVED_PACKAGES
+                    )
+                )
+            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                pm.getPackageInfo(
+                    packageName,
+                    PackageManager.PackageInfoFlags.of(PackageManager.GET_SIGNING_CERTIFICATES.toLong())
+                )
+            } else {
+                @Suppress("DEPRECATION")
+                pm.getPackageInfo(packageName, PackageManager.GET_SIGNING_CERTIFICATES)
+            }
+
+            val signers = packageInfo.signingInfo?.let(::extractArchiveMetadataFromSigningInfo) ?: return@withContext null
+            val targetSdk = packageInfo.applicationInfo?.targetSdkVersion ?: return@withContext null
+            val launcherIntent = Intent(Intent.ACTION_MAIN)
+                .addCategory(Intent.CATEGORY_LAUNCHER)
+                .setPackage(packageName)
+            val resolvedActivities = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                pm.queryIntentActivities(launcherIntent, PackageManager.ResolveInfoFlags.of(0L))
+            } else {
+                @Suppress("DEPRECATION")
+                pm.queryIntentActivities(launcherIntent, 0)
+            }
+            val activities = resolvedActivities.mapNotNull { resolveInfo ->
+                val activityInfo = resolveInfo.activityInfo ?: return@mapNotNull null
+                val component = ComponentName(activityInfo.packageName, activityInfo.name)
+                val label = resolveInfo.loadLabel(pm).toString().takeIf { it.isNotBlank() }
+                    ?: packageInfo.applicationInfo?.loadLabel(pm)?.toString()
+                    ?: packageName
+                ArchivedActivityMetadata(
+                    componentName = component.flattenToString(),
+                    label = label
+                )
+            }.distinctBy { it.componentName }
+
+            AppArchiveMetadata(
+                signingSchemeVersion = signers.schemeVersion,
+                apkContentsSigners = signers.apkContentsSigners,
+                signingCertificateHistory = signers.signingCertificateHistory,
+                targetSdkVersion = targetSdk,
+                launcherActivities = activities
+            )
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private data class EncodedSigningMetadata(
+        val schemeVersion: Int,
+        val apkContentsSigners: List<String>,
+        val signingCertificateHistory: List<String>
+    )
+
+    private fun extractArchiveMetadataFromSigningInfo(signingInfo: SigningInfo): EncodedSigningMetadata? {
+        val apkSigners = signingInfo.apkContentsSigners
+            ?.map { Base64.encodeToString(it.toByteArray(), Base64.NO_WRAP) }
+            .orEmpty()
+        if (apkSigners.isEmpty()) return null
+        val history = if (signingInfo.hasPastSigningCertificates()) {
+            signingInfo.signingCertificateHistory
+                ?.map { Base64.encodeToString(it.toByteArray(), Base64.NO_WRAP) }
+                .orEmpty()
+        } else {
+            emptyList()
+        }
+        val schemeVersion = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) {
+            signingInfo.schemeVersion.takeIf { it > 0 }
+        } else {
+            null
+        } ?: if (history.isNotEmpty()) 3 else 2
+        return EncodedSigningMetadata(
+            schemeVersion = schemeVersion,
+            apkContentsSigners = apkSigners,
+            signingCertificateHistory = history
+        )
     }
 }
 

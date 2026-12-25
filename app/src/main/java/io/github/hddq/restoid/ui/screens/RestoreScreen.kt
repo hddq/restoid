@@ -145,6 +145,7 @@ import io.github.hddq.restoid.ui.restore.RestoreTypes
 import io.github.hddq.restoid.ui.restore.RestoreUiEvent
 import io.github.hddq.restoid.ui.restore.RestoreUiState
 import io.github.hddq.restoid.ui.restore.RestoreViewModel
+import io.github.hddq.restoid.ui.restore.effectiveForBackupDetail
 import io.github.hddq.restoid.ui.restore.filterRestoreBackupDetails
 import io.github.hddq.restoid.ui.shared.AppNameText
 import io.github.hddq.restoid.ui.shared.KeystoreWarningCard
@@ -698,7 +699,8 @@ fun RestoreAppsConfigScreen(
             onDismissRequest = { showBulkRestoreTypesSheet = false },
             hasRoot = hasRoot,
             hasShizuku = hasShizuku,
-            apkAvailableInSnapshot = displayedSelectableDetails.any { it.appInfo.isSelected && it.hasApkBackup }
+            apkAvailableInSnapshot = displayedSelectableDetails.any { it.appInfo.isSelected && it.hasApkBackup },
+            isApkInstalledOnDevice = displayedSelectableDetails.any { it.appInfo.isSelected && it.isInstalled }
         )
     }
 
@@ -712,7 +714,8 @@ fun RestoreAppsConfigScreen(
                 onDismissRequest = { selectedAppPackageName = null },
                 hasRoot = hasRoot,
                 hasShizuku = hasShizuku,
-                apkAvailableInSnapshot = detail.hasApkBackup
+                apkAvailableInSnapshot = detail.hasApkBackup,
+                isApkInstalledOnDevice = detail.isInstalled
             )
         }
     }
@@ -1905,11 +1908,12 @@ private fun RestoreAppListItem(
                         overflow = TextOverflow.Ellipsis
                     )
                 }
+                val effectiveTypes = if (detail.isSystemApp) restoreTypes else restoreTypes.effectiveForBackupDetail(detail)
                 Text(
                     text = if (requireInstalled && !detail.isInstalled) {
                         stringResource(R.string.restore_system_apps_not_installed_hint)
                     } else {
-                        buildRestoreTypesSummary(restoreTypes, context)
+                        buildRestoreTypesSummary(effectiveTypes, context)
                     },
                     style = MaterialTheme.typography.bodySmall,
                     maxLines = 1,
@@ -1976,7 +1980,8 @@ private fun RestoreTypesBottomSheet(
     hasRoot: Boolean = true,
     hasShizuku: Boolean = false,
     isSystemApp: Boolean = false,
-    apkAvailableInSnapshot: Boolean = true
+    apkAvailableInSnapshot: Boolean = true,
+    isApkInstalledOnDevice: Boolean = true
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val softkeystoreAvailable by Softkeystore.available.collectAsStateWithLifecycle()
@@ -1985,6 +1990,7 @@ private fun RestoreTypesBottomSheet(
     }
     val access = remember(hasRoot, hasShizuku, softkeystoreAvailable) { AccessSnapshot.current(context, root = hasRoot, shizuku = hasShizuku) }
     val available = { item: AccessItem -> item.isAvailable(AccessOp.Restore, access) }
+    val hasApkForMetadata = isSystemApp || isApkInstalledOnDevice || (apkAvailableInSnapshot && restoreTypes.apk)
     val toggleCount = if (isSystemApp) 10 else 13
     val indexOffset = if (isSystemApp) -1 else 0
     ModalBottomSheet(
@@ -2081,30 +2087,36 @@ private fun RestoreTypesBottomSheet(
                 }
                 RestoreTypeToggle(
                     label = stringResource(R.string.backup_type_permissions),
-                    description = stringResource(R.string.backup_type_permissions_desc),
-                    enabled = available(AccessItem.Permissions),
+                    description = stringResource(
+                        if (hasApkForMetadata) R.string.backup_type_permissions_desc else R.string.restore_type_requires_apk_desc
+                    ),
+                    enabled = hasApkForMetadata && available(AccessItem.Permissions),
                     icon = Icons.Outlined.Key,
-                    checked = restoreTypes.permissions,
+                    checked = hasApkForMetadata && restoreTypes.permissions,
                     shapes = ListItemDefaults.segmentedShapes(index = 7 + indexOffset, count = toggleCount)
                 ) {
                     onRestoreTypesChange(restoreTypes.copy(permissions = it))
                 }
                 RestoreTypeToggle(
                     label = stringResource(R.string.backup_type_special_access),
-                    description = stringResource(R.string.backup_type_special_access_desc),
-                    enabled = available(AccessItem.SpecialAccess),
+                    description = stringResource(
+                        if (hasApkForMetadata) R.string.backup_type_special_access_desc else R.string.restore_type_requires_apk_desc
+                    ),
+                    enabled = hasApkForMetadata && available(AccessItem.SpecialAccess),
                     icon = Icons.Outlined.AdminPanelSettings,
-                    checked = restoreTypes.specialAccess,
+                    checked = hasApkForMetadata && restoreTypes.specialAccess,
                     shapes = ListItemDefaults.segmentedShapes(index = 8 + indexOffset, count = toggleCount)
                 ) {
                     onRestoreTypesChange(restoreTypes.copy(specialAccess = it))
                 }
                 RestoreTypeToggle(
                     label = stringResource(R.string.backup_type_accessibility),
-                    description = stringResource(R.string.backup_type_accessibility_desc),
-                    enabled = available(AccessItem.Accessibility),
+                    description = stringResource(
+                        if (hasApkForMetadata) R.string.backup_type_accessibility_desc else R.string.restore_type_requires_apk_desc
+                    ),
+                    enabled = hasApkForMetadata && available(AccessItem.Accessibility),
                     icon = Icons.Outlined.AccessibilityNew,
-                    checked = restoreTypes.accessibility,
+                    checked = hasApkForMetadata && restoreTypes.accessibility,
                     shapes = ListItemDefaults.segmentedShapes(index = 9 + indexOffset, count = toggleCount)
                 ) {
                     onRestoreTypesChange(restoreTypes.copy(accessibility = it))
@@ -2242,7 +2254,10 @@ private fun buildSelectedRestoreTypesSummary(
 ): String {
     val selectedTypes = details
         .filter { it.appInfo.isSelected }
-        .map { appRestoreTypes[it.appInfo.packageName] ?: defaultRestoreTypes }
+        .map { detail ->
+            val raw = appRestoreTypes[detail.appInfo.packageName] ?: defaultRestoreTypes
+            if (detail.isSystemApp) raw else raw.effectiveForBackupDetail(detail)
+        }
         .distinct()
 
     return when (selectedTypes.size) {
@@ -2257,8 +2272,9 @@ private fun selectedBulkRestoreTypes(
     appRestoreTypes: Map<String, RestoreTypes>,
     defaultRestoreTypes: RestoreTypes
 ): RestoreTypes {
-    return details
-        .firstOrNull { it.appInfo.isSelected }
+    val representative = details.firstOrNull { it.appInfo.isSelected && it.hasApkBackup }
+        ?: details.firstOrNull { it.appInfo.isSelected }
+    return representative
         ?.let { appRestoreTypes[it.appInfo.packageName] ?: defaultRestoreTypes }
         ?: defaultRestoreTypes
 }

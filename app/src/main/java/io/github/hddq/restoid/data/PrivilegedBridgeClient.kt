@@ -56,6 +56,7 @@ class PrivilegedShizukuService : IPrivilegedBridge.Stub() {
     override fun runCommand(command: String): String = delegate.runCommand(command)
     override fun exportNetworkPolicies(requestJson: String): String = delegate.exportNetworkPolicies(requestJson)
     override fun importNetworkPolicy(payloadJson: String): String = delegate.importNetworkPolicy(payloadJson)
+    override fun installArchivedPackage(payloadJson: String): String = delegate.installArchivedPackage(payloadJson)
 }
 
 interface PrivilegedBridgeClient {

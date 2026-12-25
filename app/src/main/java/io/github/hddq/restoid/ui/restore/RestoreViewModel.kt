@@ -149,6 +149,16 @@ data class RestorePermissionPreflight(
 internal fun RestoreTypes.forBackupDetail(detail: BackupDetail): RestoreTypes =
     if (detail.hasApkBackup || !apk) this else copy(apk = false)
 
+internal fun RestoreTypes.effectiveForBackupDetail(detail: BackupDetail): RestoreTypes {
+    val afterApk = forBackupDetail(detail)
+    val hasApk = detail.isInstalled || afterApk.apk
+    return if (hasApk || (!afterApk.permissions && !afterApk.specialAccess && !afterApk.accessibility)) {
+        afterApk
+    } else {
+        afterApk.copy(permissions = false, specialAccess = false, accessibility = false)
+    }
+}
+
 internal fun applyLoadedSnapshotToState(
     state: RestoreUiState,
     metadata: RestoidMetadata?,
@@ -222,7 +232,7 @@ internal fun RestoreUiState.toRestoreRequest(repositoryKey: String, snapshotId: 
     val apps = userApps + systemApps
     val userAppTypes = userApps.associate {
         it.appInfo.packageName to (appRestoreTypes[it.appInfo.packageName] ?: restoreTypes)
-            .forBackupDetail(it)
+            .effectiveForBackupDetail(it)
             .toSelection()
     }
     val systemAppTypes = systemApps.associate {
