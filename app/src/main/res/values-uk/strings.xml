@@ -103,7 +103,10 @@
     <string name="restore_destination_original_bulk_desc">Відновити кожен елемент у вихідну папку</string>
     <string name="restore_destination_custom">Інша папка</string>
     <string name="restore_destination_custom_desc">Вибрати папку на цьому пристрої</string>
+    <string name="restore_destination_preserve_full_path">Зберігати повний шлях</string>
+    <string name="restore_destination_preserve_full_path_desc">Зберігати вихідну ієрархію папок усередині вибраної папки</string>
     <string name="restore_destination_target_arrow">→ %1$s</string>
+    <string name="run_tasks_applications">Користувацькі додатки</string>
     <string name="run_tasks_custom_directories">Вибрані файли та папки</string>
     <string name="run_tasks_custom_directories_subtitle_none">Файли та папки не вибрано</string>
     <plurals name="run_tasks_custom_directories_subtitle_count">
@@ -207,7 +210,10 @@
     <string name="device_data_android_settings">Налаштування Android</string>
     <string name="device_data_android_settings_android_11_required">Потрібен Android 11 або новіший</string>
     <string name="device_data_wifi_networks">Мережі Wi-Fi</string>
+    <string name="device_data_wallpaper">Шпалери</string>
     <string name="device_data_wallpaper_home">Головна</string>
+    <string name="device_data_wallpaper_lock">Екран блокування</string>
+    <string name="device_data_wallpaper_home_and_lock">Головний і блокування</string>
     <string name="device_data_wallpaper_summary_size">%1$s · Розмір: %2$s</string>
     <string name="device_data_privileged_access_required">Потрібен Root або Shizuku</string>
     <plurals name="device_data_android_settings_count">
@@ -245,6 +251,8 @@
     <string name="restore_failure_android_settings_missing">Налаштування Android: дані не знайдено у знімку.</string>
     <string name="restore_failure_wifi_networks">Мережі Wi-Fi — не вдалося відновити: %1$d.</string>
     <string name="restore_failure_wifi_networks_missing">Мережі Wi-Fi: дані не знайдено у знімку.</string>
+    <string name="restore_failure_wallpaper">Шпалери: не вдалося відновити шпалери.</string>
+    <string name="restore_failure_wallpaper_missing">Шпалери: дані бекапу не знайдено в цьому знімку.</string>
     <string name="device_data_calendar">Календар</string>
     <string name="device_data_calendar_permission_required">Потрібен доступ до календаря</string>
     <string name="device_data_calendar_all">Усі календарі</string>
@@ -284,6 +292,7 @@
     <string name="folder_browser_up">На рівень вище</string>
     <string name="folder_browser_roots_title">Місця зберігання</string>
     <string name="folder_browser_internal_storage">Внутрішня пам’ять</string>
+    <string name="folder_browser_user_storage">Пам’ять користувача %1$d</string>
     <string name="folder_browser_system_root">Корінь системи (/)</string>
     <string name="folder_browser_external_storage">Зовнішня пам’ять (%1$s)</string>
     <string name="folder_browser_edit_path">Ввести шлях вручну</string>
@@ -450,6 +459,10 @@
     <string name="no_backup_info_for_snapshot">Для цього знімка немає інформації про бекап.</string>
     <string name="metadata_missing_or_corrupted">Метадані відсутні або пошкоджені.</string>
     <string name="metadata_restore_success">Метадані успішно відновлено.</string>
+    <string name="restore_metadata_sheet_title">Відновити знімок метаданих</string>
+    <string name="restore_metadata_load_failed_title">Не вдалося завантажити знімки метаданих</string>
+    <string name="restore_metadata_empty_title">Немає знімків метаданих</string>
+    <string name="restore_metadata_empty_subtitle">У цьому репозиторії поки немає знімків метаданих Restoid.</string>
     <string name="time_just_now">щойно</string>
     <plurals name="time_mins_ago">
         <item quantity="one">%d хв тому</item>
@@ -817,6 +830,8 @@
     <string name="backup_stage_finalizing">[%1$d/%2$d] Завершення…</string>
     <string name="backup_error_no_files_selected_for_items">Серед вибраних елементів не знайдено файлів для бекапу.</string>
     <string name="backup_error_command_failed_with_code">Restic завершився з помилкою (код %1$d).</string>
+    <string name="backup_error_incomplete_snapshot_discarded">Незавершений знімок %1$s відкинуто.</string>
+    <string name="backup_error_incomplete_snapshot_discard_failed">Не вдалося відкинути незавершений знімок %1$s: %2$s</string>
     <string name="backup_warning_metadata_not_saved">Увага: не вдалося зберегти метадані бекапу локально.</string>
     <string name="backup_warning_android_settings_partial">Увага: не вдалося прочитати частину розділів налаштувань Android (%1$s).</string>
     <plurals name="backup_summary_success_items">
@@ -938,6 +953,7 @@
     <string name="maintenance_task_failed">%1$s: помилка:\n%2$s\n\n</string>
     <string name="maintenance_error_one_or_more_failed">Не вдалося виконати одне або кілька завдань.</string>
     <string name="run_tasks_error_one_or_more_failed">Не вдалося виконати одне або кілька завдань.</string>
+    <string name="run_tasks_forget_skipped_backup_failed">Пропущено для захисту політики зберігання, оскільки створення бекапу завершилося помилкою.</string>
     <string name="maintenance_error_no_tasks">Задачі не вибрано.</string>
     <string name="maintenance_summary_no_tasks">Задачі обслуговування не вибрано.</string>
     <string name="home_error_repository_id_not_found">ID репозиторію не знайдено</string>
@@ -1139,12 +1155,14 @@
     <string name="tasks_guide_check_desc">Перевіряє структуру та індекси репозиторію. За замовчуванням вміст збережених файлів не зчитується. Увімкніть «Читати всі дані» в налаштуваннях перевірки цілісності, щоб також перевірити пакети даних.</string>
     <string name="tasks_guide_forget_vs_prune_title">«Забути» чи «Очистити»: у чому різниця?</string>
     <string name="tasks_guide_forget_vs_prune_desc">Уявіть «Забути» як вилучення карток із бібліотечного каталогу, а «Очистити репозиторій» — як фізичне винесення непотрібних книг із будівлі. Спочатку виконується «Забути», щоб вибрати зайві знімки, а потім — «Очистити репозиторій», щоб реально звільнити місце.</string>
+    <string name="tasks_guide_apps_title">Користувацькі додатки</string>
     <string name="tasks_guide_apps_desc">Створює бекап встановлених додатків, зокрема APK, даних додатків, захищених даних пристрою та даних на зовнішньому накопичувачі.</string>
     <string name="tasks_guide_softkeystore_title">Ідентифікатор SoftKeystore</string>
     <string name="tasks_guide_softkeystore_desc">Створює бекап ідентифікатора з додаткового root-модуля SoftKeystore, щоб збережені програмні ключі додатків можна було розблокувати під час відновлення.</string>
     <string name="tasks_guide_files_title">Файли та папки</string>
     <string name="tasks_guide_files_desc">Створює бекап вибраних файлів і папок із пам’яті пристрою.</string>
     <string name="tasks_guide_device_data_title">Дані пристрою</string>
+    <string name="tasks_guide_device_data_desc">Створює бекап контактів, журналу викликів, повідомлень, календарів, даних Health Connect, налаштувань Android, мереж Wi-Fi та шпалер.</string>
     <string name="tasks_guide_tags_title">Теги бекапів</string>
     <string name="tasks_guide_tags_desc">Додає власні теги до знімків, щоб упорядковувати бекапи та застосовувати політики зберігання «Забути» до окремих груп.</string>
     <string name="tasks_guide_docs_button">Офіційна документація Restic</string>
@@ -1168,18 +1186,82 @@
     <string name="operation_logs_empty">Журналів операцій ще немає</string>
     <string name="operation_logs_empty_desc">Тут з’являтимуться завершені сеанси бекапу, відновлення й обслуговування.</string>
     <string name="operation_logs_clear">Очистити журнали</string>
+    <string name="operation_logs_clear_all_action">Очистити все</string>
     <string name="operation_logs_clear_confirm_title">Очистити всі журнали?</string>
     <string name="operation_logs_clear_confirm_desc">Усю збережену історію журналів операцій буде видалено.</string>
+    <string name="operation_logs_clear_filtered_confirm_title">Очистити відповідні записи?</string>
+    <plurals name="operation_logs_clear_filtered_confirm_desc">
+        <item quantity="one">Буде видалено %1$d запис, що відповідає активним фільтрам.</item>
+        <item quantity="few">Буде видалено %1$d записи, що відповідають активним фільтрам.</item>
+        <item quantity="many">Буде видалено %1$d записів, що відповідають активним фільтрам.</item>
+        <item quantity="other">Буде видалено %1$d записів, що відповідають активним фільтрам.</item>
+    </plurals>
     <string name="operation_logs_duration">Тривалість: %1$s</string>
     <string name="operation_logs_copied">Журнал скопійовано до буфера обміну</string>
+    <string name="operation_logs_filters">Фільтри</string>
+    <string name="operation_logs_no_matching_title">Відповідних записів немає</string>
+    <string name="operation_logs_no_matching_desc">Спробуйте змінити або скинути активні фільтри.</string>
+    <string name="operation_logs_day_today">Сьогодні</string>
+    <string name="operation_logs_day_yesterday">Учора</string>
+    <string name="operation_logs_date_all">За весь час</string>
+    <string name="operation_logs_date_last_7_days">Останні 7 днів</string>
+    <string name="operation_logs_date_last_30_days">Останні 30 днів</string>
+    <string name="operation_logs_filter_date_range">Період</string>
+    <string name="operation_logs_filter_source">Розклад або пресет</string>
+    <string name="operation_logs_section_details">Подробиці</string>
+    <string name="operation_logs_section_summary">Зведення</string>
+    <string name="operation_logs_meta_status">Статус</string>
+    <string name="operation_logs_meta_trigger">Запуск</string>
+    <string name="operation_logs_meta_repository">Репозиторій</string>
     <string name="operation_logs_meta_schedule">Розклад</string>
     <string name="operation_logs_meta_preset">Пресет</string>
+    <string name="operation_logs_meta_operations">Операції</string>
+    <string name="operation_logs_meta_started">Початок</string>
+    <string name="operation_logs_meta_duration">Тривалість</string>
+    <string name="operation_logs_retention_action">Зберігання журналу</string>
+    <string name="operation_logs_retention_title">Зберігання журналу</string>
+    <string name="operation_logs_retention_section">Максимум записів</string>
+    <string name="operation_logs_retention_desc">Записи понад цей ліміт видаляються автоматично. При зменшенні ліміту зайві записи видаляються одразу.</string>
+    <plurals name="operation_logs_retention_entries">
+        <item quantity="one">%1$d запис</item>
+        <item quantity="few">%1$d записи</item>
+        <item quantity="many">%1$d записів</item>
+        <item quantity="other">%1$d записів</item>
+    </plurals>
+    <plurals name="operation_logs_show_results">
+        <item quantity="one">Показати %1$d запис</item>
+        <item quantity="few">Показати %1$d записи</item>
+        <item quantity="many">Показати %1$d записів</item>
+        <item quantity="other">Показати %1$d записів</item>
+    </plurals>
+    <string name="operation_status_cancelled">Скасовано</string>
+    <string name="operation_trigger_manual">Уручну</string>
+    <string name="operation_trigger_scheduled">За розкладом</string>
     <string name="operation_trigger_external_intent">Зовнішній Intent</string>
     <string name="operation_action_unlock">Розблокування</string>
     <string name="operation_action_forget">Забути</string>
     <string name="operation_action_prune">Очистити репозиторій</string>
     <string name="operation_action_check">Перевірка</string>
+    <string name="operation_action_forget_snapshot">Забути знімок</string>
     <string name="operation_action_change_password">Змінити пароль</string>
+    <string name="operation_log_forget_snapshot_complete">Забування знімка завершено</string>
+    <string name="operation_log_forget_snapshot_failed">Помилка забування знімка</string>
+    <plurals name="operation_log_forget_snapshot_summary">
+        <item quantity="one">Забуто %1$d знімок: %2$s</item>
+        <item quantity="few">Забуто %1$d знімки: %2$s</item>
+        <item quantity="many">Забуто %1$d знімків: %2$s</item>
+        <item quantity="other">Забуто %1$d знімків: %2$s</item>
+    </plurals>
+    <plurals name="operation_log_forget_snapshot_failed_summary">
+        <item quantity="one">Не вдалося забути %1$d знімок: %2$s</item>
+        <item quantity="few">Не вдалося забути %1$d знімки: %2$s</item>
+        <item quantity="many">Не вдалося забути %1$d знімків: %2$s</item>
+        <item quantity="other">Не вдалося забути %1$d знімків: %2$s</item>
+    </plurals>
+    <string name="operation_log_change_password_complete">Зміну пароля завершено</string>
+    <string name="operation_log_change_password_failed">Помилка зміни пароля</string>
+    <string name="operation_log_change_password_summary">Оновлено пароль репозиторію для %1$s.</string>
+    <string name="operation_log_change_password_failed_summary">Не вдалося оновити пароль репозиторію для %1$s.</string>
     <string name="action_reset">Скинути</string>
     <string name="path_copied_to_clipboard">Шлях скопійовано до буфера обміну</string>
     <string name="operation_status_success">Успішно</string>
@@ -1350,4 +1432,20 @@
     <string name="warning_keystore_software_keys">(Експериментально) Додатки зі значком ключа використовують програмні ключі з модуля SoftKeystore замість апаратних. Якщо зберегти в бекап «Програмні ключі» та «Ідентифікатор SoftKeystore», їх можна відновити.</string>
     <string name="app_has_software_keys">Використовує програмні ключі з модуля SoftKeystore, які можна зберегти в бекап</string>
     <!-- System apps backup & restore -->
+    <string name="run_tasks_system_apps">Системні додатки</string>
+    <string name="system_apps_to_restore_title">Системні додатки</string>
+    <plurals name="preset_summary_system_apps_count">
+        <item quantity="one">%d системний додаток</item>
+        <item quantity="few">%d системні додатки</item>
+        <item quantity="many">%d системних додатків</item>
+        <item quantity="other">%d системних додатків</item>
+    </plurals>
+    <string name="filter_show_all_system_packages">Показати всі системні пакети</string>
+    <string name="warning_system_apps_header">Відкати лише на тому самому пристрої й тій самій прошивці</string>
+    <string name="warning_system_apps_body">Дані системних додатків прив’язані до конкретної прошивки та версії Android. Ніколи не відновлюйте їх на іншій прошивці, версії Android або іншому пристрої — це може призвести до збоїв або циклічного перезавантаження (bootloop). APK для системних додатків не зберігаються й не відновлюються.</string>
+    <string name="restore_system_apps_not_installed_hint">Не встановлено на цьому пристрої</string>
+    <string name="restore_system_apps_none_installed">Не встановлено на цьому пристрої</string>
+    <string name="dialog_restore_system_apps_title">Відновити дані системних додатків?</string>
+    <string name="dialog_restore_system_apps_message">Відновлення даних системних додатків на іншій прошивці, версії Android або іншому пристрої може призвести до збоїв або циклічного перезавантаження (bootloop).\n\nПродовжуйте, лише якщо робите відкат на тому самому пристрої й тій самій прошивці.</string>
+    <string name="action_restore_anyway">Усе одно відновити</string>
 </resources>
