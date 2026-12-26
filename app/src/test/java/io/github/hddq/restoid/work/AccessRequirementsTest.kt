@@ -1,7 +1,10 @@
 package io.github.hddq.restoid.work
 
 import android.Manifest
+import android.os.Build
+import io.github.hddq.restoid.R
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -97,5 +100,33 @@ class AccessRequirementsTest {
         val filtered = request.without(request.missingAccess(access))
         assertTrue(filtered.selectedApps.isEmpty())
         assertTrue(filtered.appRestoreTypes.isEmpty())
+    }
+
+    @Test
+    fun `obb uses legacy storage permission on Android 10 and ext_obb_rw on Android 11+`() {
+        val a10WithStorage = AccessSnapshot(
+            root = false, shizuku = false, obbAccess = false, allFilesAccess = true, sdk = Build.VERSION_CODES.Q
+        )
+        assertTrue(AccessItem.Obb.isAvailable(AccessOp.Backup, a10WithStorage))
+        assertTrue(AccessItem.Obb.isAvailable(AccessOp.Restore, a10WithStorage))
+
+        val a10WithoutStorage = a10WithStorage.copy(allFilesAccess = false)
+        assertFalse(AccessItem.Obb.isAvailable(AccessOp.Backup, a10WithoutStorage))
+        val obbOnlyBackup = RunTasksConfig(
+            backupEnabled = true,
+            selectedPackageNames = listOf("a"),
+            backupTypes = BackupTypeSelection(apk = false, data = false, deviceProtectedData = false, permissions = false, specialAccess = false, accessibility = false, ssaid = false, obb = true)
+        )
+        assertEquals(
+            listOf(MissingAccess(AccessItem.Obb, R.string.permission_reason_all_files_access)),
+            obbOnlyBackup.missingAccess(a10WithoutStorage, listOf("a"))
+        )
+
+        val a11WithoutObbGid = a10WithStorage.copy(sdk = Build.VERSION_CODES.R)
+        assertFalse(AccessItem.Obb.isAvailable(AccessOp.Backup, a11WithoutObbGid))
+        assertEquals(
+            listOf(MissingAccess(AccessItem.Obb, R.string.obb_install_access_required)),
+            obbOnlyBackup.missingAccess(a11WithoutObbGid, listOf("a"))
+        )
     }
 }
