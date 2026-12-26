@@ -20,10 +20,11 @@ class StoragePermissionRepository(private val context: Context) {
         return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             Environment.isExternalStorageManager()
         } else {
-            // Android 10 (API 29) has no all-files access permission; check legacy storage permission
+            // Android 10 (API 29) has no all-files access permission; check legacy write storage permission
+            // (WRITE_EXTERNAL_STORAGE covers both backup reads and OBB/custom-folder restores).
             androidx.core.content.ContextCompat.checkSelfPermission(
                 context,
-                android.Manifest.permission.READ_EXTERNAL_STORAGE
+                android.Manifest.permission.WRITE_EXTERNAL_STORAGE
             ) == android.content.pm.PackageManager.PERMISSION_GRANTED
         }
     }
