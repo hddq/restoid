@@ -825,11 +825,24 @@ class RestoreOperationRunner(
                     // Resolve symlinks on the parent target directory before invoking restic:
                     // restic's ensureDir uses Lstat and unlinks a symlinked --target directory
                     // (e.g. /sdcard or /data/user/0), replacing it with an empty 0700 directory.
-                    val resolvedTargetDir = Shell.cmd(
+                    val resolveResult = Shell.cmd(
                         "(cd -P -- ${shellQuote(group.targetDir)} && pwd -P)"
-                    ).exec().let { res ->
-                        res.out.firstOrNull()?.trim()?.takeIf { res.isSuccess && it.isNotEmpty() }
-                            ?: group.targetDir
+                    ).exec()
+                    val resolvedTargetDir = extractCanonicalTargetDir(
+                        isSuccess = resolveResult.isSuccess,
+                        outputLines = resolveResult.out
+                    )
+                    if (resolvedTargetDir == null) {
+                        val errorDetail = (resolveResult.err + resolveResult.out).joinToString(" ").trim()
+                        Log.w(
+                            "RestoreOperationRunner",
+                            "Failed to resolve canonical target directory ${group.targetDir}: $errorDetail"
+                        )
+                        for (item in group.items) {
+                            failures++
+                            failureDetails.add(context.getString(R.string.restore_failure_custom_directory, item.sourcePath))
+                        }
+                        continue
                     }
 
                     // For multi-item groups, verify any item not listed in snapshot root paths against
@@ -851,7 +864,12 @@ class RestoreOperationRunner(
                                     present
                                 }
                             } else {
-                                group.items
+                                Log.w(
+                                    "RestoreOperationRunner",
+                                    "Unable to list snapshot paths to verify custom restore group for ${group.sourceSubfolder}"
+                                )
+                                missingInSnapshotPaths.addAll(group.items.map { it.sourcePath })
+                                emptyList()
                             }
                         } else {
                             group.items
@@ -2120,6 +2138,17 @@ internal fun parseResticRestoreErrors(lines: List<String>): List<ResticRestoreEr
     }
 }
 
+internal fun extractCanonicalTargetDir(
+    isSuccess: Boolean,
+    outputLines: List<String>
+): String? {
+    if (!isSuccess) return null
+    return outputLines.singleOrNull()?.takeIf { it.startsWith("/") }
+}
+
+private val FAT_METADATA_EPERM_REGEX =
+    Regex("^(?:lchown|chmod)\\s.+:\\s*operation not permitted$", RegexOption.IGNORE_CASE)
+
 internal fun isFatExternalMetadataOnlyErrors(
     targetDir: String,
     errors: List<ResticRestoreError>
@@ -2127,11 +2156,7 @@ internal fun isFatExternalMetadataOnlyErrors(
     val cleanTarget = targetDir.trimEnd('/')
     if (cleanTarget != "/mnt/media_rw" && !cleanTarget.startsWith("/mnt/media_rw/")) return false
     if (errors.isEmpty()) return false
-    return errors.all { error ->
-        val msg = error.message
-        (msg.contains("lchown ", ignoreCase = true) || msg.contains("chmod ", ignoreCase = true)) &&
-            msg.contains("operation not permitted", ignoreCase = true)
-    }
+    return errors.all { error -> FAT_METADATA_EPERM_REGEX.matches(error.message.trim()) }
 }
 
 private val ANDROID_APP_EXTERNAL_CHILD_REGEX =

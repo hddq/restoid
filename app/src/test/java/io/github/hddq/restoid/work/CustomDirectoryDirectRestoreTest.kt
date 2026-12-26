@@ -213,6 +213,22 @@ class CustomDirectoryDirectRestoreTest {
     }
 
     @Test
+    fun `extractCanonicalTargetDir preserves trailing spaces and rejects ambiguous output`() {
+        assertEquals(
+            "/storage/emulated/0/Backup ",
+            extractCanonicalTargetDir(true, listOf("/storage/emulated/0/Backup "))
+        )
+        assertEquals(
+            "/",
+            extractCanonicalTargetDir(true, listOf("/"))
+        )
+        assertNull(extractCanonicalTargetDir(false, listOf("/storage/emulated/0/Backup")))
+        assertNull(extractCanonicalTargetDir(true, emptyList()))
+        assertNull(extractCanonicalTargetDir(true, listOf("/storage/emulated/0/line1", "line2")))
+        assertNull(extractCanonicalTargetDir(true, listOf("relative/path")))
+    }
+
+    @Test
     fun `isFatExternalMetadataOnlyErrors matches only lchown and chmod EPERM under media_rw`() {
         val metaErrors = listOf(
             ResticRestoreError("/dir/a.txt", "lchown /mnt/media_rw/ABCD-1234/dir/a.txt: operation not permitted"),
@@ -222,6 +238,17 @@ class CustomDirectoryDirectRestoreTest {
         assertFalse(isFatExternalMetadataOnlyErrors("/data/local/tmp", metaErrors))
         assertFalse(isFatExternalMetadataOnlyErrors("/storage/emulated/0", metaErrors))
         assertFalse(isFatExternalMetadataOnlyErrors("/mnt/media_rw/ABCD-1234", emptyList()))
+        assertFalse(
+            isFatExternalMetadataOnlyErrors(
+                "/mnt/media_rw/ABCD-1234",
+                listOf(
+                    ResticRestoreError(
+                        "/chmod notes.txt",
+                        "open /mnt/media_rw/ABCD-1234/chmod notes.txt: operation not permitted"
+                    )
+                )
+            )
+        )
         assertFalse(
             isFatExternalMetadataOnlyErrors(
                 "/mnt/media_rw/ABCD-1234",
