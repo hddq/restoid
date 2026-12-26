@@ -120,6 +120,9 @@ class RcloneConfigurator(
                 if (environment()["SSL_CERT_DIR"].isNullOrBlank() && environment()["SSL_CERT_FILE"].isNullOrBlank()) {
                     environment()["SSL_CERT_DIR"] = androidSslCertDir()
                 }
+                if (environment()["TMPDIR"].isNullOrBlank()) {
+                    configFile.parentFile?.let { environment()["TMPDIR"] = it.absolutePath }
+                }
             }
             .start()
         val stdout = StringBuilder()

@@ -14,6 +14,7 @@ import io.github.hddq.restoid.util.isValidEnvironmentVariableName
 import io.github.hddq.restoid.util.resticCacheDir
 import io.github.hddq.restoid.util.shellQuote
 import io.github.hddq.restoid.util.withDefaultAndroidSslCertDir
+import io.github.hddq.restoid.util.withDefaultTmpDir
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -69,15 +70,18 @@ class ShellViewModel(
         }
 
     private fun setupScript(): String = buildString {
-        val environment = withDefaultAndroidSslCertDir(
-            buildMap {
-                putAll(repositoriesRepository.getExecutionEnvironmentVariables(repoKey))
-                repositoriesRepository.getRepositoryByKey(repoKey)?.let { put("RESTIC_REPOSITORY", it.path) }
-                repositoriesRepository.getRepositoryPassword(repoKey)?.let { put("RESTIC_PASSWORD", it.trim()) }
-                put("RESTIC_CACHE_DIR", resticCacheDir(context.cacheDir))
-                repositoriesRepository.getRcloneConfigFile().takeIf { it.exists() }
-                    ?.let { put("RCLONE_CONFIG", it.absolutePath) }
-            }.filterKeys(::isValidEnvironmentVariableName)
+        val environment = withDefaultTmpDir(
+            withDefaultAndroidSslCertDir(
+                buildMap {
+                    putAll(repositoriesRepository.getExecutionEnvironmentVariables(repoKey))
+                    repositoriesRepository.getRepositoryByKey(repoKey)?.let { put("RESTIC_REPOSITORY", it.path) }
+                    repositoriesRepository.getRepositoryPassword(repoKey)?.let { put("RESTIC_PASSWORD", it.trim()) }
+                    put("RESTIC_CACHE_DIR", resticCacheDir(context.cacheDir))
+                    repositoriesRepository.getRcloneConfigFile().takeIf { it.exists() }
+                        ?.let { put("RCLONE_CONFIG", it.absolutePath) }
+                }.filterKeys(::isValidEnvironmentVariableName)
+            ),
+            tmpDir = context.cacheDir.absolutePath
         )
 
         appendLine("unset RESTIC_PASSWORD_FILE RESTIC_PASSWORD_COMMAND")

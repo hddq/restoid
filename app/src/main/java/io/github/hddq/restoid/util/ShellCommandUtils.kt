@@ -130,6 +130,8 @@ fun buildResticCommand(
     retryLock: Boolean = true,
     timeoutSeconds: Int? = null
 ): String = buildString {
+    // resticCacheDir(context.cacheDir) places the restic cache directly inside context.cacheDir,
+    // which Android guarantees exists and is writable by both the app UID and root.
     val envWithDefaults = withDefaultTmpDir(
         withDefaultAndroidSslCertDir(environmentVariables),
         tmpDir = File(cacheDir).parent
