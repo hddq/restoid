@@ -162,49 +162,6 @@ fun buildResticExcludeFlags(excludePatterns: List<String>): String {
         }
 }
 
-fun buildCustomFileRestoreCommand(sourcePath: String, targetPath: String): String {
-    val cleanTargetPath = targetPath.trimEnd('/').ifEmpty { "/" }
-    val quotedSource = shellQuote(sourcePath)
-    val quotedTarget = shellQuote(cleanTargetPath)
-    return "rm -rf $quotedTarget && cp -a $quotedSource $quotedTarget"
-}
-
-fun buildCustomDirectoryRestoreCommand(sourcePath: String, targetPath: String): String {
-    val cleanTargetPath = targetPath.trimEnd('/').ifEmpty { "/" }
-    val quotedSource = shellQuote(sourcePath)
-    val quotedTarget = shellQuote(cleanTargetPath)
-    val quotedSourceContents = shellQuote("${sourcePath.trimEnd('/').ifEmpty { "" }}/.")
-    val quotedTargetDir = shellQuote(if (cleanTargetPath == "/") "/" else "$cleanTargetPath/")
-
-    val cleanupScript = buildString {
-        append("dst_base=\"\$1\"; shift; ")
-        append("for rel do ")
-        append("target=\"\$dst_base/\$rel\"; ")
-        append("if [ -L \"\$target\" ]; then ")
-        append("rm -rf \"\$target\"; ")
-        append("elif [ -d \"\$rel\" ] && [ ! -L \"\$rel\" ]; then ")
-        append("if [ -e \"\$target\" ] && [ ! -d \"\$target\" ]; then ")
-        append("rm -rf \"\$target\"; ")
-        append("fi; ")
-        append("elif [ -e \"\$target\" ] && { [ -L \"\$rel\" ] || [ ! -f \"\$rel\" ] || [ ! -f \"\$target\" ]; }; then ")
-        append("rm -rf \"\$target\"; ")
-        append("fi; ")
-        append("done")
-    }
-
-    val useInPlaceCopy = isExternalStoragePath(cleanTargetPath) &&
-        cleanTargetPath != "/mnt/media_rw" &&
-        !cleanTargetPath.startsWith("/mnt/media_rw/")
-    val copyFlags = if (useInPlaceCopy) "-af" else "-a --remove-destination"
-
-    return "if [ -L $quotedTarget ] || [ ! -d $quotedTarget ]; then " +
-        "rm -rf $quotedTarget && mkdir -p $quotedTarget; " +
-        "else " +
-        "(if (set -o pipefail) 2>/dev/null; then set -o pipefail; fi; cd $quotedSource && find . -mindepth 1 -print0 | xargs -0 -r -n 200 sh -c '$cleanupScript' sh $quotedTarget); " +
-        "fi && " +
-        "cp $copyFlags $quotedSourceContents $quotedTargetDir"
-}
-
 private val USER_EMULATED_STORAGE_REGEX = Regex("^/mnt/user/[0-9]+/emulated(?:/.*)?$", RegexOption.DOT_MATCHES_ALL)
 
 fun isExternalStoragePath(path: String): Boolean {
@@ -215,64 +172,21 @@ fun isExternalStoragePath(path: String): Boolean {
         USER_EMULATED_STORAGE_REGEX.matches(normalized)
 }
 
+private val SELINUX_XATTR_ERROR_TOKENS = listOf(
+    "security.selinux",
+    "lsetxattr",
+    "setxattr",
+    "lremovexattr",
+    "removexattr",
+    "xattr.lset",
+    "xattr.lremove"
+)
+
 fun isSelinuxXattrError(messages: List<String>): Boolean {
     return messages.any { message ->
-        message.contains("security.selinux", ignoreCase = true) ||
-            message.contains("xattr", ignoreCase = true)
-    }
-}
-
-fun buildCustomSelinuxRestoreCommand(
-    sourcePath: String,
-    targetPath: String,
-    isDirectory: Boolean,
-    stagingDefaultContext: String?,
-    useSnapshotContexts: Boolean
-): String {
-    val cleanSourcePath = sourcePath.trimEnd('/').ifEmpty { "/" }
-    val cleanTargetPath = targetPath.trimEnd('/').ifEmpty { "/" }
-    val quotedSource = shellQuote(cleanSourcePath)
-    val quotedTarget = shellQuote(cleanTargetPath)
-
-    if (!useSnapshotContexts) {
-        return if (isDirectory) {
-            "restorecon -RF $quotedTarget"
-        } else {
-            "restorecon -F $quotedTarget"
+        SELINUX_XATTR_ERROR_TOKENS.any { token ->
+            message.contains(token, ignoreCase = true)
         }
     }
-
-    val quotedDefaultContext = shellQuote(stagingDefaultContext.orEmpty())
-    if (!isDirectory) {
-        return "ctx=\$(stat -c \"%C\" $quotedSource 2>/dev/null); " +
-            "if [ -n \"\$ctx\" ] && [ \"\$ctx\" != \"?\" ] && [ \"\$ctx\" != $quotedDefaultContext ]; then " +
-            "chcon -h \"\$ctx\" $quotedTarget || restorecon -F $quotedTarget; " +
-            "else " +
-            "restorecon -F $quotedTarget; " +
-            "fi"
-    }
-
-    val relabelScript = buildString {
-        append("src_base=\"\$1\"; dst_base=\"\$2\"; default_ctx=\"\$3\"; shift 3; ")
-        append("rc=0; ")
-        append("for rel do ")
-        append("if [ \"\$rel\" = \".\" ]; then ")
-        append("src=\"\$src_base\"; dst=\"\$dst_base\"; ")
-        append("else ")
-        append("clean_rel=\"\${rel#./}\"; ")
-        append("src=\"\$src_base/\$clean_rel\"; ")
-        append("if [ \"\$dst_base\" = \"/\" ]; then dst=\"/\$clean_rel\"; else dst=\"\$dst_base/\$clean_rel\"; fi; ")
-        append("fi; ")
-        append("ctx=\$(stat -c \"%C\" \"\$src\" 2>/dev/null); ")
-        append("if [ -n \"\$ctx\" ] && [ \"\$ctx\" != \"?\" ] && [ \"\$ctx\" != \"\$default_ctx\" ]; then ")
-        append("chcon -h \"\$ctx\" \"\$dst\" 2>/dev/null || restorecon -F \"\$dst\" 2>/dev/null || rc=1; ")
-        append("else ")
-        append("restorecon -F \"\$dst\" 2>/dev/null || rc=1; ")
-        append("fi; ")
-        append("done; ")
-        append("exit \$rc")
-    }
-
-    return "(if (set -o pipefail) 2>/dev/null; then set -o pipefail; fi; cd $quotedSource && find . -print0 | xargs -0 -r -n 200 sh -c '$relabelScript' sh $quotedSource $quotedTarget $quotedDefaultContext)"
 }
 
