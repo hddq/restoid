@@ -385,9 +385,12 @@ class HomeViewModel(
                 )
             }
 
+            val canLoadSelectedRepo = repoPath != null && restic is ResticState.Installed
+            val triggerBackgroundRefresh = isRepoSwitch && snapshots != null && canLoadSelectedRepo && isRepoReady
+
             if (isRepoSwitch) {
                 lastObservedRepoKey = repoKey
-                val canLoadSelectedRepo = repoPath != null && restic is ResticState.Installed
+                loadAppInfoJob?.cancel()
 
                 if (canLoadSelectedRepo && !hasLocalAccess) {
                     _uiState.update { it.copy(repoTagsByName = emptyMap(), selectedFilterTags = emptySet()) }
@@ -395,61 +398,33 @@ class HomeViewModel(
                     return@combine
                 }
 
-                if (snapshots != null && canLoadSelectedRepo) {
-                    // Hide the previous repository's rows immediately while target repo metadata
-                    // loads from disk, and trigger a silent background refresh.
-                    _uiState.update {
-                        it.copy(
-                            snapshotsWithMetadata = emptyList(),
-                            appInfoMap = emptyMap(),
-                            isLoading = true,
-                            isRefreshing = false,
-                            error = null,
-                            isMissingLocalPermissions = false,
-                            authFailure = null,
-                            openPrompt = null,
-                            credentialPrompt = null,
-                            snapshotsPendingForget = emptyList(),
-                            selectedSnapshotIds = emptySet(),
-                            isForgettingSnapshot = false,
-                            forgetSnapshotError = null,
-                            isUpdatingTags = false,
-                            updateTagsError = null,
-                            bulkTagDraft = null,
-                            repoTagsByName = emptyMap(),
-                            selectedFilterTags = emptySet()
-                        )
-                    }
-                    loadSnapshots(repoPath, env, resticOptions, repoKey, restic)
-                    return@combine
-                } else {
-                    _uiState.update {
-                        it.copy(
-                            snapshotsWithMetadata = emptyList(),
-                            appInfoMap = emptyMap(),
-                            isLoading = canLoadSelectedRepo,
-                            isRefreshing = false,
-                            error = null,
-                            isMissingLocalPermissions = false,
-                            authFailure = null,
-                            openPrompt = null,
-                            credentialPrompt = null,
-                            snapshotsPendingForget = emptyList(),
-                            selectedSnapshotIds = emptySet(),
-                            isForgettingSnapshot = false,
-                            forgetSnapshotError = null,
-                            isUpdatingTags = false,
-                            updateTagsError = null,
-                            bulkTagDraft = null,
-                            repoTagsByName = emptyMap(),
-                            selectedFilterTags = emptySet()
-                        )
-                    }
+                _uiState.update {
+                    it.copy(
+                        snapshotsWithMetadata = emptyList(),
+                        appInfoMap = emptyMap(),
+                        isLoading = canLoadSelectedRepo,
+                        isRefreshing = false,
+                        error = null,
+                        isMissingLocalPermissions = false,
+                        authFailure = null,
+                        openPrompt = null,
+                        credentialPrompt = null,
+                        snapshotsPendingForget = emptyList(),
+                        selectedSnapshotIds = emptySet(),
+                        isForgettingSnapshot = false,
+                        forgetSnapshotError = null,
+                        isUpdatingTags = false,
+                        updateTagsError = null,
+                        bulkTagDraft = null,
+                        repoTagsByName = emptyMap(),
+                        selectedFilterTags = emptySet()
+                    )
+                }
 
+                if (!triggerBackgroundRefresh) {
                     if (canLoadSelectedRepo) {
                         loadSnapshots(repoPath, env, resticOptions, repoKey, restic)
                     }
-
                     return@combine
                 }
             }
@@ -495,7 +470,6 @@ class HomeViewModel(
 
             _uiState.update {
                 it.copy(
-                    isLoading = false,
                     error = null,
                     isMissingLocalPermissions = false,
                     authFailure = null,
@@ -512,6 +486,7 @@ class HomeViewModel(
                     it.copy(
                         snapshotsWithMetadata = emptyList(),
                         appInfoMap = emptyMap(),
+                        isLoading = false,
                         error = errorMsg,
                         authFailure = null,
                         openPrompt = null,
@@ -542,6 +517,7 @@ class HomeViewModel(
 
             _uiState.update {
                 it.copy(
+                    isLoading = false,
                     snapshotsWithMetadata = snapshotsWithMetadata,
                     repoTagsByName = if (tagSeq == tagReadSequence) repoTagsByName else it.repoTagsByName,
                     selectedFilterTags = it.selectedFilterTags.filterTo(mutableSetOf()) { tag -> tag in availableTags },
@@ -549,6 +525,9 @@ class HomeViewModel(
                 )
             }
             loadAppInfoForSnapshots(snapshotsWithMetadata)
+            if (triggerBackgroundRefresh) {
+                loadSnapshots(repoPath, env, resticOptions, repoKey, restic)
+            }
 
         }.launchIn(viewModelScope)
     }
