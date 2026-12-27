@@ -363,12 +363,14 @@ internal class WorkerProgressNotifier(
             val normalized = normalizeElapsed(progress, nowElapsedMs)
             latestProgress = normalized
             if (!shouldEmitNotificationLocked(normalized, nowElapsedMs)) return
+            val shouldPersistCheckpoint = normalized.isFinished ||
+                nowElapsedMs - lastCheckpointAtMs >= checkpointIntervalMs
             emitLocked(
                 progress = normalized,
                 nowElapsedMs = nowElapsedMs,
                 isFinal = false,
                 updateForeground = true,
-                persistCheckpoint = true
+                persistCheckpoint = shouldPersistCheckpoint
             )
         }
     }

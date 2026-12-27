@@ -177,4 +177,35 @@ class MetadataRepositoryTest {
         assertTrue(File(repoDir, "$newId.json").exists())
         assertEquals(metadata, repository.getMetadataForSnapshot(repoId, newId))
     }
+
+    @Test
+    fun `modern schedules skip DOM parsing and blocked legacy migration retries after presets repair`() = runTest {
+        val metadataRoot = tempFolder.newFolder("metadata_fast_path")
+        val repoId = "fast-path-repo"
+        val repoDir = File(metadataRoot, repoId).apply { mkdirs() }
+        val schedulesFile = File(repoDir, MetadataRepository.SCHEDULES_FILE_NAME)
+        val presetsFile = File(repoDir, MetadataRepository.PRESETS_FILE_NAME)
+
+        // Malformed JSON without `"config"` hits the fast-path skip without throwing/migrating.
+        schedulesFile.writeText("""[{"id":"s1","presetId":"p1","intervalHours":24,"isEnabled":true}]""")
+        presetsFile.writeText("[]")
+        val repository = MetadataRepository(metadataRoot = metadataRoot)
+        assertEquals(1, repository.getSchedules(repoId).size)
+
+        // Replacing schedules.json with a legacy entry and broken presets.json blocks migration,
+        // and repairing presets.json lets the very next read migrate cleanly with no stale cache.
+        val originalMtime = schedulesFile.lastModified()
+        schedulesFile.writeText(
+            """[{"id":"legacy-1","name":"Nightly","intervalHours":24,"config":{"backupEnabled":true},"isEnabled":true}]"""
+        )
+        schedulesFile.setLastModified(originalMtime)
+        presetsFile.writeText("{corrupted-json")
+
+        assertEquals(emptyList<io.github.hddq.restoid.model.Schedule>(), repository.getSchedules(repoId))
+
+        repository.saveTaskPresets(repoId, emptyList())
+        val migrated = repository.getSchedules(repoId)
+        assertEquals(1, migrated.size)
+        assertEquals("legacy-1", migrated.single().id)
+    }
 }

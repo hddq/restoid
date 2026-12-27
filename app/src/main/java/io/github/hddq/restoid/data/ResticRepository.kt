@@ -179,25 +179,23 @@ class ResticRepository(
         noLock: Boolean = false
     ): Result<List<String>> {
         return withContext(Dispatchers.IO) {
-            val noLockFlag = if (noLock) " --no-lock" else ""
+            val paths = mutableListOf<String>()
+            val callback = object : CallbackList<String>(Runnable::run) {
+                override fun onAddElement(line: String) {
+                    extractJsonStringField(line, "path")?.let { paths.add(it) }
+                }
+            }
             val result = executor.execute(
                 repoPath = repoPath,
                 password = password,
-                command = "ls --json$noLockFlag ${shellQuote(snapshotId)}",
+                command = buildLsCommand(snapshotId, noLock),
                 failureMessage = context.getString(R.string.restic_failure_load_snapshots),
                 environmentVariables = environmentVariables,
-                resticOptions = resticOptions
+                resticOptions = resticOptions,
+                stdoutCallback = callback
             )
 
-            result.map { output ->
-                output.lines().mapNotNull { line ->
-                    if (line.trim().startsWith("{")) {
-                        extractJsonField(line, "path")
-                    } else {
-                        null
-                    }
-                }
-            }
+            result.map { paths }
         }
     }
 
@@ -290,7 +288,8 @@ class ResticRepository(
         apkDirByPackage: Map<String, String>,
         customDirectories: Set<String>,
         environmentVariables: Map<String, String>,
-        resticOptions: Map<String, String>
+        resticOptions: Map<String, String>,
+        noLock: Boolean = true
     ): Result<SnapshotScanData> {
         val apkPrefixToPkg = apkDirByPackage.entries.associate { (pkg, dir) ->
             "${dir.trimEnd('/')}/" to pkg
@@ -304,38 +303,31 @@ class ResticRepository(
 
         val callback = object : CallbackList<String>(Runnable::run) {
             override fun onAddElement(line: String) {
-                val trimmed = line.trim()
-                if (!trimmed.startsWith("{")) return
-                try {
-                    val jsonObj = org.json.JSONObject(trimmed)
-                    if (jsonObj.optString("type") != "file") return
-                    val path = jsonObj.optString("path")
-                    if (path.isEmpty()) return
+                val entry = parseResticLsFileEntry(line) ?: return
+                val path = entry.path
 
-                    if (restoidJsonPath == null && path.endsWith("/restoid.json")) {
-                        restoidJsonPath = path
-                        return
-                    }
+                if (restoidJsonPath == null && path.endsWith("/restoid.json")) {
+                    restoidJsonPath = path
+                    return
+                }
 
-                    val size = jsonObj.optLong("size", 0L)
-                    if (size <= 0L) return
+                val size = entry.size
+                if (size <= 0L) return
 
-                    val appMatch = classifyAppFilePath(path, apkPrefixToPkg)
-                    if (appMatch != null) {
-                        val (pkg, component) = appMatch
-                        val pkgSizes = appSizes.getOrPut(pkg) { mutableMapOf() }
-                        pkgSizes[component] = (pkgSizes[component] ?: 0L) + size
-                    } else if (customDirPrefixes.isNotEmpty()) {
-                        for ((dirPath, prefixWithSlash) in customDirPrefixes) {
-                            if (path == dirPath || path.startsWith(prefixWithSlash)) {
-                                customDirSizes[dirPath] = (customDirSizes[dirPath] ?: 0L) + size
-                                break
-                            }
+                val appMatch = classifyAppFilePath(path, apkPrefixToPkg)
+                if (appMatch != null) {
+                    val (pkg, component) = appMatch
+                    val pkgSizes = appSizes.getOrPut(pkg) { mutableMapOf() }
+                    pkgSizes[component] = (pkgSizes[component] ?: 0L) + size
+                } else if (customDirPrefixes.isNotEmpty()) {
+                    for ((dirPath, prefixWithSlash) in customDirPrefixes) {
+                        if (path == dirPath || path.startsWith(prefixWithSlash)) {
+                            customDirSizes[dirPath] = (customDirSizes[dirPath] ?: 0L) + size
+                            break
                         }
-                    } else {
-                        otherFileSizes.add(path to size)
                     }
-                } catch (_: Exception) {
+                } else {
+                    otherFileSizes.add(path to size)
                 }
             }
         }
@@ -343,7 +335,7 @@ class ResticRepository(
         val result = executor.execute(
             repoPath = repoPath,
             password = password,
-            command = "ls --json ${shellQuote(snapshotId)}",
+            command = buildLsCommand(snapshotId, noLock),
             failureMessage = context.getString(R.string.restic_failure_load_snapshots),
             environmentVariables = environmentVariables,
             resticOptions = resticOptions,
@@ -849,7 +841,7 @@ class ResticRepository(
     }
 
     internal fun buildForgetMetadataSnapshotsCommand(): String =
-        "forget --keep-last 5 --group-by host --tag 'restoid,metadata'"
+        "forget --keep-last $METADATA_SNAPSHOT_KEEP_LAST --group-by host --tag 'restoid,metadata'"
 
     suspend fun forgetMetadataSnapshots(
         repoPath: String,
@@ -930,8 +922,10 @@ class ResticRepository(
         repositoryId: String,
         repoPath: String,
         password: String,
+        deviceHostname: String,
         environmentVariables: Map<String, String> = emptyMap(),
-        resticOptions: Map<String, String> = emptyMap()
+        resticOptions: Map<String, String> = emptyMap(),
+        existingSnapshots: List<SnapshotInfo>? = getSnapshotsForRepo(repoPath)
     ) {
         // Backing up metadata requires specific CD commands to avoid recursive paths in the snapshot.
         // We bypass the executor here to replicate the pre-refactor logic exactly.
@@ -947,7 +941,6 @@ class ResticRepository(
 
             val tags = listOf("restoid", "metadata")
             val tagFlags = tags.joinToString(" ") { "--tag '$it'" }
-            val deviceHostname = PreferencesRepository(context).getDeviceHostname()
 
             // Use 'cd' to ensure relative paths in the backup for simpler restore.
             // This specific structure prevents absolute path recursion in the snapshot.
@@ -963,27 +956,11 @@ class ResticRepository(
 
             withContext(Dispatchers.IO) {
                 val result = Shell.cmd(command).exec()
-                var isOnlySafeErrors = true
-                for (line in result.out) {
-                    try {
-                        val json = org.json.JSONObject(line)
-                        if (json.optString("message_type") == "error") {
-                            val item = json.optString("item")
-                            val message = json.optJSONObject("error")?.optString("message") ?: ""
-                            val isSafe = item == "/data/user/0" && message.contains("user.serial")
-                            if (!isSafe) {
-                                isOnlySafeErrors = false
-                                break
-                            }
-                        }
-                    } catch (e: Exception) {}
-                }
-                
-                val isSuccess = result.isSuccess || (result.code == 3 && isOnlySafeErrors)
-                if (!isSuccess) {
+                if (!result.isSuccess) {
                     Log.e("ResticRepo", "Metadata backup failed: ${result.err.joinToString("\n")}")
-                } else {
-                    // After a successful metadata backup, prune the old ones.
+                } else if (shouldForgetMetadataSnapshots(existingSnapshots, deviceHostname)) {
+                    // After a successful metadata backup, prune old metadata snapshots only when
+                    // the retention limit could actually be exceeded.
                     val forgetResult = forgetMetadataSnapshots(repoPath, password, environmentVariables, resticOptions)
                     if (forgetResult.isFailure) {
                         Log.e("ResticRepo", "Forgetting old metadata snapshots failed: ${forgetResult.exceptionOrNull()?.message}")
@@ -1052,15 +1029,313 @@ class ResticRepository(
         }
     }
 
-    private fun extractJsonField(json: String, field: String): String? {
-        return Regex("\"$field\"\\s*:\\s*\"([^\"]*)\"").find(json)?.groupValues?.get(1)
-    }
+    private fun extractJsonField(json: String, field: String): String? =
+        extractJsonStringField(json, field)
 
     private fun extractJsonArrayField(json: String, field: String): List<String> {
         val match = Regex("\"$field\"\\s*:\\s*\\[([^\\]]*)\\]").find(json)?.groupValues?.get(1) ?: return emptyList()
         if (match.isBlank()) return emptyList()
         return match.split(",").map { it.trim().removeSurrounding("\"") }.filter { it.isNotEmpty() }
     }
+}
+
+internal const val METADATA_SNAPSHOT_KEEP_LAST = 5
+
+internal fun buildLsCommand(snapshotId: String, noLock: Boolean): String {
+    val noLockFlag = if (noLock) " --no-lock" else ""
+    return "ls --json$noLockFlag ${shellQuote(snapshotId)}"
+}
+
+internal fun shouldForgetMetadataSnapshots(
+    existingSnapshots: List<SnapshotInfo>?,
+    deviceHostname: String,
+    keepLast: Int = METADATA_SNAPSHOT_KEEP_LAST
+): Boolean {
+    if (existingSnapshots == null) return true
+    val countsByHost = mutableMapOf<String, Int>()
+    for (snapshot in existingSnapshots) {
+        if ("restoid" in snapshot.tags && "metadata" in snapshot.tags) {
+            val host = snapshot.hostname.orEmpty()
+            countsByHost[host] = (countsByHost[host] ?: 0) + 1
+        }
+    }
+    // Account for the newly created metadata snapshot for deviceHostname.
+    countsByHost[deviceHostname] = (countsByHost[deviceHostname] ?: 0) + 1
+    return countsByHost.values.any { it > keepLast }
+}
+
+internal data class ResticLsFileEntry(
+    val path: String,
+    val size: Long
+)
+
+private fun skipJsonWhitespace(s: String, start: Int): Int {
+    var i = start
+    val len = s.length
+    while (i < len) {
+        val c = s[i]
+        if (c == ' ' || c == '\t' || c == '\r' || c == '\n') i++ else break
+    }
+    return i
+}
+
+private fun parseJsonStringEnd(s: String, quotePos: Int): Int {
+    var i = quotePos + 1
+    val len = s.length
+    while (i < len) {
+        when (s[i]) {
+            '\\' -> i += 2
+            '"' -> return i
+            else -> i++
+        }
+    }
+    return -1
+}
+
+private fun decodeJsonString(s: String, quotePos: Int, endQuotePos: Int): String {
+    val start = quotePos + 1
+    var firstEscape = -1
+    for (idx in start until endQuotePos) {
+        if (s[idx] == '\\') {
+            firstEscape = idx
+            break
+        }
+    }
+    if (firstEscape < 0) return s.substring(start, endQuotePos)
+
+    val sb = StringBuilder(endQuotePos - start)
+    sb.append(s, start, firstEscape)
+    var i = firstEscape
+    while (i < endQuotePos) {
+        val c = s[i]
+        if (c == '\\' && i + 1 < endQuotePos) {
+            when (val esc = s[i + 1]) {
+                '"' -> sb.append('"')
+                '\\' -> sb.append('\\')
+                '/' -> sb.append('/')
+                'b' -> sb.append('\b')
+                'f' -> sb.append('\u000C')
+                'n' -> sb.append('\n')
+                'r' -> sb.append('\r')
+                't' -> sb.append('\t')
+                'u' -> {
+                    if (i + 5 < endQuotePos) {
+                        val hex = s.substring(i + 2, i + 6).toIntOrNull(16)
+                        if (hex != null) {
+                            sb.append(hex.toChar())
+                            i += 4
+                        } else {
+                            sb.append('u')
+                        }
+                    } else {
+                        sb.append('u')
+                    }
+                }
+                else -> sb.append(esc)
+            }
+            i += 2
+        } else {
+            sb.append(c)
+            i++
+        }
+    }
+    return sb.toString()
+}
+
+private fun jsonKeyEquals(s: String, quotePos: Int, endQuotePos: Int, target: String): Boolean {
+    val contentLen = endQuotePos - quotePos - 1
+    if (contentLen == target.length) {
+        var hasEscape = false
+        for (idx in (quotePos + 1) until endQuotePos) {
+            if (s[idx] == '\\') {
+                hasEscape = true
+                break
+            }
+        }
+        if (!hasEscape) {
+            return s.regionMatches(quotePos + 1, target, 0, target.length)
+        }
+    }
+    return decodeJsonString(s, quotePos, endQuotePos) == target
+}
+
+private fun skipJsonValue(s: String, start: Int): Int {
+    val len = s.length
+    if (start >= len) return -1
+    return when (s[start]) {
+        '"' -> {
+            val end = parseJsonStringEnd(s, start)
+            if (end < 0) -1 else end + 1
+        }
+        '{', '[' -> {
+            var depth = 0
+            var i = start
+            while (i < len) {
+                when (s[i]) {
+                    '"' -> {
+                        val end = parseJsonStringEnd(s, i)
+                        if (end < 0) return -1
+                        i = end + 1
+                    }
+                    '{', '[' -> {
+                        depth++
+                        i++
+                    }
+                    '}', ']' -> {
+                        depth--
+                        i++
+                        if (depth == 0) return i
+                    }
+                    else -> i++
+                }
+            }
+            -1
+        }
+        else -> {
+            var i = start
+            while (i < len) {
+                val c = s[i]
+                if (c == ',' || c == '}' || c == ']' || c == ' ' || c == '\t' || c == '\r' || c == '\n') break
+                i++
+            }
+            if (i == start) -1 else i
+        }
+    }
+}
+
+internal fun extractJsonStringField(json: String, field: String): String? {
+    val len = json.length
+    var i = skipJsonWhitespace(json, 0)
+    if (i >= len || json[i] != '{') return null
+    i++
+
+    while (i < len) {
+        i = skipJsonWhitespace(json, i)
+        if (i >= len || json[i] == '}') return null
+        if (json[i] == ',') {
+            i++
+            continue
+        }
+        if (json[i] != '"') return null
+        val keyStart = i
+        val keyEnd = parseJsonStringEnd(json, keyStart)
+        if (keyEnd < 0) return null
+
+        i = skipJsonWhitespace(json, keyEnd + 1)
+        if (i >= len || json[i] != ':') return null
+        i = skipJsonWhitespace(json, i + 1)
+        if (i >= len) return null
+
+        if (jsonKeyEquals(json, keyStart, keyEnd, field)) {
+            if (json[i] != '"') {
+                i = skipJsonValue(json, i)
+                if (i < 0) return null
+                continue
+            }
+            val valEnd = parseJsonStringEnd(json, i)
+            return if (valEnd >= 0) decodeJsonString(json, i, valEnd) else null
+        }
+
+        i = skipJsonValue(json, i)
+        if (i < 0) return null
+    }
+    return null
+}
+
+internal fun parseResticLsFileEntry(line: String): ResticLsFileEntry? {
+    val len = line.length
+    var i = skipJsonWhitespace(line, 0)
+    if (i >= len || line[i] != '{') return null
+    i++
+
+    var isFile = false
+    var path: String? = null
+    var size = 0L
+    var hasSize = false
+
+    while (i < len) {
+        i = skipJsonWhitespace(line, i)
+        if (i >= len || line[i] == '}') break
+        if (line[i] == ',') {
+            i++
+            continue
+        }
+        if (line[i] != '"') return null
+        val keyStart = i
+        val keyEnd = parseJsonStringEnd(line, keyStart)
+        if (keyEnd < 0) return null
+
+        i = skipJsonWhitespace(line, keyEnd + 1)
+        if (i >= len || line[i] != ':') return null
+        i = skipJsonWhitespace(line, i + 1)
+        if (i >= len) return null
+
+        when {
+            jsonKeyEquals(line, keyStart, keyEnd, "type") -> {
+                if (line[i] != '"') return null
+                val valEnd = parseJsonStringEnd(line, i)
+                if (valEnd < 0) return null
+                if (!jsonKeyEquals(line, i, valEnd, "file")) return null
+                isFile = true
+                i = valEnd + 1
+            }
+            jsonKeyEquals(line, keyStart, keyEnd, "path") -> {
+                if (line[i] == '"') {
+                    val valEnd = parseJsonStringEnd(line, i)
+                    if (valEnd < 0) return null
+                    path = decodeJsonString(line, i, valEnd)
+                    i = valEnd + 1
+                } else {
+                    i = skipJsonValue(line, i)
+                    if (i < 0) return null
+                }
+            }
+            jsonKeyEquals(line, keyStart, keyEnd, "size") -> {
+                if (line[i] in '0'..'9') {
+                    var numEnd = i
+                    var parsed = 0L
+                    var overflow = false
+                    while (numEnd < len) {
+                        val c = line[numEnd]
+                        if (c in '0'..'9') {
+                            val digit = (c - '0').toLong()
+                            if (!overflow && parsed <= (Long.MAX_VALUE - digit) / 10L) {
+                                parsed = parsed * 10L + digit
+                            } else {
+                                overflow = true
+                            }
+                            numEnd++
+                        } else {
+                            break
+                        }
+                    }
+                    if (numEnd == len || line[numEnd] == ',' || line[numEnd] == '}' ||
+                        line[numEnd] == ' ' || line[numEnd] == '\t' || line[numEnd] == '\r' || line[numEnd] == '\n'
+                    ) {
+                        size = if (overflow) 0L else parsed
+                        hasSize = true
+                        i = numEnd
+                    } else {
+                        i = skipJsonValue(line, i)
+                        if (i < 0) return null
+                    }
+                } else {
+                    i = skipJsonValue(line, i)
+                    if (i < 0) return null
+                }
+            }
+            else -> {
+                i = skipJsonValue(line, i)
+                if (i < 0) return null
+            }
+        }
+
+        if (isFile && path != null && hasSize) break
+    }
+
+    if (!isFile) return null
+    val resolvedPath = path?.takeIf { it.isNotEmpty() } ?: return null
+    return ResticLsFileEntry(path = resolvedPath, size = size)
 }
 
 data class SnapshotInfo(

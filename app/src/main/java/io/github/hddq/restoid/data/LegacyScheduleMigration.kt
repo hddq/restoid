@@ -62,6 +62,8 @@ internal object LegacyScheduleMigration {
 
         val rawText = schedulesFile.readText()
         if (rawText.isBlank()) return false
+        // Fast path: modern schedules never contain a "config" key, avoiding DOM parsing on every read.
+        if (!rawText.contains("\"config\"")) return false
 
         val rootElement = runCatching { json.parseToJsonElement(rawText) }.getOrNull()
             ?: return false

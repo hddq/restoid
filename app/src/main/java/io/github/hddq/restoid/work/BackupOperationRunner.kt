@@ -57,8 +57,7 @@ import io.github.hddq.restoid.util.StorageUtils
 import io.github.hddq.restoid.util.buildResticCommand
 import io.github.hddq.restoid.util.buildResticExcludeFlags
 import io.github.hddq.restoid.util.escapeResticPattern
-import io.github.hddq.restoid.util.chownRcloneConfigToApp
-import io.github.hddq.restoid.util.chownResticCacheToApp
+import io.github.hddq.restoid.util.chownResticDirsToApp
 import io.github.hddq.restoid.util.resticCacheDir
 import io.github.hddq.restoid.util.shellQuote
 import kotlinx.coroutines.Dispatchers
@@ -93,7 +92,8 @@ class BackupOperationRunner(
         stageContext: OperationStageContext = OperationStageContext(
             completedStagesBefore = 0,
             totalStages = 3
-        )
+        ),
+        refreshSnapshotsOnSuccess: Boolean = true
     ): OperationRunResult {
         val hasRoot = Shell.getShell().isRoot
         Softkeystore.refresh()
@@ -102,7 +102,17 @@ class BackupOperationRunner(
         val missing = request.missingAccess(access, installed)
         if (missing.isNotEmpty()) return missingAccessResult(context, missing)
         val installedForSelectAll = if (request.selectAllApps) installed else null
-        if (hasRoot) return runEffective(request, onProgress, shouldStop, stageContext, bridge = null, installedUserPackageNames = installedForSelectAll)
+        if (hasRoot) {
+            return runEffective(
+                request = request,
+                onProgress = onProgress,
+                shouldStop = shouldStop,
+                stageContext = stageContext,
+                bridge = null,
+                installedUserPackageNames = installedForSelectAll,
+                refreshSnapshotsOnSuccess = refreshSnapshotsOnSuccess
+            )
+        }
         val needsShizuku = with(request) {
             selectedAppBackupTypes(
                 selectAllApps,
@@ -118,10 +128,26 @@ class BackupOperationRunner(
         }.any { it.specialAccess || it.accessibility || it.networkPolicy }
         return if (needsShizuku) {
             withShizukuBridge(context, privilegedBridgeClient) { bridge ->
-                runEffective(request, onProgress, shouldStop, stageContext, bridge, installedUserPackageNames = installedForSelectAll)
+                runEffective(
+                    request = request,
+                    onProgress = onProgress,
+                    shouldStop = shouldStop,
+                    stageContext = stageContext,
+                    bridge = bridge,
+                    installedUserPackageNames = installedForSelectAll,
+                    refreshSnapshotsOnSuccess = refreshSnapshotsOnSuccess
+                )
             }
         } else {
-            runEffective(request, onProgress, shouldStop, stageContext, bridge = null, installedUserPackageNames = installedForSelectAll)
+            runEffective(
+                request = request,
+                onProgress = onProgress,
+                shouldStop = shouldStop,
+                stageContext = stageContext,
+                bridge = null,
+                installedUserPackageNames = installedForSelectAll,
+                refreshSnapshotsOnSuccess = refreshSnapshotsOnSuccess
+            )
         }
     }
 
@@ -131,7 +157,8 @@ class BackupOperationRunner(
         shouldStop: () -> Boolean,
         stageContext: OperationStageContext,
         bridge: IPrivilegedBridge?,
-        installedUserPackageNames: List<String>? = null
+        installedUserPackageNames: List<String>? = null,
+        refreshSnapshotsOnSuccess: Boolean = true
     ): OperationRunResult {
         val commandRunner = bridge?.let(::bridgeCommandRunner) ?: rootCommandRunner
         fun throwIfCancelled() {
@@ -368,12 +395,13 @@ class BackupOperationRunner(
             val excludeFlags = buildResticExcludeFlags(effectiveExcludePatterns)
 
             val deviceHostname = preferencesRepository.getDeviceHostname()
-            val parentSnapshotId = resticRepository.getSnapshots(
+            val preBackupSnapshots = resticRepository.getSnapshots(
                 currentRepoPath,
                 currentPassword,
                 repositoryEnvironment,
                 repositoryResticOptions
-            ).getOrNull()?.let { snapshots ->
+            ).getOrNull()
+            val parentSnapshotId = preBackupSnapshots?.let { snapshots ->
                 val absoluteTargets = effectivePathsToBackup.map { path ->
                     stagingRoot?.takeUnless { path.startsWith("/") }?.let { File(it, path).path } ?: File(path).path
                 }
@@ -547,11 +575,13 @@ class BackupOperationRunner(
             }
 
             resticRepository.backupMetadata(
-                repositoryId,
-                currentRepoPath,
-                currentPassword,
-                repositoryEnvironment,
-                repositoryResticOptions
+                repositoryId = repositoryId,
+                repoPath = currentRepoPath,
+                password = currentPassword,
+                deviceHostname = deviceHostname,
+                environmentVariables = repositoryEnvironment,
+                resticOptions = repositoryResticOptions,
+                existingSnapshots = preBackupSnapshots
             )
             throwIfCancelled()
             emitStageProgress(stage3Title, 1f, 1f, false)
@@ -584,8 +614,11 @@ class BackupOperationRunner(
             identityStagingFile?.let { it.delete(); it.parentFile?.delete() }
             stagingRoot?.let(::removeStagingDir)
             deviceDataStagingDirs.forEach(::removeStagingDir)
-            chownResticCacheToApp(context.cacheDir)
-            chownRcloneConfigToApp(context.filesDir)
+            chownResticDirsToApp(
+                appCacheDir = context.cacheDir,
+                appFilesDir = context.filesDir,
+                includeRcloneConfig = !repositoryEnvironment["RCLONE_CONFIG"].isNullOrBlank()
+            )
         }
 
         val finalProgress = progressState.copy(
@@ -599,7 +632,7 @@ class BackupOperationRunner(
             elapsedTime = (SystemClock.elapsedRealtime() - startTime) / 1000
         )
 
-        if (isSuccess && repoPath != null && password != null) {
+        if (isSuccess && refreshSnapshotsOnSuccess && repoPath != null && password != null) {
             resticRepository.refreshSnapshots(
                 repoPath,
                 password,
