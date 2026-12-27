@@ -197,12 +197,52 @@ class WorkerProgressNotifierTest {
         )
         assertEquals(1L, recorded.foregroundUpdates.last().elapsedTime)
 
-        // Quiet ticks continue advancing 2s..6s and persisting checkpoints at 16_000ms.
+        // Quiet ticks continue advancing 2s..6s and persisting checkpoint at 15_000ms (5s after start).
         for (second in 2L..6L) {
             nowElapsedMs = 10_000L + second * 1000L
             notifier.onTimerTick()
             assertEquals(second, recorded.runtimeUpdates.last().first.elapsedTime)
         }
-        assertEquals(6L, recorded.savedLogs.last().second)
+        assertEquals(5L, recorded.savedLogs.last().second)
+    }
+
+    @Test
+    fun `rapid onProgress updates respect checkpointIntervalMs instead of persisting every emit`() {
+        var nowElapsedMs = 0L
+        val (notifier, recorded) = createNotifier(
+            startElapsedMs = 0L,
+            monotonicClock = { nowElapsedMs },
+            checkpointIntervalMs = 15_000L
+        )
+
+        // 500 progress updates over 100 seconds (every 200ms).
+        for (i in 1..500) {
+            nowElapsedMs = i * 200L
+            notifier.onProgress(
+                OperationProgress(
+                    stageTitle = "Backing up",
+                    overallPercentage = i / 500f,
+                    filesProcessed = i * 10
+                )
+            )
+        }
+
+        // Foreground notification updates are emitted frequently, while persistent checkpoints
+        // only happen at 15s, 30s, 45s, 60s, 75s, 90s (6 writes instead of 100+).
+        assertTrue(recorded.foregroundUpdates.size >= 90)
+        assertEquals(6, recorded.savedLogs.size)
+        assertEquals(6, recorded.runtimeUpdates.count { it.second })
+        assertEquals(listOf(15L, 30L, 45L, 60L, 75L, 90L), recorded.savedLogs.map { it.second })
+
+        // Finished progress persists immediately regardless of checkpointIntervalMs.
+        nowElapsedMs = 100_200L
+        notifier.onProgress(
+            OperationProgress(
+                stageTitle = "Backing up",
+                overallPercentage = 1f,
+                isFinished = true
+            )
+        )
+        assertTrue(recorded.runtimeUpdates.last().second)
     }
 }

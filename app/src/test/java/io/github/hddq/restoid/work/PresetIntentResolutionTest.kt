@@ -133,4 +133,14 @@ class PresetIntentResolutionTest {
         )
         assertEquals(PresetIntentResolution.PresetNotFound("Renamed Preset"), result)
     }
+
+    @Test
+    fun filterCandidateRepositories_filtersBeforePresetLookup() {
+        assertEquals(repos, filterCandidateRepositories(repos, ::keyOf, null))
+        assertEquals(repos, filterCandidateRepositories(repos, ::keyOf, "   "))
+        assertEquals(listOf(repoB), filterCandidateRepositories(repos, ::keyOf, "repob"))
+        assertEquals(listOf(repoA), filterCandidateRepositories(repos, ::keyOf, "/backup/a"))
+        assertEquals(listOf(repoB), filterCandidateRepositories(repos, ::keyOf, keyOf(repoB)))
+        assertEquals(emptyList<LocalRepository>(), filterCandidateRepositories(repos, ::keyOf, "unknown"))
+    }
 }

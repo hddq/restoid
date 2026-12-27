@@ -113,12 +113,7 @@ internal class StandaloneAppUpdateManager(
                         _state.value = UpdateCheckState.UpToDate
                     }
                 } else {
-                    val keepDownloaded = liveState is UpdateCheckState.ReadyToInstall &&
-                        liveState.update.tagName == update.tagName &&
-                        File(liveState.apkFilePath).exists()
-                    if (!keepDownloaded) {
-                        _state.value = UpdateCheckState.UpdateAvailable(update)
-                    }
+                    applyFetchedUpdateState(update)
                     val dismissedTag = preferencesRepository.loadDismissedUpdateTag()
                     if (manual || dismissedTag != update.tagName) {
                         _showDialog.value = true
@@ -157,15 +152,7 @@ internal class StandaloneAppUpdateManager(
         preferencesRepository.saveLastUpdateCheckMs(System.currentTimeMillis())
         if (update == null) return
 
-        val liveState = _state.value
-        if (!isActiveDownloadOrInstall(liveState)) {
-            val keepDownloaded = liveState is UpdateCheckState.ReadyToInstall &&
-                liveState.update.tagName == update.tagName &&
-                File(liveState.apkFilePath).exists()
-            if (!keepDownloaded) {
-                _state.value = UpdateCheckState.UpdateAvailable(update)
-            }
-        }
+        applyFetchedUpdateState(update)
 
         val notifiedTag = preferencesRepository.loadNotifiedUpdateTag()
         val dismissedTag = preferencesRepository.loadDismissedUpdateTag()
@@ -209,75 +196,87 @@ internal class StandaloneAppUpdateManager(
     override fun startDownloadAndInstall(update: UpdateInfo) {
         if (downloadJob?.isActive == true) return
         downloadJob = scope.launch {
-            val updatesDir = File(context.cacheDir, UPDATES_CACHE_DIR).apply { mkdirs() }
-            cleanupOldApks(updatesDir)
-            val destination = File(updatesDir, update.apkName)
-
-            _state.value = UpdateCheckState.Downloading(
+            val destination = downloadAndVerifyApk(update) ?: return@launch
+            _state.value = UpdateCheckState.ReadyToInstall(
                 update = update,
-                bytesDownloaded = 0L,
-                totalBytes = update.apkSizeBytes
+                apkFilePath = destination.absolutePath
             )
+            if (context.packageManager.canRequestPackageInstalls()) {
+                launchInstaller(context)
+            } else {
+                _showDialog.value = true
+            }
+        }
+    }
 
-            try {
-                GitHubReleaseClient.downloadFile(
-                    url = update.apkUrl,
-                    destination = destination
-                ) { downloaded, total ->
-                    val effectiveTotal = if (total > 0L) total else update.apkSizeBytes
-                    _state.value = UpdateCheckState.Downloading(
-                        update = update,
-                        bytesDownloaded = downloaded,
-                        totalBytes = effectiveTotal
-                    )
-                }
+    private fun applyFetchedUpdateState(update: UpdateInfo) {
+        val liveState = _state.value
+        if (isActiveDownloadOrInstall(liveState)) return
+        val keepDownloaded = liveState is UpdateCheckState.ReadyToInstall &&
+            liveState.update.tagName == update.tagName &&
+            File(liveState.apkFilePath).exists()
+        if (!keepDownloaded) {
+            _state.value = UpdateCheckState.UpdateAvailable(update)
+        }
+    }
 
-                val sha256Url = update.sha256Url
-                if (sha256Url == null) {
-                    destination.delete()
-                    _state.value = UpdateCheckState.Error(
-                        context.getString(R.string.updates_error_verification_failed)
-                    )
-                    _showDialog.value = true
-                    return@launch
-                }
+    private suspend fun downloadAndVerifyApk(update: UpdateInfo): File? {
+        val updatesDir = File(context.cacheDir, UPDATES_CACHE_DIR).apply { mkdirs() }
+        cleanupOldApks(updatesDir)
+        val destination = File(updatesDir, update.apkName)
 
+        _state.value = UpdateCheckState.Downloading(
+            update = update,
+            bytesDownloaded = 0L,
+            totalBytes = update.apkSizeBytes
+        )
+
+        try {
+            GitHubReleaseClient.downloadFile(
+                url = update.apkUrl,
+                destination = destination
+            ) { downloaded, total ->
+                val effectiveTotal = if (total > 0L) total else update.apkSizeBytes
+                _state.value = UpdateCheckState.Downloading(
+                    update = update,
+                    bytesDownloaded = downloaded,
+                    totalBytes = effectiveTotal
+                )
+            }
+
+            val sha256Url = update.sha256Url
+            val verified = if (sha256Url != null) {
                 _state.value = UpdateCheckState.Verifying(update)
-                val verified = GitHubReleaseClient.verifySha256(
+                GitHubReleaseClient.verifySha256(
                     apkFile = destination,
                     apkName = update.apkName,
                     sha256Url = sha256Url
                 )
-                if (!verified) {
-                    destination.delete()
-                    _state.value = UpdateCheckState.Error(
-                        context.getString(R.string.updates_error_verification_failed)
-                    )
-                    _showDialog.value = true
-                    return@launch
-                }
-
-                _state.value = UpdateCheckState.ReadyToInstall(
-                    update = update,
-                    apkFilePath = destination.absolutePath
-                )
-                if (context.packageManager.canRequestPackageInstalls()) {
-                    launchInstaller(context)
-                } else {
-                    _showDialog.value = true
-                }
-            } catch (e: CancellationException) {
+            } else {
+                false
+            }
+            if (!verified) {
                 destination.delete()
-                _state.value = UpdateCheckState.UpdateAvailable(update)
-                throw e
-            } catch (e: Exception) {
-                destination.delete()
-                val detail = e.message?.takeIf { it.isNotBlank() } ?: e.javaClass.simpleName
                 _state.value = UpdateCheckState.Error(
-                    context.getString(R.string.updates_error_download_failed, detail)
+                    context.getString(R.string.updates_error_verification_failed)
                 )
                 _showDialog.value = true
+                return null
             }
+
+            return destination
+        } catch (e: CancellationException) {
+            destination.delete()
+            _state.value = UpdateCheckState.UpdateAvailable(update)
+            throw e
+        } catch (e: Exception) {
+            destination.delete()
+            val detail = e.message?.takeIf { it.isNotBlank() } ?: e.javaClass.simpleName
+            _state.value = UpdateCheckState.Error(
+                context.getString(R.string.updates_error_download_failed, detail)
+            )
+            _showDialog.value = true
+            return null
         }
     }
 

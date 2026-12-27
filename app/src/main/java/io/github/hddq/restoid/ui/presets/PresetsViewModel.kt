@@ -21,8 +21,6 @@ import io.github.hddq.restoid.model.BackupTagRules
 import io.github.hddq.restoid.work.RunTasksConfig
 import io.github.hddq.restoid.model.Schedule
 import io.github.hddq.restoid.model.TaskPreset
-import io.github.hddq.restoid.ui.shared.AppSortOrder
-import io.github.hddq.restoid.ui.shared.BackupTypes
 import io.github.hddq.restoid.ui.shared.TaskConfigEditorController
 import io.github.hddq.restoid.ui.shared.TaskConfigEditorState
 import io.github.hddq.restoid.ui.shared.TaskConfigEditorOwner
@@ -284,7 +282,6 @@ class PresetsViewModel(
         )
         initialState = _addEditState.value
         editorController.loadAvailableTags(currentSelectedRepoId())
-        refreshLinkedSchedules()
     }
 
     fun hasChanges(current: AddEditPresetUiState = _addEditState.value): Boolean {
@@ -442,7 +439,6 @@ class PresetsViewModel(
 
         viewModelScope.launch {
             scheduleRepository.toggleSchedule(repoKey, repoId, schedule.id, !schedule.isEnabled)
-            refreshLinkedSchedules()
             loadPresets()
         }
     }
@@ -494,7 +490,9 @@ class PresetsViewModel(
             return
         }
 
-        enqueuePresetRun(repoKey, repoId, executionPreset)
+        viewModelScope.launch {
+            enqueuePresetRun(repoKey, repoId, executionPreset)
+        }
     }
 
     fun dismissPresetPermissionPreflight() {
@@ -517,28 +515,28 @@ class PresetsViewModel(
             error.error?.let { Toast.makeText(application, it, Toast.LENGTH_LONG).show() }
             return
         }
-        enqueuePresetRun(repoKey, repoId, filteredPreset)
+        viewModelScope.launch {
+            enqueuePresetRun(repoKey, repoId, filteredPreset)
+        }
     }
 
-    private fun enqueuePresetRun(repoKey: String, repoId: String, executionPreset: TaskPreset) {
-        viewModelScope.launch {
-            val enqueued = withContext(Dispatchers.IO) {
-                taskPresetRepository.runPresetNow(
-                    repoKey = repoKey,
-                    repoId = repoId,
-                    preset = executionPreset
-                )
-            }
-            if (enqueued) {
-                loadPresets()
-                _uiEvents.emit(PresetsUiEvent.NavigateToOperationProgress)
-            } else {
-                Toast.makeText(
-                    application,
-                    application.getString(R.string.error_operation_already_running),
-                    Toast.LENGTH_SHORT
-                ).show()
-            }
+    private suspend fun enqueuePresetRun(repoKey: String, repoId: String, executionPreset: TaskPreset) {
+        val enqueued = withContext(Dispatchers.IO) {
+            taskPresetRepository.runPresetNow(
+                repoKey = repoKey,
+                repoId = repoId,
+                preset = executionPreset
+            )
+        }
+        if (enqueued) {
+            loadPresets()
+            _uiEvents.emit(PresetsUiEvent.NavigateToOperationProgress)
+        } else {
+            Toast.makeText(
+                application,
+                application.getString(R.string.error_operation_already_running),
+                Toast.LENGTH_SHORT
+            ).show()
         }
     }
 
@@ -636,23 +634,7 @@ class PresetsViewModel(
                 preset
             }
 
-            val enqueued = withContext(Dispatchers.IO) {
-                taskPresetRepository.runPresetNow(
-                    repoKey = repoKey,
-                    repoId = repoId,
-                    preset = presetToRun.copy(config = executionConfig)
-                )
-            }
-            if (enqueued) {
-                loadPresets()
-                _uiEvents.emit(PresetsUiEvent.NavigateToOperationProgress)
-            } else {
-                Toast.makeText(
-                    application,
-                    application.getString(R.string.error_operation_already_running),
-                    Toast.LENGTH_SHORT
-                ).show()
-            }
+            enqueuePresetRun(repoKey, repoId, presetToRun.copy(config = executionConfig))
         }
     }
 
@@ -673,11 +655,6 @@ class PresetsViewModel(
     fun setCustomDirectoriesBackupEnabled(enabled: Boolean) = editorController.setCustomDirectoriesBackupEnabled(enabled)
     fun setSoftkeystoreIdentityBackupEnabled(enabled: Boolean) = editorController.setSoftkeystoreIdentityBackupEnabled(enabled)
     fun setDeviceDataBackupEnabled(enabled: Boolean) = editorController.setDeviceDataBackupEnabled(enabled)
-    fun toggleAllContactAccounts() = editorController.toggleAllContactAccounts()
-    fun toggleContactAccount(selectionKey: String) = editorController.toggleContactAccount(selectionKey)
-    fun toggleAllCalendars() = editorController.toggleAllCalendars()
-    fun toggleCalendar(selectionKey: String) = editorController.toggleCalendar(selectionKey)
-    fun toggleCustomDirectory(uriString: String) = editorController.toggleCustomDirectory(uriString)
     fun setUnlockRepo(value: Boolean) = editorController.setUnlockRepo(value)
     fun setForgetSnapshots(value: Boolean) = editorController.setForgetSnapshots(value)
     fun setPruneRepo(value: Boolean) = editorController.setPruneRepo(value)

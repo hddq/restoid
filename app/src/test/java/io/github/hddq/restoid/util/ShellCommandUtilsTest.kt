@@ -150,4 +150,28 @@ class ShellCommandUtilsTest {
         assertFalse(isSelinuxXattrError(listOf("wrong password or no key found")))
         assertFalse(isSelinuxXattrError(emptyList()))
     }
+
+    @Test
+    fun buildChownDirsToAppCommand_targetsOnlyNonAppOwnedFilesInSingleCommand() {
+        assertEquals(null, buildChownDirsToAppCommand(emptyList(), uid = 10123))
+
+        val cacheOnly = buildChownDirsToAppCommand(
+            dirs = listOf(File("/data/user/0/app/cache/restic")),
+            uid = 10123
+        )
+        assertEquals(
+            "if [ -d '/data/user/0/app/cache/restic' ]; then find '/data/user/0/app/cache/restic' ! -user 10123 -exec chown -h 10123:10123 {} + 2>/dev/null; fi",
+            cacheOnly
+        )
+
+        val cacheAndRclone = buildChownDirsToAppCommand(
+            dirs = listOf(File("/cache/restic"), File("/files/rclone")),
+            uid = 10456
+        )
+        assertEquals(
+            "if [ -d '/cache/restic' ]; then find '/cache/restic' ! -user 10456 -exec chown -h 10456:10456 {} + 2>/dev/null; fi; " +
+                "if [ -d '/files/rclone' ]; then find '/files/rclone' ! -user 10456 -exec chown -h 10456:10456 {} + 2>/dev/null; fi",
+            cacheAndRclone
+        )
+    }
 }

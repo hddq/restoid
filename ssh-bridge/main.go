@@ -18,8 +18,10 @@ import (
 )
 
 const (
-	defaultPort    = "22"
-	defaultTimeout = 15 * time.Second
+	defaultPort            = "22"
+	defaultTimeout         = 15 * time.Second
+	exitStatusGrace        = 250 * time.Millisecond
+	exitStatusCloseTimeout = 500 * time.Millisecond
 )
 
 var errProbeCaptured = errors.New("probe host key captured")
@@ -243,16 +245,19 @@ func runSftpSubsystem(cfg config, stdin io.Reader, stdout, stderr io.Writer) err
 
 	exitErrCh := make(chan error, 1)
 	go func() {
+		gotExit := false
 		for req := range inReqs {
 			switch req.Type {
 			case "exit-status":
 				var status struct{ Status uint32 }
+				var exitErr error
 				if err := ssh.Unmarshal(req.Payload, &status); err == nil && status.Status != 0 {
-					exitErrCh <- fmt.Errorf("remote sftp subsystem exited with status %d", status.Status)
-				} else {
-					exitErrCh <- nil
+					exitErr = fmt.Errorf("remote sftp subsystem exited with status %d", status.Status)
 				}
-				return
+				if !gotExit {
+					gotExit = true
+					exitErrCh <- exitErr
+				}
 			case "exit-signal":
 				var sig struct {
 					Signal string
@@ -260,18 +265,24 @@ func runSftpSubsystem(cfg config, stdin io.Reader, stdout, stderr io.Writer) err
 					Msg    string
 					Lang   string
 				}
+				var exitErr error
 				if err := ssh.Unmarshal(req.Payload, &sig); err == nil {
-					exitErrCh <- fmt.Errorf("remote sftp subsystem terminated by signal %s", sig.Signal)
+					exitErr = fmt.Errorf("remote sftp subsystem terminated by signal %s", sig.Signal)
 				} else {
-					exitErrCh <- errors.New("remote sftp subsystem terminated by signal")
+					exitErr = errors.New("remote sftp subsystem terminated by signal")
 				}
-				return
+				if !gotExit {
+					gotExit = true
+					exitErrCh <- exitErr
+				}
 			}
 			if req.WantReply {
 				_ = req.Reply(false, nil)
 			}
 		}
-		exitErrCh <- nil
+		if !gotExit {
+			exitErrCh <- nil
+		}
 	}()
 
 	go func() {
@@ -294,7 +305,28 @@ func runSftpSubsystem(cfg config, stdin io.Reader, stdout, stderr io.Writer) err
 	select {
 	case err := <-exitErrCh:
 		return err
-	case <-time.After(2 * time.Second):
+	default:
+	}
+
+	// Give the server a grace window (covering WAN/mobile RTT) to deliver an in-flight
+	// exit-status or exit-signal after EOF before sending CHANNEL_CLOSE to prompt servers
+	// that omit exit-status or wait on client close.
+	graceTimer := time.NewTimer(exitStatusGrace)
+	select {
+	case err := <-exitErrCh:
+		graceTimer.Stop()
+		return err
+	case <-graceTimer.C:
+	}
+
+	_ = ch.Close()
+
+	closeTimer := time.NewTimer(exitStatusCloseTimeout)
+	defer closeTimer.Stop()
+	select {
+	case err := <-exitErrCh:
+		return err
+	case <-closeTimer.C:
 		return nil
 	}
 }

@@ -463,7 +463,6 @@ class SpecialPermissionsManager(
         specialAccess: SpecialAccessMetadata
     ): List<String> {
         if (specialAccess.isEmpty()) return emptyList()
-        val failures = mutableListOf<String>()
         val quotedPkg = shellQuote(packageName)
 
         // Ensure ACCESS_RESTRICTED_SETTINGS is restored before notification listeners / device admin
@@ -471,68 +470,89 @@ class SpecialPermissionsManager(
         val orderedOps = specialAccess.allowedAppOps.sortedByDescending {
             it.op == "ACCESS_RESTRICTED_SETTINGS"
         }
-        for (appOp in orderedOps) {
-            val quotedOp = shellQuote(appOp.op)
-            val result = if (appOp.isUidMode) {
-                val uidResult = commandRunner.run("cmd appops set --user $userId --uid $quotedPkg $quotedOp allow")
-                if (uidResult.isSuccess) {
-                    uidResult
-                } else {
-                    commandRunner.run("cmd appops set --user $userId $quotedPkg $quotedOp allow")
-                }
-            } else {
-                commandRunner.run("cmd appops set --user $userId $quotedPkg $quotedOp allow")
-            }
-            if (!result.isSuccess) {
-                val output = (result.err + result.out).joinToString(" ").trim()
-                failures.add(if (output.isBlank()) appOp.op else "${appOp.op} ($output)")
-            }
-        }
-
         val (validListeners, mismatchedListeners) = SpecialPermissionsParser.partitionComponentsByPackage(
             specialAccess.enabledNotificationListeners,
             packageName
         )
-        for (mismatched in mismatchedListeners) {
-            failures.add("$mismatched (package mismatch)")
-        }
-        for (listener in validListeners) {
-            val result = commandRunner.run("cmd notification allow_listener ${shellQuote(listener)} $userId")
-            if (!result.isSuccess) {
-                val output = (result.err + result.out).joinToString(" ").trim()
-                failures.add(if (output.isBlank()) listener else "$listener ($output)")
-            }
-        }
-
-        if (specialAccess.notificationPolicyAccess) {
-            val result = commandRunner.run("cmd notification allow_dnd $quotedPkg $userId")
-            if (!result.isSuccess) {
-                val output = (result.err + result.out).joinToString(" ").trim()
-                failures.add(if (output.isBlank()) "DND access" else "DND access ($output)")
-            }
-        }
-
-        if (specialAccess.ignoringBatteryOptimizations) {
-            val result = commandRunner.run("dumpsys deviceidle whitelist +$quotedPkg")
-            if (!result.isSuccess) {
-                val output = (result.err + result.out).joinToString(" ").trim()
-                failures.add(if (output.isBlank()) "Battery unrestricted" else "Battery unrestricted ($output)")
-            }
-        }
-
         val (validAdmins, mismatchedAdmins) = SpecialPermissionsParser.partitionComponentsByPackage(
             specialAccess.activeDeviceAdmins,
             packageName
         )
+
+        val steps = buildList {
+            for (appOp in orderedOps) {
+                val quotedOp = shellQuote(appOp.op)
+                val pkgCmd = "cmd appops set --user $userId $quotedPkg $quotedOp allow"
+                if (appOp.isUidMode) {
+                    add(
+                        BatchedRestoreCommand(
+                            label = appOp.op,
+                            primaryCommand = "cmd appops set --user $userId --uid $quotedPkg $quotedOp allow",
+                            fallbackCommand = pkgCmd
+                        )
+                    )
+                } else {
+                    add(BatchedRestoreCommand(label = appOp.op, primaryCommand = pkgCmd))
+                }
+            }
+            for (listener in validListeners) {
+                add(
+                    BatchedRestoreCommand(
+                        label = listener,
+                        primaryCommand = "cmd notification allow_listener ${shellQuote(listener)} $userId"
+                    )
+                )
+            }
+            if (specialAccess.notificationPolicyAccess) {
+                add(
+                    BatchedRestoreCommand(
+                        label = "DND access",
+                        primaryCommand = "cmd notification allow_dnd $quotedPkg $userId"
+                    )
+                )
+            }
+            if (specialAccess.ignoringBatteryOptimizations) {
+                add(
+                    BatchedRestoreCommand(
+                        label = "Battery unrestricted",
+                        primaryCommand = "dumpsys deviceidle whitelist +$quotedPkg"
+                    )
+                )
+            }
+            for (adminComponent in validAdmins) {
+                add(
+                    BatchedRestoreCommand(
+                        label = adminComponent,
+                        primaryCommand = "dpm set-active-admin --user $userId ${shellQuote(adminComponent)}"
+                    )
+                )
+            }
+        }
+
+        val stepFailuresByIndex = executeBatchedRestoreCommands(steps, commandRunner)
+
+        val failures = mutableListOf<String>()
+        var idx = 0
+        repeat(orderedOps.size) {
+            stepFailuresByIndex[idx++]?.let(failures::add)
+        }
+        for (mismatched in mismatchedListeners) {
+            failures.add("$mismatched (package mismatch)")
+        }
+        repeat(validListeners.size) {
+            stepFailuresByIndex[idx++]?.let(failures::add)
+        }
+        if (specialAccess.notificationPolicyAccess) {
+            stepFailuresByIndex[idx++]?.let(failures::add)
+        }
+        if (specialAccess.ignoringBatteryOptimizations) {
+            stepFailuresByIndex[idx++]?.let(failures::add)
+        }
         for (mismatched in mismatchedAdmins) {
             failures.add("$mismatched (package mismatch)")
         }
-        for (adminComponent in validAdmins) {
-            val result = commandRunner.run("dpm set-active-admin --user $userId ${shellQuote(adminComponent)}")
-            if (!result.isSuccess) {
-                val output = (result.err + result.out).joinToString(" ").trim()
-                failures.add(if (output.isBlank()) adminComponent else "$adminComponent ($output)")
-            }
+        repeat(validAdmins.size) {
+            stepFailuresByIndex[idx++]?.let(failures::add)
         }
 
         return failures
@@ -541,54 +561,138 @@ class SpecialPermissionsManager(
     fun restoreAccessibilityServices(
         packageName: String,
         userId: Int,
-        services: List<String>
+        services: List<String>,
+        sdkInt: Int = Build.VERSION.SDK_INT
     ): List<String> {
         if (services.isEmpty()) return emptyList()
-        val failures = mutableListOf<String>()
+        return restoreAccessibilityServicesBatch(
+            userId = userId,
+            servicesByPackage = mapOf(packageName to services),
+            sdkInt = sdkInt
+        )[packageName].orEmpty()
+    }
 
-        val (validServices, mismatchedServices) = SpecialPermissionsParser.partitionComponentsByPackage(
-            services,
-            packageName
+    fun restoreAccessibilityServicesBatch(
+        userId: Int,
+        servicesByPackage: Map<String, List<String>>,
+        sdkInt: Int = Build.VERSION.SDK_INT
+    ): Map<String, List<String>> {
+        if (servicesByPackage.isEmpty()) return emptyMap()
+        val failuresByPackage = linkedMapOf<String, MutableList<String>>()
+        val validPackages = linkedSetOf<String>()
+        val allValidServices = mutableListOf<String>()
+
+        for ((packageName, services) in servicesByPackage) {
+            if (services.isEmpty()) continue
+            val (validServices, mismatchedServices) = SpecialPermissionsParser.partitionComponentsByPackage(
+                services,
+                packageName
+            )
+            if (mismatchedServices.isNotEmpty()) {
+                val pkgFailures = failuresByPackage.getOrPut(packageName) { mutableListOf() }
+                for (mismatched in mismatchedServices) {
+                    pkgFailures.add("$mismatched (package mismatch)")
+                }
+            }
+            if (validServices.isNotEmpty()) {
+                validPackages.add(packageName)
+                allValidServices.addAll(validServices)
+            }
+        }
+
+        if (allValidServices.isEmpty()) {
+            return failuresByPackage
+        }
+
+        if (sdkInt >= Build.VERSION_CODES.TIRAMISU) {
+            // Unblock sideloaded accessibility services on Android 13+ in bounded chunks so a slow
+            // or timed-out AppOps batch never shares a deadline with the settings read below.
+            for (chunk in validPackages.toList().chunked(ACCESSIBILITY_APPOPS_CHUNK_SIZE)) {
+                val unblockChunkCmd = chunk.joinToString("; ") { pkg ->
+                    "cmd appops set --user $userId ${shellQuote(pkg)} ACCESS_RESTRICTED_SETTINGS allow >/dev/null 2>&1"
+                } + "; true"
+                if (!commandRunner.run(unblockChunkCmd).isSuccess) {
+                    for (pkg in chunk) {
+                        commandRunner.run(
+                            "cmd appops set --user $userId ${shellQuote(pkg)} ACCESS_RESTRICTED_SETTINGS allow >/dev/null 2>&1"
+                        )
+                    }
+                }
+            }
+        }
+
+        val currentResult = commandRunner.run(
+            "settings get --user $userId secure $SETTING_ACCESSIBILITY_SERVICES"
         )
-        for (mismatched in mismatchedServices) {
-            failures.add("$mismatched (package mismatch)")
-        }
-        if (validServices.isEmpty()) {
-            return failures
-        }
-
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            // Unblock sideloaded accessibility services on Android 13+ when supported by the ROM.
-            commandRunner.run("cmd appops set --user $userId ${shellQuote(packageName)} ACCESS_RESTRICTED_SETTINGS allow")
-        }
-
-        val currentResult = commandRunner.run("settings get --user $userId secure $SETTING_ACCESSIBILITY_SERVICES")
         if (!currentResult.isSuccess) {
             val output = (currentResult.err + currentResult.out).joinToString(" ").trim()
-            failures.add(if (output.isBlank()) SETTING_ACCESSIBILITY_SERVICES else "$SETTING_ACCESSIBILITY_SERVICES ($output)")
-            return failures
+            val error = if (output.isBlank()) SETTING_ACCESSIBILITY_SERVICES else "$SETTING_ACCESSIBILITY_SERVICES ($output)"
+            for (pkg in validPackages) {
+                failuresByPackage.getOrPut(pkg) { mutableListOf() }.add(error)
+            }
+            return failuresByPackage
         }
 
         val currentRaw = currentResult.out.joinToString("\n").trim()
-        val merged = SpecialPermissionsParser.mergeColonSeparatedComponents(currentRaw, validServices)
-        if (merged.isEmpty()) return failures
+        val merged = SpecialPermissionsParser.mergeColonSeparatedComponents(currentRaw, allValidServices)
+        if (merged.isEmpty()) return failuresByPackage
 
-        val putServicesResult = commandRunner.run(
-            "settings put --user $userId secure $SETTING_ACCESSIBILITY_SERVICES ${shellQuote(merged)}"
-        )
-        if (!putServicesResult.isSuccess) {
-            val output = (putServicesResult.err + putServicesResult.out).joinToString(" ").trim()
-            failures.add(if (output.isBlank()) "enabled_accessibility_services" else "enabled_accessibility_services ($output)")
-            return failures
+        val putServicesCmd = "settings put --user $userId secure $SETTING_ACCESSIBILITY_SERVICES ${shellQuote(merged)}"
+        val enableCmd = "settings put --user $userId secure accessibility_enabled 1"
+        val writeScript = buildString {
+            append("out=$(").append(putServicesCmd).append(" 2>&1)\n")
+            append("if [ \$? -ne 0 ]; then\n")
+            append("  echo '").append(BATCH_FAIL_START_PREFIX).append("0'\n")
+            append("  echo \"\$out\"\n")
+            append("  echo '").append(BATCH_FAIL_END_MARKER).append("'\n")
+            append("else\n")
+            append("  out=$(").append(enableCmd).append(" 2>&1)\n")
+            append("  if [ \$? -ne 0 ]; then\n")
+            append("    echo '").append(BATCH_FAIL_START_PREFIX).append("1'\n")
+            append("    echo \"\$out\"\n")
+            append("    echo '").append(BATCH_FAIL_END_MARKER).append("'\n")
+            append("  fi\n")
+            append("fi\n")
+            append("echo '").append(BATCH_DONE_MARKER).append('\'')
         }
 
-        val enableResult = commandRunner.run("settings put --user $userId secure accessibility_enabled 1")
-        if (!enableResult.isSuccess) {
-            val output = (enableResult.err + enableResult.out).joinToString(" ").trim()
-            failures.add(if (output.isBlank()) "accessibility_enabled" else "accessibility_enabled ($output)")
+        val writeFailure: String? = run {
+            val batchResult = commandRunner.run(writeScript)
+            if (batchResult.isSuccess && batchResult.out.any { it.trim() == BATCH_DONE_MARKER }) {
+                val parsed = parseBatchedRestoreFailures(batchResult.out)
+                when {
+                    0 in parsed -> formatItemFailure("enabled_accessibility_services", parsed.getValue(0))
+                    1 in parsed -> formatItemFailure("accessibility_enabled", parsed.getValue(1))
+                    else -> null
+                }
+            } else {
+                val putServicesResult = commandRunner.run(putServicesCmd)
+                if (!putServicesResult.isSuccess) {
+                    formatItemFailure(
+                        "enabled_accessibility_services",
+                        (putServicesResult.err + putServicesResult.out).joinToString(" ").trim()
+                    )
+                } else {
+                    val enableResult = commandRunner.run(enableCmd)
+                    if (!enableResult.isSuccess) {
+                        formatItemFailure(
+                            "accessibility_enabled",
+                            (enableResult.err + enableResult.out).joinToString(" ").trim()
+                        )
+                    } else {
+                        null
+                    }
+                }
+            }
         }
 
-        return failures
+        if (writeFailure != null) {
+            for (pkg in validPackages) {
+                failuresByPackage.getOrPut(pkg) { mutableListOf() }.add(writeFailure)
+            }
+        }
+
+        return failuresByPackage
     }
 
     private fun queryActiveDeviceAdminsByPackage(): Map<String, List<String>> {
@@ -671,6 +775,7 @@ class SpecialPermissionsManager(
         const val SETTING_NOTIFICATION_LISTENERS = "enabled_notification_listeners"
         const val SETTING_NOTIFICATION_POLICY_ACCESS = "enabled_notification_policy_access_packages"
         const val SETTING_ACCESSIBILITY_SERVICES = "enabled_accessibility_services"
+        const val ACCESSIBILITY_APPOPS_CHUNK_SIZE = 10
     }
 }
 
@@ -697,4 +802,111 @@ internal fun preloadAppOps(userId: Int, commandRunner: CommandRunner): Preloaded
         }
     }
     return null
+}
+
+internal const val BATCH_FAIL_START_PREFIX = "__RESTOID_FAIL_START__"
+internal const val BATCH_FAIL_END_MARKER = "__RESTOID_FAIL_END__"
+internal const val BATCH_DONE_MARKER = "__RESTOID_BATCH_DONE__"
+
+internal data class BatchedRestoreCommand(
+    val label: String,
+    val primaryCommand: String,
+    val fallbackCommand: String? = null
+)
+
+internal fun formatItemFailure(label: String, output: String): String =
+    if (output.isBlank()) label else "$label ($output)"
+
+internal fun buildBatchedRestoreScript(commands: List<BatchedRestoreCommand>): String {
+    if (commands.isEmpty()) return ""
+    return buildString {
+        commands.forEachIndexed { idx, step ->
+            append("out=$(").append(step.primaryCommand).append(" 2>&1)\n")
+            if (step.fallbackCommand != null) {
+                append("if [ \$? -ne 0 ]; then\n")
+                append("  out=$(").append(step.fallbackCommand).append(" 2>&1)\n")
+                append("  if [ \$? -ne 0 ]; then\n")
+                append("    echo '").append(BATCH_FAIL_START_PREFIX).append(idx).append("'\n")
+                append("    echo \"\$out\"\n")
+                append("    echo '").append(BATCH_FAIL_END_MARKER).append("'\n")
+                append("  fi\n")
+                append("fi\n")
+            } else {
+                append("if [ \$? -ne 0 ]; then\n")
+                append("  echo '").append(BATCH_FAIL_START_PREFIX).append(idx).append("'\n")
+                append("  echo \"\$out\"\n")
+                append("  echo '").append(BATCH_FAIL_END_MARKER).append("'\n")
+                append("fi\n")
+            }
+        }
+        append("echo '").append(BATCH_DONE_MARKER).append('\'')
+    }
+}
+
+internal fun parseBatchedRestoreFailures(lines: List<String>): Map<Int, String> {
+    val failures = linkedMapOf<Int, String>()
+    var currentIdx: Int? = null
+    val currentLines = mutableListOf<String>()
+
+    for (rawLine in lines) {
+        val trimmed = rawLine.trim()
+        when {
+            trimmed.startsWith(BATCH_FAIL_START_PREFIX) -> {
+                currentIdx = trimmed.removePrefix(BATCH_FAIL_START_PREFIX).toIntOrNull()
+                currentLines.clear()
+            }
+            trimmed == BATCH_FAIL_END_MARKER -> {
+                val idx = currentIdx
+                if (idx != null) {
+                    failures[idx] = currentLines.joinToString(" ").trim()
+                }
+                currentIdx = null
+                currentLines.clear()
+            }
+            currentIdx != null -> {
+                if (trimmed.isNotEmpty()) {
+                    currentLines.add(trimmed)
+                }
+            }
+        }
+    }
+    return failures
+}
+
+internal fun executeBatchedRestoreCommands(
+    commands: List<BatchedRestoreCommand>,
+    commandRunner: CommandRunner,
+    maxCommandsPerChunk: Int = 100
+): Map<Int, String> {
+    if (commands.isEmpty()) return emptyMap()
+    val failures = linkedMapOf<Int, String>()
+    var offset = 0
+    while (offset < commands.size) {
+        val chunk = commands.subList(offset, (offset + maxCommandsPerChunk).coerceAtMost(commands.size))
+        val script = buildBatchedRestoreScript(chunk)
+        val batchResult = commandRunner.run(script)
+        if (batchResult.isSuccess && batchResult.out.any { it.trim() == BATCH_DONE_MARKER }) {
+            val parsed = parseBatchedRestoreFailures(batchResult.out)
+            for ((localIdx, output) in parsed) {
+                val step = chunk.getOrNull(localIdx) ?: continue
+                failures[offset + localIdx] = formatItemFailure(step.label, output)
+            }
+        } else {
+            // Fall back cleanly to per-command execution if the batched shell invocation failed.
+            chunk.forEachIndexed { localIdx, step ->
+                val primaryResult = commandRunner.run(step.primaryCommand)
+                val finalResult = if (!primaryResult.isSuccess && step.fallbackCommand != null) {
+                    commandRunner.run(step.fallbackCommand)
+                } else {
+                    primaryResult
+                }
+                if (!finalResult.isSuccess) {
+                    val output = (finalResult.err + finalResult.out).joinToString(" ").trim()
+                    failures[offset + localIdx] = formatItemFailure(step.label, output)
+                }
+            }
+        }
+        offset += chunk.size
+    }
+    return failures
 }

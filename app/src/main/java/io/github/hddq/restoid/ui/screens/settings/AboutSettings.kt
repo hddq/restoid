@@ -2,6 +2,7 @@ package io.github.hddq.restoid.ui.screens.settings
 
 import android.content.Intent
 import android.net.Uri
+import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material.icons.Icons
@@ -28,6 +29,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import io.github.hddq.restoid.BuildConfig
@@ -35,6 +37,18 @@ import io.github.hddq.restoid.R
 import io.github.hddq.restoid.ui.components.ExpressiveCardGroup
 import io.github.hddq.restoid.ui.components.ExpressiveSectionHeader
 import io.github.hddq.restoid.ui.components.expressiveListItemColors
+
+private data class AboutRowSpec(
+    val icon: ImageVector,
+    @StringRes val titleRes: Int,
+    val supportingText: String? = null,
+    val onClick: () -> Unit
+)
+
+private val DONATE_LINKS = listOf(
+    R.string.donate_github_sponsors to "https://github.com/sponsors/hddq",
+    R.string.donate_liberapay to "https://liberapay.com/hddq/"
+)
 
 internal fun formatAboutVersionText(
     baseVersionText: String,
@@ -68,20 +82,9 @@ fun AboutSettings(onNavigateToLicenses: () -> Unit) {
             unknownBranchFallback = notAvailable
         )
     }
-    val githubIntent = remember { Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/hddq/restoid")) }
-    val issuesIntent = remember { Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/hddq/restoid/issues/new/choose")) }
-    val crowdinIntent = remember { Intent(Intent.ACTION_VIEW, Uri.parse("https://crowdin.com/project/restoid")) }
-    val githubSponsorsIntent = remember { Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/sponsors/hddq")) }
-    val liberapayIntent = remember { Intent(Intent.ACTION_VIEW, Uri.parse("https://liberapay.com/hddq/")) }
     var showDonateDialog by rememberSaveable { mutableStateOf(false) }
-    val launchExternalIntent = remember(context) {
-        { intent: Intent ->
-            try {
-                context.startActivity(intent)
-            } catch (_: Exception) {
-                // No handler available or unable to open this intent.
-            }
-        }
+    val launchExternalUrl: (String) -> Unit = { url ->
+        runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
     }
 
     if (showDonateDialog) {
@@ -90,43 +93,26 @@ fun AboutSettings(onNavigateToLicenses: () -> Unit) {
             title = { Text(stringResource(R.string.donate)) },
             text = {
                 ExpressiveCardGroup {
-                    SegmentedListItem(
-                        onClick = {
-                            showDonateDialog = false
-                            launchExternalIntent(githubSponsorsIntent)
-                        },
-                        shapes = ListItemDefaults.segmentedShapes(index = 0, count = 2),
-                        verticalAlignment = Alignment.CenterVertically,
-                        colors = expressiveListItemColors(
-                            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
-                        ),
-                        trailingContent = {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Outlined.OpenInNew,
-                                contentDescription = null
-                            )
-                        },
-                        content = { Text(stringResource(R.string.donate_github_sponsors)) }
-                    )
-
-                    SegmentedListItem(
-                        onClick = {
-                            showDonateDialog = false
-                            launchExternalIntent(liberapayIntent)
-                        },
-                        shapes = ListItemDefaults.segmentedShapes(index = 1, count = 2),
-                        verticalAlignment = Alignment.CenterVertically,
-                        colors = expressiveListItemColors(
-                            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
-                        ),
-                        trailingContent = {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Outlined.OpenInNew,
-                                contentDescription = null
-                            )
-                        },
-                        content = { Text(stringResource(R.string.donate_liberapay)) }
-                    )
+                    DONATE_LINKS.forEachIndexed { index, (labelRes, url) ->
+                        SegmentedListItem(
+                            onClick = {
+                                showDonateDialog = false
+                                launchExternalUrl(url)
+                            },
+                            shapes = ListItemDefaults.segmentedShapes(index = index, count = DONATE_LINKS.size),
+                            verticalAlignment = Alignment.CenterVertically,
+                            colors = expressiveListItemColors(
+                                containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+                            ),
+                            trailingContent = {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Outlined.OpenInNew,
+                                    contentDescription = null
+                                )
+                            },
+                            content = { Text(stringResource(labelRes)) }
+                        )
+                    }
                 }
             },
             confirmButton = {
@@ -140,79 +126,54 @@ fun AboutSettings(onNavigateToLicenses: () -> Unit) {
         )
     }
 
+    val aboutRows = listOf(
+        AboutRowSpec(
+            icon = Icons.AutoMirrored.Outlined.Notes,
+            titleRes = R.string.open_source_licenses,
+            onClick = onNavigateToLicenses
+        ),
+        AboutRowSpec(
+            icon = Icons.Outlined.Translate,
+            titleRes = R.string.translate,
+            onClick = { launchExternalUrl("https://crowdin.com/project/restoid") }
+        ),
+        AboutRowSpec(
+            icon = Icons.Outlined.Feedback,
+            titleRes = R.string.issues_and_feedback,
+            onClick = { launchExternalUrl("https://github.com/hddq/restoid/issues/new/choose") }
+        ),
+        AboutRowSpec(
+            icon = Icons.Outlined.FavoriteBorder,
+            titleRes = R.string.donate,
+            onClick = { showDonateDialog = true }
+        ),
+        AboutRowSpec(
+            icon = Icons.Outlined.Info,
+            titleRes = R.string.version_label,
+            supportingText = versionText,
+            onClick = { launchExternalUrl("https://github.com/hddq/restoid") }
+        )
+    )
+
     Column(modifier = Modifier.fillMaxWidth()) {
         ExpressiveSectionHeader(title = stringResource(R.string.about_title))
         ExpressiveCardGroup {
-            SegmentedListItem(
-                onClick = onNavigateToLicenses,
-                shapes = ListItemDefaults.segmentedShapes(index = 0, count = 5),
-                verticalAlignment = Alignment.CenterVertically,
-                colors = expressiveListItemColors(),
-                leadingContent = {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Outlined.Notes,
-                        contentDescription = null
-                    )
-                },
-                content = { Text(stringResource(R.string.open_source_licenses)) }
-            )
-
-            SegmentedListItem(
-                onClick = { launchExternalIntent(crowdinIntent) },
-                shapes = ListItemDefaults.segmentedShapes(index = 1, count = 5),
-                verticalAlignment = Alignment.CenterVertically,
-                colors = expressiveListItemColors(),
-                leadingContent = {
-                    Icon(
-                        imageVector = Icons.Outlined.Translate,
-                        contentDescription = null
-                    )
-                },
-                content = { Text(stringResource(R.string.translate)) }
-            )
-
-            SegmentedListItem(
-                onClick = { launchExternalIntent(issuesIntent) },
-                shapes = ListItemDefaults.segmentedShapes(index = 2, count = 5),
-                verticalAlignment = Alignment.CenterVertically,
-                colors = expressiveListItemColors(),
-                leadingContent = {
-                    Icon(
-                        imageVector = Icons.Outlined.Feedback,
-                        contentDescription = null
-                    )
-                },
-                content = { Text(stringResource(R.string.issues_and_feedback)) }
-            )
-
-            SegmentedListItem(
-                onClick = { showDonateDialog = true },
-                shapes = ListItemDefaults.segmentedShapes(index = 3, count = 5),
-                verticalAlignment = Alignment.CenterVertically,
-                colors = expressiveListItemColors(),
-                leadingContent = {
-                    Icon(
-                        imageVector = Icons.Outlined.FavoriteBorder,
-                        contentDescription = null
-                    )
-                },
-                content = { Text(stringResource(R.string.donate)) }
-            )
-
-            SegmentedListItem(
-                onClick = { launchExternalIntent(githubIntent) },
-                shapes = ListItemDefaults.segmentedShapes(index = 4, count = 5),
-                verticalAlignment = Alignment.CenterVertically,
-                colors = expressiveListItemColors(),
-                leadingContent = {
-                    Icon(
-                        imageVector = Icons.Outlined.Info,
-                        contentDescription = null
-                    )
-                },
-                supportingContent = { Text(versionText) },
-                content = { Text(stringResource(R.string.version_label)) }
-            )
+            aboutRows.forEachIndexed { index, row ->
+                SegmentedListItem(
+                    onClick = row.onClick,
+                    shapes = ListItemDefaults.segmentedShapes(index = index, count = aboutRows.size),
+                    verticalAlignment = Alignment.CenterVertically,
+                    colors = expressiveListItemColors(),
+                    leadingContent = {
+                        Icon(
+                            imageVector = row.icon,
+                            contentDescription = null
+                        )
+                    },
+                    supportingContent = row.supportingText?.let { text -> { Text(text) } },
+                    content = { Text(stringResource(row.titleRes)) }
+                )
+            }
         }
     }
 }

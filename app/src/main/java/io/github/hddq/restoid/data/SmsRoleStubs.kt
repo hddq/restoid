@@ -54,13 +54,7 @@ class SmsDeliverReceiver : BroadcastReceiver() {
         }.onFailure { e ->
             Log.w(TAG, "Failed to persist incoming SMS while temporarily default SMS app", e)
         }
-        try {
-            val app = context.applicationContext as? RestoidApplication
-            if (app != null && !app.operationRuntimeRepository.state.value.isRunning) {
-                app.notificationRepository.showDefaultSmsWarningNotification()
-            }
-        } catch (_: Throwable) {
-        }
+        notifyDefaultSmsWarningIfIdle(context)
     }
 
     private companion object {
@@ -71,13 +65,17 @@ class SmsDeliverReceiver : BroadcastReceiver() {
 class MmsWapPushDeliverReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action != Telephony.Sms.Intents.WAP_PUSH_DELIVER_ACTION) return
-        try {
-            val app = context.applicationContext as? RestoidApplication
-            if (app != null && !app.operationRuntimeRepository.state.value.isRunning) {
-                app.notificationRepository.showDefaultSmsWarningNotification()
-            }
-        } catch (_: Throwable) {
+        notifyDefaultSmsWarningIfIdle(context)
+    }
+}
+
+private fun notifyDefaultSmsWarningIfIdle(context: Context) {
+    try {
+        val app = context.applicationContext as? RestoidApplication
+        if (app != null && !app.operationRuntimeRepository.state.value.isRunning) {
+            app.notificationRepository.showDefaultSmsWarningNotification()
         }
+    } catch (_: Throwable) {
     }
 }
 

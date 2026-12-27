@@ -46,36 +46,26 @@ class ScheduleRepository internal constructor(
         return getSchedules(repoId).filter { it.presetId == presetId }
     }
 
-    suspend fun saveSchedule(repoKey: String, repoId: String, schedule: Schedule) = mutationMutex.withLock {
-        val schedules = getSchedules(repoId).toMutableList()
-        val index = schedules.indexOfFirst { it.id == schedule.id }
-
-        val scheduleToSave = if (index != -1) {
-            schedule.copy(lastRunTimestamp = schedules[index].lastRunTimestamp)
-        } else {
-            schedule
-        }
-
-        if (index != -1) {
-            schedules[index] = scheduleToSave
-        } else {
-            schedules.add(scheduleToSave)
-        }
-        if (metadataRepository.saveSchedules(repoId, schedules)) {
-            updateWorkManager(repoKey, scheduleToSave)
-        }
+    suspend fun saveSchedule(repoKey: String, repoId: String, schedule: Schedule) {
+        mutationMutex.upsertItemLocked(
+            load = { getSchedules(repoId) },
+            save = { metadataRepository.saveSchedules(repoId, it) },
+            matches = { it.id == schedule.id },
+            buildItem = { existing ->
+                if (existing != null) schedule.copy(lastRunTimestamp = existing.lastRunTimestamp) else schedule
+            },
+            onSaved = { updateWorkManager(repoKey, it) }
+        )
     }
 
-    suspend fun toggleSchedule(repoKey: String, repoId: String, scheduleId: String, isEnabled: Boolean) = mutationMutex.withLock {
-        val schedules = getSchedules(repoId).toMutableList()
-        val index = schedules.indexOfFirst { it.id == scheduleId }
-        if (index != -1) {
-            val updatedSchedule = schedules[index].copy(isEnabled = isEnabled)
-            schedules[index] = updatedSchedule
-            if (metadataRepository.saveSchedules(repoId, schedules)) {
-                updateWorkManager(repoKey, updatedSchedule)
-            }
-        }
+    suspend fun toggleSchedule(repoKey: String, repoId: String, scheduleId: String, isEnabled: Boolean) {
+        mutationMutex.updateItemLocked(
+            load = { getSchedules(repoId) },
+            save = { metadataRepository.saveSchedules(repoId, it) },
+            matches = { it.id == scheduleId },
+            transform = { it.copy(isEnabled = isEnabled) },
+            onSaved = { updateWorkManager(repoKey, it) }
+        )
     }
 
     suspend fun deleteSchedule(repoKey: String, repoId: String, scheduleId: String) = mutationMutex.withLock {
@@ -103,13 +93,13 @@ class ScheduleRepository internal constructor(
         repoId: String,
         scheduleId: String,
         timestamp: Long = System.currentTimeMillis()
-    ) = mutationMutex.withLock {
-        val schedules = getSchedules(repoId).toMutableList()
-        val index = schedules.indexOfFirst { it.id == scheduleId }
-        if (index != -1) {
-            schedules[index] = schedules[index].copy(lastRunTimestamp = timestamp)
-            metadataRepository.saveSchedules(repoId, schedules)
-        }
+    ) {
+        mutationMutex.updateItemLocked(
+            load = { getSchedules(repoId) },
+            save = { metadataRepository.saveSchedules(repoId, it) },
+            matches = { it.id == scheduleId },
+            transform = { it.copy(lastRunTimestamp = timestamp) }
+        )
     }
 
     private fun updateWorkManager(repoKey: String, schedule: Schedule) {
@@ -206,4 +196,41 @@ class ScheduleRepository internal constructor(
             }
         }
     }
+}
+
+internal suspend fun <T> Mutex.upsertItemLocked(
+    load: suspend () -> List<T>,
+    save: suspend (List<T>) -> Boolean,
+    matches: (T) -> Boolean,
+    buildItem: (existing: T?) -> T,
+    onSaved: (T) -> Unit = {}
+): T? = withLock {
+    val items = load().toMutableList()
+    val index = items.indexOfFirst(matches)
+    val itemToSave = buildItem(if (index != -1) items[index] else null)
+    if (index != -1) {
+        items[index] = itemToSave
+    } else {
+        items.add(itemToSave)
+    }
+    if (!save(items)) return@withLock null
+    onSaved(itemToSave)
+    itemToSave
+}
+
+internal suspend fun <T> Mutex.updateItemLocked(
+    load: suspend () -> List<T>,
+    save: suspend (List<T>) -> Boolean,
+    matches: (T) -> Boolean,
+    transform: (T) -> T,
+    onSaved: (T) -> Unit = {}
+): T? = withLock {
+    val items = load().toMutableList()
+    val index = items.indexOfFirst(matches)
+    if (index == -1) return@withLock null
+    val updated = transform(items[index])
+    items[index] = updated
+    if (!save(items)) return@withLock null
+    onSaved(updated)
+    updated
 }

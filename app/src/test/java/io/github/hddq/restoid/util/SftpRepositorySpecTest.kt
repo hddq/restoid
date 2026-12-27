@@ -84,6 +84,10 @@ class SftpRepositorySpecTest {
         assertEquals(fail(Error.INVALID_PORT), spec("nas", port = "abc", user = "me", path = "/srv/repo"))
         assertEquals(fail(Error.INVALID_PORT), spec("nas", port = "70000", user = "me", path = "/srv/repo"))
         assertEquals(fail(Error.INVALID_PORT), spec("nas", port = "0", user = "me", path = "/srv/repo"))
+        assertEquals(fail(Error.MISSING_HOST), spec("[]", user = "me", path = "/srv/repo"))
+        assertEquals(fail(Error.MISSING_HOST), spec("[]:2222", user = "me", path = "/srv/repo"))
+        assertEquals(fail(Error.MISSING_HOST), spec("[]bad", user = "me", path = "/srv/repo"))
+        assertEquals(fail(Error.INVALID_PORT), spec("[fd00::1]bad", user = "me", path = "/srv/repo"))
     }
 
     @Test

@@ -1,15 +1,7 @@
 package io.github.hddq.restoid.ui.screens
 
-import android.Manifest
-import android.app.Activity
-import android.content.Intent
-import android.net.Uri
 import android.os.Build
-import android.provider.Settings
-import android.widget.Toast
 import androidx.activity.compose.BackHandler
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.background
@@ -38,7 +30,6 @@ import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Security
 import androidx.compose.material.icons.outlined.Storage
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -48,43 +39,32 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.rememberUpdatedState
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.drop
-import kotlinx.coroutines.flow.map
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.core.app.ActivityCompat
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
-import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.hddq.restoid.R
-import io.github.hddq.restoid.ui.shared.rememberRestrictedSettingsGate
 import io.github.hddq.restoid.data.LocalNetworkPermissionState
 import io.github.hddq.restoid.data.LocalRepository
+import io.github.hddq.restoid.data.NotificationPermissionState
 import io.github.hddq.restoid.data.ResticState
 import io.github.hddq.restoid.data.ShizukuAccessState
 import io.github.hddq.restoid.data.StoragePermissionState
 import io.github.hddq.restoid.ui.components.ExpressiveCallout
 import io.github.hddq.restoid.ui.screens.settings.AccessModeCard
 import io.github.hddq.restoid.ui.screens.settings.PermissionsSectionsContent
+import io.github.hddq.restoid.ui.screens.settings.SettingsCommonEffects
+import io.github.hddq.restoid.ui.screens.settings.SystemPermissionActions
+import io.github.hddq.restoid.ui.screens.settings.rememberSystemPermissionActions
+import io.github.hddq.restoid.ui.settings.DeviceDataPermissionsState
 import io.github.hddq.restoid.ui.settings.SettingsViewModel
 import kotlinx.coroutines.launch
 
@@ -107,121 +87,23 @@ fun WelcomeScreen(
     val deviceDataPermissions by viewModel.deviceDataPermissions.collectAsStateWithLifecycle()
     val resticState by viewModel.resticState.collectAsStateWithLifecycle()
     val repositories by viewModel.repositories.collectAsStateWithLifecycle()
-    val showMetadataWarning by viewModel.showMetadataWarning.collectAsStateWithLifecycle()
-    val metadataRestoreSuccess by viewModel.metadataRestoreSuccess.collectAsStateWithLifecycle()
 
-    val context = LocalContext.current
-    val activity = context as? Activity
-    val lifecycleOwner = LocalLifecycleOwner.current
     val pagerState = rememberPagerState(pageCount = { WELCOME_STEP_COUNT })
     val coroutineScope = rememberCoroutineScope()
+    val permissionActions = rememberSystemPermissionActions(
+        viewModel = viewModel,
+        fallbackNotificationToSettings = true
+    )
 
-    var pendingNotificationRationaleBefore by remember { mutableStateOf<Boolean?>(null) }
-    val restrictedSettingsGate = rememberRestrictedSettingsGate()
-    var pendingDeviceDataPermissionCheck by remember { mutableStateOf<Pair<Array<String>, Boolean>?>(null) }
+    SettingsCommonEffects(
+        viewModel = viewModel,
+        onOpenRepositoryForm = onOpenRepositoryForm
+    )
 
     BackHandler(enabled = pagerState.currentPage > 0) {
         coroutineScope.launch {
             pagerState.animateScrollToPage(pagerState.currentPage - 1)
         }
-    }
-
-    LaunchedEffect(metadataRestoreSuccess) {
-        val message = metadataRestoreSuccess ?: return@LaunchedEffect
-        Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
-        viewModel.consumeMetadataRestoreSuccess()
-    }
-
-    DisposableEffect(lifecycleOwner) {
-        val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME) {
-                viewModel.refreshSystemState()
-            }
-        }
-        lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose {
-            lifecycleOwner.lifecycle.removeObserver(observer)
-        }
-    }
-
-    val openNotificationSettings = {
-        val intent = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
-            putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
-        }
-        try {
-            context.startActivity(intent)
-        } catch (_: Exception) {
-        }
-    }
-
-    val notificationPermissionLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.RequestPermission()
-    ) { granted ->
-        viewModel.checkNotificationPermission()
-        val hadRationaleBefore = pendingNotificationRationaleBefore
-        pendingNotificationRationaleBefore = null
-        if (!granted && hadRationaleBefore != null && activity != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            val hasRationaleAfter = ActivityCompat.shouldShowRequestPermissionRationale(
-                activity,
-                Manifest.permission.POST_NOTIFICATIONS
-            )
-            if (!hadRationaleBefore && !hasRationaleAfter) {
-                openNotificationSettings()
-            }
-        }
-    }
-
-    val localNetworkPermissionLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.RequestPermission(),
-        onResult = { viewModel.updateLocalNetworkPermissionStatus() }
-    )
-
-    val deviceDataPermissionLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.RequestMultiplePermissions()
-    ) { results ->
-        viewModel.refreshDeviceDataPermissions()
-        val allGranted = results.isNotEmpty() && results.values.all { it }
-        val pending = pendingDeviceDataPermissionCheck
-        pendingDeviceDataPermissionCheck = null
-        if (!allGranted && pending != null && activity != null) {
-            val (requestedPermissions, hadRationaleBefore) = pending
-            val hasRationaleAfter = requestedPermissions.any { permission ->
-                ActivityCompat.shouldShowRequestPermissionRationale(activity, permission)
-            }
-            if (!hadRationaleBefore && !hasRationaleAfter) {
-                val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
-                    data = Uri.parse("package:${context.packageName}")
-                }
-                try {
-                    context.startActivity(intent)
-                } catch (_: Exception) {
-                }
-            }
-        }
-    }
-
-    if (showMetadataWarning != null) {
-        AlertDialog(
-            onDismissRequest = { viewModel.dismissMetadataWarning() },
-            title = { Text(stringResource(R.string.repo_warning_metadata_restore_failed_title)) },
-            text = { Text(showMetadataWarning ?: stringResource(R.string.repo_warning_metadata_restore_failed)) },
-            confirmButton = {
-                TextButton(
-                    onClick = { viewModel.dismissMetadataWarning() },
-                    shapes = ButtonDefaults.shapes()
-                ) {
-                    Text(stringResource(R.string.action_ok))
-                }
-            }
-        )
-    }
-
-    // Open the form only when it changes from closed to open. Reacting to the current value would
-    // reopen it when this screen reappears during the form's predictive back gesture.
-    val currentOnOpenRepositoryForm by rememberUpdatedState(onOpenRepositoryForm)
-    LaunchedEffect(viewModel) {
-        viewModel.addRepoUiState.map { it.showDialog }.distinctUntilChanged().drop(1)
-            .collect { if (it) currentOnOpenRepositoryForm() }
     }
 
     val showStorageRow = storagePermissionState != StoragePermissionState.NotRequested
@@ -277,57 +159,7 @@ fun WelcomeScreen(
                     showStorageRow = showStorageRow,
                     showNotificationRow = showNotificationRow,
                     showLocalNetworkRow = showLocalNetworkRow,
-                    onRequestStorage = {
-                        val intent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                            Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION).apply {
-                                data = Uri.parse("package:${context.packageName}")
-                            }
-                        } else {
-                            Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
-                                data = Uri.parse("package:${context.packageName}")
-                            }
-                        }
-                        try {
-                            context.startActivity(intent)
-                        } catch (_: Exception) {
-                        }
-                    },
-                    onRequestNotification = {
-                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                            pendingNotificationRationaleBefore = activity?.let {
-                                ActivityCompat.shouldShowRequestPermissionRationale(
-                                    it,
-                                    Manifest.permission.POST_NOTIFICATIONS
-                                )
-                            }
-                            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                        }
-                    },
-                    onOpenNotificationSettings = openNotificationSettings,
-                    onRequestBatteryUnrestricted = {
-                        val intent = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).apply {
-                            data = Uri.parse("package:${context.packageName}")
-                        }
-                        runCatching { context.startActivity(intent) }
-                            .onFailure {
-                                try {
-                                    context.startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
-                                } catch (_: Exception) {
-                                }
-                            }
-                    },
-                    onRequestLocalNetwork = {
-                        localNetworkPermissionLauncher.launch("android.permission.ACCESS_LOCAL_NETWORK")
-                    },
-                    onRequestDeviceDataPermissions = { permissions ->
-                        restrictedSettingsGate(permissions) { gateHandlesDenial ->
-                            val hadRationaleBefore = activity != null && permissions.any { permission ->
-                                ActivityCompat.shouldShowRequestPermissionRationale(activity, permission)
-                            }
-                            pendingDeviceDataPermissionCheck = if (gateHandlesDenial) null else permissions to hadRationaleBefore
-                            deviceDataPermissionLauncher.launch(permissions)
-                        }
-                    }
+                    permissionActions = permissionActions
                 )
                 else -> WelcomeRepositoryStep(
                     resticInstalled = resticState is ResticState.Installed,
@@ -406,19 +238,14 @@ private fun WelcomeIntroStep(
 private fun WelcomePermissionsStep(
     hasRoot: Boolean,
     storagePermissionState: StoragePermissionState,
-    notificationPermissionState: io.github.hddq.restoid.data.NotificationPermissionState,
+    notificationPermissionState: NotificationPermissionState,
     localNetworkPermissionState: LocalNetworkPermissionState,
     batteryOptimizationDisabled: Boolean,
-    deviceDataPermissions: io.github.hddq.restoid.ui.settings.DeviceDataPermissionsState,
+    deviceDataPermissions: DeviceDataPermissionsState,
     showStorageRow: Boolean,
     showNotificationRow: Boolean,
     showLocalNetworkRow: Boolean,
-    onRequestStorage: () -> Unit,
-    onRequestNotification: () -> Unit,
-    onOpenNotificationSettings: () -> Unit,
-    onRequestBatteryUnrestricted: () -> Unit,
-    onRequestLocalNetwork: () -> Unit,
-    onRequestDeviceDataPermissions: (Array<String>) -> Unit,
+    permissionActions: SystemPermissionActions,
     modifier: Modifier = Modifier
 ) {
     Column(
@@ -462,12 +289,7 @@ private fun WelcomePermissionsStep(
             showStorageRow = showStorageRow,
             showNotificationRow = showNotificationRow,
             showLocalNetworkRow = showLocalNetworkRow,
-            onRequestStorage = onRequestStorage,
-            onRequestNotification = onRequestNotification,
-            onOpenNotificationSettings = onOpenNotificationSettings,
-            onRequestBatteryUnrestricted = onRequestBatteryUnrestricted,
-            onRequestLocalNetwork = onRequestLocalNetwork,
-            onRequestDeviceDataPermissions = onRequestDeviceDataPermissions,
+            permissionActions = permissionActions,
             preferRuntimeNotificationRequest = true
         )
     }

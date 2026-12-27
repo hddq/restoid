@@ -1,11 +1,8 @@
 package io.github.hddq.restoid.util
 
 import android.net.Uri
-import android.os.Environment
-import android.provider.DocumentsContract
 import com.topjohnwu.superuser.Shell
 import java.io.File
-import java.net.URI
 
 data class StorageVolumeItem(
     val path: String,
@@ -19,76 +16,40 @@ data class StorageEntryItem(
     val isDirectory: Boolean
 )
 
+internal data class MountProbeHit(
+    val index: Int,
+    val isDirectory: Boolean
+)
+
 object StorageUtils {
+
+    private val WHITESPACE_REGEX = Regex("\\s+")
+    private val EXTERNAL_UUID_MOUNT_REGEX = Regex("^/(?:storage|mnt/media_rw)/([A-Fa-f0-9-]+)(?:/.*)?$")
+    private val PRIMARY_EMULATED_USER_REGEX = Regex("^/storage/emulated/([0-9]+)$")
+    private val USER_EMULATED_MOUNT_REGEX = Regex("^/mnt/user/([0-9]+)/emulated$")
+    private val EMULATED_USER_PATH_REGEX = Regex("^/storage/emulated/([0-9]+)(/.*)?$", RegexOption.DOT_MATCHES_ALL)
+    private val EXTERNAL_UUID_PATH_REGEX = Regex("^/(?:storage|mnt/media_rw)/([A-Fa-f0-9-]+)(/.*)?$")
+
+    private val DEFAULT_CHECK_DIR_EXISTS: (String) -> Boolean = { path ->
+        Shell.cmd("[ -d ${shellQuote(path)} ]").exec().isSuccess
+    }
+    private val DEFAULT_CHECK_PATH_EXISTS: (String) -> Boolean = { path ->
+        Shell.cmd("[ -e ${shellQuote(path)} ]").exec().isSuccess
+    }
 
     /**
      * Converts a SAF Tree URI (e.g., from a directory picker) into a standard file system path.
      * Handles both Primary storage and External SD cards/USB drives.
      */
-    fun getPathFromTreeUri(treeUri: Uri): String? {
-        val authority = treeUri.authority ?: return null
-        val host = authority.substringAfter('@')
-        if (host != "com.android.externalstorage.documents") {
-            return null
-        }
-        val userIdFromAuthority = authority.substringBefore('@', "").takeIf { it.isNotEmpty() && it.all(Char::isDigit) }
-
-        val docId = DocumentsContract.getTreeDocumentId(treeUri)
-        val split = docId.split(":", limit = 2)
-        if (split.size > 1) {
-            val type = split[0]
-            val path = split[1].trimStart('/')
-            val basePath = if (type == "primary") {
-                if (userIdFromAuthority != null) {
-                    "/storage/emulated/$userIdFromAuthority"
-                } else {
-                    runCatching { Environment.getExternalStorageDirectory().absolutePath.trimEnd('/') }
-                        .getOrDefault("/storage/emulated/0")
-                }
-            } else {
-                // Handle SD cards and USB drives where type is the UUID
-                "/storage/$type"
-            }
-            return if (path.isEmpty()) basePath else "$basePath/$path"
-        }
-        return null
-    }
+    fun getPathFromTreeUri(treeUri: Uri): String? =
+        StoragePathUtils.getPathFromTreeUri(treeUri)
 
     /**
      * Normalizes a user-typed or browsed path (or `file://` URI) into a clean absolute filesystem path.
      * Returns null if the input is blank, relative, or a `content://` URI.
      */
-    fun normalizeDirectoryPath(raw: String, trimWhitespace: Boolean = true): String? {
-        val candidate = if (trimWhitespace) raw.trim() else raw
-        if (candidate.isBlank() || candidate.startsWith("content://")) return null
-
-        val extractedPath = if (candidate.startsWith("file://")) {
-            runCatching { URI(candidate).path }.getOrNull()
-                ?.takeIf { it.isNotEmpty() }
-                ?: runCatching { Uri.parse(candidate).path }.getOrNull()
-                    ?.takeIf { it.isNotEmpty() }
-                ?: candidate.removePrefix("file://")
-        } else {
-            candidate
-        }
-
-        if (!extractedPath.startsWith("/")) return null
-        val segments = ArrayDeque<String>()
-        for (part in extractedPath.split('/')) {
-            when (part) {
-                "", "." -> Unit
-                ".." -> if (segments.isNotEmpty()) segments.removeLast()
-                else -> segments.addLast(part)
-            }
-        }
-        return if (segments.isEmpty()) "/" else "/${segments.joinToString("/")}"
-    }
-
-    private fun primaryExternalStoragePath(userId: Int): String =
-        runCatching { Environment.getExternalStorageDirectory()?.absolutePath?.trimEnd('/') }
-            .getOrNull()
-            .takeUnless { it.isNullOrEmpty() }
-            ?: "/storage/emulated/$userId"
+    fun normalizeDirectoryPath(raw: String, trimWhitespace: Boolean = true): String? =
+        StoragePathUtils.normalizeDirectoryPath(raw, trimWhitespace)
 
     /**
      * Canonicalizes common Android storage symlinks so paths match the canonical paths used by
@@ -98,37 +59,22 @@ object StorageUtils {
     fun canonicalizeAndroidPath(
         path: String,
         userId: Int = runCatching { DeviceUtils.currentUserId() }.getOrDefault(0),
-        primaryStoragePath: String = primaryExternalStoragePath(userId)
-    ): String = when {
-        path == "/data/data" -> "/data/user/0"
-        path.startsWith("/data/data/") -> "/data/user/0/${path.removePrefix("/data/data/")}"
-        path == "/sdcard" -> primaryStoragePath
-        path.startsWith("/sdcard/") -> "$primaryStoragePath/${path.removePrefix("/sdcard/")}"
-        else -> path
-    }
+        primaryStoragePath: String = StoragePathUtils.primaryExternalStoragePath(userId)
+    ): String = StoragePathUtils.canonicalizeAndroidPath(path, userId, primaryStoragePath)
 
     /**
      * Resolves any stored custom directory entry (direct path, `file://` URI, or legacy `content://` SAF Tree URI)
      * into a normalized filesystem path without stripping significant trailing spaces from directory names.
      */
-    fun resolveCustomDirectoryPath(entry: String): String? {
-        if (entry.isBlank()) return null
-        val resolved = if (entry.startsWith("content://")) {
-            runCatching { getPathFromTreeUri(Uri.parse(entry)) }.getOrNull()
-        } else {
-            normalizeDirectoryPath(entry, trimWhitespace = false)
-        }
-        return resolved?.let(::canonicalizeAndroidPath)
-    }
+    fun resolveCustomDirectoryPath(entry: String): String? =
+        StoragePathUtils.resolveCustomDirectoryPath(entry)
 
     /**
      * Returns a canonical comparison key for a directory entry so equivalent paths
      * (whether added via SAF URI, `file://`, or direct path) are deduplicated accurately.
      */
-    fun resolveCustomDirectoryKey(entry: String): String {
-        val resolvedPath = resolveCustomDirectoryPath(entry) ?: return entry
-        return runCatching { File(resolvedPath).canonicalPath }.getOrDefault(resolvedPath)
-    }
+    fun resolveCustomDirectoryKey(entry: String): String =
+        StoragePathUtils.resolveCustomDirectoryKey(entry)
 
     /**
      * Fast non-blocking check whether [pathOrUri] is a directory or file.
@@ -145,21 +91,41 @@ object StorageUtils {
 
     /**
      * Determines whether [pathOrUri] points to a directory (as opposed to a file).
-     * Uses standard File checks first, then root shell if needed.
+     * Uses standard File checks first, then a single root shell probe if needed.
      */
     fun isDirectoryPath(pathOrUri: String): Boolean {
-        isDirectoryFast(pathOrUri)?.let { return it }
         val path = resolveCustomDirectoryPath(pathOrUri) ?: pathOrUri
+        val file = File(path)
+        if (file.isDirectory) return true
+        if (file.isFile) return false
         val isRoot = runCatching { Shell.getShell().isRoot }.getOrDefault(false)
         if (isRoot) {
-            val checkDir = runCatching { Shell.cmd("[ -d ${shellQuote(path)} ]").exec().isSuccess }.getOrDefault(false)
-            if (checkDir) return true
-            val exists = runCatching { Shell.cmd("[ -e ${shellQuote(path)} ]").exec().isSuccess }.getOrDefault(false)
-            if (!exists) return false
-            val checkFile = runCatching { Shell.cmd("[ -f ${shellQuote(path)} ]").exec().isSuccess }.getOrDefault(false)
-            if (checkFile) return false
+            val quoted = shellQuote(path)
+            val probe = runCatching {
+                Shell.cmd(
+                    "if [ -d $quoted ]; then echo D; elif [ -f $quoted ]; then echo F; elif [ -e $quoted ]; then echo O; else echo M; fi"
+                ).exec()
+            }.getOrNull()
+            return resolveRootDirectoryProbe(
+                isSuccess = probe?.isSuccess == true,
+                output = probe?.out.orEmpty(),
+                fileName = file.name
+            )
         }
-        return !File(path).name.contains(".")
+        return !file.name.contains(".")
+    }
+
+    internal fun resolveRootDirectoryProbe(
+        isSuccess: Boolean,
+        output: List<String>,
+        fileName: String
+    ): Boolean {
+        if (!isSuccess) return false
+        return when (output.firstOrNull()?.trim()) {
+            "D" -> true
+            "O" -> !fileName.contains(".")
+            else -> false
+        }
     }
 
     /**
@@ -227,9 +193,7 @@ object StorageUtils {
      */
     fun listStorageVolumes(): List<StorageVolumeItem> {
         val volumes = mutableListOf<StorageVolumeItem>()
-        val primaryPath = runCatching {
-            Environment.getExternalStorageDirectory()?.absolutePath?.trimEnd('/')
-        }.getOrNull().takeUnless { it.isNullOrEmpty() } ?: "/storage/emulated/0"
+        val primaryPath = StoragePathUtils.primaryExternalStoragePath()
 
         if (File(primaryPath).isDirectory) {
             volumes.add(
@@ -257,15 +221,14 @@ object StorageUtils {
             volumes.addAll(discoverOtherUserStorageVolumes(primaryPath, currentUserId, mountLines))
         }
 
-        val externalUuidRegex = Regex("^/(?:storage|mnt/media_rw)/([A-Fa-f0-9-]+)(?:/.*)?$")
         val discoveredUuids = linkedSetOf<String>()
 
         for (line in mountLines) {
-            val parts = line.split(Regex("\\s+"))
+            val parts = line.split(WHITESPACE_REGEX)
             if (parts.size < 2) continue
             val mountPoint = parts[1].replace("\\040", " ")
             if (mountPoint.startsWith("/storage/emulated") || mountPoint == "/storage/self") continue
-            val match = externalUuidRegex.matchEntire(mountPoint) ?: continue
+            val match = EXTERNAL_UUID_MOUNT_REGEX.matchEntire(mountPoint) ?: continue
             discoveredUuids.add(match.groupValues[1])
         }
 
@@ -277,13 +240,7 @@ object StorageUtils {
                 File(mediaRwCandidate).let { it.isDirectory && it.canRead() } -> mediaRwCandidate
                 File(storageCandidate).isDirectory -> storageCandidate
                 File(mediaRwCandidate).isDirectory -> mediaRwCandidate
-                runCatching {
-                    Shell.cmd("[ -d ${shellQuote(mediaRwCandidate)} ]").exec().isSuccess
-                }.getOrDefault(false) -> mediaRwCandidate
-                runCatching {
-                    Shell.cmd("[ -d ${shellQuote(storageCandidate)} ]").exec().isSuccess
-                }.getOrDefault(false) -> storageCandidate
-                else -> null
+                else -> probeFirstExistingDirectory(mediaRwCandidate, storageCandidate)
             }
             if (bestPath != null && volumes.none { it.path == bestPath }) {
                 volumes.add(
@@ -304,19 +261,18 @@ object StorageUtils {
         currentUserId: Int,
         mountLines: List<String>
     ): List<StorageVolumeItem> {
-        val primaryUserId = Regex("^/storage/emulated/([0-9]+)$")
+        val primaryUserId = PRIMARY_EMULATED_USER_REGEX
             .matchEntire(primaryPath.trimEnd('/'))
             ?.groupValues?.get(1)?.toIntOrNull()
             ?: currentUserId
-        val userEmulatedRegex = Regex("^/mnt/user/([0-9]+)/emulated$")
 
         return mountLines
             .asSequence()
             .mapNotNull { line ->
-                val parts = line.split(Regex("\\s+"))
+                val parts = line.split(WHITESPACE_REGEX)
                 if (parts.size < 2) return@mapNotNull null
                 val mountPoint = parts[1].replace("\\040", " ")
-                val userId = userEmulatedRegex.matchEntire(mountPoint)
+                val userId = USER_EMULATED_MOUNT_REGEX.matchEntire(mountPoint)
                     ?.groupValues?.get(1)?.toIntOrNull()
                     ?: return@mapNotNull null
                 if (userId == primaryUserId) return@mapNotNull null
@@ -332,6 +288,53 @@ object StorageUtils {
             .toList()
     }
 
+    private fun probeFirstExistingDirectory(vararg paths: String): String? {
+        if (paths.isEmpty()) return null
+        val script = buildMountProbeScript(
+            candidates = paths.toList(),
+            relativePath = "",
+            includePathFallback = false
+        )
+        val hit = runCatching {
+            parseMountProbeOutput(Shell.cmd(script).exec().out)
+        }.getOrNull() ?: return null
+        return paths.getOrNull(hit.index)
+    }
+
+    internal fun buildMountProbeScript(
+        candidates: List<String>,
+        relativePath: String,
+        includePathFallback: Boolean,
+        skipDirCheck: Set<String> = emptySet()
+    ): String = buildString {
+        val checkChild = includePathFallback && relativePath.isNotEmpty()
+        var hasBranch = false
+        candidates.forEachIndexed { index, mount ->
+            if (mount !in skipDirCheck) {
+                append(if (hasBranch) "elif " else "if ")
+                append("[ -d ").append(shellQuote(mount)).append(" ]; then echo D:").append(index).append('\n')
+                hasBranch = true
+            }
+            if (checkChild) {
+                append(if (hasBranch) "elif " else "if ")
+                append("[ -e ").append(shellQuote("$mount$relativePath")).append(" ]; then echo E:").append(index).append('\n')
+                hasBranch = true
+            }
+        }
+        if (hasBranch) {
+            append("fi")
+        }
+    }
+
+    internal fun parseMountProbeOutput(outputLines: List<String>): MountProbeHit? {
+        val line = outputLines.firstOrNull()?.trim() ?: return null
+        return when {
+            line.startsWith("D:") -> line.substring(2).toIntOrNull()?.let { MountProbeHit(it, isDirectory = true) }
+            line.startsWith("E:") -> line.substring(2).toIntOrNull()?.let { MountProbeHit(it, isDirectory = false) }
+            else -> null
+        }
+    }
+
     /**
      * Caches `/proc/mounts` and mount-root accessibility probes across multiple
      * [resolvePathForShell] calls within a single operation (e.g. backup preparation).
@@ -340,20 +343,71 @@ object StorageUtils {
         private val isRootProvider: () -> Boolean = { runCatching { Shell.getShell().isRoot }.getOrDefault(false) },
         private val currentUserIdProvider: () -> Int = { runCatching { DeviceUtils.currentUserId() }.getOrDefault(0) },
         private val readMounts: () -> List<String> = { Shell.cmd("cat /proc/mounts").exec().out },
-        private val checkDirExists: (String) -> Boolean = { path -> Shell.cmd("[ -d ${shellQuote(path)} ]").exec().isSuccess },
-        private val checkPathExists: (String) -> Boolean = { path -> Shell.cmd("[ -e ${shellQuote(path)} ]").exec().isSuccess }
+        private val checkDirExists: (String) -> Boolean = DEFAULT_CHECK_DIR_EXISTS,
+        private val checkPathExists: (String) -> Boolean = DEFAULT_CHECK_PATH_EXISTS
     ) {
+        private var cachedIsRoot: Boolean? = null
+        private var cachedCurrentUserId: Int? = null
         private var cachedMounts: List<String>? = null
         private val dirExistsCache = mutableMapOf<String, Boolean>()
+        private val useBatchedShellProbes: Boolean =
+            checkDirExists === DEFAULT_CHECK_DIR_EXISTS && checkPathExists === DEFAULT_CHECK_PATH_EXISTS
 
         fun resolve(inputPath: String): String = resolvePathForShellInternal(
             inputPath = inputPath,
-            isRoot = isRootProvider(),
-            currentUserId = currentUserIdProvider(),
+            isRoot = cachedIsRoot ?: isRootProvider().also { cachedIsRoot = it },
+            currentUserId = cachedCurrentUserId ?: currentUserIdProvider().also { cachedCurrentUserId = it },
             readMounts = { cachedMounts ?: readMounts().also { cachedMounts = it } },
             checkDirExists = { dir -> dirExistsCache.getOrPut(dir) { checkDirExists(dir) } },
-            checkPathExists = checkPathExists
+            findFirstAccessibleMount = ::findFirstAccessibleMount
         )
+
+        private fun findFirstAccessibleMount(
+            candidates: List<String>,
+            relativePath: String,
+            includePathFallback: Boolean
+        ): String? {
+            if (candidates.isEmpty()) return null
+            if (!useBatchedShellProbes) {
+                return candidates.firstOrNull { mount ->
+                    dirExistsCache.getOrPut(mount) { checkDirExists(mount) } ||
+                        (includePathFallback && checkPathExists("$mount$relativePath"))
+                }
+            }
+
+            val firstKnownDirIndex = candidates.indexOfFirst { dirExistsCache[it] == true }
+            if (firstKnownDirIndex == 0) return candidates[0]
+
+            val candidatesToProbe = if (firstKnownDirIndex > 0) {
+                candidates.subList(0, firstKnownDirIndex)
+            } else {
+                candidates
+            }
+            val skipDirCheck = candidatesToProbe.filterTo(mutableSetOf()) { dirExistsCache[it] == false }
+            val script = buildMountProbeScript(
+                candidates = candidatesToProbe,
+                relativePath = relativePath,
+                includePathFallback = includePathFallback,
+                skipDirCheck = skipDirCheck
+            )
+            if (script.isNotEmpty()) {
+                val result = runCatching { Shell.cmd(script).exec() }.getOrNull()
+                val hit = result?.out?.let(::parseMountProbeOutput)
+                if (hit != null && hit.index in candidatesToProbe.indices) {
+                    for (i in 0 until hit.index) {
+                        dirExistsCache[candidatesToProbe[i]] = false
+                    }
+                    dirExistsCache[candidatesToProbe[hit.index]] = hit.isDirectory
+                    return candidatesToProbe[hit.index]
+                }
+                if (result?.isSuccess == true) {
+                    for (candidate in candidatesToProbe) {
+                        dirExistsCache[candidate] = false
+                    }
+                }
+            }
+            return if (firstKnownDirIndex > 0) candidates[firstKnownDirIndex] else null
+        }
     }
 
     /**
@@ -373,9 +427,9 @@ object StorageUtils {
         currentUserId: Int,
         readMounts: () -> List<String>,
         checkDirExists: (String) -> Boolean,
-        checkPathExists: (String) -> Boolean
+        findFirstAccessibleMount: (candidates: List<String>, relativePath: String, includePathFallback: Boolean) -> String?
     ): String {
-        val emulatedUserMatch = Regex("^/storage/emulated/([0-9]+)(/.*)?$", RegexOption.DOT_MATCHES_ALL).matchEntire(inputPath)
+        val emulatedUserMatch = EMULATED_USER_PATH_REGEX.matchEntire(inputPath)
         if (emulatedUserMatch != null && isRoot) {
             val targetUserId = emulatedUserMatch.groupValues[1].toIntOrNull()
             if (targetUserId != null && targetUserId != currentUserId) {
@@ -386,9 +440,7 @@ object StorageUtils {
             }
         }
 
-        val externalUuidPattern = Regex("^/(?:storage|mnt/media_rw)/([A-Fa-f0-9-]+)(/.*)?$")
-        val match = externalUuidPattern.find(inputPath)
-
+        val match = EXTERNAL_UUID_PATH_REGEX.find(inputPath)
         if (match != null) {
             val uuid = match.groupValues[1]
             val relativePath = match.groupValues[2]
@@ -397,38 +449,36 @@ object StorageUtils {
             //    since /storage has full getattr permissions for untrusted_app.
             if (!isRoot) {
                 val storageBase = "/storage/$uuid"
-                val storageCandidate = "$storageBase$relativePath"
-                if (checkDirExists(storageBase) || checkPathExists(storageCandidate)) {
-                    return storageCandidate
+                if (findFirstAccessibleMount(listOf(storageBase), relativePath, true) != null) {
+                    return "$storageBase$relativePath"
                 }
             }
 
             // 2. Check /proc/mounts to find an accessible mount point for this UUID
             //    (e.g. /mnt/media_rw/<UUID> for root shells or USB OTG drives in rootless mode).
-            val mounts = readMounts()
-            val mountPoints = mounts
-                .map { it.split("\\s+".toRegex()) }
+            val mountPoints = readMounts()
+                .asSequence()
+                .map { it.split(WHITESPACE_REGEX) }
                 .filter { it.size >= 2 }
                 .map { it[1] } // Mount point is the second field
                 .filter { it.endsWith("/$uuid") }
                 .distinct()
+                .toList()
 
-            val accessibleMount = mountPoints.firstOrNull { mountPoint ->
-                checkDirExists(mountPoint) || checkPathExists("$mountPoint$relativePath")
-            } ?: mountPoints.firstOrNull()
-
+            val accessibleMount = findFirstAccessibleMount(mountPoints, relativePath, true)
+                ?: mountPoints.firstOrNull()
             if (accessibleMount != null) {
                 return "$accessibleMount$relativePath"
             }
 
             // 3. Fallback: Check /mnt/media_rw/<UUID> and /storage/<UUID>
-            val mediaRwPath = "/mnt/media_rw/$uuid"
-            if (checkDirExists(mediaRwPath)) {
-                return "$mediaRwPath$relativePath"
-            }
-            val storagePath = "/storage/$uuid"
-            if (checkDirExists(storagePath)) {
-                return "$storagePath$relativePath"
+            val fallbackMount = findFirstAccessibleMount(
+                listOf("/mnt/media_rw/$uuid", "/storage/$uuid"),
+                "",
+                false
+            )
+            if (fallbackMount != null) {
+                return "$fallbackMount$relativePath"
             }
         }
 

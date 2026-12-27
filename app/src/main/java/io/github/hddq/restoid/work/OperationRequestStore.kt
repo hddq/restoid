@@ -36,11 +36,7 @@ class OperationRequestStore(context: Context) {
     }
 
     fun deleteRequest(requestId: String) {
-        rootDir.listFiles()?.forEach { file ->
-            if (file.name.startsWith("$requestId.")) {
-                file.delete()
-            }
-        }
+        OperationRequestType.entries.forEach { requestFile(requestId, it).delete() }
     }
 
     private fun saveRequest(type: OperationRequestType, payload: String): String {
