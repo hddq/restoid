@@ -29,6 +29,7 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -279,8 +280,10 @@ fun RcloneRemoteWizardScreen(
             modifier = Modifier
                 .fillMaxWidth()
                 .background(MaterialTheme.colorScheme.background)
-                .windowInsetsPadding(WindowInsets.navigationBars.exclude(WindowInsets.ime))
-                .padding(top = 8.dp, bottom = 12.dp),
+                .windowInsetsPadding(
+                    WindowInsets.navigationBars.exclude(WindowInsets.ime).union(WindowInsets(bottom = 12.dp))
+                )
+                .padding(top = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             if (state.testError != null) {
@@ -672,8 +675,10 @@ fun RcloneConfigEditorScreen(
             modifier = Modifier
                 .fillMaxWidth()
                 .background(MaterialTheme.colorScheme.background)
-                .windowInsetsPadding(WindowInsets.navigationBars.exclude(WindowInsets.ime))
-                .padding(top = 8.dp, bottom = 12.dp)
+                .windowInsetsPadding(
+                    WindowInsets.navigationBars.exclude(WindowInsets.ime).union(WindowInsets(bottom = 12.dp))
+                )
+                .padding(top = 8.dp)
         ) {
             Button(
                 onClick = {

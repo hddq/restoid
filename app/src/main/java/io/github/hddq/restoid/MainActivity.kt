@@ -1537,8 +1537,8 @@ class MainActivity : FragmentActivity() {
                                     collapsingTopBar = false,
                                     isExiting = transition.targetState == EnterExitState.PostExit,
                                     onBack = { this@MainActivity.onBackPressedDispatcher.onBackPressed() }
-                                ) { contentPadding ->
-                                    ShellScreen(viewModel = viewModel, contentPadding = contentPadding)
+                                ) {
+                                    ShellScreen(viewModel = viewModel)
                                 }
                             }
                             composable(Screen.OperationProgress.route) {
