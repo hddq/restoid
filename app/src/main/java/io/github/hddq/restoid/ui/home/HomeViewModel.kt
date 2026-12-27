@@ -637,6 +637,7 @@ class HomeViewModel(
                 }
                 return@launch
             }
+            val previousSnapshots = resticRepository.getSnapshotsForRepo(repoPath)
             val result = resticRepository.getSnapshots(repoPath, password, environmentVariables, resticOptions)
             if (result.isFailure) {
                 if (repositoriesRepository.selectedRepository.value != repoKey) return@launch
@@ -662,6 +663,12 @@ class HomeViewModel(
                         credentialPrompt = null
                     )
                 }
+            } else if (
+                repositoriesRepository.selectedRepository.value == repoKey &&
+                _uiState.value.isLoading &&
+                result.getOrNull() == previousSnapshots
+            ) {
+                refreshTrigger.update { it + 1 }
             }
         }
     }
