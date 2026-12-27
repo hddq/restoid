@@ -70,10 +70,11 @@ class AppLibExclusionTest {
             isPrivateAppData = true
         )
         assertTrue(
-            cmd.endsWith(
-                "find '/tmp/restore/data/user/0/com.example.app' -mindepth 1 -maxdepth 1 ! -name 'cache' ! -name 'code_cache' ! -name 'lib' ! -name 'no_backup' -exec cp -a '{}' '/data/user/0/com.example.app' ';'"
+            cmd.contains(
+                "find '/tmp/restore/data/user/0/com.example.app' -mindepth 1 -maxdepth 1 ! -name 'cache' ! -name 'code_cache' ! -name 'lib' ! -name 'no_backup' -exec sh -c "
             )
         )
+        assertTrue(cmd.endsWith(" _ '/data/user/0/com.example.app' '{}' '+'"))
     }
 
     @Test
@@ -84,7 +85,7 @@ class AppLibExclusionTest {
             isPrivateAppData = false
         )
         assertEquals(
-            "find '/tmp/restore/storage/emulated/0/Android/data/com.example.app' -mindepth 1 -maxdepth 1 -exec cp -a '{}' '/storage/emulated/0/Android/data/com.example.app' ';'",
+            "find '/tmp/restore/storage/emulated/0/Android/data/com.example.app' -mindepth 1 -maxdepth 1 -exec sh -c 'd=\$1; shift; cp -a -- \"\$@\" \"\$d\"' _ '/storage/emulated/0/Android/data/com.example.app' '{}' '+'",
             cmd
         )
     }

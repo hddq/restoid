@@ -82,10 +82,13 @@ class AppCacheDirsPreservationTest {
             isPrivateAppData = true
         )
         assertTrue(
-            cmd.endsWith(
-                "find '/tmp/restore/data/user_de/0/com.example.app' -mindepth 1 -maxdepth 1 ! -name 'cache' ! -name 'code_cache' ! -name 'lib' ! -name 'no_backup' -exec cp -a '{}' '/data/user_de/0/com.example.app' ';'"
+            cmd.contains(
+                "find '/tmp/restore/data/user_de/0/com.example.app' -mindepth 1 -maxdepth 1 ! -name 'cache' ! -name 'code_cache' ! -name 'lib' ! -name 'no_backup' -exec sh -c "
             )
         )
+        assertTrue(cmd.contains("mv -f --"))
+        assertTrue(cmd.contains("cp -a --"))
+        assertTrue(cmd.endsWith(" _ '/data/user_de/0/com.example.app' '{}' '+'"))
     }
 
     @Test

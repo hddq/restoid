@@ -449,4 +449,182 @@ class SpecialPermissionsParserTest {
         }
         assertNull(stderrTimeout)
     }
+
+    @Test
+    fun restoreSpecialAccess_batchesAllCommandsInOneShellCallAndPreservesPerItemFailures() {
+        val executedCommands = mutableListOf<String>()
+        val runner = CommandRunner { cmd ->
+            executedCommands.add(cmd)
+            // Execute via /bin/sh using stubbed commands to test real shell control flow
+            val stubbed = """
+                cmd() {
+                  if [ "${'$'}1" = "appops" ] && [ "${'$'}4" = "--uid" ]; then
+                    echo "uid mode unsupported" >&2
+                    return 1
+                  fi
+                  if [ "${'$'}1" = "notification" ] && [ "${'$'}2" = "allow_dnd" ]; then
+                    echo "dnd denied" >&2
+                    return 1
+                  fi
+                  return 0
+                }
+                dumpsys() { return 0; }
+                dpm() { echo "admin error" >&2; return 1; }
+                $cmd
+            """.trimIndent()
+            val proc = ProcessBuilder("/bin/sh", "-c", stubbed).start()
+            val out = proc.inputStream.bufferedReader().readLines()
+            val err = proc.errorStream.bufferedReader().readLines()
+            val code = proc.waitFor()
+            CommandResult(code, out, err)
+        }
+
+        val manager = SpecialPermissionsManager(context = DummyContext, commandRunner = runner)
+        val failures = manager.restoreSpecialAccess(
+            packageName = "com.example.app",
+            userId = 0,
+            specialAccess = SpecialAccessMetadata(
+                allowedAppOps = listOf(
+                    AppOpPermission("MANAGE_EXTERNAL_STORAGE", isUidMode = true),
+                    AppOpPermission("ACCESS_RESTRICTED_SETTINGS", isUidMode = false)
+                ),
+                enabledNotificationListeners = listOf(
+                    "com.example.app/.Listener",
+                    "com.other/.ForeignListener"
+                ),
+                notificationPolicyAccess = true,
+                ignoringBatteryOptimizations = true,
+                activeDeviceAdmins = listOf(
+                    "com.example.app/.AdminReceiver",
+                    "com.other/.ForeignAdmin"
+                )
+            )
+        )
+
+        assertEquals(1, executedCommands.size)
+        // ACCESS_RESTRICTED_SETTINGS must be ordered before MANAGE_EXTERNAL_STORAGE
+        assertTrue(
+            executedCommands[0].indexOf("ACCESS_RESTRICTED_SETTINGS") <
+                executedCommands[0].indexOf("MANAGE_EXTERNAL_STORAGE")
+        )
+        assertEquals(
+            listOf(
+                "com.other/.ForeignListener (package mismatch)",
+                "DND access (dnd denied)",
+                "com.other/.ForeignAdmin (package mismatch)",
+                "com.example.app/.AdminReceiver (admin error)"
+            ),
+            failures
+        )
+    }
+
+    @Test
+    fun restoreSpecialAccess_fallsBackToSequentialWhenBatchFailsWithoutDoneMarker() {
+        val executedCommands = mutableListOf<String>()
+        val runner = CommandRunner { cmd ->
+            executedCommands.add(cmd)
+            if (cmd.contains(BATCH_DONE_MARKER)) {
+                CommandResult(code = 1, out = emptyList(), err = listOf("bridge error"))
+            } else if (cmd.contains("allow_dnd")) {
+                CommandResult(code = 1, out = emptyList(), err = listOf("denied"))
+            } else {
+                CommandResult(code = 0, out = emptyList(), err = emptyList())
+            }
+        }
+
+        val manager = SpecialPermissionsManager(context = DummyContext, commandRunner = runner)
+        val failures = manager.restoreSpecialAccess(
+            packageName = "com.example.app",
+            userId = 0,
+            specialAccess = SpecialAccessMetadata(
+                allowedAppOps = listOf(AppOpPermission("SYSTEM_ALERT_WINDOW", isUidMode = false)),
+                notificationPolicyAccess = true
+            )
+        )
+
+        assertEquals(3, executedCommands.size)
+        assertEquals(listOf("DND access (denied)"), failures)
+    }
+
+    @Test
+    fun restoreAccessibilityServicesBatch_mergesAllPackagesInOneReadModifyWrite() {
+        val executedCommands = mutableListOf<String>()
+        val runner = CommandRunner { cmd ->
+            executedCommands.add(cmd)
+            when {
+                cmd.contains("settings get") -> CommandResult(
+                    code = 0,
+                    out = listOf("com.existing/.Svc"),
+                    err = emptyList()
+                )
+                cmd.contains(BATCH_DONE_MARKER) -> CommandResult(
+                    code = 0,
+                    out = listOf(BATCH_DONE_MARKER),
+                    err = emptyList()
+                )
+                else -> CommandResult(code = 0, out = emptyList(), err = emptyList())
+            }
+        }
+
+        val manager = SpecialPermissionsManager(context = DummyContext, commandRunner = runner)
+        val failures = manager.restoreAccessibilityServicesBatch(
+            userId = 0,
+            servicesByPackage = linkedMapOf(
+                "com.app.one" to listOf("com.app.one/.AccOne", "com.bad/.Wrong"),
+                "com.app.two" to listOf("com.app.two/.AccTwo")
+            ),
+            sdkInt = 35
+        )
+
+        assertEquals(2, executedCommands.size)
+        assertTrue(executedCommands[0].contains("com.app.one"))
+        assertTrue(executedCommands[0].contains("com.app.two"))
+        assertTrue(executedCommands[0].contains("ACCESS_RESTRICTED_SETTINGS"))
+        assertTrue(executedCommands[1].contains("com.existing/.Svc:com.app.one/.AccOne:com.app.two/.AccTwo"))
+        assertTrue(executedCommands[1].contains("accessibility_enabled 1"))
+        assertEquals(
+            mapOf("com.app.one" to listOf("com.bad/.Wrong (package mismatch)")),
+            failures
+        )
+    }
+
+    @Test
+    fun restoreAccessibilityServicesBatch_propagatesWriteFailureToValidPackages() {
+        val runner = CommandRunner { cmd ->
+            when {
+                cmd.contains("settings get") -> CommandResult(code = 0, out = listOf("null"), err = emptyList())
+                cmd.contains(BATCH_DONE_MARKER) -> CommandResult(
+                    code = 0,
+                    out = listOf(
+                        "${BATCH_FAIL_START_PREFIX}1",
+                        "permission denied",
+                        BATCH_FAIL_END_MARKER,
+                        BATCH_DONE_MARKER
+                    ),
+                    err = emptyList()
+                )
+                else -> CommandResult(code = 0, out = emptyList(), err = emptyList())
+            }
+        }
+
+        val manager = SpecialPermissionsManager(context = DummyContext, commandRunner = runner)
+        val failures = manager.restoreAccessibilityServicesBatch(
+            userId = 0,
+            servicesByPackage = linkedMapOf(
+                "com.app.one" to listOf("com.app.one/.AccOne"),
+                "com.app.two" to listOf("com.app.two/.AccTwo")
+            ),
+            sdkInt = 31
+        )
+
+        assertEquals(
+            mapOf(
+                "com.app.one" to listOf("accessibility_enabled (permission denied)"),
+                "com.app.two" to listOf("accessibility_enabled (permission denied)")
+            ),
+            failures
+        )
+    }
+
+    private object DummyContext : android.content.ContextWrapper(null)
 }
