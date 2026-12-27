@@ -97,8 +97,12 @@ internal fun normalizeMessageAddressForDedup(
     return normalizePhoneForDedup(trimmed, defaultCountryIso, e164Formatter).ifEmpty { trimmed }
 }
 
+private val SHA256_DIGEST = ThreadLocal.withInitial { MessageDigest.getInstance("SHA-256") }
+
+internal fun borrowSha256Digest(): MessageDigest = SHA256_DIGEST.get()!!.apply { reset() }
+
 internal fun sha256Hex(value: String): String =
-    bytesToHex(MessageDigest.getInstance("SHA-256").digest(value.toByteArray(Charsets.UTF_8)))
+    bytesToHex(borrowSha256Digest().digest(value.toByteArray(Charsets.UTF_8)))
 
 internal fun bytesToHex(bytes: ByteArray): String = buildString(bytes.size * 2) {
     for (b in bytes) {
@@ -137,6 +141,24 @@ internal fun BackedUpSmsEntry.toDedupKey(
     e164Formatter = e164Formatter
 )
 
+internal fun normalizeMmsAddressesForDedup(
+    addresses: Collection<BackedUpMmsAddress>,
+    defaultCountryIso: String? = null,
+    e164Formatter: ((String, String) -> String?)? = null
+): String = addresses
+    .asSequence()
+    .mapNotNull { addr ->
+        val trimmed = addr.address.trim()
+        if (trimmed.isEmpty() || trimmed.equals(MMS_INSERT_ADDRESS_TOKEN, ignoreCase = true)) {
+            return@mapNotNull null
+        }
+        val normalized = normalizeMessageAddressForDedup(trimmed, defaultCountryIso, e164Formatter)
+        if (normalized.isEmpty()) null else "${addr.type}:$normalized"
+    }
+    .distinct()
+    .sorted()
+    .joinToString(",")
+
 internal fun buildMmsDedupKey(
     addresses: Collection<BackedUpMmsAddress>,
     dateSeconds: Long,
@@ -146,21 +168,11 @@ internal fun buildMmsDedupKey(
     contentLocation: String? = null,
     transactionId: String? = null,
     defaultCountryIso: String? = null,
-    e164Formatter: ((String, String) -> String?)? = null
+    e164Formatter: ((String, String) -> String?)? = null,
+    precomputedNormalizedAddresses: String? = null
 ): String {
-    val normalizedAddresses = addresses
-        .asSequence()
-        .mapNotNull { addr ->
-            val trimmed = addr.address.trim()
-            if (trimmed.isEmpty() || trimmed.equals(MMS_INSERT_ADDRESS_TOKEN, ignoreCase = true)) {
-                return@mapNotNull null
-            }
-            val normalized = normalizeMessageAddressForDedup(trimmed, defaultCountryIso, e164Formatter)
-            if (normalized.isEmpty()) null else "${addr.type}:$normalized"
-        }
-        .distinct()
-        .sorted()
-        .joinToString(",")
+    val normalizedAddresses = precomputedNormalizedAddresses
+        ?: normalizeMmsAddressesForDedup(addresses, defaultCountryIso, e164Formatter)
     val normalizedParts = partFingerprints
         .asSequence()
         .filter { it.isNotEmpty() }

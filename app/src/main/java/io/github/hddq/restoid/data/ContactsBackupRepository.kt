@@ -25,6 +25,7 @@ import io.github.hddq.restoid.model.buildContactDedupKeys
 import io.github.hddq.restoid.model.coalesceContactsForImport
 import io.github.hddq.restoid.model.extractDedupKeys
 import io.github.hddq.restoid.model.filterContactsArchiveForRestore
+import io.github.hddq.restoid.model.memoizeE164Formatter
 import io.github.hddq.restoid.model.selectExportedContactGroups
 import io.github.hddq.restoid.model.summarizeBackedUpContactAccounts
 import io.github.hddq.restoid.util.PrettyLenientJson
@@ -56,6 +57,14 @@ data class ImportedContactsResult(
 private data class EnsureLocalGroupsResult(
     val titleToId: Map<String, Long>,
     val failedTitles: Set<String>
+)
+
+private data class PendingContactInsert(
+    val contact: BackedUpRawContact,
+    val dedupKeys: Set<String>,
+    val photoBytes: ByteArray?,
+    val photoReadFailed: Boolean,
+    val rawContactOpIndex: Int
 )
 
 internal fun resolveSafePhotoFile(photosDir: File, photoFileName: String): File? {
@@ -219,6 +228,7 @@ class ContactsBackupRepository(private val context: Context) {
         }
 
         val rawHeaders = linkedMapOf<Long, BackedUpRawContact>()
+        var totalRawContacts = 0
         resolver.query(
             ContactsContract.RawContacts.CONTENT_URI,
             arrayOf(
@@ -235,6 +245,7 @@ class ContactsBackupRepository(private val context: Context) {
             "${ContactsContract.RawContacts._ID} ASC"
         )?.use { cursor ->
             while (cursor.moveToNext() && !shouldStop()) {
+                totalRawContacts++
                 val accountName = cursor.getString(1)
                 val accountType = cursor.getString(2)
                 val isReadOnly = accountType != null && accountType in readOnlyAccountTypes
@@ -255,6 +266,8 @@ class ContactsBackupRepository(private val context: Context) {
         val dataRowsByRawId = mutableMapOf<Long, MutableList<BackedUpContactDataRow>>()
         val groupIdsByRawId = mutableMapOf<Long, MutableSet<Long>>()
         val thumbnailsByRawId = mutableMapOf<Long, ByteArray>()
+        val rawIdsWithDisplayPhoto = HashSet<Long>()
+        val isPartialExport = !selectAllContactAccounts && rawHeaders.size < totalRawContacts
 
         if (rawHeaders.isNotEmpty() && !shouldStop()) {
             val dataColumns = (1..15).map { "data$it" }.toTypedArray()
@@ -265,58 +278,74 @@ class ContactsBackupRepository(private val context: Context) {
                 ContactsContract.Data.IS_SUPER_PRIMARY,
                 *dataColumns
             )
-            resolver.query(
-                ContactsContract.Data.CONTENT_URI,
-                projection,
-                null,
-                null,
-                "${ContactsContract.Data._ID} ASC"
-            )?.use { cursor ->
-                while (cursor.moveToNext() && !shouldStop()) {
-                    val rawId = cursor.getLong(0)
-                    if (rawId !in rawHeaders) continue
-                    val mimeType = cursor.getString(1) ?: continue
+            val dataQueries: List<Pair<String?, Array<String>?>> = if (isPartialExport) {
+                rawHeaders.keys.chunked(QUERY_IN_CHUNK_SIZE).map { chunk ->
+                    val placeholders = chunk.joinToString(",") { "?" }
+                    "${ContactsContract.Data.RAW_CONTACT_ID} IN ($placeholders)" to
+                        chunk.map { it.toString() }.toTypedArray()
+                }
+            } else {
+                listOf(null to null)
+            }
+            for ((selection, selectionArgs) in dataQueries) {
+                if (shouldStop()) break
+                resolver.query(
+                    ContactsContract.Data.CONTENT_URI,
+                    projection,
+                    selection,
+                    selectionArgs,
+                    "${ContactsContract.Data._ID} ASC"
+                )?.use { cursor ->
+                    while (cursor.moveToNext() && !shouldStop()) {
+                        val rawId = cursor.getLong(0)
+                        if (rawId !in rawHeaders) continue
+                        val mimeType = cursor.getString(1) ?: continue
 
-                    when (mimeType) {
-                        ContactsContract.CommonDataKinds.Photo.CONTENT_ITEM_TYPE -> {
-                            val photoCol = 4 + 14 // data15 = Photo.PHOTO
-                            if (cursor.getType(photoCol) == Cursor.FIELD_TYPE_BLOB) {
-                                cursor.getBlob(photoCol)?.takeIf { it.isNotEmpty() }?.let {
-                                    thumbnailsByRawId[rawId] = it
+                        when (mimeType) {
+                            ContactsContract.CommonDataKinds.Photo.CONTENT_ITEM_TYPE -> {
+                                val photoFileIdCol = 4 + 13 // data14 = Photo.PHOTO_FILE_ID
+                                if (!cursor.isNull(photoFileIdCol) && cursor.getLong(photoFileIdCol) > 0L) {
+                                    rawIdsWithDisplayPhoto.add(rawId)
+                                }
+                                val photoCol = 4 + 14 // data15 = Photo.PHOTO
+                                if (cursor.getType(photoCol) == Cursor.FIELD_TYPE_BLOB) {
+                                    cursor.getBlob(photoCol)?.takeIf { it.isNotEmpty() }?.let {
+                                        thumbnailsByRawId[rawId] = it
+                                    }
                                 }
                             }
-                        }
-                        ContactsContract.CommonDataKinds.GroupMembership.CONTENT_ITEM_TYPE -> {
-                            val groupCol = 4 // data1 = GroupMembership.GROUP_ROW_ID
-                            if (!cursor.isNull(groupCol)) {
-                                val groupId = cursor.getLong(groupCol)
-                                if (groupId in groupById) {
-                                    groupIdsByRawId.getOrPut(rawId) { linkedSetOf() }.add(groupId)
+                            ContactsContract.CommonDataKinds.GroupMembership.CONTENT_ITEM_TYPE -> {
+                                val groupCol = 4 // data1 = GroupMembership.GROUP_ROW_ID
+                                if (!cursor.isNull(groupCol)) {
+                                    val groupId = cursor.getLong(groupCol)
+                                    if (groupId in groupById) {
+                                        groupIdsByRawId.getOrPut(rawId) { linkedSetOf() }.add(groupId)
+                                    }
                                 }
                             }
-                        }
-                        else -> {
-                            val dataMap = sortedMapOf<String, String>()
-                            for (i in dataColumns.indices) {
-                                val colIdx = 4 + i
-                                if (cursor.isNull(colIdx)) continue
-                                val value = when (cursor.getType(colIdx)) {
-                                    Cursor.FIELD_TYPE_STRING -> cursor.getString(colIdx)
-                                    Cursor.FIELD_TYPE_INTEGER -> cursor.getLong(colIdx).toString()
-                                    Cursor.FIELD_TYPE_FLOAT -> cursor.getDouble(colIdx).toString()
-                                    else -> null
+                            else -> {
+                                val dataMap = sortedMapOf<String, String>()
+                                for (i in dataColumns.indices) {
+                                    val colIdx = 4 + i
+                                    if (cursor.isNull(colIdx)) continue
+                                    val value = when (cursor.getType(colIdx)) {
+                                        Cursor.FIELD_TYPE_STRING -> cursor.getString(colIdx)
+                                        Cursor.FIELD_TYPE_INTEGER -> cursor.getLong(colIdx).toString()
+                                        Cursor.FIELD_TYPE_FLOAT -> cursor.getDouble(colIdx).toString()
+                                        else -> null
+                                    }
+                                    if (value != null) dataMap[dataColumns[i]] = value
                                 }
-                                if (value != null) dataMap[dataColumns[i]] = value
-                            }
-                            if (dataMap.isNotEmpty()) {
-                                dataRowsByRawId.getOrPut(rawId) { mutableListOf() }.add(
-                                    BackedUpContactDataRow(
-                                        mimeType = mimeType,
-                                        isPrimary = cursor.getInt(2) == 1,
-                                        isSuperPrimary = cursor.getInt(3) == 1,
-                                        data = dataMap
+                                if (dataMap.isNotEmpty()) {
+                                    dataRowsByRawId.getOrPut(rawId) { mutableListOf() }.add(
+                                        BackedUpContactDataRow(
+                                            mimeType = mimeType,
+                                            isPrimary = cursor.getInt(2) == 1,
+                                            isSuperPrimary = cursor.getInt(3) == 1,
+                                            data = dataMap
+                                        )
                                     )
-                                )
+                                }
                             }
                         }
                     }
@@ -331,7 +360,11 @@ class ContactsBackupRepository(private val context: Context) {
             val rows = dataRowsByRawId[rawId].orEmpty()
             if (rows.isEmpty() && header.displayName.isNullOrBlank()) return@mapNotNull null
 
-            val photoBytes = readDisplayPhotoBytes(rawId) ?: thumbnailsByRawId[rawId]
+            val photoBytes = if (rawId in rawIdsWithDisplayPhoto) {
+                readDisplayPhotoBytes(rawId) ?: thumbnailsByRawId[rawId]
+            } else {
+                thumbnailsByRawId[rawId]
+            }
             val photoFileName = if (photoBytes != null && photoBytes.isNotEmpty()) {
                 photosDir.mkdirs()
                 val fileName = "contact_$rawId.jpg"
@@ -424,7 +457,7 @@ class ContactsBackupRepository(private val context: Context) {
         val photosDir = File(inputDir, PHOTOS_DIR_NAME)
         val resolver = context.contentResolver
         val deviceCountryIso = resolveDeviceCountryIso()
-        val e164Formatter: (String, String) -> String? = { number, country ->
+        val e164Formatter = memoizeE164Formatter { number, country ->
             PhoneNumberUtils.formatNumberToE164(number, country)
         }
 
@@ -442,6 +475,138 @@ class ContactsBackupRepository(private val context: Context) {
         var failedCount = 0
         var failedPhotoCount = 0
         val total = contactsToImport.size
+
+        val pendingBatch = ArrayList<PendingContactInsert>()
+        val pendingOps = ArrayList<ContentProviderOperation>()
+        var pendingInlinePhotoBytes = 0
+
+        fun appendContactOps(
+            targetOps: MutableList<ContentProviderOperation>,
+            contact: BackedUpRawContact,
+            photoBytes: ByteArray?,
+            rawContactOpIndex: Int,
+            recordMissingGroups: Boolean
+        ) {
+            targetOps.add(
+                ContentProviderOperation.newInsert(ContactsContract.RawContacts.CONTENT_URI)
+                    .withValue(ContactsContract.RawContacts.ACCOUNT_TYPE, null)
+                    .withValue(ContactsContract.RawContacts.ACCOUNT_NAME, null)
+                    .withValue(ContactsContract.RawContacts.STARRED, if (contact.starred) 1 else 0)
+                    .withValue(ContactsContract.RawContacts.SEND_TO_VOICEMAIL, if (contact.sendToVoicemail) 1 else 0)
+                    .apply {
+                        if (!contact.customRingtone.isNullOrEmpty()) {
+                            withValue(ContactsContract.RawContacts.CUSTOM_RINGTONE, contact.customRingtone)
+                        }
+                    }
+                    .build()
+            )
+
+            contact.dataRows.forEach { row ->
+                val builder = ContentProviderOperation.newInsert(ContactsContract.Data.CONTENT_URI)
+                    .withValueBackReference(ContactsContract.Data.RAW_CONTACT_ID, rawContactOpIndex)
+                    .withValue(ContactsContract.Data.MIMETYPE, row.mimeType)
+                    .withValue(ContactsContract.Data.IS_PRIMARY, if (row.isPrimary) 1 else 0)
+                    .withValue(ContactsContract.Data.IS_SUPER_PRIMARY, if (row.isSuperPrimary) 1 else 0)
+                row.data.forEach { (col, value) -> builder.withValue(col, value) }
+                targetOps.add(builder.build())
+            }
+
+            contact.groupTitles.forEach { rawTitle ->
+                val title = rawTitle.trim()
+                if (title.isEmpty()) return@forEach
+                val groupId = groupsResult.titleToId[title]
+                if (groupId == null) {
+                    if (recordMissingGroups) {
+                        android.util.Log.w(TAG, "Missing local group ID for '$title' on contact ${contact.displayName}")
+                        failedGroupTitles.add(title)
+                    }
+                    return@forEach
+                }
+                targetOps.add(
+                    ContentProviderOperation.newInsert(ContactsContract.Data.CONTENT_URI)
+                        .withValueBackReference(ContactsContract.Data.RAW_CONTACT_ID, rawContactOpIndex)
+                        .withValue(ContactsContract.Data.MIMETYPE, ContactsContract.CommonDataKinds.GroupMembership.CONTENT_ITEM_TYPE)
+                        .withValue(ContactsContract.CommonDataKinds.GroupMembership.GROUP_ROW_ID, groupId)
+                        .build()
+                )
+            }
+
+            if (photoBytes != null && photoBytes.size <= INLINE_PHOTO_LIMIT_BYTES) {
+                targetOps.add(
+                    ContentProviderOperation.newInsert(ContactsContract.Data.CONTENT_URI)
+                        .withValueBackReference(ContactsContract.Data.RAW_CONTACT_ID, rawContactOpIndex)
+                        .withValue(ContactsContract.Data.MIMETYPE, ContactsContract.CommonDataKinds.Photo.CONTENT_ITEM_TYPE)
+                        .withValue(ContactsContract.CommonDataKinds.Photo.PHOTO, photoBytes)
+                        .build()
+                )
+            }
+        }
+
+        fun flushContactBatch() {
+            if (pendingBatch.isEmpty()) return
+            try {
+                val results = resolver.applyBatch(ContactsContract.AUTHORITY, pendingOps)
+                for (item in pendingBatch) {
+                    val insertedRawUri = results.getOrNull(item.rawContactOpIndex)?.uri
+                    if (insertedRawUri == null) {
+                        android.util.Log.w(TAG, "Contact insert returned no URI for ${item.contact.displayName}")
+                        failedCount++
+                        continue
+                    }
+                    var contactPhotoFailed = item.photoReadFailed
+                    if (item.photoBytes != null && item.photoBytes.size > INLINE_PHOTO_LIMIT_BYTES) {
+                        if (!writeDisplayPhotoBytes(insertedRawUri, item.photoBytes)) {
+                            contactPhotoFailed = true
+                        }
+                    }
+                    if (contactPhotoFailed) {
+                        failedPhotoCount++
+                    }
+                    existingKeys.addAll(item.dedupKeys)
+                    restoredCount++
+                }
+            } catch (batchEx: Exception) {
+                android.util.Log.w(TAG, "Contacts batch insert failed (${pendingBatch.size} contacts), falling back per contact", batchEx)
+                // Without yield points, ContactsProvider rolls back the entire failed batch atomically.
+                for (item in pendingBatch) {
+                    if (shouldStop()) break
+                    val singleOps = ArrayList<ContentProviderOperation>()
+                    appendContactOps(
+                        targetOps = singleOps,
+                        contact = item.contact,
+                        photoBytes = item.photoBytes,
+                        rawContactOpIndex = 0,
+                        recordMissingGroups = false
+                    )
+                    try {
+                        val insertedRawUri = resolver.applyBatch(ContactsContract.AUTHORITY, singleOps).firstOrNull()?.uri
+                        if (insertedRawUri == null) {
+                            android.util.Log.w(TAG, "Contact insert returned no URI for ${item.contact.displayName}")
+                            failedCount++
+                            continue
+                        }
+                        var contactPhotoFailed = item.photoReadFailed
+                        if (item.photoBytes != null && item.photoBytes.size > INLINE_PHOTO_LIMIT_BYTES) {
+                            if (!writeDisplayPhotoBytes(insertedRawUri, item.photoBytes)) {
+                                contactPhotoFailed = true
+                            }
+                        }
+                        if (contactPhotoFailed) {
+                            failedPhotoCount++
+                        }
+                        existingKeys.addAll(item.dedupKeys)
+                        restoredCount++
+                    } catch (e: Exception) {
+                        android.util.Log.w(TAG, "Failed to import contact ${item.contact.displayName}", e)
+                        failedCount++
+                    }
+                }
+            } finally {
+                pendingBatch.clear()
+                pendingOps.clear()
+                pendingInlinePhotoBytes = 0
+            }
+        }
 
         contactsToImport.forEachIndexed { index, contact ->
             if (shouldStop()) {
@@ -480,81 +645,44 @@ class ContactsBackupRepository(private val context: Context) {
                 }
             }
 
-            val ops = ArrayList<ContentProviderOperation>()
-            ops.add(
-                ContentProviderOperation.newInsert(ContactsContract.RawContacts.CONTENT_URI)
-                    .withValue(ContactsContract.RawContacts.ACCOUNT_TYPE, null)
-                    .withValue(ContactsContract.RawContacts.ACCOUNT_NAME, null)
-                    .withValue(ContactsContract.RawContacts.STARRED, if (contact.starred) 1 else 0)
-                    .withValue(ContactsContract.RawContacts.SEND_TO_VOICEMAIL, if (contact.sendToVoicemail) 1 else 0)
-                    .apply {
-                        if (!contact.customRingtone.isNullOrEmpty()) {
-                            withValue(ContactsContract.RawContacts.CUSTOM_RINGTONE, contact.customRingtone)
-                        }
-                    }
-                    .build()
+            val hasLargeDisplayPhoto = photoBytes != null && photoBytes.size > INLINE_PHOTO_LIMIT_BYTES
+            val inlineBytes = if (photoBytes != null && !hasLargeDisplayPhoto) photoBytes.size else 0
+            val estimatedOps = 1 + contact.dataRows.size + contact.groupTitles.size + if (inlineBytes > 0) 1 else 0
+            if (pendingOps.isNotEmpty() &&
+                (hasLargeDisplayPhoto ||
+                    pendingOps.size + estimatedOps > MAX_CONTACT_BATCH_OPS ||
+                    pendingInlinePhotoBytes + inlineBytes > MAX_CONTACT_BATCH_INLINE_PHOTO_BYTES)
+            ) {
+                flushContactBatch()
+            }
+
+            val rawContactOpIndex = pendingOps.size
+            appendContactOps(
+                targetOps = pendingOps,
+                contact = contact,
+                photoBytes = photoBytes,
+                rawContactOpIndex = rawContactOpIndex,
+                recordMissingGroups = true
             )
-
-            contact.dataRows.forEach { row ->
-                val builder = ContentProviderOperation.newInsert(ContactsContract.Data.CONTENT_URI)
-                    .withValueBackReference(ContactsContract.Data.RAW_CONTACT_ID, 0)
-                    .withValue(ContactsContract.Data.MIMETYPE, row.mimeType)
-                    .withValue(ContactsContract.Data.IS_PRIMARY, if (row.isPrimary) 1 else 0)
-                    .withValue(ContactsContract.Data.IS_SUPER_PRIMARY, if (row.isSuperPrimary) 1 else 0)
-                row.data.forEach { (col, value) -> builder.withValue(col, value) }
-                ops.add(builder.build())
-            }
-
-            contact.groupTitles.forEach { rawTitle ->
-                val title = rawTitle.trim()
-                if (title.isEmpty()) return@forEach
-                val groupId = groupsResult.titleToId[title]
-                if (groupId == null) {
-                    android.util.Log.w(TAG, "Missing local group ID for '$title' on contact ${contact.displayName}")
-                    failedGroupTitles.add(title)
-                    return@forEach
-                }
-                ops.add(
-                    ContentProviderOperation.newInsert(ContactsContract.Data.CONTENT_URI)
-                        .withValueBackReference(ContactsContract.Data.RAW_CONTACT_ID, 0)
-                        .withValue(ContactsContract.Data.MIMETYPE, ContactsContract.CommonDataKinds.GroupMembership.CONTENT_ITEM_TYPE)
-                        .withValue(ContactsContract.CommonDataKinds.GroupMembership.GROUP_ROW_ID, groupId)
-                        .build()
+            pendingInlinePhotoBytes += inlineBytes
+            pendingBatch.add(
+                PendingContactInsert(
+                    contact = contact,
+                    dedupKeys = dedupKeys,
+                    photoBytes = photoBytes,
+                    photoReadFailed = contactPhotoFailed,
+                    rawContactOpIndex = rawContactOpIndex
                 )
-            }
-
-            if (photoBytes != null && photoBytes.size <= INLINE_PHOTO_LIMIT_BYTES) {
-                ops.add(
-                    ContentProviderOperation.newInsert(ContactsContract.Data.CONTENT_URI)
-                        .withValueBackReference(ContactsContract.Data.RAW_CONTACT_ID, 0)
-                        .withValue(ContactsContract.Data.MIMETYPE, ContactsContract.CommonDataKinds.Photo.CONTENT_ITEM_TYPE)
-                        .withValue(ContactsContract.CommonDataKinds.Photo.PHOTO, photoBytes)
-                        .build()
-                )
-            }
-
-            try {
-                val insertedRawUri = resolver.applyBatch(ContactsContract.AUTHORITY, ops).firstOrNull()?.uri
-                if (insertedRawUri == null) {
-                    android.util.Log.w(TAG, "Contact insert returned no URI for ${contact.displayName}")
-                    failedCount++
-                    return@forEachIndexed
-                }
-                if (photoBytes != null && photoBytes.size > INLINE_PHOTO_LIMIT_BYTES) {
-                    if (!writeDisplayPhotoBytes(insertedRawUri, photoBytes)) {
-                        contactPhotoFailed = true
-                    }
-                }
-                if (contactPhotoFailed) {
-                    failedPhotoCount++
-                }
-                existingKeys.addAll(dedupKeys)
-                restoredCount++
-            } catch (e: Exception) {
-                android.util.Log.w(TAG, "Failed to import contact ${contact.displayName}", e)
-                failedCount++
+            )
+            existingKeys.addAll(dedupKeys)
+            // Keep contacts needing a post-batch DisplayPhoto write in their own batch so a
+            // mid-batch yield+failure on another contact can never orphan their high-res photo.
+            if (hasLargeDisplayPhoto) {
+                flushContactBatch()
             }
         }
+
+        flushContactBatch()
 
         ImportedContactsResult(
             restoredCount = restoredCount,
@@ -650,30 +778,79 @@ class ContactsBackupRepository(private val context: Context) {
             }
         }
 
+        val toCreate = linkedMapOf<String, BackedUpContactGroup>()
         groups.forEach { group ->
-            if (shouldStop()) return EnsureLocalGroupsResult(result, failedTitles)
             val title = group.title.trim()
-            if (title.isEmpty() || title in result) return@forEach
-            val op = ContentProviderOperation.newInsert(ContactsContract.Groups.CONTENT_URI)
+            if (title.isNotEmpty() && title !in result) {
+                toCreate.putIfAbsent(title, group)
+            }
+        }
+        if (toCreate.isEmpty() || shouldStop()) {
+            return EnsureLocalGroupsResult(result, failedTitles)
+        }
+
+        fun buildGroupOp(title: String, notes: String?): ContentProviderOperation =
+            ContentProviderOperation.newInsert(ContactsContract.Groups.CONTENT_URI)
+                .withYieldAllowed(true)
                 .withValue(ContactsContract.Groups.TITLE, title)
                 .withValue(ContactsContract.Groups.ACCOUNT_NAME, null)
                 .withValue(ContactsContract.Groups.ACCOUNT_TYPE, null)
                 .apply {
-                    if (!group.notes.isNullOrEmpty()) withValue(ContactsContract.Groups.NOTES, group.notes)
+                    if (!notes.isNullOrEmpty()) withValue(ContactsContract.Groups.NOTES, notes)
                 }
                 .build()
+
+        toCreate.entries.chunked(MAX_CONTACT_BATCH_OPS).forEach { chunk ->
+            if (shouldStop()) return EnsureLocalGroupsResult(result, failedTitles)
+            val ops = ArrayList<ContentProviderOperation>(chunk.size)
+            chunk.forEach { (title, group) -> ops.add(buildGroupOp(title, group.notes)) }
             try {
-                val uri = resolver.applyBatch(ContactsContract.AUTHORITY, arrayListOf(op)).firstOrNull()?.uri
-                val groupId = uri?.let { ContentUris.parseId(it) } ?: -1L
-                if (groupId > 0L) {
-                    result[title] = groupId
-                } else {
-                    android.util.Log.w(TAG, "Creating local group '$title' returned no valid URI")
-                    failedTitles.add(title)
+                val results = resolver.applyBatch(ContactsContract.AUTHORITY, ops)
+                chunk.forEachIndexed { idx, (title, _) ->
+                    val groupId = results.getOrNull(idx)?.uri?.let { ContentUris.parseId(it) } ?: -1L
+                    if (groupId > 0L) {
+                        result[title] = groupId
+                    } else {
+                        android.util.Log.w(TAG, "Creating local group '$title' returned no valid URI")
+                        failedTitles.add(title)
+                    }
                 }
-            } catch (e: Exception) {
-                android.util.Log.w(TAG, "Failed to create local group '$title'", e)
-                failedTitles.add(title)
+            } catch (batchEx: Exception) {
+                android.util.Log.w(TAG, "Batched local group creation failed (${chunk.size} groups), falling back per group", batchEx)
+                if (hasReadContactsPermission()) {
+                    resolver.query(
+                        ContactsContract.Groups.CONTENT_URI,
+                        arrayOf(ContactsContract.Groups._ID, ContactsContract.Groups.TITLE),
+                        "${ContactsContract.Groups.DELETED} = 0 AND ${ContactsContract.Groups.ACCOUNT_NAME} IS NULL AND ${ContactsContract.Groups.ACCOUNT_TYPE} IS NULL",
+                        null,
+                        null
+                    )?.use { cursor ->
+                        while (cursor.moveToNext()) {
+                            val existingTitle = cursor.getString(1)?.trim()
+                            if (!existingTitle.isNullOrEmpty()) result.putIfAbsent(existingTitle, cursor.getLong(0))
+                        }
+                    }
+                }
+                for ((title, group) in chunk) {
+                    if (shouldStop()) return EnsureLocalGroupsResult(result, failedTitles)
+                    if (title in result) continue
+                    try {
+                        val uri = resolver.applyBatch(
+                            ContactsContract.AUTHORITY,
+                            arrayListOf(buildGroupOp(title, group.notes))
+                        ).firstOrNull()?.uri
+                        val groupId = uri?.let { ContentUris.parseId(it) } ?: -1L
+                        if (groupId > 0L) {
+                            result[title] = groupId
+                        } else {
+                            android.util.Log.w(TAG, "Creating local group '$title' returned no valid URI")
+                            failedTitles.add(title)
+                        }
+                    } catch (e: Exception) {
+                        android.util.Log.w(TAG, "Failed to create local group '$title'", e)
+                        failedTitles.add(title)
+                    }
+                }
             }
         }
         return EnsureLocalGroupsResult(result, failedTitles)
@@ -714,5 +891,8 @@ class ContactsBackupRepository(private val context: Context) {
         const val CONTACTS_RELATIVE_STAGING_PATH = "device-data/contacts"
         private const val TAG = "ContactsBackupRepository"
         private const val INLINE_PHOTO_LIMIT_BYTES = 250_000
+        private const val QUERY_IN_CHUNK_SIZE = 400
+        private const val MAX_CONTACT_BATCH_OPS = 200
+        private const val MAX_CONTACT_BATCH_INLINE_PHOTO_BYTES = 400_000
     }
 }

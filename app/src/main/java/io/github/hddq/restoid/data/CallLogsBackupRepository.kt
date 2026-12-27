@@ -11,6 +11,7 @@ import androidx.core.content.ContextCompat
 import io.github.hddq.restoid.model.BackedUpCallLogEntry
 import io.github.hddq.restoid.model.CallLogsBackupArchive
 import io.github.hddq.restoid.model.buildCallLogDedupKey
+import io.github.hddq.restoid.model.memoizeE164Formatter
 import io.github.hddq.restoid.model.toDedupKey
 import io.github.hddq.restoid.util.PrettyLenientJson
 import io.github.hddq.restoid.util.getIntOrNull
@@ -50,13 +51,8 @@ class CallLogsBackupRepository(private val context: Context) {
         outputDir.mkdirs()
 
         val entries = mutableListOf<BackedUpCallLogEntry>()
-        val cursor = context.contentResolver.query(
-            CallLog.Calls.CONTENT_URI,
-            null,
-            null,
-            null,
-            "${CallLog.Calls.DATE} DESC"
-        ) ?: throw IllegalStateException("Call log query returned null cursor")
+        val cursor = queryCallLogsWithProjection()
+            ?: throw IllegalStateException("Call log query returned null cursor")
         cursor.use { c ->
             val numberIdx = c.getColumnIndex(CallLog.Calls.NUMBER)
             val presentationIdx = c.getColumnIndex(CallLog.Calls.NUMBER_PRESENTATION)
@@ -139,7 +135,7 @@ class CallLogsBackupRepository(private val context: Context) {
         val archive = PrettyLenientJson.decodeFromString<CallLogsBackupArchive>(archiveFile.readText())
         val resolver = context.contentResolver
         val deviceCountryIso = resolveDeviceCountryIso()
-        val e164Formatter: (String, String) -> String? = { number, country ->
+        val e164Formatter = memoizeE164Formatter { number, country ->
             PhoneNumberUtils.formatNumberToE164(number, country)
         }
 
@@ -149,46 +145,87 @@ class CallLogsBackupRepository(private val context: Context) {
         var restoredCount = 0
         var skippedCount = 0
         var failedCount = 0
+        var useOptionalColumns = true
         val total = archive.calls.size
         val pendingEntries = mutableListOf<Pair<BackedUpCallLogEntry, String>>()
 
+        fun applyCallLogBatch(
+            entries: List<Pair<BackedUpCallLogEntry, String>>,
+            includeOptionalColumns: Boolean
+        ): Boolean {
+            val ops = ArrayList<ContentProviderOperation>(entries.size)
+            entries.forEach { (entry, _) ->
+                ops.add(buildInsertOperation(entry, includeOptionalColumns = includeOptionalColumns))
+            }
+            val results = resolver.applyBatch(CallLog.AUTHORITY, ops)
+            if (results.size == entries.size) {
+                entries.forEachIndexed { idx, (_, key) ->
+                    if (results[idx].uri != null) {
+                        existingKeys.add(key)
+                        restoredCount++
+                    } else {
+                        failedCount++
+                    }
+                }
+            } else {
+                entries.forEach { (_, key) -> existingKeys.add(key) }
+                restoredCount += entries.size
+            }
+            return true
+        }
+
         fun flushBatch() {
             if (pendingEntries.isEmpty()) return
-            val ops = ArrayList<ContentProviderOperation>(pendingEntries.size)
-            pendingEntries.forEach { (entry, _) ->
-                ops.add(buildInsertOperation(entry, includeOptionalColumns = true))
-            }
             try {
-                val results = resolver.applyBatch(CallLog.AUTHORITY, ops)
-                if (results.size == pendingEntries.size) {
-                    pendingEntries.forEachIndexed { idx, (_, key) ->
-                        if (results[idx].uri != null) {
-                            existingKeys.add(key)
-                            restoredCount++
-                        } else {
-                            failedCount++
-                        }
-                    }
-                } else {
-                    pendingEntries.forEach { (_, key) -> existingKeys.add(key) }
-                    restoredCount += pendingEntries.size
-                }
+                applyCallLogBatch(pendingEntries, includeOptionalColumns = useOptionalColumns)
             } catch (batchEx: Exception) {
                 android.util.Log.w(TAG, "Call log batch insert failed, falling back to single inserts", batchEx)
                 val reloadedKeys = loadExistingDedupKeys(deviceCountryIso, e164Formatter)
                 existingKeys.addAll(reloadedKeys)
-                pendingEntries.forEach { (entry, key) ->
-                    if (shouldStop()) return@forEach
-                    if (key in reloadedKeys) {
+                val remaining = ArrayList<Pair<BackedUpCallLogEntry, String>>(pendingEntries.size)
+                for (pair in pendingEntries) {
+                    if (pair.second in reloadedKeys) {
                         restoredCount++
-                        return@forEach
+                    } else {
+                        remaining.add(pair)
                     }
-                    val inserted = runCatching {
-                        resolver.applyBatch(
-                            CallLog.AUTHORITY,
-                            arrayListOf(buildInsertOperation(entry, includeOptionalColumns = true))
-                        ).firstOrNull()?.uri != null
-                    }.getOrElse {
+                }
+
+                var optionalSucceeded = 0
+                var minimalFallbackSucceeded = 0
+                var postTailReloadedKeys: Set<String>? = null
+                var idx = 0
+                while (idx < remaining.size) {
+                    if (shouldStop()) break
+                    val (entry, key) = remaining[idx]
+                    if (postTailReloadedKeys != null && key in postTailReloadedKeys) {
+                        restoredCount++
+                        idx++
+                        continue
+                    }
+                    val inserted = if (useOptionalColumns) {
+                        val optionalResult = runCatching {
+                            resolver.applyBatch(
+                                CallLog.AUTHORITY,
+                                arrayListOf(buildInsertOperation(entry, includeOptionalColumns = true))
+                            ).firstOrNull()?.uri != null
+                        }
+                        if (optionalResult.isSuccess) {
+                            if (optionalResult.getOrDefault(false)) optionalSucceeded++
+                            optionalResult.getOrDefault(false)
+                        } else {
+                            runCatching {
+                                resolver.applyBatch(
+                                    CallLog.AUTHORITY,
+                                    arrayListOf(buildInsertOperation(entry, includeOptionalColumns = false))
+                                ).firstOrNull()?.uri != null
+                            }.onFailure { singleEx ->
+                                android.util.Log.w(TAG, "Failed to import call log entry at ${entry.date}", singleEx)
+                            }.getOrDefault(false).also { minimalOk ->
+                                if (minimalOk) minimalFallbackSucceeded++
+                            }
+                        }
+                    } else {
                         runCatching {
                             resolver.applyBatch(
                                 CallLog.AUTHORITY,
@@ -198,12 +235,33 @@ class CallLogsBackupRepository(private val context: Context) {
                             android.util.Log.w(TAG, "Failed to import call log entry at ${entry.date}", singleEx)
                         }.getOrDefault(false)
                     }
+
                     if (inserted) {
                         existingKeys.add(key)
                         restoredCount++
                     } else {
                         failedCount++
                     }
+                    idx++
+
+                    if (useOptionalColumns &&
+                        optionalSucceeded == 0 &&
+                        minimalFallbackSucceeded >= OPTIONAL_FALLBACK_LATCH_THRESHOLD
+                    ) {
+                        useOptionalColumns = false
+                        if (idx < remaining.size && !shouldStop()) {
+                            val tail = remaining.subList(idx, remaining.size)
+                            val tailBatched = runCatching {
+                                applyCallLogBatch(tail, includeOptionalColumns = false)
+                            }.getOrDefault(false)
+                            if (tailBatched) break
+                            postTailReloadedKeys = loadExistingDedupKeys(deviceCountryIso, e164Formatter)
+                            existingKeys.addAll(postTailReloadedKeys)
+                        }
+                    }
+                }
+                if (useOptionalColumns && optionalSucceeded == 0 && minimalFallbackSucceeded > 0) {
+                    useOptionalColumns = false
                 }
             } finally {
                 pendingEntries.clear()
@@ -317,6 +375,25 @@ class CallLogsBackupRepository(private val context: Context) {
         return keys
     }
 
+    private fun queryCallLogsWithProjection() = try {
+        context.contentResolver.query(
+            CallLog.Calls.CONTENT_URI,
+            CALL_LOG_EXPORT_PROJECTION,
+            null,
+            null,
+            "${CallLog.Calls.DATE} DESC"
+        )
+    } catch (e: Exception) {
+        android.util.Log.w(TAG, "Explicit call log projection failed, falling back to full projection", e)
+        context.contentResolver.query(
+            CallLog.Calls.CONTENT_URI,
+            null,
+            null,
+            null,
+            "${CallLog.Calls.DATE} DESC"
+        )
+    }
+
     private fun resolveDeviceCountryIso(): String? {
         val telephony = context.getSystemService(TelephonyManager::class.java)
         val simOrNetwork = telephony?.simCountryIso?.takeIf { it.length == 2 }
@@ -330,5 +407,30 @@ class CallLogsBackupRepository(private val context: Context) {
         const val CALL_LOGS_RELATIVE_STAGING_PATH = "device-data/call-logs"
         private const val TAG = "CallLogsBackupRepository"
         private const val INSERT_BATCH_SIZE = 100
+        private const val OPTIONAL_FALLBACK_LATCH_THRESHOLD = 3
+
+        private val CALL_LOG_EXPORT_PROJECTION = arrayOf(
+            CallLog.Calls.NUMBER,
+            CallLog.Calls.NUMBER_PRESENTATION,
+            CallLog.Calls.TYPE,
+            CallLog.Calls.DATE,
+            CallLog.Calls.DURATION,
+            CallLog.Calls.NEW,
+            CallLog.Calls.CACHED_NAME,
+            CallLog.Calls.CACHED_NUMBER_TYPE,
+            CallLog.Calls.CACHED_NUMBER_LABEL,
+            CallLog.Calls.COUNTRY_ISO,
+            CallLog.Calls.GEOCODED_LOCATION,
+            CallLog.Calls.FEATURES,
+            CallLog.Calls.IS_READ,
+            CallLog.Calls.PHONE_ACCOUNT_COMPONENT_NAME,
+            CallLog.Calls.PHONE_ACCOUNT_ID,
+            CallLog.Calls.VOICEMAIL_URI,
+            CallLog.Calls.POST_DIAL_DIGITS,
+            CallLog.Calls.VIA_NUMBER,
+            CallLog.Calls.CALL_SCREENING_APP_NAME,
+            CallLog.Calls.CALL_SCREENING_COMPONENT_NAME,
+            CallLog.Calls.BLOCK_REASON
+        )
     }
 }

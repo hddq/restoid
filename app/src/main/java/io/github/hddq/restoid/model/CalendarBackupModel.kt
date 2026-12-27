@@ -94,6 +94,13 @@ internal data class NormalizedEventTiming(
     val eventTimezone: String
 )
 
+internal data class PreparedCalendarEventDedup(
+    val normalizedUid: String?,
+    val uidKey: String?,
+    val contentKey: String,
+    val timing: NormalizedEventTiming
+)
+
 private const val MILLIS_PER_SECOND = 1000L
 private const val MILLIS_PER_DAY = 86_400_000L
 
@@ -288,9 +295,10 @@ internal fun buildCalendarEventContentDedupKey(
     exdate: String? = null,
     eventLocation: String?,
     originalInstanceTime: Long?,
-    resolvedOriginalId: Long? = null
+    resolvedOriginalId: Long? = null,
+    precomputedTiming: NormalizedEventTiming? = null
 ): String {
-    val normalizedTiming = normalizeEventTiming(
+    val normalizedTiming = precomputedTiming ?: normalizeEventTiming(
         dtStart = dtStart,
         dtEnd = dtEnd,
         duration = duration,
@@ -312,6 +320,91 @@ internal fun buildCalendarEventContentDedupKey(
     val normalizedLocation = eventLocation?.trim().orEmpty().lowercase()
     return "content|$normalizedTitle|${normalizedTiming.dtStart}|${normalizedTiming.dtEnd ?: -1L}|${normalizedTiming.duration.orEmpty()}|${if (allDay) 1 else 0}|$effectiveRecurringTimezone|$normalizedRrule|$normalizedRdate|$normalizedExrule|$normalizedExdate|$normalizedLocation|${originalInstanceTime ?: -1L}|${resolvedOriginalId ?: -1L}"
 }
+
+internal fun prepareCalendarEventDedup(
+    uid2445: String?,
+    title: String?,
+    dtStart: Long,
+    dtEnd: Long? = null,
+    duration: String? = null,
+    allDay: Boolean,
+    eventTimezone: String? = null,
+    calendarTimezone: String? = null,
+    rrule: String?,
+    rdate: String? = null,
+    exrule: String? = null,
+    exdate: String? = null,
+    eventLocation: String?,
+    originalInstanceTime: Long?,
+    resolvedOriginalId: Long? = null,
+    fallbackTimezone: String = "UTC"
+): PreparedCalendarEventDedup {
+    val normalizedUid = normalizeCalendarEventUid(uid2445)
+    val uidKey = if (normalizedUid != null) {
+        "uid|$normalizedUid|$dtStart|${originalInstanceTime ?: -1L}"
+    } else {
+        null
+    }
+    val timing = normalizeEventTiming(
+        dtStart = dtStart,
+        dtEnd = dtEnd,
+        duration = duration,
+        allDay = allDay,
+        eventTimezone = eventTimezone,
+        calendarTimezone = calendarTimezone,
+        rrule = rrule,
+        rdate = rdate,
+        exrule = exrule,
+        exdate = exdate,
+        fallbackTimezone = fallbackTimezone
+    )
+    val contentKey = buildCalendarEventContentDedupKey(
+        title = title,
+        dtStart = dtStart,
+        dtEnd = dtEnd,
+        duration = duration,
+        allDay = allDay,
+        eventTimezone = eventTimezone,
+        calendarTimezone = calendarTimezone,
+        rrule = rrule,
+        rdate = rdate,
+        exrule = exrule,
+        exdate = exdate,
+        eventLocation = eventLocation,
+        originalInstanceTime = originalInstanceTime,
+        resolvedOriginalId = resolvedOriginalId,
+        precomputedTiming = timing
+    )
+    return PreparedCalendarEventDedup(
+        normalizedUid = normalizedUid,
+        uidKey = uidKey,
+        contentKey = contentKey,
+        timing = timing
+    )
+}
+
+internal fun BackedUpCalendarEvent.prepareDedup(
+    calendarTimezone: String? = null,
+    resolvedOriginalId: Long? = null,
+    fallbackTimezone: String = "UTC"
+): PreparedCalendarEventDedup = prepareCalendarEventDedup(
+    uid2445 = uid2445,
+    title = title,
+    dtStart = dtStart,
+    dtEnd = dtEnd,
+    duration = duration,
+    allDay = allDay,
+    eventTimezone = eventTimezone,
+    calendarTimezone = calendarTimezone,
+    rrule = rrule,
+    rdate = rdate,
+    exrule = exrule,
+    exdate = exdate,
+    eventLocation = eventLocation,
+    originalInstanceTime = originalInstanceTime,
+    resolvedOriginalId = resolvedOriginalId,
+    fallbackTimezone = fallbackTimezone
+)
 
 internal fun buildCalendarEventDedupKeys(
     uid2445: String?,
@@ -385,6 +478,20 @@ internal class CalendarEventDedupIndex(
     private val contentKeyToEventIds = HashMap<String, MutableList<Long>>()
     private val eventIdToNormalizedUid = HashMap<Long, String>()
 
+    fun register(eventId: Long, prepared: PreparedCalendarEventDedup) {
+        val normalizedUid = prepared.normalizedUid
+        if (normalizedUid != null) {
+            eventIdToNormalizedUid.putIfAbsent(eventId, normalizedUid)
+            prepared.uidKey?.let { uidKey ->
+                uidKeyToEventId.putIfAbsent(uidKey, eventId)
+            }
+        }
+        val candidates = contentKeyToEventIds.getOrPut(prepared.contentKey) { mutableListOf() }
+        if (eventId !in candidates) {
+            candidates.add(eventId)
+        }
+    }
+
     fun register(
         eventId: Long,
         uid2445: String?,
@@ -403,37 +510,26 @@ internal class CalendarEventDedupIndex(
         originalInstanceTime: Long?,
         resolvedOriginalId: Long? = null
     ) {
-        val normalizedUid = normalizeCalendarEventUid(uid2445)
-        if (normalizedUid != null) {
-            eventIdToNormalizedUid.putIfAbsent(eventId, normalizedUid)
-            buildCalendarEventUidDedupKey(
-                uid2445 = normalizedUid,
+        register(
+            eventId = eventId,
+            prepared = prepareCalendarEventDedup(
+                uid2445 = uid2445,
+                title = title,
                 dtStart = dtStart,
-                originalInstanceTime = originalInstanceTime
-            )?.let { uidKey ->
-                uidKeyToEventId.putIfAbsent(uidKey, eventId)
-            }
-        }
-        val contentKey = buildCalendarEventContentDedupKey(
-            title = title,
-            dtStart = dtStart,
-            dtEnd = dtEnd,
-            duration = duration,
-            allDay = allDay,
-            eventTimezone = eventTimezone,
-            calendarTimezone = calendarTimezone,
-            rrule = rrule,
-            rdate = rdate,
-            exrule = exrule,
-            exdate = exdate,
-            eventLocation = eventLocation,
-            originalInstanceTime = originalInstanceTime,
-            resolvedOriginalId = resolvedOriginalId
+                dtEnd = dtEnd,
+                duration = duration,
+                allDay = allDay,
+                eventTimezone = eventTimezone,
+                calendarTimezone = calendarTimezone,
+                rrule = rrule,
+                rdate = rdate,
+                exrule = exrule,
+                exdate = exdate,
+                eventLocation = eventLocation,
+                originalInstanceTime = originalInstanceTime,
+                resolvedOriginalId = resolvedOriginalId
+            )
         )
-        val candidates = contentKeyToEventIds.getOrPut(contentKey) { mutableListOf() }
-        if (eventId !in candidates) {
-            candidates.add(eventId)
-        }
     }
 
     fun register(
@@ -444,61 +540,35 @@ internal class CalendarEventDedupIndex(
     ) {
         register(
             eventId = eventId,
-            uid2445 = event.uid2445,
-            title = event.title,
-            dtStart = event.dtStart,
-            dtEnd = event.dtEnd,
-            duration = event.duration,
-            allDay = event.allDay,
-            eventTimezone = event.eventTimezone,
-            calendarTimezone = calendarTimezone,
-            rrule = event.rrule,
-            rdate = event.rdate,
-            exrule = event.exrule,
-            exdate = event.exdate,
-            eventLocation = event.eventLocation,
-            originalInstanceTime = event.originalInstanceTime,
-            resolvedOriginalId = resolvedOriginalId
+            prepared = event.prepareDedup(
+                calendarTimezone = calendarTimezone,
+                resolvedOriginalId = resolvedOriginalId
+            )
         )
     }
 
-    fun findDuplicateEventId(
-        event: BackedUpCalendarEvent,
-        calendarTimezone: String? = defaultCalendarTimezone,
-        resolvedOriginalId: Long? = null
-    ): Long? {
-        val normalizedUid = normalizeCalendarEventUid(event.uid2445)
-        val uidKey = buildCalendarEventUidDedupKey(
-            uid2445 = normalizedUid,
-            dtStart = event.dtStart,
-            originalInstanceTime = event.originalInstanceTime
-        )
-        if (uidKey != null) {
+    fun findDuplicateEventId(prepared: PreparedCalendarEventDedup): Long? {
+        prepared.uidKey?.let { uidKey ->
             uidKeyToEventId[uidKey]?.let { return it }
         }
-
-        val contentKey = buildCalendarEventContentDedupKey(
-            title = event.title,
-            dtStart = event.dtStart,
-            dtEnd = event.dtEnd,
-            duration = event.duration,
-            allDay = event.allDay,
-            eventTimezone = event.eventTimezone,
-            calendarTimezone = calendarTimezone,
-            rrule = event.rrule,
-            rdate = event.rdate,
-            exrule = event.exrule,
-            exdate = event.exdate,
-            eventLocation = event.eventLocation,
-            originalInstanceTime = event.originalInstanceTime,
-            resolvedOriginalId = resolvedOriginalId
-        )
-        val candidates = contentKeyToEventIds[contentKey] ?: return null
+        val candidates = contentKeyToEventIds[prepared.contentKey] ?: return null
+        val normalizedUid = prepared.normalizedUid
         return candidates.firstOrNull { candidateId ->
             val existingUid = eventIdToNormalizedUid[candidateId]
             // Do not match on content if both events carry known, different UIDs.
             normalizedUid == null || existingUid == null || normalizedUid == existingUid
         }
     }
+
+    fun findDuplicateEventId(
+        event: BackedUpCalendarEvent,
+        calendarTimezone: String? = defaultCalendarTimezone,
+        resolvedOriginalId: Long? = null
+    ): Long? = findDuplicateEventId(
+        event.prepareDedup(
+            calendarTimezone = calendarTimezone,
+            resolvedOriginalId = resolvedOriginalId
+        )
+    )
 }
 

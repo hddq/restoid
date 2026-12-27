@@ -12,6 +12,7 @@ import androidx.core.content.ContextCompat
 import io.github.hddq.restoid.model.BackedUpSmsEntry
 import io.github.hddq.restoid.model.MessagesBackupArchive
 import io.github.hddq.restoid.model.buildSmsDedupKey
+import io.github.hddq.restoid.model.memoizeE164Formatter
 import io.github.hddq.restoid.model.toDedupKey
 import io.github.hddq.restoid.util.PrettyLenientJson
 import io.github.hddq.restoid.util.getIntOrNull
@@ -56,13 +57,8 @@ class MessagesBackupRepository(
         outputDir.mkdirs()
 
         val entries = mutableListOf<BackedUpSmsEntry>()
-        val cursor = context.contentResolver.query(
-            Telephony.Sms.CONTENT_URI,
-            null,
-            null,
-            null,
-            "${Telephony.Sms.DATE} ASC"
-        ) ?: throw IllegalStateException("SMS query returned null cursor")
+        val cursor = querySmsWithProjection()
+            ?: throw IllegalStateException("SMS query returned null cursor")
 
         cursor.use { c ->
             val addressIdx = c.getColumnIndex(Telephony.Sms.ADDRESS)
@@ -156,7 +152,7 @@ class MessagesBackupRepository(
         // Use one country for archived and on-device addresses so national-format numbers
         // produce matching dedup keys when the backup came from another country.
         val countryIso = archive.countryIso?.takeIf { it.length == 2 } ?: resolveDeviceCountryIso()
-        val e164Formatter: (String, String) -> String? = { number, country ->
+        val e164Formatter = memoizeE164Formatter { number, country ->
             PhoneNumberUtils.formatNumberToE164(number, country)
         }
 
@@ -210,48 +206,90 @@ class MessagesBackupRepository(
         var restoredCount = 0
         var skippedCount = 0
         var failedCount = 0
+        var useOptionalColumns = true
         val total = smsEntries.size
         val pendingEntries = mutableListOf<Pair<BackedUpSmsEntry, String>>()
 
+        fun applySmsBatch(
+            entries: List<Pair<BackedUpSmsEntry, String>>,
+            includeOptionalColumns: Boolean
+        ): Boolean {
+            val ops = ArrayList<ContentProviderOperation>(entries.size)
+            entries.forEach { (entry, _) ->
+                ops.add(buildSmsInsertOperation(entry, includeOptionalColumns = includeOptionalColumns))
+            }
+            val results = resolver.applyBatch(authority, ops)
+            if (results.size == entries.size) {
+                entries.forEachIndexed { idx, (_, key) ->
+                    val uri = results[idx].uri
+                    if (uri != null && uri.lastPathSegment != "0") {
+                        existingKeys.add(key)
+                        restoredCount++
+                    } else {
+                        failedCount++
+                    }
+                }
+            } else {
+                entries.forEach { (_, key) -> existingKeys.add(key) }
+                restoredCount += entries.size
+            }
+            return true
+        }
+
         fun flushBatch() {
             if (pendingEntries.isEmpty()) return
-            val ops = ArrayList<ContentProviderOperation>(pendingEntries.size)
-            pendingEntries.forEach { (entry, _) ->
-                ops.add(buildSmsInsertOperation(entry, includeOptionalColumns = true))
-            }
             try {
-                val results = resolver.applyBatch(authority, ops)
-                if (results.size == pendingEntries.size) {
-                    pendingEntries.forEachIndexed { idx, (_, key) ->
-                        val uri = results[idx].uri
-                        if (uri != null && uri.lastPathSegment != "0") {
-                            existingKeys.add(key)
-                            restoredCount++
-                        } else {
-                            failedCount++
-                        }
-                    }
-                } else {
-                    pendingEntries.forEach { (_, key) -> existingKeys.add(key) }
-                    restoredCount += pendingEntries.size
-                }
+                applySmsBatch(pendingEntries, includeOptionalColumns = useOptionalColumns)
             } catch (batchEx: Exception) {
                 android.util.Log.w(TAG, "SMS batch insert failed, falling back to single inserts", batchEx)
                 val reloadedKeys = loadExistingSmsKeys(countryIso, e164Formatter)
                 existingKeys.addAll(reloadedKeys)
-                pendingEntries.forEach { (entry, key) ->
-                    if (shouldStop()) return@forEach
-                    if (key in reloadedKeys) {
+                val remaining = ArrayList<Pair<BackedUpSmsEntry, String>>(pendingEntries.size)
+                for (pair in pendingEntries) {
+                    if (pair.second in reloadedKeys) {
                         restoredCount++
-                        return@forEach
+                    } else {
+                        remaining.add(pair)
                     }
-                    val inserted = runCatching {
-                        val uri = resolver.applyBatch(
-                            authority,
-                            arrayListOf(buildSmsInsertOperation(entry, includeOptionalColumns = true))
-                        ).firstOrNull()?.uri
-                        uri != null && uri.lastPathSegment != "0"
-                    }.getOrElse {
+                }
+
+                var optionalSucceeded = 0
+                var minimalFallbackSucceeded = 0
+                var postTailReloadedKeys: Set<String>? = null
+                var idx = 0
+                while (idx < remaining.size) {
+                    if (shouldStop()) break
+                    val (entry, key) = remaining[idx]
+                    if (postTailReloadedKeys != null && key in postTailReloadedKeys) {
+                        restoredCount++
+                        idx++
+                        continue
+                    }
+                    val inserted = if (useOptionalColumns) {
+                        val optionalResult = runCatching {
+                            val uri = resolver.applyBatch(
+                                authority,
+                                arrayListOf(buildSmsInsertOperation(entry, includeOptionalColumns = true))
+                            ).firstOrNull()?.uri
+                            uri != null && uri.lastPathSegment != "0"
+                        }
+                        if (optionalResult.isSuccess) {
+                            if (optionalResult.getOrDefault(false)) optionalSucceeded++
+                            optionalResult.getOrDefault(false)
+                        } else {
+                            runCatching {
+                                val uri = resolver.applyBatch(
+                                    authority,
+                                    arrayListOf(buildSmsInsertOperation(entry, includeOptionalColumns = false))
+                                ).firstOrNull()?.uri
+                                uri != null && uri.lastPathSegment != "0"
+                            }.onFailure { singleEx ->
+                                android.util.Log.w(TAG, "Failed to import SMS at ${entry.date}", singleEx)
+                            }.getOrDefault(false).also { minimalOk ->
+                                if (minimalOk) minimalFallbackSucceeded++
+                            }
+                        }
+                    } else {
                         runCatching {
                             val uri = resolver.applyBatch(
                                 authority,
@@ -262,12 +300,33 @@ class MessagesBackupRepository(
                             android.util.Log.w(TAG, "Failed to import SMS at ${entry.date}", singleEx)
                         }.getOrDefault(false)
                     }
+
                     if (inserted) {
                         existingKeys.add(key)
                         restoredCount++
                     } else {
                         failedCount++
                     }
+                    idx++
+
+                    if (useOptionalColumns &&
+                        optionalSucceeded == 0 &&
+                        minimalFallbackSucceeded >= OPTIONAL_FALLBACK_LATCH_THRESHOLD
+                    ) {
+                        useOptionalColumns = false
+                        if (idx < remaining.size && !shouldStop()) {
+                            val tail = remaining.subList(idx, remaining.size)
+                            val tailBatched = runCatching {
+                                applySmsBatch(tail, includeOptionalColumns = false)
+                            }.getOrDefault(false)
+                            if (tailBatched) break
+                            postTailReloadedKeys = loadExistingSmsKeys(countryIso, e164Formatter)
+                            existingKeys.addAll(postTailReloadedKeys)
+                        }
+                    }
+                }
+                if (useOptionalColumns && optionalSucceeded == 0 && minimalFallbackSucceeded > 0) {
+                    useOptionalColumns = false
                 }
             } finally {
                 pendingEntries.clear()
@@ -372,6 +431,25 @@ class MessagesBackupRepository(
         return keys
     }
 
+    private fun querySmsWithProjection() = try {
+        context.contentResolver.query(
+            Telephony.Sms.CONTENT_URI,
+            SMS_EXPORT_PROJECTION,
+            "${Telephony.Sms.TYPE} != ?",
+            arrayOf(Telephony.Sms.MESSAGE_TYPE_DRAFT.toString()),
+            "${Telephony.Sms.DATE} ASC"
+        )
+    } catch (e: Exception) {
+        android.util.Log.w(TAG, "Explicit SMS projection failed, falling back to full projection", e)
+        context.contentResolver.query(
+            Telephony.Sms.CONTENT_URI,
+            null,
+            null,
+            null,
+            "${Telephony.Sms.DATE} ASC"
+        )
+    }
+
     private fun resolveDeviceCountryIso(): String? {
         val telephony = context.getSystemService(TelephonyManager::class.java)
         val simOrNetwork = telephony?.simCountryIso?.takeIf { it.length == 2 }
@@ -389,5 +467,24 @@ class MessagesBackupRepository(
         private const val RESTRICTED_COLUMN = "restricted"
         private const val INSERT_BATCH_SIZE = 100
         private const val PROGRESS_CALLBACK_STRIDE = 10
+        private const val OPTIONAL_FALLBACK_LATCH_THRESHOLD = 3
+
+        private val SMS_EXPORT_PROJECTION: Array<String> = buildList {
+            add(Telephony.Sms.ADDRESS)
+            add(Telephony.Sms.BODY)
+            add(Telephony.Sms.DATE)
+            add(Telephony.Sms.DATE_SENT)
+            add(Telephony.Sms.TYPE)
+            add(Telephony.Sms.READ)
+            add(Telephony.Sms.SEEN)
+            add(Telephony.Sms.STATUS)
+            add(Telephony.Sms.LOCKED)
+            add(Telephony.Sms.SUBJECT)
+            add(Telephony.Sms.PROTOCOL)
+            add(Telephony.Sms.SERVICE_CENTER)
+            add(Telephony.Sms.REPLY_PATH_PRESENT)
+            add(Telephony.Sms.ERROR_CODE)
+            if (Build.VERSION.SDK_INT >= 37) add(RESTRICTED_COLUMN)
+        }.toTypedArray()
     }
 }

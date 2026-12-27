@@ -28,6 +28,7 @@ import java.io.BufferedOutputStream
 import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
+import java.util.zip.Deflater
 import java.util.zip.ZipEntry
 import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
@@ -379,6 +380,7 @@ class HealthConnectBackupRepository(
             shouldStop: () -> Boolean = { false }
         ): Boolean {
             ZipOutputStream(BufferedOutputStream(FileOutputStream(destZip))).use { zos ->
+                zos.setLevel(Deflater.NO_COMPRESSION)
                 zos.putNextEntry(ZipEntry(entryName))
                 BufferedInputStream(FileInputStream(sourceFile)).use { fis ->
                     val buf = ByteArray(64 * 1024)
