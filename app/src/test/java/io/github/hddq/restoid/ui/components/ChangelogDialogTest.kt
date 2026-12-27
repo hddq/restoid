@@ -267,6 +267,38 @@ class ChangelogDialogTest {
     }
 
     @Test
+    fun buildChangelogInlineText_excludesOptionalLinkTitlesFromDestination() {
+        val formatted = buildChangelogInlineText(
+            text = """See [Docs](https://example.com/docs "Documentation") and [Notes](<https://example.org/notes> 'Release Notes')""",
+            boldColor = Color.Black,
+            codeColor = Color.DarkGray,
+            codeBackground = Color.LightGray,
+            linkColor = Color.Blue
+        )
+
+        assertEquals("See Docs and Notes", formatted.text)
+        val links = formatted.getLinkAnnotations(0, formatted.length)
+        assertEquals(2, links.size)
+        assertEquals("https://example.com/docs", (links[0].item as LinkAnnotation.Url).url)
+        assertEquals("https://example.org/notes", (links[1].item as LinkAnnotation.Url).url)
+    }
+
+    @Test
+    fun buildChangelogInlineText_handlesLongUnmatchedBracketInput() {
+        val raw = "[".repeat(4096) + " end"
+        val formatted = buildChangelogInlineText(
+            text = raw,
+            boldColor = Color.Black,
+            codeColor = Color.DarkGray,
+            codeBackground = Color.LightGray,
+            linkColor = Color.Blue
+        )
+
+        assertEquals(raw, formatted.text)
+        assertEquals(0, formatted.getLinkAnnotations(0, formatted.length).size)
+    }
+
+    @Test
     fun buildChangelogInlineText_ignoresUnsupportedLinkSchemes() {
         val formatted = buildChangelogInlineText(
             text = "Keep [note](javascript:alert(1)) as plain text",

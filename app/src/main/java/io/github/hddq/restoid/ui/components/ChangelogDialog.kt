@@ -291,12 +291,22 @@ private fun isSupportedLinkUrl(url: String): Boolean {
         lower.startsWith("mailto:")
 }
 
+private const val MAX_MARKDOWN_LINK_LABEL_LENGTH = 256
+
+private fun isMarkdownLinkTitle(text: String): Boolean =
+    text.length >= 2 && (
+        (text.startsWith('"') && text.endsWith('"')) ||
+            (text.startsWith('\'') && text.endsWith('\'')) ||
+            (text.startsWith('(') && text.endsWith(')'))
+        )
+
 private fun findMarkdownLink(text: String, startIndex: Int): Triple<String, String, Int>? {
     if (startIndex >= text.length || text[startIndex] != '[') return null
     var i = startIndex + 1
     var bracketDepth = 1
     var inCode = false
-    while (i < text.length && bracketDepth > 0) {
+    val labelEndLimit = minOf(text.length, startIndex + 1 + MAX_MARKDOWN_LINK_LABEL_LENGTH)
+    while (i < labelEndLimit && bracketDepth > 0) {
         val ch = text[i]
         if (ch == '`') {
             inCode = !inCode
@@ -322,8 +332,21 @@ private fun findMarkdownLink(text: String, startIndex: Int): Triple<String, Stri
     }
     if (parenDepth != 0) return null
 
-    val url = text.substring(i + 2, urlEnd).trim().removeSurrounding("<", ">")
-    if (!isSupportedLinkUrl(url)) return null
+    val rawTarget = text.substring(i + 2, urlEnd).trim()
+    val (url, trailing) = if (rawTarget.startsWith('<')) {
+        val closeAngle = rawTarget.indexOf('>')
+        if (closeAngle <= 1) return null
+        rawTarget.substring(1, closeAngle) to rawTarget.substring(closeAngle + 1).trim()
+    } else {
+        val firstSpace = rawTarget.indexOfFirst { it.isWhitespace() }
+        if (firstSpace < 0) {
+            rawTarget to ""
+        } else {
+            rawTarget.substring(0, firstSpace) to rawTarget.substring(firstSpace + 1).trim()
+        }
+    }
+    if (url.any { it.isWhitespace() } || !isSupportedLinkUrl(url)) return null
+    if (trailing.isNotEmpty() && !isMarkdownLinkTitle(trailing)) return null
 
     return Triple(label, url, urlEnd + 1)
 }
