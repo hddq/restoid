@@ -15,6 +15,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -50,14 +51,24 @@ fun SshPrivateKeyField(
     val scope = rememberCoroutineScope()
     val currentOnValueChange by rememberUpdatedState(onValueChange)
     val currentOnImportError by rememberUpdatedState(onImportError)
+    val currentEnabled by rememberUpdatedState(enabled)
     var importGeneration by remember { mutableIntStateOf(0) }
     var isImporting by remember { mutableStateOf(false) }
     var activeImportJob by remember { mutableStateOf<Job?>(null) }
 
+    LaunchedEffect(enabled) {
+        if (!enabled) {
+            importGeneration++
+            activeImportJob?.cancel()
+            activeImportJob = null
+            isImporting = false
+        }
+    }
+
     val launcher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument(),
         onResult = { uri ->
-            if (uri == null) return@rememberLauncherForActivityResult
+            if (uri == null || !currentEnabled) return@rememberLauncherForActivityResult
 
             activeImportJob?.cancel()
             val token = ++importGeneration
@@ -67,7 +78,7 @@ fun SshPrivateKeyField(
                     val result = withContext(Dispatchers.IO) {
                         readPrivateKeyText(context, uri)
                     }
-                    if (token != importGeneration) return@launch
+                    if (token != importGeneration || !currentEnabled) return@launch
                     result
                         .onSuccess(currentOnValueChange)
                         .onFailure { error ->

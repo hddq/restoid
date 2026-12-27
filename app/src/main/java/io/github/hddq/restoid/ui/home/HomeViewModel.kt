@@ -421,6 +421,7 @@ class HomeViewModel(
                         )
                     }
                     loadSnapshots(repoPath, env, resticOptions, repoKey, restic)
+                    return@combine
                 } else {
                     _uiState.update {
                         it.copy(
