@@ -284,8 +284,9 @@ class OperationLogRepository(
     private fun persistLogsLocked(entries: List<OperationLogEntry>): Boolean {
         val persisted = if (entries.isEmpty()) {
             try {
-                File(logsFile.parentFile, "${logsFile.name}.tmp").delete()
-                !logsFile.exists() || logsFile.delete()
+                val tmp = File(logsFile.parentFile, "${logsFile.name}.tmp")
+                val tmpCleared = !tmp.exists() || tmp.delete()
+                tmpCleared && (!logsFile.exists() || logsFile.delete())
             } catch (_: Exception) {
                 false
             }
@@ -344,10 +345,7 @@ class OperationLogRepository(
                 FileOutputStream(tmp).use { fos ->
                     fos.write(encoded.toByteArray(Charsets.UTF_8))
                     fos.flush()
-                    try {
-                        fos.fd.sync()
-                    } catch (_: Exception) {
-                    }
+                    fos.fd.sync()
                 }
                 try {
                     Files.move(
