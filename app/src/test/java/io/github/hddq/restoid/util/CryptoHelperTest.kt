@@ -2,11 +2,14 @@ package io.github.hddq.restoid.util
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
 import org.junit.Test
+import java.security.InvalidKeyException
 import java.security.UnrecoverableKeyException
 import java.util.Base64
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
+import javax.crypto.spec.SecretKeySpec
 
 class CryptoHelperTest {
 
@@ -120,5 +123,54 @@ class CryptoHelperTest {
         shouldFailLoad = true
         assertTrue(engine.decryptDetailed(encrypted) is CryptoHelper.DecryptionResult.Invalid)
         assertEquals(2, loadCount)
+    }
+
+    @Test
+    fun aesGcmCryptoEngine_genericInvalidKeyReloadsWithoutDeletingSharedKey() {
+        var loadCount = 0
+        var regenCount = 0
+        val badKey = SecretKeySpec(ByteArray(3), "AES") // invalid AES key length triggers generic InvalidKeyException
+        val goodKey = generateAesKey()
+
+        // Transient rejection on cached handle recovers via reload without calling regenerateKey.
+        val recoveringEngine = CryptoHelper.AesGcmCryptoEngine(
+            loadOrCreateKey = {
+                loadCount++
+                if (loadCount == 1) badKey else goodKey
+            },
+            regenerateKey = {
+                regenCount++
+                generateAesKey()
+            },
+            encodeBase64 = { Base64.getEncoder().encodeToString(it) },
+            decodeBase64 = { Base64.getDecoder().decode(it) }
+        )
+
+        val encrypted = recoveringEngine.encrypt("keep-existing-key")
+        assertEquals(2, loadCount)
+        assertEquals(0, regenCount)
+        assertEquals(
+            CryptoHelper.DecryptionResult.Success("keep-existing-key"),
+            recoveringEngine.decryptDetailed(encrypted)
+        )
+
+        // Persistent generic InvalidKeyException must propagate without retiring the shared device key.
+        var persistentRegenCount = 0
+        val failingEngine = CryptoHelper.AesGcmCryptoEngine(
+            loadOrCreateKey = { badKey },
+            regenerateKey = {
+                persistentRegenCount++
+                goodKey
+            },
+            encodeBase64 = { Base64.getEncoder().encodeToString(it) },
+            decodeBase64 = { Base64.getDecoder().decode(it) }
+        )
+        try {
+            failingEngine.encrypt("should-not-wipe-key")
+            fail("Expected InvalidKeyException to propagate")
+        } catch (_: InvalidKeyException) {
+            // Expected
+        }
+        assertEquals(0, persistentRegenCount)
     }
 }

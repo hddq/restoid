@@ -138,7 +138,19 @@ object CryptoHelper {
                 } catch (_: UnrecoverableEntryException) {
                     encryptWithKey(plainText, invalidateAndRegenerateKey())
                 } catch (_: InvalidKeyException) {
-                    encryptWithKey(plainText, invalidateAndRegenerateKey())
+                    // Evict only the cached key handle and reload without deleting the KeyStore
+                    // alias, so a transient/recoverable key rejection never retires other saved
+                    // credentials. Regenerate only if reloading proves permanent loss.
+                    cachedSecretKey = null
+                    try {
+                        encryptWithKey(plainText, getSecretKey())
+                    } catch (_: KeyPermanentlyInvalidatedException) {
+                        encryptWithKey(plainText, invalidateAndRegenerateKey())
+                    } catch (_: UnrecoverableKeyException) {
+                        encryptWithKey(plainText, invalidateAndRegenerateKey())
+                    } catch (_: UnrecoverableEntryException) {
+                        encryptWithKey(plainText, invalidateAndRegenerateKey())
+                    }
                 }
             }
         }

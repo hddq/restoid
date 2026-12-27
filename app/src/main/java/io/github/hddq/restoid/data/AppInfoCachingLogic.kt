@@ -9,6 +9,8 @@ import androidx.core.graphics.drawable.toBitmap
 import io.github.hddq.restoid.model.AppInfo
 import kotlinx.serialization.Serializable
 import java.io.File
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 
 internal const val APP_INFO_CACHE_FILE = "app_info_cache_v2.json"
 internal const val LEGACY_APP_INFO_CACHE_FILE = "app_info_cache.json"
@@ -69,32 +71,50 @@ internal fun appIconFile(iconCacheDir: File, packageName: String): File? {
     return file.takeIf { it.parentFile == iconCacheDir }
 }
 
-internal fun saveCachedAppIcon(iconCacheDir: File, packageName: String, icon: Drawable): Boolean {
-    val target = appIconFile(iconCacheDir, packageName) ?: return false
+internal fun stageCachedAppIcon(iconCacheDir: File, packageName: String, icon: Drawable): File? {
+    if (appIconFile(iconCacheDir, packageName) == null) return null
+    var tmp: File? = null
     return try {
         if (!iconCacheDir.exists() && !iconCacheDir.mkdirs() && !iconCacheDir.isDirectory) {
-            return false
+            return null
         }
         val bitmap = icon.toBitmap(config = Bitmap.Config.ARGB_8888)
-        val tmp = File(iconCacheDir, "$packageName.png.tmp")
+        tmp = File.createTempFile("$packageName.", ".png.tmp", iconCacheDir)
         val written = tmp.outputStream().use { out ->
             bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
         }
         if (!written) {
             tmp.delete()
-            return false
+            null
+        } else {
+            tmp
         }
-        if (!tmp.renameTo(target)) {
-            target.delete()
-            if (!tmp.renameTo(target)) {
-                tmp.delete()
-                return false
-            }
-        }
+    } catch (_: Exception) {
+        tmp?.delete()
+        null
+    }
+}
+
+internal fun commitStagedAppIcon(stagedFile: File, iconCacheDir: File, packageName: String): Boolean {
+    val target = appIconFile(iconCacheDir, packageName) ?: run {
+        stagedFile.delete()
+        return false
+    }
+    return try {
+        Files.move(stagedFile.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING)
         true
     } catch (_: Exception) {
         false
+    } finally {
+        if (stagedFile.exists()) {
+            stagedFile.delete()
+        }
     }
+}
+
+internal fun saveCachedAppIcon(iconCacheDir: File, packageName: String, icon: Drawable): Boolean {
+    val staged = stageCachedAppIcon(iconCacheDir, packageName, icon) ?: return false
+    return commitStagedAppIcon(staged, iconCacheDir, packageName)
 }
 
 internal fun loadCachedAppIcon(context: Context, iconCacheDir: File, packageName: String): Drawable? {

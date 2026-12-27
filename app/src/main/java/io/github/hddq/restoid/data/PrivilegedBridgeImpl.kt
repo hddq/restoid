@@ -67,7 +67,7 @@ class PrivilegedBridgeImpl : IPrivilegedBridge.Stub() {
 
     override fun cancelCurrentOperation() {
         cancelled.set(true)
-        activeProcess.getAndSet(null)?.destroyForcibly()
+        activeProcess.getAndSet(null)?.let(::terminateProcess)
     }
 
     override fun hasLineageSettings(): Boolean {
@@ -1063,7 +1063,7 @@ class PrivilegedBridgeImpl : IPrivilegedBridge.Stub() {
         val argv: List<String>
     )
 
-    private data class ProcessResult(
+    internal data class ProcessResult(
         val exitCode: Int,
         val stdout: String,
         val stderr: String
@@ -1072,15 +1072,16 @@ class PrivilegedBridgeImpl : IPrivilegedBridge.Stub() {
     private fun runBatchedCommands(
         commands: List<List<String>>,
         timeoutSeconds: Long
-    ): Map<Int, BatchedCommandResult> {
-        if (commands.isEmpty()) return emptyMap()
-        val sentinel = "__RESTOID_BATCH_${UUID.randomUUID().toString().replace("-", "")}__"
-        val script = buildBatchedShellScript(commands, sentinel)
-        val proc = runProcess(listOf("sh"), timeoutSeconds = timeoutSeconds, stdin = script)
-        return parseBatchedShellOutput(proc.stdout, commands.size, sentinel)
-    }
+    ): Map<Int, BatchedCommandResult> = runBatchedCommandsLoop(
+        commands = commands,
+        isCancelled = { cancelled.get() },
+        runBatch = { remaining, sentinel ->
+            val script = buildBatchedShellScript(remaining, sentinel)
+            runProcess(listOf("sh"), timeoutSeconds = timeoutSeconds, stdin = script)
+        }
+    )
 
-    private fun runProcess(
+    internal fun runProcess(
         command: List<String>,
         timeoutSeconds: Long = 15L,
         stdin: String? = null
@@ -1091,7 +1092,7 @@ class PrivilegedBridgeImpl : IPrivilegedBridge.Stub() {
             process = started
             activeProcess.set(started)
             if (cancelled.get()) {
-                started.destroyForcibly()
+                terminateProcess(started)
                 return ProcessResult(-1, "", ERR_CANCELLED)
             }
             val stdout = StringBuilder()
@@ -1111,25 +1112,30 @@ class PrivilegedBridgeImpl : IPrivilegedBridge.Stub() {
                     }
                 }
             }
+            val inThread = if (stdin != null) {
+                Thread {
+                    runCatching {
+                        started.outputStream.use { out ->
+                            out.write(stdin.toByteArray(Charsets.UTF_8))
+                            out.flush()
+                        }
+                    }
+                }
+            } else {
+                null
+            }
             outThread.start()
             errThread.start()
-            if (stdin != null) {
-                try {
-                    started.outputStream.use { out ->
-                        out.write(stdin.toByteArray(Charsets.UTF_8))
-                        out.flush()
-                    }
-                } catch (_: Throwable) {
-                    // Process may have been destroyed due to cancellation or early exit.
-                }
-            }
+            inThread?.start()
             val finished = started.waitFor(timeoutSeconds, TimeUnit.SECONDS)
             if (!finished) {
-                started.destroyForcibly()
+                terminateProcess(started)
+                inThread?.join(500)
                 outThread.join(500)
                 errThread.join(500)
                 return ProcessResult(-1, stdout.toString(), "Command timed out: ${command.firstOrNull()}")
             }
+            inThread?.join(1000)
             outThread.join(1000)
             errThread.join(1000)
             ProcessResult(started.exitValue(), stdout.toString(), stderr.toString())
@@ -1139,6 +1145,16 @@ class PrivilegedBridgeImpl : IPrivilegedBridge.Stub() {
             if (process != null) {
                 activeProcess.compareAndSet(process, null)
             }
+        }
+    }
+
+    private fun terminateProcess(proc: Process) {
+        runCatching { proc.destroy() }
+        if (proc.isAlive) {
+            runCatching { proc.waitFor(100, TimeUnit.MILLISECONDS) }
+        }
+        if (proc.isAlive) {
+            runCatching { proc.destroyForcibly() }
         }
     }
 
@@ -1168,14 +1184,48 @@ class PrivilegedBridgeImpl : IPrivilegedBridge.Stub() {
         private val WIFI_WEP_ARRAY_REGEX = Regex("<string-array name=\"WEPKeys\"[^>]*>(.*?)</string-array>", RegexOption.DOT_MATCHES_ALL)
         private val WIFI_ITEM_VALUE_REGEX = Regex("<item\\s+value=\"([^\"]*)\"\\s*/>")
 
+        internal fun runBatchedCommandsLoop(
+            commands: List<List<String>>,
+            isCancelled: () -> Boolean,
+            runBatch: (List<List<String>>, String) -> ProcessResult
+        ): Map<Int, BatchedCommandResult> {
+            if (commands.isEmpty()) return emptyMap()
+            val aggregated = HashMap<Int, BatchedCommandResult>(commands.size)
+            var offset = 0
+            while (offset < commands.size && !isCancelled()) {
+                val remaining = commands.subList(offset, commands.size)
+                val sentinel = "__RESTOID_BATCH_${UUID.randomUUID().toString().replace("-", "")}__"
+                val proc = runBatch(remaining, sentinel)
+                val partial = parseBatchedShellOutput(proc.stdout, remaining.size, sentinel)
+                for ((localIdx, res) in partial) {
+                    aggregated[offset + localIdx] = res
+                }
+                if (partial.size == remaining.size || isCancelled()) {
+                    break
+                }
+                val firstMissing = (0 until remaining.size).firstOrNull { it !in partial } ?: break
+                aggregated[offset + firstMissing] = BatchedCommandResult(
+                    exitCode = -1,
+                    output = proc.stderr.trim().ifEmpty { "Command timed out or exited abnormally" }
+                )
+                offset += firstMissing + 1
+            }
+            return aggregated
+        }
+
         internal fun buildBatchedShellScript(
             commands: List<List<String>>,
             sentinel: String
-        ): String = buildString(commands.size * 96) {
+        ): String = buildString(commands.size * 128) {
+            append("_child_pid=''\n")
+            append("trap '[ -n \"\$_child_pid\" ] && kill -TERM \"\$_child_pid\" 2>/dev/null; exit 143' TERM INT\n")
             commands.forEachIndexed { index, argv ->
                 append("echo ").append(shellQuote("$sentinel:BEGIN:$index")).append('\n')
-                append(argv.joinToString(" ") { shellQuote(it) }).append(" 2>&1\n")
+                append(argv.joinToString(" ") { shellQuote(it) }).append(" </dev/null 2>&1 &\n")
+                append("_child_pid=\$!\n")
+                append("wait \"\$_child_pid\"\n")
                 append("_rc=\$?\n")
+                append("_child_pid=''\n")
                 append("echo ''\n")
                 append("echo ").append(shellQuote("$sentinel:END:$index:")).append("\"\$_rc\"\n")
             }

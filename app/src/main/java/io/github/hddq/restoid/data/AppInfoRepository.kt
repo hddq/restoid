@@ -255,6 +255,7 @@ class AppInfoRepository(private val context: Context) {
 
         val hotUpdates = mutableMapOf<String, AppInfo>()
         val warmUpdates = mutableMapOf<String, CachedAppInfo>()
+        val stagedIcons = mutableMapOf<String, File>()
         val removedPackages = mutableSetOf<String>()
 
         for (missingPkg in missingPackageNames) {
@@ -363,9 +364,12 @@ class AppInfoRepository(private val context: Context) {
                     )
 
                     if (includeIcons) {
-                        saveCachedAppIcon(iconCacheDir, packageName, icon)
                         hotUpdates[packageName] = info
-                        warmUpdates[packageName] = info.toCachedAppInfo()
+                        val stagedIcon = stageCachedAppIcon(iconCacheDir, packageName, icon)
+                        if (stagedIcon != null) {
+                            stagedIcons.put(packageName, stagedIcon)?.delete()
+                            warmUpdates[packageName] = info.toCachedAppInfo()
+                        }
                     }
                     info
                 }
@@ -378,27 +382,44 @@ class AppInfoRepository(private val context: Context) {
         }
 
         var shouldSaveDiskCache = false
-        if (hotUpdates.isNotEmpty() || warmUpdates.isNotEmpty() || removedPackages.isNotEmpty()) {
-            cacheMutex.withLock {
-                var diskCacheDirty = false
-                for (pkg in removedPackages) {
-                    if (appInfoCache.remove(pkg) != null) diskCacheDirty = true
-                    if (diskCache.remove(pkg) != null) diskCacheDirty = true
-                }
-                for ((pkg, updated) in hotUpdates) {
-                    val existingSelected = appInfoCache[pkg]?.isSelected
-                    appInfoCache[pkg] = if (existingSelected != null) {
-                        updated.copy(isSelected = existingSelected)
-                    } else {
-                        updated
+        try {
+            if (hotUpdates.isNotEmpty() || warmUpdates.isNotEmpty() || removedPackages.isNotEmpty()) {
+                cacheMutex.withLock {
+                    var diskCacheDirty = false
+                    for (pkg in removedPackages) {
+                        if (appInfoCache.remove(pkg) != null) diskCacheDirty = true
+                        if (diskCache.remove(pkg) != null) diskCacheDirty = true
                     }
+                    for ((pkg, updated) in hotUpdates) {
+                        val existingSelected = appInfoCache[pkg]?.isSelected
+                        appInfoCache[pkg] = if (existingSelected != null) {
+                            updated.copy(isSelected = existingSelected)
+                        } else {
+                            updated
+                        }
+                    }
+                    for ((pkg, updatedWarm) in warmUpdates) {
+                        val staged = stagedIcons.remove(pkg) ?: continue
+                        val existing = diskCache[pkg]
+                        val isStaleUpdate = existing != null && (
+                            updatedWarm.versionCode < existing.versionCode ||
+                                (updatedWarm.versionCode == existing.versionCode &&
+                                    updatedWarm.firstInstallTime < existing.firstInstallTime)
+                            )
+                        if (isStaleUpdate) {
+                            staged.delete()
+                            continue
+                        }
+                        if (commitStagedAppIcon(staged, iconCacheDir, pkg)) {
+                            diskCache[pkg] = updatedWarm
+                            diskCacheDirty = true
+                        }
+                    }
+                    shouldSaveDiskCache = diskCacheDirty && isDiskCacheLoaded
                 }
-                if (warmUpdates.isNotEmpty()) {
-                    diskCache.putAll(warmUpdates)
-                    diskCacheDirty = true
-                }
-                shouldSaveDiskCache = diskCacheDirty && isDiskCacheLoaded
             }
+        } finally {
+            stagedIcons.values.forEach { it.delete() }
         }
         if (shouldSaveDiskCache) {
             saveCacheToDisk()

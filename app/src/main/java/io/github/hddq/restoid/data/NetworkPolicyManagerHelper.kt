@@ -198,15 +198,38 @@ class NetworkPolicyManagerHelper(
 
         if (toRestore.isEmpty()) return results
 
+        val groupedByUid = linkedMapOf<Int, MutableList<Pair<String, List<String>>>>()
+        for ((pkg, uid, flags) in toRestore) {
+            groupedByUid.getOrPut(uid) { mutableListOf() }.add(pkg to flags)
+        }
+
+        val uidWrites = mutableListOf<Triple<Int, List<String>, List<String>>>()
+        for ((uid, entries) in groupedByUid) {
+            val distinctFlagSets = entries.map { it.second.toSet() }.distinct()
+            if (distinctFlagSets.size > 1) {
+                val conflictMsg = "conflicting network policies for shared UID $uid"
+                for ((pkg, _) in entries) {
+                    results[pkg] = listOf(conflictMsg)
+                }
+            } else {
+                uidWrites.add(Triple(uid, entries.first().second, entries.map { it.first }))
+            }
+        }
+
+        if (uidWrites.isEmpty()) return results
+
         try {
             withBridge { bridge ->
-                for ((pkg, uid, flags) in toRestore) {
-                    results[pkg] = try {
+                for ((uid, flags, pkgs) in uidWrites) {
+                    val outcome = try {
                         applyNetworkPolicyOnBridge(bridge, uid, flags)
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: Throwable) {
                         listOf(e.message ?: e.javaClass.simpleName)
+                    }
+                    for (pkg in pkgs) {
+                        results[pkg] = outcome
                     }
                 }
             }
@@ -214,8 +237,10 @@ class NetworkPolicyManagerHelper(
             throw e
         } catch (e: Throwable) {
             val err = e.message ?: e.javaClass.simpleName
-            for ((pkg, _, _) in toRestore) {
-                results.putIfAbsent(pkg, listOf(err))
+            for ((_, _, pkgs) in uidWrites) {
+                for (pkg in pkgs) {
+                    results.putIfAbsent(pkg, listOf(err))
+                }
             }
         }
 
