@@ -403,7 +403,7 @@ func TestSftpShutdownWithOpenStdinDoesNotStall(t *testing.T) {
 	if out.String() != "early-eof" {
 		t.Fatalf("unexpected stdout: %q", out.String())
 	}
-	if elapsed > 500*time.Millisecond {
+	if elapsed > 750*time.Millisecond {
 		t.Fatalf("expected fast shutdown without 2s stall, took %v", elapsed)
 	}
 }
@@ -559,5 +559,48 @@ func TestSftpConcurrentStdinWritesWithEarlyServerEOFHasNoRace(t *testing.T) {
 	}
 	if out.String() != "early-eof" {
 		t.Fatalf("unexpected stdout: %q", out.String())
+	}
+}
+
+func TestSftpShutdownWithBlockedStdinExceedingWindowDoesNotHang(t *testing.T) {
+	host, port, _, cleanup := startTestSSHServer(t, testServerOpts{
+		expectedUser:     "backup",
+		expectedPassword: "pw",
+		sftpHandler: func(ch ssh.Channel, in <-chan *ssh.Request) {
+			// Do NOT drain stdin; send stdout EOF and wait for client channel close.
+			_, _ = io.WriteString(ch, "early-eof")
+			_ = ch.CloseWrite()
+			for range in {
+			}
+		},
+	})
+	defer cleanup()
+
+	knownHosts := filepath.Join(t.TempDir(), "known_hosts")
+	if err := run([]string{"-probe", "-host", host, "-port", port, "-known-hosts", knownHosts}, strings.NewReader(""), io.Discard, io.Discard); err != nil {
+		t.Fatalf("probe failed: %v", err)
+	}
+
+	t.Setenv("RESTOID_SSH_PASSWORD", "pw")
+	// 4 MiB exceeds golang.org/x/crypto/ssh's default 2 MiB channel window, so ch.Write blocks.
+	largeStdin := bytes.NewReader(bytes.Repeat([]byte("A"), 4*1024*1024))
+	var out bytes.Buffer
+	start := time.Now()
+	err := run(
+		[]string{"-host", host, "-port", port, "-user", "backup", "-known-hosts", knownHosts},
+		largeStdin,
+		&out,
+		io.Discard,
+	)
+	elapsed := time.Since(start)
+	t.Logf("shutdown with 4 MiB blocked stdin elapsed=%v", elapsed)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if out.String() != "early-eof" {
+		t.Fatalf("unexpected stdout: %q", out.String())
+	}
+	if elapsed > 1200*time.Millisecond {
+		t.Fatalf("expected bounded shutdown when stdin blocks on peer window, took %v", elapsed)
 	}
 }

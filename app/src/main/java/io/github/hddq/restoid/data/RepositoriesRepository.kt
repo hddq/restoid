@@ -1070,7 +1070,6 @@ class RepositoriesRepository(
                         isRoot = isRoot
                     )
                     val copyResult = Shell.cmd(copyCommand).exec()
-                    MetadataRepository.invalidateLegacyScheduleMigrationCache(finalMetadataParentDir)
                     if (copyResult.isSuccess) {
                         Result.success(Unit)
                     } else {
