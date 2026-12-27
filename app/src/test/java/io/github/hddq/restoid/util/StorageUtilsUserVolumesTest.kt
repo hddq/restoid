@@ -136,4 +136,16 @@ class StorageUtilsUserVolumesTest {
         )
         assertEquals("/data/user/0/com.example", StoragePathUtils.canonicalizeAndroidPath("/data/data/com.example"))
     }
+
+    @Test
+    fun `resolveRootDirectoryProbe rejects missing paths and failed probes`() {
+        assertTrue(StorageUtils.resolveRootDirectoryProbe(isSuccess = true, output = listOf("D"), fileName = "folder.v1"))
+        assertFalse(StorageUtils.resolveRootDirectoryProbe(isSuccess = true, output = listOf("F"), fileName = "README"))
+        assertFalse(StorageUtils.resolveRootDirectoryProbe(isSuccess = true, output = listOf("M"), fileName = "missing_dir"))
+        assertFalse(StorageUtils.resolveRootDirectoryProbe(isSuccess = false, output = listOf("D"), fileName = "dotless"))
+        assertFalse(StorageUtils.resolveRootDirectoryProbe(isSuccess = true, output = emptyList(), fileName = "dotless"))
+        assertFalse(StorageUtils.resolveRootDirectoryProbe(isSuccess = true, output = listOf("unexpected"), fileName = "dotless"))
+        assertTrue(StorageUtils.resolveRootDirectoryProbe(isSuccess = true, output = listOf("O"), fileName = "dotless_node"))
+        assertFalse(StorageUtils.resolveRootDirectoryProbe(isSuccess = true, output = listOf("O"), fileName = "node.sock"))
+    }
 }

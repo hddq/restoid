@@ -102,16 +102,30 @@ object StorageUtils {
         if (isRoot) {
             val quoted = shellQuote(path)
             val probe = runCatching {
-                Shell.cmd("if [ -d $quoted ]; then echo D; elif [ -e $quoted ]; then echo F; else echo M; fi").exec()
+                Shell.cmd(
+                    "if [ -d $quoted ]; then echo D; elif [ -f $quoted ]; then echo F; elif [ -e $quoted ]; then echo O; else echo M; fi"
+                ).exec()
             }.getOrNull()
-            if (probe?.isSuccess == true) {
-                when (probe.out.firstOrNull()?.trim()) {
-                    "D" -> return true
-                    "F" -> return false
-                }
-            }
+            return resolveRootDirectoryProbe(
+                isSuccess = probe?.isSuccess == true,
+                output = probe?.out.orEmpty(),
+                fileName = file.name
+            )
         }
         return !file.name.contains(".")
+    }
+
+    internal fun resolveRootDirectoryProbe(
+        isSuccess: Boolean,
+        output: List<String>,
+        fileName: String
+    ): Boolean {
+        if (!isSuccess) return false
+        return when (output.firstOrNull()?.trim()) {
+            "D" -> true
+            "O" -> !fileName.contains(".")
+            else -> false
+        }
     }
 
     /**
