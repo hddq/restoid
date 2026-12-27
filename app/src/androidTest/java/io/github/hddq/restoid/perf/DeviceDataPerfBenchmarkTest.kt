@@ -1,9 +1,11 @@
 package io.github.hddq.restoid.perf
 
+import android.Manifest
 import android.content.ContentProviderOperation
 import android.content.ContentUris
 import android.content.ContentValues
 import android.content.Context
+import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.net.Uri
@@ -13,6 +15,7 @@ import android.provider.CallLog
 import android.provider.ContactsContract
 import android.provider.Telephony
 import android.util.Log
+import androidx.core.content.ContextCompat
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import io.github.hddq.restoid.data.CalendarBackupRepository
@@ -23,13 +26,16 @@ import io.github.hddq.restoid.data.HealthConnectBackupRepository
 import io.github.hddq.restoid.data.MessagesBackupRepository
 import io.github.hddq.restoid.data.PrivilegedBridgeClient
 import io.github.hddq.restoid.data.SmsRoleManager
+import io.github.hddq.restoid.model.BackedUpCalendarEvent
 import io.github.hddq.restoid.model.CalendarBackupArchive
 import io.github.hddq.restoid.model.CallLogsBackupArchive
 import io.github.hddq.restoid.model.ContactsBackupArchive
 import io.github.hddq.restoid.model.MessagesBackupArchive
 import io.github.hddq.restoid.model.buildCalendarSelectionKey
 import io.github.hddq.restoid.model.buildContactAccountSelectionKey
+import io.github.hddq.restoid.model.sha256Hex
 import io.github.hddq.restoid.privileged.IPrivilegedBridge
+import io.github.hddq.restoid.util.DeviceUtils
 import io.github.hddq.restoid.util.PrettyLenientJson
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -115,6 +121,19 @@ class DeviceDataPerfBenchmarkTest {
         return SmsRoleManager(context, bridgeClient = client)
     }
 
+    private fun grantRuntimePermissions(vararg permissions: String) {
+        val userId = DeviceUtils.currentUserId()
+        val pkg = context.packageName
+        for (permission in permissions) {
+            runShell("pm grant --user $userId $pkg $permission")
+            assertEquals(
+                "Expected runtime permission $permission to be granted",
+                PackageManager.PERMISSION_GRANTED,
+                ContextCompat.checkSelfPermission(context, permission)
+            )
+        }
+    }
+
     private fun newWorkDir(name: String): File =
         File(context.cacheDir, "perf-bench-$name-${System.currentTimeMillis()}").apply {
             deleteRecursively()
@@ -123,18 +142,21 @@ class DeviceDataPerfBenchmarkTest {
 
     @Test
     fun bench1_calendar() = runBlocking {
+        grantRuntimePermissions(Manifest.permission.READ_CALENDAR, Manifest.permission.WRITE_CALENDAR)
         val dir = newWorkDir("calendar")
         try { benchmarkCalendar(dir) } finally { dir.deleteRecursively() }
     }
 
     @Test
     fun bench2_contacts() = runBlocking {
+        grantRuntimePermissions(Manifest.permission.READ_CONTACTS, Manifest.permission.WRITE_CONTACTS)
         val dir = newWorkDir("contacts")
         try { benchmarkContacts(dir) } finally { dir.deleteRecursively() }
     }
 
     @Test
     fun bench3_callLogs() = runBlocking {
+        grantRuntimePermissions(Manifest.permission.READ_CALL_LOG, Manifest.permission.WRITE_CALL_LOG)
         val dir = newWorkDir("calllogs")
         try { benchmarkCallLogs(dir) } finally { dir.deleteRecursively() }
     }
@@ -148,18 +170,22 @@ class DeviceDataPerfBenchmarkTest {
     @Test
     fun bench5_messages() = runBlocking {
         // Pre-grant declared SMS runtime permissions before acquiring ROLE_SMS so restoring the
-        // previous SMS role holder in finally does not revoke permissions and kill the test process.
+        // previous SMS role holder in finally avoids unnecessary runtime permission churn.
         val dir = newWorkDir("messages")
+        val userId = DeviceUtils.currentUserId()
         val pkg = context.packageName
-        runShell("pm grant --user 0 $pkg android.permission.READ_SMS")
-        runShell("pm grant --user 0 $pkg android.permission.RECEIVE_SMS")
-        val prevRole = runShell("cmd role get-role-holders --user 0 android.app.role.SMS").trim()
-        runShell("cmd role add-role-holder --user 0 android.app.role.SMS $pkg")
+        grantRuntimePermissions(Manifest.permission.READ_SMS, Manifest.permission.RECEIVE_SMS)
+        val prevRole = runShell("cmd role get-role-holders --user $userId android.app.role.SMS").trim()
+        if (prevRole != pkg) {
+            runShell("cmd role add-role-holder --user $userId android.app.role.SMS $pkg")
+        }
         try {
             benchmarkMessages(dir)
         } finally {
-            if (prevRole.isNotBlank() && prevRole != pkg) {
-                runShell("cmd role add-role-holder --user 0 android.app.role.SMS $prevRole")
+            if (prevRole.isBlank()) {
+                runShell("cmd role remove-role-holder --user $userId android.app.role.SMS $pkg")
+            } else if (prevRole != pkg) {
+                runShell("cmd role add-role-holder --user $userId android.app.role.SMS $prevRole")
             }
             dir.deleteRecursively()
         }
@@ -336,17 +362,25 @@ class DeviceDataPerfBenchmarkTest {
 
             // 1a. Full Export
             val fullExportDir = File(workDir, "full_export")
+            val calAKey = buildCalendarSelectionKey(CalendarContract.ACCOUNT_TYPE_LOCAL, "Restoid", calNameA, calNameA)
+            val calBKey = buildCalendarSelectionKey(CalendarContract.ACCOUNT_TYPE_LOCAL, "Restoid", calNameB, calNameB)
+            val benchCalKeys = setOf(calAKey, calBKey)
             lateinit var fullExportRes: io.github.hddq.restoid.data.ExportedCalendarResult
             val fullExportMs = measureTimeMillis {
                 fullExportRes = repo.exportCalendars(fullExportDir, selectAllCalendars = true, selectedCalendarKeys = emptySet())
             }
-            assertEquals(2, fullExportRes.calendarCount)
-            assertEquals(320, fullExportRes.eventCount)
-            record("calendar_export_full", fullExportMs, "cals=2 events=320")
+            val origArchive = PrettyLenientJson.decodeFromString<CalendarBackupArchive>(
+                File(fullExportDir, CalendarBackupRepository.CALENDAR_FILE_NAME).readText()
+            )
+            val origBenchCals = origArchive.calendars.filter { it.displayName == calNameA || it.displayName == calNameB }
+            assertEquals(2, origBenchCals.size)
+            assertEquals(320, origBenchCals.sumOf { it.events.size })
+            assertTrue(fullExportRes.calendarCount >= 2)
+            assertTrue(fullExportRes.eventCount >= 320)
+            record("calendar_export_full", fullExportMs, "cals=${fullExportRes.calendarCount} events=${fullExportRes.eventCount}")
 
             // 1b. Partial Export (only Cal B)
             val partialExportDir = File(workDir, "partial_export")
-            val calBKey = buildCalendarSelectionKey(CalendarContract.ACCOUNT_TYPE_LOCAL, "Restoid", calNameB, calNameB)
             lateinit var partialExportRes: io.github.hddq.restoid.data.ExportedCalendarResult
             val partialExportMs = measureTimeMillis {
                 partialExportRes = repo.exportCalendars(partialExportDir, selectAllCalendars = false, selectedCalendarKeys = setOf(calBKey))
@@ -355,11 +389,11 @@ class DeviceDataPerfBenchmarkTest {
             assertEquals(100, partialExportRes.eventCount)
             record("calendar_export_partial", partialExportMs, "cals=1 events=100")
 
-            // 1c. Clear & Fresh Restore
+            // 1c. Clear & Fresh Restore (scoped strictly to benchmark calendars)
             cleanupCalendars(calNameA, calNameB)
             lateinit var restoreRes: io.github.hddq.restoid.data.ImportedCalendarResult
             val restoreMs = measureTimeMillis {
-                restoreRes = repo.importCalendars(fullExportDir)
+                restoreRes = repo.importCalendars(fullExportDir, selectAllCalendars = false, selectedCalendarKeys = benchCalKeys)
             }
             assertEquals(320, restoreRes.restoredCount)
             assertEquals(0, restoreRes.skippedCount)
@@ -369,35 +403,69 @@ class DeviceDataPerfBenchmarkTest {
             // 1d. Re-Restore (Dedup)
             lateinit var reRestoreRes: io.github.hddq.restoid.data.ImportedCalendarResult
             val reRestoreMs = measureTimeMillis {
-                reRestoreRes = repo.importCalendars(fullExportDir)
+                reRestoreRes = repo.importCalendars(fullExportDir, selectAllCalendars = false, selectedCalendarKeys = benchCalKeys)
             }
             assertEquals(0, reRestoreRes.restoredCount)
             assertEquals(320, reRestoreRes.skippedCount)
             assertEquals(0, reRestoreRes.failedCount)
             record("calendar_rerestore_dedup", reRestoreMs, "restored=0 skipped=320 failed=0")
 
-            // 1e. Parity verification via re-export
+            // 1e. Per-event parity verification via re-export
             val verifyDir = File(workDir, "verify_export")
-            val verifyExport = repo.exportCalendars(verifyDir, selectAllCalendars = true, selectedCalendarKeys = emptySet())
-            assertEquals(2, verifyExport.calendarCount)
-            assertEquals(320, verifyExport.eventCount)
-            val origArchive = PrettyLenientJson.decodeFromString<CalendarBackupArchive>(
-                File(fullExportDir, CalendarBackupRepository.CALENDAR_FILE_NAME).readText()
-            )
+            repo.exportCalendars(verifyDir, selectAllCalendars = false, selectedCalendarKeys = benchCalKeys)
             val reArchive = PrettyLenientJson.decodeFromString<CalendarBackupArchive>(
                 File(verifyDir, CalendarBackupRepository.CALENDAR_FILE_NAME).readText()
             )
             val origCalA = origArchive.calendars.first { it.displayName == calNameA }
             val reCalA = reArchive.calendars.first { it.displayName == calNameA }
-            assertEquals(origCalA.events.size, reCalA.events.size)
-            assertEquals(origCalA.events.sumOf { it.reminders.size }, reCalA.events.sumOf { it.reminders.size })
-            assertEquals(origCalA.events.sumOf { it.attendees.size }, reCalA.events.sumOf { it.attendees.size })
-            val reExceptions = reCalA.events.filter { it.originalSourceEventId != null }
-            assertEquals(20, reExceptions.size)
-            val reEventIds = reCalA.events.mapNotNullTo(HashSet()) { it.sourceEventId }
-            assertTrue("All exception originalSourceEventId must point to restored parent events", reExceptions.all { it.originalSourceEventId in reEventIds })
+            val origCalB = origArchive.calendars.first { it.displayName == calNameB }
+            val reCalB = reArchive.calendars.first { it.displayName == calNameB }
+            assertEquals(calendarEventParitySnapshot(origCalA.events), calendarEventParitySnapshot(reCalA.events))
+            assertEquals(calendarEventParitySnapshot(origCalB.events), calendarEventParitySnapshot(reCalB.events))
         } finally {
             cleanupCalendars(calNameA, calNameB)
+        }
+    }
+
+    private data class CalendarEventParity(
+        val title: String?,
+        val description: String?,
+        val location: String?,
+        val dtStart: Long,
+        val dtEnd: Long?,
+        val allDay: Boolean,
+        val rrule: String?,
+        val parentUid: String?,
+        val reminderMinutes: List<Int>,
+        val attendeeEmails: List<String>
+    )
+
+    private fun calendarEventParitySnapshot(events: List<BackedUpCalendarEvent>): Map<String, CalendarEventParity> {
+        fun eventKey(e: BackedUpCalendarEvent): String =
+            e.uid2445?.takeIf { it.isNotBlank() } ?: "${e.title}|${e.dtStart}|${e.originalInstanceTime}"
+
+        val keyBySourceId = events.mapNotNull { e ->
+            e.sourceEventId?.let { id -> id to eventKey(e) }
+        }.toMap()
+        return events.associate { event ->
+            val key = eventKey(event)
+            val parentUid = event.originalSourceEventId?.let { parentId ->
+                requireNotNull(keyBySourceId[parentId]) {
+                    "Exception $key references unknown parent ID $parentId"
+                }
+            }
+            key to CalendarEventParity(
+                title = event.title,
+                description = event.description,
+                location = event.eventLocation,
+                dtStart = event.dtStart,
+                dtEnd = event.dtEnd,
+                allDay = event.allDay,
+                rrule = event.rrule,
+                parentUid = parentUid,
+                reminderMinutes = event.reminders.map { it.minutes }.sorted(),
+                attendeeEmails = event.attendees.mapNotNull { it.email }.sorted()
+            )
         }
     }
 
@@ -441,13 +509,11 @@ class DeviceDataPerfBenchmarkTest {
 
     private suspend fun benchmarkContacts(workDir: File) {
         val repo = ContactsBackupRepository(context)
-        val groupTitles = (1..4).map { "${PREFIX}Group_$it" }
-        val otherAccountType = "com.restoid.perfbench"
-        val otherAccountName = "bench@restoid.test"
+        val groupTitles = (1..4).map { "${PREFIX}Group-$it" }
 
-        cleanupContacts(groupTitles, otherAccountType)
+        cleanupContacts(groupTitles)
         try {
-            // Create 4 local groups
+            // Create 4 local groups (no unregistered accounts so ContactsProvider never sweeps rows)
             val groupIds = groupTitles.map { title ->
                 val cv = ContentValues().apply {
                     put(ContactsContract.Groups.TITLE, title)
@@ -458,7 +524,7 @@ class DeviceDataPerfBenchmarkTest {
             }
 
             val smallJpeg = makeJpegBytes(96, 96, Color.rgb(0x1E, 0x88, 0xE5))
-            val largeJpeg = makeHighResJpegBytes(900, 900) // > 250KB display photo? Let's verify size or use high quality
+            val largeJpeg = makeHighResJpegBytes(900, 900)
             Log.i(TAG, "Contact photo sizes: small=${smallJpeg.size}B, large=${largeJpeg.size}B")
 
             // Seed 250 local contacts: 0..19 small inline photo, 20..24 high-res DisplayPhoto, 25..249 no photo
@@ -471,7 +537,7 @@ class DeviceDataPerfBenchmarkTest {
                     ContentProviderOperation.newInsert(ContactsContract.Data.CONTENT_URI)
                         .withValueBackReference(ContactsContract.Data.RAW_CONTACT_ID, 0)
                         .withValue(ContactsContract.Data.MIMETYPE, ContactsContract.CommonDataKinds.StructuredName.CONTENT_ITEM_TYPE)
-                        .withValue(ContactsContract.CommonDataKinds.StructuredName.DISPLAY_NAME, "${PREFIX}Local_$i")
+                        .withValue(ContactsContract.CommonDataKinds.StructuredName.DISPLAY_NAME, "${PREFIX}Local-$i")
                         .build(),
                     ContentProviderOperation.newInsert(ContactsContract.Data.CONTENT_URI)
                         .withValueBackReference(ContactsContract.Data.RAW_CONTACT_ID, 0)
@@ -519,75 +585,45 @@ class DeviceDataPerfBenchmarkTest {
                 }
             }
 
-            // Seed 100 contacts in second account for partial export filtering test
-            val syncRawUri = ContactsContract.RawContacts.CONTENT_URI.buildUpon()
-                .appendQueryParameter(ContactsContract.CALLER_IS_SYNCADAPTER, "true")
-                .build()
-            val syncDataUri = ContactsContract.Data.CONTENT_URI.buildUpon()
-                .appendQueryParameter(ContactsContract.CALLER_IS_SYNCADAPTER, "true")
-                .build()
-            for (i in 0 until 100) {
-                val ops = arrayListOf(
-                    ContentProviderOperation.newInsert(syncRawUri)
-                        .withValue(ContactsContract.RawContacts.ACCOUNT_TYPE, otherAccountType)
-                        .withValue(ContactsContract.RawContacts.ACCOUNT_NAME, otherAccountName)
-                        .build(),
-                    ContentProviderOperation.newInsert(syncDataUri)
-                        .withValueBackReference(ContactsContract.Data.RAW_CONTACT_ID, 0)
-                        .withValue(ContactsContract.Data.MIMETYPE, ContactsContract.CommonDataKinds.StructuredName.CONTENT_ITEM_TYPE)
-                        .withValue(ContactsContract.CommonDataKinds.StructuredName.DISPLAY_NAME, "${PREFIX}Other_$i")
-                        .build(),
-                    ContentProviderOperation.newInsert(syncDataUri)
-                        .withValueBackReference(ContactsContract.Data.RAW_CONTACT_ID, 0)
-                        .withValue(ContactsContract.Data.MIMETYPE, ContactsContract.CommonDataKinds.Phone.CONTENT_ITEM_TYPE)
-                        .withValue(ContactsContract.CommonDataKinds.Phone.NUMBER, "+1556%07d".format(3000000 + i))
-                        .build(),
-                    ContentProviderOperation.newInsert(syncDataUri)
-                        .withValueBackReference(ContactsContract.Data.RAW_CONTACT_ID, 0)
-                        .withValue(ContactsContract.Data.MIMETYPE, ContactsContract.CommonDataKinds.Email.CONTENT_ITEM_TYPE)
-                        .withValue(ContactsContract.CommonDataKinds.Email.ADDRESS, "other$i@restoid.test")
-                        .build()
-                )
-                context.contentResolver.applyBatch(ContactsContract.AUTHORITY, ops)
-            }
-
-            // 2a. Full Export (350 contacts)
+            // 2a. Full Export
             val fullExportDir = File(workDir, "full_export")
             lateinit var fullExportRes: io.github.hddq.restoid.data.ExportedContactsResult
             val fullExportMs = measureTimeMillis {
                 fullExportRes = repo.exportContacts(fullExportDir, selectAllContactAccounts = true, selectedContactAccountKeys = emptySet())
             }
-            assertEquals(350, fullExportRes.contactCount)
-            record("contacts_export_full", fullExportMs, "contacts=350 photos=25")
+            val fullArchive = PrettyLenientJson.decodeFromString<ContactsBackupArchive>(
+                File(fullExportDir, ContactsBackupRepository.CONTACTS_FILE_NAME).readText()
+            )
+            assertEquals(250, fullArchive.contacts.count { it.displayName?.startsWith(PREFIX) == true })
+            assertTrue(fullExportRes.contactCount >= 250)
+            record("contacts_export_full", fullExportMs, "contacts=${fullExportRes.contactCount} photos=25")
 
-            // 2b. Partial Export (only local account, 250 contacts)
+            // 2b. Partial Export (local account selection path)
             val partialExportDir = File(workDir, "partial_export")
-            val otherKey = buildContactAccountSelectionKey(otherAccountType, otherAccountName)
-            val localKey = repo.queryDeviceContactAccounts()
-                .first { it.selectionKey != otherKey }
-                .selectionKey
+            val sampleLocal = fullArchive.contacts.first { it.displayName?.startsWith(PREFIX) == true }
+            val localKey = buildContactAccountSelectionKey(sampleLocal.accountType, sampleLocal.accountName)
             lateinit var partialExportRes: io.github.hddq.restoid.data.ExportedContactsResult
             val partialExportMs = measureTimeMillis {
                 partialExportRes = repo.exportContacts(partialExportDir, selectAllContactAccounts = false, selectedContactAccountKeys = setOf(localKey))
             }
-            assertEquals(250, partialExportRes.contactCount)
-            record("contacts_export_partial", partialExportMs, "contacts=250")
-
             val exportedArchive = PrettyLenientJson.decodeFromString<ContactsBackupArchive>(
                 File(partialExportDir, ContactsBackupRepository.CONTACTS_FILE_NAME).readText()
             )
-            val exportedPhotoCount = exportedArchive.contacts.count { !it.photoFileName.isNullOrBlank() }
-            assertEquals(25, exportedPhotoCount)
-            assertEquals(4, exportedArchive.groups.size)
+            val exportedBenchContacts = exportedArchive.contacts.filter { it.displayName?.startsWith(PREFIX) == true }
+            val unrelatedLocalCount = exportedArchive.contacts.size - exportedBenchContacts.size
+            assertEquals(250, exportedBenchContacts.size)
+            assertEquals(25, exportedBenchContacts.count { !it.photoFileName.isNullOrBlank() })
+            assertEquals(4, exportedArchive.groups.count { it.title in groupTitles })
+            record("contacts_export_partial", partialExportMs, "contacts=${partialExportRes.contactCount}")
 
-            // 2c. Clear & Fresh Restore (250 local contacts + 4 groups + 25 photos)
-            cleanupContacts(groupTitles, otherAccountType)
+            // 2c. Clear benchmark contacts & Fresh Restore (250 local contacts + 4 groups + 25 photos)
+            cleanupContacts(groupTitles)
             lateinit var restoreRes: io.github.hddq.restoid.data.ImportedContactsResult
             val restoreMs = measureTimeMillis {
                 restoreRes = repo.importContacts(partialExportDir)
             }
             assertEquals(250, restoreRes.restoredCount)
-            assertEquals(0, restoreRes.skippedCount)
+            assertEquals(unrelatedLocalCount, restoreRes.skippedCount)
             assertEquals(0, restoreRes.failedCount)
             assertEquals(0, restoreRes.failedGroupCount)
             assertEquals(0, restoreRes.failedPhotoCount)
@@ -599,33 +635,35 @@ class DeviceDataPerfBenchmarkTest {
                 reRestoreRes = repo.importContacts(partialExportDir)
             }
             assertEquals(0, reRestoreRes.restoredCount)
-            assertEquals(250, reRestoreRes.skippedCount)
+            assertEquals(250 + unrelatedLocalCount, reRestoreRes.skippedCount)
             assertEquals(0, reRestoreRes.failedCount)
-            record("contacts_rerestore_dedup", reRestoreMs, "restored=0 skipped=250 failed=0")
+            record("contacts_rerestore_dedup", reRestoreMs, "restored=0 skipped=${reRestoreRes.skippedCount} failed=0")
 
             // 2e. Parity verification via re-export
             val verifyDir = File(workDir, "verify_export")
-            val verifyExport = repo.exportContacts(verifyDir, selectAllContactAccounts = true, selectedContactAccountKeys = emptySet())
-            assertEquals(250, verifyExport.contactCount)
+            repo.exportContacts(verifyDir, selectAllContactAccounts = false, selectedContactAccountKeys = setOf(localKey))
             val reArchive = PrettyLenientJson.decodeFromString<ContactsBackupArchive>(
                 File(verifyDir, ContactsBackupRepository.CONTACTS_FILE_NAME).readText()
             )
-            assertEquals(25, reArchive.contacts.count { !it.photoFileName.isNullOrBlank() })
-            assertEquals(4, reArchive.groups.size)
-            assertEquals(250, reArchive.contacts.count { it.groupTitles.size == 1 })
+            val reBenchContacts = reArchive.contacts.filter { it.displayName?.startsWith(PREFIX) == true }
+            assertEquals(250, reBenchContacts.size)
+            assertEquals(25, reBenchContacts.count { !it.photoFileName.isNullOrBlank() })
+            assertEquals(4, reArchive.groups.count { it.title in groupTitles })
+            assertEquals(250, reBenchContacts.count { it.groupTitles.size == 1 })
             // Verify display photos (contacts 20..24) retained high-res photo bytes
-            val hiResExported = reArchive.contacts.filter { it.displayName in (20..24).map { idx -> "${PREFIX}Local_$idx" } }
+            val hiResNames = (20..24).map { idx -> "${PREFIX}Local-$idx" }.toSet()
+            val hiResExported = reBenchContacts.filter { it.displayName in hiResNames }
             assertEquals(5, hiResExported.size)
             for (c in hiResExported) {
                 val f = File(File(verifyDir, ContactsBackupRepository.PHOTOS_DIR_NAME), c.photoFileName!!)
                 assertTrue("High-res photo should be larger than small thumbnail: ${f.length()}", f.length() > 10_000L)
             }
         } finally {
-            cleanupContacts(groupTitles, otherAccountType)
+            cleanupContacts(groupTitles)
         }
     }
 
-    private fun cleanupContacts(groupTitles: List<String>, otherAccountType: String) {
+    private fun cleanupContacts(groupTitles: List<String>) {
         val syncRawUri = ContactsContract.RawContacts.CONTENT_URI.buildUpon()
             .appendQueryParameter(ContactsContract.CALLER_IS_SYNCADAPTER, "true")
             .build()
@@ -634,8 +672,8 @@ class DeviceDataPerfBenchmarkTest {
             .build()
         context.contentResolver.delete(
             syncRawUri,
-            "${ContactsContract.RawContacts.DISPLAY_NAME_PRIMARY} LIKE ? OR ${ContactsContract.RawContacts.ACCOUNT_TYPE} = ?",
-            arrayOf("${PREFIX}%", otherAccountType)
+            "${ContactsContract.RawContacts.DISPLAY_NAME_PRIMARY} LIKE ?",
+            arrayOf("${PREFIX}%")
         )
         for (title in groupTitles) {
             context.contentResolver.delete(
@@ -749,26 +787,34 @@ class DeviceDataPerfBenchmarkTest {
                 }
             }
 
-            // 3a. Export (300 SMS + 30 MMS)
+            // 3a. Export (300 SMS + 30 MMS seeded, tolerating unrelated device messages)
             val exportDir = File(workDir, "export")
             lateinit var exportRes: io.github.hddq.restoid.data.ExportedMessagesResult
             val exportMs = measureTimeMillis {
                 exportRes = repo.exportMessages(exportDir, includeMms = true)
             }
-            assertEquals(300, exportRes.smsCount)
-            assertEquals(30, exportRes.mmsCount)
-            record("messages_export_sms_mms", exportMs, "sms=300 mms=30")
+            val origArchive = PrettyLenientJson.decodeFromString<MessagesBackupArchive>(
+                File(exportDir, MessagesBackupRepository.MESSAGES_FILE_NAME).readText()
+            )
+            val origBenchSms = origArchive.sms.filter { it.body?.startsWith(PREFIX) == true }
+            val origBenchMms = origArchive.mms.filter { it.subject?.startsWith(PREFIX) == true }
+            val unrelatedMessageCount = (origArchive.sms.size - origBenchSms.size) + (origArchive.mms.size - origBenchMms.size)
+            assertEquals(300, origBenchSms.size)
+            assertEquals(30, origBenchMms.size)
+            assertTrue(exportRes.smsCount >= 300)
+            assertTrue(exportRes.mmsCount >= 30)
+            record("messages_export_sms_mms", exportMs, "sms=${exportRes.smsCount} mms=${exportRes.mmsCount}")
 
-            // 3b. Clear & Fresh Restore
+            // 3b. Clear benchmark messages & Fresh Restore
             clearAllMessages()
             lateinit var restoreRes: io.github.hddq.restoid.data.ImportedMessagesResult
             val restoreMs = measureTimeMillis {
                 restoreRes = repo.importMessages(exportDir, includeMms = true)
             }
             assertEquals(330, restoreRes.restoredCount)
-            assertEquals(0, restoreRes.skippedCount)
+            assertEquals(unrelatedMessageCount, restoreRes.skippedCount)
             assertEquals(0, restoreRes.failedCount)
-            record("messages_restore_fresh", restoreMs, "restored=330 skipped=0 failed=0")
+            record("messages_restore_fresh", restoreMs, "restored=330 skipped=$unrelatedMessageCount failed=0")
 
             // 3c. Re-Restore (Dedup)
             lateinit var reRestoreRes: io.github.hddq.restoid.data.ImportedMessagesResult
@@ -776,30 +822,33 @@ class DeviceDataPerfBenchmarkTest {
                 reRestoreRes = repo.importMessages(exportDir, includeMms = true)
             }
             assertEquals(0, reRestoreRes.restoredCount)
-            assertEquals(330, reRestoreRes.skippedCount)
+            assertEquals(330 + unrelatedMessageCount, reRestoreRes.skippedCount)
             assertEquals(0, reRestoreRes.failedCount)
-            record("messages_rerestore_dedup", reRestoreMs, "restored=0 skipped=330 failed=0")
+            record("messages_rerestore_dedup", reRestoreMs, "restored=0 skipped=${reRestoreRes.skippedCount} failed=0")
 
-            // 3d. Re-export parity check
+            // 3d. Per-message re-export parity check
             val verifyDir = File(workDir, "verify_export")
-            val verifyExport = repo.exportMessages(verifyDir, includeMms = true)
-            assertEquals(300, verifyExport.smsCount)
-            assertEquals(30, verifyExport.mmsCount)
-            val origArchive = PrettyLenientJson.decodeFromString<MessagesBackupArchive>(
-                File(exportDir, MessagesBackupRepository.MESSAGES_FILE_NAME).readText()
-            )
+            repo.exportMessages(verifyDir, includeMms = true)
             val reArchive = PrettyLenientJson.decodeFromString<MessagesBackupArchive>(
                 File(verifyDir, MessagesBackupRepository.MESSAGES_FILE_NAME).readText()
             )
-            assertEquals(origArchive.sms.size, reArchive.sms.size)
-            assertEquals(origArchive.mms.size, reArchive.mms.size)
+            val reBenchSms = reArchive.sms.filter { it.body?.startsWith(PREFIX) == true }
+            val reBenchMms = reArchive.mms.filter { it.subject?.startsWith(PREFIX) == true }
             assertEquals(
-                origArchive.mms.map { it.parts.mapNotNull { p -> p.sha256 }.sorted() }.sortedBy { it.joinToString() },
-                reArchive.mms.map { it.parts.mapNotNull { p -> p.sha256 }.sorted() }.sortedBy { it.joinToString() }
+                origBenchSms.map { "${it.date}|${it.address}|${it.type}|${sha256Hex(it.body.orEmpty())}" }.sorted(),
+                reBenchSms.map { "${it.date}|${it.address}|${it.type}|${sha256Hex(it.body.orEmpty())}" }.sorted()
             )
             assertEquals(
-                origArchive.mms.map { it.addresses.size }.sorted(),
-                reArchive.mms.map { it.addresses.size }.sorted()
+                origBenchMms.map { m ->
+                    val addrs = m.addresses.map { "${it.type}:${it.address}" }.sorted().joinToString(",")
+                    val hashes = m.parts.mapNotNull { it.sha256 }.sorted().joinToString(",")
+                    "${m.dateSeconds}|${m.msgBox}|${m.subject}|$addrs|$hashes"
+                }.sorted(),
+                reBenchMms.map { m ->
+                    val addrs = m.addresses.map { "${it.type}:${it.address}" }.sorted().joinToString(",")
+                    val hashes = m.parts.mapNotNull { it.sha256 }.sorted().joinToString(",")
+                    "${m.dateSeconds}|${m.msgBox}|${m.subject}|$addrs|$hashes"
+                }.sorted()
             )
         } finally {
             clearAllMessages()
@@ -807,12 +856,13 @@ class DeviceDataPerfBenchmarkTest {
     }
 
     private fun clearAllMessages() {
-        runShell("cmd appops set --user 0 ${context.packageName} WRITE_SMS allow")
+        val userId = DeviceUtils.currentUserId()
+        runShell("cmd appops set --user $userId ${context.packageName} WRITE_SMS allow")
         try {
             context.contentResolver.delete(Telephony.Sms.CONTENT_URI, "${Telephony.Sms.BODY} LIKE ?", arrayOf("${PREFIX}%"))
             context.contentResolver.delete(Telephony.Mms.CONTENT_URI, "${Telephony.Mms.SUBJECT} LIKE ?", arrayOf("${PREFIX}%"))
         } finally {
-            runShell("cmd appops set --user 0 ${context.packageName} WRITE_SMS default")
+            runShell("cmd appops set --user $userId ${context.packageName} WRITE_SMS default")
         }
     }
 
@@ -849,25 +899,31 @@ class DeviceDataPerfBenchmarkTest {
                 context.contentResolver.applyBatch(CallLog.AUTHORITY, ops)
             }
 
-            // 4a. Export (300 call logs)
+            // 4a. Export (300 seeded call logs, tolerating unrelated device entries)
             val exportDir = File(workDir, "export")
             lateinit var exportRes: io.github.hddq.restoid.data.ExportedCallLogsResult
             val exportMs = measureTimeMillis {
                 exportRes = repo.exportCallLogs(exportDir)
             }
-            assertEquals(300, exportRes.callLogCount)
-            record("calllogs_export", exportMs, "calls=300")
+            val origArchive = PrettyLenientJson.decodeFromString<CallLogsBackupArchive>(
+                File(exportDir, CallLogsBackupRepository.CALL_LOGS_FILE_NAME).readText()
+            )
+            val origBenchCalls = origArchive.calls.filter { it.cachedName?.startsWith(PREFIX) == true }
+            val unrelatedCallCount = origArchive.calls.size - origBenchCalls.size
+            assertEquals(300, origBenchCalls.size)
+            assertTrue(exportRes.callLogCount >= 300)
+            record("calllogs_export", exportMs, "calls=${exportRes.callLogCount}")
 
-            // 4b. Clear & Fresh Restore
+            // 4b. Clear benchmark call logs & Fresh Restore
             cleanupCallLogs()
             lateinit var restoreRes: io.github.hddq.restoid.data.ImportedCallLogsResult
             val restoreMs = measureTimeMillis {
                 restoreRes = repo.importCallLogs(exportDir)
             }
             assertEquals(300, restoreRes.restoredCount)
-            assertEquals(0, restoreRes.skippedCount)
+            assertEquals(unrelatedCallCount, restoreRes.skippedCount)
             assertEquals(0, restoreRes.failedCount)
-            record("calllogs_restore_fresh", restoreMs, "restored=300 skipped=0 failed=0")
+            record("calllogs_restore_fresh", restoreMs, "restored=300 skipped=$unrelatedCallCount failed=0")
 
             // 4c. Re-Restore (Dedup)
             lateinit var reRestoreRes: io.github.hddq.restoid.data.ImportedCallLogsResult
@@ -875,22 +931,21 @@ class DeviceDataPerfBenchmarkTest {
                 reRestoreRes = repo.importCallLogs(exportDir)
             }
             assertEquals(0, reRestoreRes.restoredCount)
-            assertEquals(300, reRestoreRes.skippedCount)
+            assertEquals(300 + unrelatedCallCount, reRestoreRes.skippedCount)
             assertEquals(0, reRestoreRes.failedCount)
-            record("calllogs_rerestore_dedup", reRestoreMs, "restored=0 skipped=300 failed=0")
+            record("calllogs_rerestore_dedup", reRestoreMs, "restored=0 skipped=${reRestoreRes.skippedCount} failed=0")
 
             // 4d. Parity check
             val verifyDir = File(workDir, "verify_export")
-            val verifyExport = repo.exportCallLogs(verifyDir)
-            assertEquals(300, verifyExport.callLogCount)
-            val origArchive = PrettyLenientJson.decodeFromString<CallLogsBackupArchive>(
-                File(exportDir, CallLogsBackupRepository.CALL_LOGS_FILE_NAME).readText()
-            )
+            repo.exportCallLogs(verifyDir)
             val reArchive = PrettyLenientJson.decodeFromString<CallLogsBackupArchive>(
                 File(verifyDir, CallLogsBackupRepository.CALL_LOGS_FILE_NAME).readText()
             )
-            assertEquals(origArchive.calls.map { Triple(it.date, it.type, it.duration) }.sortedBy { it.first },
-                reArchive.calls.map { Triple(it.date, it.type, it.duration) }.sortedBy { it.first })
+            val reBenchCalls = reArchive.calls.filter { it.cachedName?.startsWith(PREFIX) == true }
+            assertEquals(
+                origBenchCalls.map { Triple(it.date, it.type, it.duration) }.sortedBy { it.first },
+                reBenchCalls.map { Triple(it.date, it.type, it.duration) }.sortedBy { it.first }
+            )
         } finally {
             cleanupCallLogs()
         }
@@ -992,6 +1047,7 @@ class DeviceDataPerfBenchmarkTest {
     companion object {
         private const val ARG_BENCHMARKS = "benchmarks"
         private const val TAG = "RestoidPerfBench"
-        private const val PREFIX = "RESTOID_PERF_BENCH_"
+        // Use hyphens (no SQLite LIKE wildcards '_' or '%') so prefix cleanup matches literally.
+        private const val PREFIX = "RESTOID-PERF-BENCH-"
     }
 }
