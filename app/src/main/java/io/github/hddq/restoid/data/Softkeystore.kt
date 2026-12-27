@@ -2,6 +2,7 @@ package io.github.hddq.restoid.data
 
 import android.content.Context
 import com.topjohnwu.superuser.Shell
+import io.github.hddq.restoid.util.LenientJson
 import io.github.hddq.restoid.util.shellQuote
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -10,7 +11,6 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
-import io.github.hddq.restoid.util.LenientJson
 import java.io.File
 import java.util.UUID
 
@@ -67,14 +67,31 @@ object Softkeystore {
             f[0] to KeyCounts(software, hardware)
         }.toMap()
 
+    /**
+     * Provides a temporary file under app-owned `context.cacheDir`.
+     * Import paths create app-owned files deleted directly via [File.delete], while export paths
+     * inline `rm -f` inside the root subshell so no extra root `Shell.cmd` is needed in the normal path.
+     */
     private inline fun <T> withTempFile(context: Context, block: (File) -> T): T {
         val file = File(context.cacheDir, TEMP_PREFIX + UUID.randomUUID())
         return try {
             block(file)
         } finally {
-            Shell.cmd("rm -f ${shellQuote(file.absolutePath)}").exec()
-            file.delete()
+            if (file.exists() && !file.delete()) {
+                Shell.cmd("rm -f ${shellQuote(file.absolutePath)}").exec()
+            }
         }
+    }
+
+    internal fun buildExportKeysScript(userId: Int, tempFilePath: String, packages: Collection<String>): String {
+        val args = packages.joinToString(" ") { shellQuote(it) }
+        val path = shellQuote(tempFilePath)
+        return "$CLI export --user $userId $path $args && cat $path; _rc=\$?; rm -f $path; (exit \$_rc)"
+    }
+
+    internal fun buildExportIdentityScript(tempFilePath: String): String {
+        val path = shellQuote(tempFilePath)
+        return "$CLI identity export $path && base64 -w 0 $path; _rc=\$?; rm -f $path; (exit \$_rc)"
     }
 
     /**
@@ -84,9 +101,7 @@ object Softkeystore {
     fun exportKeys(context: Context, packages: Collection<String>, userId: Int): Map<String, String> {
         if (packages.isEmpty()) return emptyMap()
         val text = withTempFile(context) { file ->
-            val args = packages.joinToString(" ") { shellQuote(it) }
-            val path = shellQuote(file.absolutePath)
-            run("$CLI export --user $userId $path $args && cat $path").joinToString("\n")
+            run(buildExportKeysScript(userId, file.absolutePath, packages)).joinToString("\n")
         }
         val root = LenientJson.parseToJsonElement(text).jsonObject
         val byPackage = root["packages"]?.jsonObject ?: return emptyMap()
@@ -109,8 +124,7 @@ object Softkeystore {
 
     /** The identity, base64. The module creates one if the phone has none yet. */
     fun exportIdentity(context: Context): String = withTempFile(context) { file ->
-        val path = shellQuote(file.absolutePath)
-        run("$CLI identity export $path && base64 -w 0 $path").joinToString("").trim()
+        run(buildExportIdentityScript(file.absolutePath)).joinToString("").trim()
     }
 
     /** Installs a base64 identity from [exportIdentity]. Restarts keystore2. */

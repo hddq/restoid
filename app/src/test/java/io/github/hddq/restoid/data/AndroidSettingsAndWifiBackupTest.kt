@@ -323,6 +323,126 @@ class AndroidSettingsAndWifiBackupTest {
         assertNull(PrivilegedBridgeImpl.resolveNightModeArg("99", null, sdkInt = 34))
     }
 
+    @Test
+    fun parseBatchedShellOutput_parsesSuccessFailureMultilineAndMissingNewlines() {
+        val sentinel = "__TEST_SENTINEL__"
+        val stdout = buildString {
+            appendLine("$sentinel:BEGIN:0")
+            appendLine("Successfully added network")
+            appendLine("")
+            appendLine("$sentinel:END:0:0")
+            appendLine("$sentinel:BEGIN:1")
+            appendLine("Save failed")
+            appendLine("$sentinel:END:1:0")
+            appendLine("$sentinel:BEGIN:2")
+            appendLine("Error: line one")
+            appendLine("line two")
+            appendLine("")
+            appendLine("$sentinel:END:2:1")
+        }
+
+        val parsed = PrivilegedBridgeImpl.parseBatchedShellOutput(stdout, commandCount = 4, sentinel = sentinel)
+        assertEquals(3, parsed.size)
+        assertEquals(0, parsed[0]?.exitCode)
+        assertEquals("Successfully added network", parsed[0]?.output)
+        assertFalse(PrivilegedBridgeImpl.outputIndicatesWifiFailure(parsed[0]!!.output, ""))
+
+        assertEquals(0, parsed[1]?.exitCode)
+        assertEquals("Save failed", parsed[1]?.output)
+        assertTrue(PrivilegedBridgeImpl.outputIndicatesWifiFailure(parsed[1]!!.output, ""))
+
+        assertEquals(1, parsed[2]?.exitCode)
+        assertEquals("Error: line one\nline two", parsed[2]?.output)
+        assertNull(parsed[3])
+    }
+
+    @Test
+    fun buildBatchedShellScript_executesQuotedCommandsWithSpecialCharsInSingleShell() {
+        val sentinel = "__RESTOID_TEST_BATCH__"
+        val commands = listOf(
+            listOf("echo", "hello 'world' \$USER"),
+            listOf("sh", "-c", "printf 'no-newline'"),
+            listOf("sh", "-c", "echo 'boom' >&2; exit 7")
+        )
+        val script = PrivilegedBridgeImpl.buildBatchedShellScript(commands, sentinel)
+
+        val process = ProcessBuilder("/bin/sh").start()
+        process.outputStream.use { it.write(script.toByteArray(Charsets.UTF_8)) }
+        val stdout = process.inputStream.bufferedReader().readText()
+        process.waitFor()
+
+        val results = PrivilegedBridgeImpl.parseBatchedShellOutput(stdout, commands.size, sentinel)
+        assertEquals(3, results.size)
+        assertEquals(0, results[0]?.exitCode)
+        assertEquals("hello 'world' \$USER", results[0]?.output)
+        assertEquals(0, results[1]?.exitCode)
+        assertEquals("no-newline", results[1]?.output)
+        assertEquals(7, results[2]?.exitCode)
+        assertEquals("boom", results[2]?.output)
+    }
+
+    @Test
+    fun runBatchedCommandsLoop_resumesRemainingCommandsAfterSingleCommandTimeout() {
+        val commands = listOf(
+            listOf("echo", "first"),
+            listOf("sleep", "5"),
+            listOf("echo", "third")
+        )
+        var batchInvocations = 0
+        val results = PrivilegedBridgeImpl.runBatchedCommandsLoop(
+            commands = commands,
+            isCancelled = { false },
+            runBatch = { remaining, sentinel ->
+                batchInvocations++
+                val stdout = if (batchInvocations == 1) {
+                    buildString {
+                        appendLine("$sentinel:BEGIN:0")
+                        appendLine("first")
+                        appendLine("$sentinel:END:0:0")
+                        appendLine("$sentinel:BEGIN:1")
+                    }
+                } else {
+                    buildString {
+                        appendLine("$sentinel:BEGIN:0")
+                        appendLine("third")
+                        appendLine("$sentinel:END:0:0")
+                    }
+                }
+                val stderr = if (batchInvocations == 1) "Command timed out: sh" else ""
+                PrivilegedBridgeImpl.ProcessResult(
+                    exitCode = if (batchInvocations == 1) -1 else 0,
+                    stdout = stdout,
+                    stderr = stderr
+                )
+            }
+        )
+
+        assertEquals(2, batchInvocations)
+        assertEquals(3, results.size)
+        assertEquals(0, results[0]?.exitCode)
+        assertEquals("first", results[0]?.output)
+        assertEquals(-1, results[1]?.exitCode)
+        assertTrue(results[1]!!.output.contains("timed out"))
+        assertEquals(0, results[2]?.exitCode)
+        assertEquals("third", results[2]?.output)
+    }
+
+    @Test
+    fun runProcess_enforcesDeadlineWhenLargeStdinExceedsPipeBuffer() {
+        val bridge = PrivilegedBridgeImpl()
+        val largeScript = buildString {
+            append(PrivilegedBridgeImpl.buildBatchedShellScript(listOf(listOf("sleep", "4")), "__DEADLINE__"))
+            repeat(4_000) { appendLine("# padding-line-for-pipe-buffer-fill-$it-0123456789abcdef") }
+        }
+        val startNanos = System.nanoTime()
+        val result = bridge.runProcess(listOf("/bin/sh"), timeoutSeconds = 1L, stdin = largeScript)
+        val elapsedMs = (System.nanoTime() - startNanos) / 1_000_000L
+
+        assertEquals(-1, result.exitCode)
+        assertTrue("Expected timeout error, got: ${result.stderr}", result.stderr.contains("timed out"))
+        assertTrue("Expected deadline to fire near 1s even with >192 KiB stdin, took ${elapsedMs}ms", elapsedMs < 2_500L)
+    }
+
     private fun fakePrivilegedBridge(
         onExportSettings: (String) -> String = { """{"ok":false,"error":"unused"}""" },
         onImportSettings: (String) -> String = { """{"ok":false,"error":"unused"}""" },

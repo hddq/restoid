@@ -9,6 +9,7 @@ import org.w3c.dom.Node
 import org.xml.sax.InputSource
 import java.io.File
 import java.io.StringReader
+import javax.xml.parsers.DocumentBuilder
 import javax.xml.parsers.DocumentBuilderFactory
 
 data class SsaidPatchTarget(
@@ -38,6 +39,16 @@ object SsaidXmlCodec {
     private val XML_DECLARATION_REGEX = Regex("^\\uFEFF?\\s*(<\\?xml[^>]*\\?>\\s*)?")
     private val ABX_MAGIC = byteArrayOf(0x41, 0x42, 0x58, 0x00) // "ABX\0"
     private const val USERKEY_NAME = "userkey"
+
+    private val documentBuilderThreadLocal = ThreadLocal.withInitial {
+        DocumentBuilderFactory.newInstance().apply {
+            isNamespaceAware = false
+            try {
+                isExpandEntityReferences = false
+            } catch (_: Exception) {
+            }
+        }.newDocumentBuilder()
+    }
 
     fun isAbxBinaryXml(headerBytes: ByteArray): Boolean {
         if (headerBytes.size < ABX_MAGIC.size) return false
@@ -110,18 +121,35 @@ object SsaidXmlCodec {
     /**
      * Resolves `packageName -> ssaid` by matching installed package UIDs against UID-keyed entries
      * (so shared-UID packages all receive their UID's SSAID), falling back to the `package` attribute.
+     * Parses the XML DOM only once.
      */
     fun resolvePackageSsaids(
         xml: String,
         installedPackageUids: Map<String, Int>
     ): Map<String, String> {
+        val document = parseDocument(xml)
         val result = linkedMapOf<String, String>()
-        result.putAll(parseSsaidMap(xml))
-        if (installedPackageUids.isEmpty()) return result
-
-        val ssaidByUid = parseSsaidByUid(xml)
-        for ((pkg, uid) in installedPackageUids) {
-            ssaidByUid[uid]?.let { result[pkg] = it }
+        val ssaidByUid = if (installedPackageUids.isEmpty()) null else HashMap<Int, String>(document.settings.size)
+        for (entry in document.settings) {
+            val name = entry["name"]
+            if (name == USERKEY_NAME) continue
+            val value = entry["value"]?.trim()
+            if (!isValidSsaid(value)) continue
+            val pkg = entry["package"]
+            if (!pkg.isNullOrBlank()) {
+                result[pkg] = value!!
+            }
+            if (ssaidByUid != null) {
+                val uid = name?.toIntOrNull()
+                if (uid != null) {
+                    ssaidByUid[uid] = value!!
+                }
+            }
+        }
+        if (ssaidByUid != null) {
+            for ((pkg, uid) in installedPackageUids) {
+                ssaidByUid[uid]?.let { result[pkg] = it }
+            }
         }
         return result
     }
@@ -161,43 +189,84 @@ object SsaidXmlCodec {
      * Returns an updated `settings_ssaid.xml` string with [targets] applied while preserving
      * `userkey`, all untouched entries, `<settings>` attributes, and sibling top-level elements
      * such as Android 11/12 `<namespaceHashes>`.
+     * Uses O(N) UID/package index maps with O(1) tombstoning instead of O(M×N) linear scans.
      */
     fun patchSsaidXml(xml: String, targets: Map<String, SsaidPatchTarget>): String {
         if (targets.isEmpty()) return xml
 
         val document = parseDocument(xml)
-        val entries = document.settings.map { LinkedHashMap(it) }.toMutableList()
+        val entries = ArrayList<LinkedHashMap<String, String>?>(document.settings.size + targets.size)
+        val indicesByUid = HashMap<String, MutableList<Int>>(document.settings.size + targets.size)
+        val indicesByPackage = HashMap<String, MutableList<Int>>(document.settings.size + targets.size)
 
-        var nextId = entries.mapNotNull { it["id"]?.toIntOrNull() }.maxOrNull()?.plus(1) ?: 0
+        var maxId = -1
+        for (raw in document.settings) {
+            val copy = LinkedHashMap(raw)
+            val idx = entries.size
+            entries.add(copy)
+            copy["id"]?.toIntOrNull()?.let { if (it > maxId) maxId = it }
+            val name = copy["name"]
+            if (name != USERKEY_NAME) {
+                if (name != null) {
+                    indicesByUid.getOrPut(name) { mutableListOf() }.add(idx)
+                }
+                val pkg = copy["package"]
+                if (pkg != null) {
+                    indicesByPackage.getOrPut(pkg) { mutableListOf() }.add(idx)
+                }
+            }
+        }
+        var nextId = maxId + 1
+
+        fun firstLiveIndex(list: MutableList<Int>?): Int? {
+            if (list == null) return null
+            val iter = list.iterator()
+            while (iter.hasNext()) {
+                val idx = iter.next()
+                if (entries[idx] != null) return idx
+                iter.remove()
+            }
+            return null
+        }
 
         for ((packageName, target) in targets) {
             val normalizedSsaid = target.ssaid.trim()
             require(isValidSsaid(normalizedSsaid)) { "Invalid SSAID for $packageName" }
             val uidStr = target.uid.toString()
 
-            val byUidIndex = entries.indexOfFirst {
-                it["name"] == uidStr && it["name"] != USERKEY_NAME
-            }
-            val byPkgIndex = entries.indexOfFirst {
-                it["package"] == packageName && it["name"] != USERKEY_NAME
-            }
+            val byUidIndex = firstLiveIndex(indicesByUid[uidStr])
+            val byPkgIndex = firstLiveIndex(indicesByPackage[packageName])
 
             when {
-                byUidIndex != -1 -> {
-                    val entry = entries[byUidIndex]
+                byUidIndex != null -> {
+                    val entry = entries[byUidIndex]!!
                     entry["value"] = normalizedSsaid
                     entry["defaultValue"] = normalizedSsaid
                     entry["defaultSysSet"] = "true"
                     if (entry["package"].isNullOrBlank()) {
                         entry["package"] = packageName
+                        indicesByPackage.getOrPut(packageName) { mutableListOf() }.add(byUidIndex)
                     }
                     // Drop any stale entry for the same package that still references an old UID.
-                    entries.removeAll {
-                        it !== entry && it["package"] == packageName && it["name"] != USERKEY_NAME
+                    val pkgList = indicesByPackage[packageName]
+                    if (pkgList != null) {
+                        val iter = pkgList.iterator()
+                        while (iter.hasNext()) {
+                            val idx = iter.next()
+                            if (idx != byUidIndex) {
+                                entries[idx] = null
+                                iter.remove()
+                            }
+                        }
                     }
                 }
-                byPkgIndex != -1 -> {
-                    val entry = entries[byPkgIndex]
+                byPkgIndex != null -> {
+                    val entry = entries[byPkgIndex]!!
+                    val oldUid = entry["name"]
+                    if (oldUid != uidStr) {
+                        if (oldUid != null) indicesByUid[oldUid]?.remove(byPkgIndex)
+                        indicesByUid.getOrPut(uidStr) { mutableListOf() }.add(byPkgIndex)
+                    }
                     entry["name"] = uidStr
                     entry["value"] = normalizedSsaid
                     entry["defaultValue"] = normalizedSsaid
@@ -212,7 +281,10 @@ object SsaidXmlCodec {
                         "defaultValue" to normalizedSsaid,
                         "defaultSysSet" to "true"
                     )
+                    val newIdx = entries.size
                     entries.add(newEntry)
+                    indicesByUid.getOrPut(uidStr) { mutableListOf() }.add(newIdx)
+                    indicesByPackage.getOrPut(packageName) { mutableListOf() }.add(newIdx)
                 }
             }
         }
@@ -220,7 +292,7 @@ object SsaidXmlCodec {
         return serializeDocument(
             ParsedSsaidDocument(
                 rootAttributes = document.rootAttributes,
-                settings = entries,
+                settings = entries.filterNotNull(),
                 siblingElements = document.siblingElements
             )
         )
@@ -238,14 +310,8 @@ object SsaidXmlCodec {
         // <settings>. Wrap in a synthetic root so standard DOM parsing accepts both elements.
         val wrappedXml = "<restoid-ssaid-root>$body</restoid-ssaid-root>"
 
-        val factory = DocumentBuilderFactory.newInstance().apply {
-            isNamespaceAware = false
-            try {
-                isExpandEntityReferences = false
-            } catch (_: Exception) {
-            }
-        }
-        val doc = factory.newDocumentBuilder().parse(InputSource(StringReader(wrappedXml)))
+        val builder: DocumentBuilder = documentBuilderThreadLocal.get()!!.apply { reset() }
+        val doc = builder.parse(InputSource(StringReader(wrappedXml)))
         val syntheticRoot = doc.documentElement
             ?: throw IllegalArgumentException("Missing content in settings_ssaid.xml")
 
@@ -266,7 +332,7 @@ object SsaidXmlCodec {
             ?: throw IllegalArgumentException("Missing <settings> element in settings_ssaid.xml")
 
         val rootAttrs = readAttributes(root)
-        val settings = mutableListOf<LinkedHashMap<String, String>>()
+        val settings = ArrayList<LinkedHashMap<String, String>>(root.childNodes.length / 2)
         val children = root.childNodes
         for (i in 0 until children.length) {
             val node = children.item(i)
@@ -278,8 +344,8 @@ object SsaidXmlCodec {
     }
 
     private fun readAttributes(element: Element): LinkedHashMap<String, String> {
-        val map = linkedMapOf<String, String>()
         val attrs = element.attributes
+        val map = LinkedHashMap<String, String>(attrs.length * 2)
         for (i in 0 until attrs.length) {
             val attr = attrs.item(i)
             map[attr.nodeName] = attr.nodeValue
@@ -288,17 +354,21 @@ object SsaidXmlCodec {
     }
 
     private fun serializeDocument(document: ParsedSsaidDocument): String {
-        return buildString {
+        return buildString(document.settings.size * 140 + 256) {
             append("<?xml version='1.0' encoding='UTF-8' standalone='yes' ?>\n")
             append("<settings")
             for ((k, v) in document.rootAttributes) {
-                append(' ').append(k).append("=\"").append(escapeXmlAttr(v)).append('"')
+                append(' ').append(k).append("=\"")
+                appendEscapedXmlAttr(this, v)
+                append('"')
             }
             append(">\n")
             for (entry in document.settings) {
                 append("  <setting")
                 for ((k, v) in entry) {
-                    append(' ').append(k).append("=\"").append(escapeXmlAttr(v)).append('"')
+                    append(' ').append(k).append("=\"")
+                    appendEscapedXmlAttr(this, v)
+                    append('"')
                 }
                 append(" />\n")
             }
@@ -312,7 +382,9 @@ object SsaidXmlCodec {
     private fun serializeElement(sb: StringBuilder, element: Element, indent: String) {
         sb.append(indent).append('<').append(element.tagName)
         for ((k, v) in readAttributes(element)) {
-            sb.append(' ').append(k).append("=\"").append(escapeXmlAttr(v)).append('"')
+            sb.append(' ').append(k).append("=\"")
+            appendEscapedXmlAttr(sb, v)
+            sb.append('"')
         }
         val childElements = mutableListOf<Element>()
         val childNodes = element.childNodes
@@ -333,20 +405,79 @@ object SsaidXmlCodec {
         }
     }
 
-    private fun escapeXmlAttr(value: String): String {
-        val sb = StringBuilder(value.length)
-        for (ch in value) {
-            when (ch) {
-                '&' -> sb.append("&amp;")
-                '<' -> sb.append("&lt;")
-                '>' -> sb.append("&gt;")
-                '"' -> sb.append("&quot;")
-                '\'' -> sb.append("&apos;")
-                else -> sb.append(ch)
+    private fun appendEscapedXmlAttr(sb: StringBuilder, value: String) {
+        var lastSafe = 0
+        for (i in value.indices) {
+            val replacement = when (value[i]) {
+                '&' -> "&amp;"
+                '<' -> "&lt;"
+                '>' -> "&gt;"
+                '"' -> "&quot;"
+                '\'' -> "&apos;"
+                else -> null
+            }
+            if (replacement != null) {
+                if (i > lastSafe) sb.append(value, lastSafe, i)
+                sb.append(replacement)
+                lastSafe = i + 1
             }
         }
-        return sb.toString()
+        if (lastSafe == 0) {
+            sb.append(value)
+        } else if (lastSafe < value.length) {
+            sb.append(value, lastSafe, value.length)
+        }
     }
+}
+
+internal data class SsaidFileMetadata(
+    val owner: String,
+    val mode: String,
+    val selinuxContext: String?
+)
+
+internal sealed interface SsaidReadShellOutcome {
+    data object Missing : SsaidReadShellOutcome
+    data class Present(val metadata: SsaidFileMetadata?) : SsaidReadShellOutcome
+    data class InvalidMetadata(val reason: String) : SsaidReadShellOutcome
+}
+
+internal const val SSAID_MISSING_SENTINEL = "__RESTOID_SSAID_MISSING__"
+internal const val SSAID_META_PREFIX = "__RESTOID_SSAID_META__|"
+
+internal fun parseSsaidReadShellOutput(
+    lines: List<String>,
+    requireFileMetadata: Boolean
+): SsaidReadShellOutcome {
+    if (lines.any { it.trim() == SSAID_MISSING_SENTINEL }) {
+        return SsaidReadShellOutcome.Missing
+    }
+    if (!requireFileMetadata) {
+        return SsaidReadShellOutcome.Present(metadata = null)
+    }
+    val metaLine = lines.lastOrNull { it.startsWith(SSAID_META_PREFIX) }
+        ?: return SsaidReadShellOutcome.InvalidMetadata("Missing metadata line")
+    val parts = metaLine.removePrefix(SSAID_META_PREFIX).split('|', limit = 3)
+    val owner = parts.getOrNull(0)?.trim()?.takeIf { it.isNotEmpty() }
+        ?: return SsaidReadShellOutcome.InvalidMetadata("Failed to read owner metadata")
+    val mode = parts.getOrNull(1)?.trim()?.takeIf { it.isNotEmpty() }
+        ?: return SsaidReadShellOutcome.InvalidMetadata("Failed to read mode metadata")
+    val selinuxContext = parts.getOrNull(2)?.trim()?.takeIf { it.isNotEmpty() && it != "?" }
+    return SsaidReadShellOutcome.Present(SsaidFileMetadata(owner, mode, selinuxContext))
+}
+
+internal fun parseDataDirUidOutput(lines: List<String>): Map<String, Int> {
+    val result = linkedMapOf<String, Int>()
+    for (rawLine in lines) {
+        val eq = rawLine.indexOf('=')
+        if (eq <= 0) continue
+        val pkg = rawLine.substring(0, eq).trim()
+        val uid = rawLine.substring(eq + 1).trim().toIntOrNull() ?: continue
+        if (pkg.isNotEmpty()) {
+            result[pkg] = uid
+        }
+    }
+    return result
 }
 
 /**
@@ -365,10 +496,7 @@ class SsaidManager(private val context: Context) {
 
     fun readSsaidMap(userId: Int): Map<String, String> {
         val targetPath = ssaidFilePath(userId)
-        if (!Shell.cmd("[ -f ${shellQuote(targetPath)} ]").exec().isSuccess) {
-            return emptyMap()
-        }
-        val readResult = readSsaidFile(targetPath, requireFileMetadata = false)
+        val readResult = readSsaidFile(targetPath, requireFileMetadata = false) ?: return emptyMap()
         val installedPackageUids = queryInstalledPackageUids(userId)
         return SsaidXmlCodec.resolvePackageSsaids(readResult.xml, installedPackageUids)
     }
@@ -377,27 +505,55 @@ class SsaidManager(private val context: Context) {
         if (packageSsaids.isEmpty()) return SsaidRestoreResult()
 
         val targetPath = ssaidFilePath(userId)
-        if (!Shell.cmd("[ -f ${shellQuote(targetPath)} ]").exec().isSuccess) {
+        val readResult = try {
+            readSsaidFile(targetPath, requireFileMetadata = true)
+        } catch (e: Exception) {
             return SsaidRestoreResult(
-                globalError = "settings_ssaid.xml not found for user $userId"
+                globalError = e.message ?: "Failed to read settings_ssaid.xml"
             )
-        }
+        } ?: return SsaidRestoreResult(
+            globalError = "settings_ssaid.xml not found for user $userId"
+        )
+
+        val owner = readResult.owner
+            ?: return SsaidRestoreResult(
+                globalError = "Failed to read owner metadata for settings_ssaid.xml"
+            )
+        val mode = readResult.mode
+            ?: return SsaidRestoreResult(
+                globalError = "Failed to read mode metadata for settings_ssaid.xml"
+            )
 
         val uidsByPackage = queryInstalledPackageUids(userId)
         val failures = linkedMapOf<String, String>()
-        val validatedTargets = linkedMapOf<String, SsaidPatchTarget>()
+        val validEntries = linkedMapOf<String, String>()
+        val missingFromPm = mutableListOf<String>()
 
         for ((pkg, ssaid) in packageSsaids) {
             if (!SsaidXmlCodec.isValidSsaid(ssaid)) {
                 failures[pkg] = "invalid SSAID value"
                 continue
             }
-            val uid = uidsByPackage[pkg] ?: queryPackageUidFromDataDir(userId, pkg)
+            validEntries[pkg] = ssaid.trim()
+            if (pkg !in uidsByPackage) {
+                missingFromPm.add(pkg)
+            }
+        }
+
+        val fallbackDataDirUids = if (missingFromPm.isNotEmpty()) {
+            queryPackageUidsFromDataDirs(userId, missingFromPm)
+        } else {
+            emptyMap()
+        }
+
+        val validatedTargets = linkedMapOf<String, SsaidPatchTarget>()
+        for ((pkg, trimmedSsaid) in validEntries) {
+            val uid = uidsByPackage[pkg] ?: fallbackDataDirUids[pkg]
             if (uid == null) {
                 failures[pkg] = "package UID not found"
                 continue
             }
-            validatedTargets[pkg] = SsaidPatchTarget(uid = uid, ssaid = ssaid.trim())
+            validatedTargets[pkg] = SsaidPatchTarget(uid = uid, ssaid = trimmedSsaid)
         }
 
         val resolved = SsaidXmlCodec.resolvePatchTargets(validatedTargets)
@@ -409,19 +565,8 @@ class SsaidManager(private val context: Context) {
 
         val tempDir = File(context.cacheDir, "ssaid-restore-${System.nanoTime()}").apply { mkdirs() }
         val targetTmpPath = "$targetPath.restoid.tmp"
+        var applyAttempted = false
         try {
-            val readResult = readSsaidFile(targetPath, requireFileMetadata = true)
-            val owner = readResult.owner
-                ?: return SsaidRestoreResult(
-                    failuresByPackage = failures,
-                    globalError = "Failed to read owner metadata for settings_ssaid.xml"
-                )
-            val mode = readResult.mode
-                ?: return SsaidRestoreResult(
-                    failuresByPackage = failures,
-                    globalError = "Failed to read mode metadata for settings_ssaid.xml"
-                )
-
             val patchedXml = SsaidXmlCodec.patchSsaidXml(readResult.xml, resolved.patchTargets)
 
             val stagedLocalFile = if (readResult.isAbx) {
@@ -437,19 +582,22 @@ class SsaidManager(private val context: Context) {
                 File(tempDir, "settings_ssaid_patched.xml").apply { writeText(patchedXml, Charsets.UTF_8) }
             }
 
-            val copyCmd = "cp ${shellQuote(stagedLocalFile.absolutePath)} ${shellQuote(targetTmpPath)}"
-            val chownCmd = "chown ${shellQuote(owner)} ${shellQuote(targetTmpPath)}"
-            val chmodCmd = "chmod ${shellQuote(mode)} ${shellQuote(targetTmpPath)}"
+            val qTmp = shellQuote(targetTmpPath)
+            val copyCmd = "cp ${shellQuote(stagedLocalFile.absolutePath)} $qTmp"
+            val chownCmd = "chown ${shellQuote(owner)} $qTmp"
+            val chmodCmd = "chmod ${shellQuote(mode)} $qTmp"
             val labelCmd = if (!readResult.selinuxContext.isNullOrBlank()) {
-                "chcon ${shellQuote(readResult.selinuxContext)} ${shellQuote(targetTmpPath)}"
+                "chcon ${shellQuote(readResult.selinuxContext)} $qTmp"
             } else {
-                "restorecon -F ${shellQuote(targetTmpPath)}"
+                "restorecon -F $qTmp"
             }
-            val moveCmd = "mv -f ${shellQuote(targetTmpPath)} ${shellQuote(targetPath)}"
+            val moveCmd = "mv -f $qTmp ${shellQuote(targetPath)}"
 
-            val applyResult = Shell.cmd("$copyCmd && $chownCmd && $chmodCmd && $labelCmd && $moveCmd").exec()
+            applyAttempted = true
+            val applyResult = Shell.cmd(
+                "if $copyCmd && $chownCmd && $chmodCmd && $labelCmd && $moveCmd; then :; else rm -f $qTmp; false; fi"
+            ).exec()
             if (!applyResult.isSuccess) {
-                Shell.cmd("rm -f ${shellQuote(targetTmpPath)}").exec()
                 return SsaidRestoreResult(
                     failuresByPackage = failures,
                     globalError = formatShellFailure("Failed to write settings_ssaid.xml", applyResult)
@@ -461,69 +609,70 @@ class SsaidManager(private val context: Context) {
                 failuresByPackage = failures
             )
         } catch (e: Exception) {
-            Shell.cmd("rm -f ${shellQuote(targetTmpPath)}").exec()
+            if (applyAttempted) {
+                Shell.cmd("rm -f ${shellQuote(targetTmpPath)}").exec()
+            }
             return SsaidRestoreResult(
                 failuresByPackage = failures,
                 globalError = e.message ?: "Failed to patch settings_ssaid.xml"
             )
         } finally {
-            Shell.cmd("rm -rf ${shellQuote(tempDir.absolutePath)}").exec()
+            tempDir.deleteRecursively()
         }
     }
 
-    private fun readSsaidFile(targetPath: String, requireFileMetadata: Boolean): ReadSsaidFileResult {
+    /**
+     * Reads [targetPath] and (when [requireFileMetadata] is true) its owner, mode, and SELinux
+     * context in a single batched root shell call. Returns `null` when [targetPath] does not exist.
+     */
+    private fun readSsaidFile(targetPath: String, requireFileMetadata: Boolean): ReadSsaidFileResult? {
         val tempDir = File(context.cacheDir, "ssaid-read-${System.nanoTime()}").apply { mkdirs() }
         try {
-            val owner: String?
-            val mode: String?
-            val selinuxContext: String?
-            if (requireFileMetadata) {
-                val statOwner = Shell.cmd("stat -c '%u:%g' ${shellQuote(targetPath)}").exec()
-                owner = statOwner.out.firstOrNull()?.trim()?.takeIf { statOwner.isSuccess && it.isNotEmpty() }
-                    ?: throw IllegalStateException(formatShellFailure("Failed to read owner for $targetPath", statOwner))
-
-                val statMode = Shell.cmd("stat -c '%a' ${shellQuote(targetPath)}").exec()
-                mode = statMode.out.firstOrNull()?.trim()?.takeIf { statMode.isSuccess && it.isNotEmpty() }
-                    ?: throw IllegalStateException(formatShellFailure("Failed to read mode for $targetPath", statMode))
-
-                val statContext = Shell.cmd("stat -c '%C' ${shellQuote(targetPath)}").exec()
-                selinuxContext = statContext.out.firstOrNull()?.trim()?.takeIf {
-                    statContext.isSuccess && it.isNotEmpty() && it != "?"
-                }
-            } else {
-                owner = null
-                mode = null
-                selinuxContext = null
-            }
-
             val rawCopy = File(tempDir, "settings_ssaid.raw")
+            val qTarget = shellQuote(targetPath)
+            val qRaw = shellQuote(rawCopy.absolutePath)
             val myUid = Process.myUid()
-            val copyResult = Shell.cmd(
-                "cp ${shellQuote(targetPath)} ${shellQuote(rawCopy.absolutePath)} && " +
-                    "chown $myUid:$myUid ${shellQuote(rawCopy.absolutePath)} && " +
-                    "chmod 600 ${shellQuote(rawCopy.absolutePath)}"
-            ).exec()
-            if (!copyResult.isSuccess || !rawCopy.exists()) {
-                throw IllegalStateException(formatShellFailure("Failed to read $targetPath", copyResult))
-            }
+            val copyStep = "cp $qTarget $qRaw && chown $myUid:$myUid $qRaw && chmod 600 $qRaw"
 
-            val rawBytes = rawCopy.readBytes()
-            val isAbx = SsaidXmlCodec.isAbxBinaryXml(rawBytes)
-            val xmlText = if (isAbx) {
-                AbxXmlCodec.abxToXml(rawBytes)
+            val script = if (requireFileMetadata) {
+                "if [ ! -f $qTarget ]; then echo '$SSAID_MISSING_SENTINEL'; else " +
+                    "_owner=\$(stat -c '%u:%g' $qTarget) && " +
+                    "_mode=\$(stat -c '%a' $qTarget) && " +
+                    "{ _ctx=\$(stat -c '%C' $qTarget 2>/dev/null) || _ctx='?'; } && " +
+                    "$copyStep && " +
+                    "echo \"$SSAID_META_PREFIX\$_owner|\$_mode|\$_ctx\"; fi"
             } else {
-                rawBytes.toString(Charsets.UTF_8)
+                "if [ ! -f $qTarget ]; then echo '$SSAID_MISSING_SENTINEL'; else $copyStep; fi"
             }
 
-            return ReadSsaidFileResult(
-                xml = xmlText,
-                isAbx = isAbx,
-                owner = owner,
-                mode = mode,
-                selinuxContext = selinuxContext
-            )
+            val result = Shell.cmd(script).exec()
+            when (val outcome = parseSsaidReadShellOutput(result.out, requireFileMetadata)) {
+                SsaidReadShellOutcome.Missing -> return null
+                is SsaidReadShellOutcome.InvalidMetadata -> {
+                    throw IllegalStateException(formatShellFailure("Failed to read $targetPath (${outcome.reason})", result))
+                }
+                is SsaidReadShellOutcome.Present -> {
+                    if (!result.isSuccess || !rawCopy.exists()) {
+                        throw IllegalStateException(formatShellFailure("Failed to read $targetPath", result))
+                    }
+                    val rawBytes = rawCopy.readBytes()
+                    val isAbx = SsaidXmlCodec.isAbxBinaryXml(rawBytes)
+                    val xmlText = if (isAbx) {
+                        AbxXmlCodec.abxToXml(rawBytes)
+                    } else {
+                        rawBytes.toString(Charsets.UTF_8)
+                    }
+                    return ReadSsaidFileResult(
+                        xml = xmlText,
+                        isAbx = isAbx,
+                        owner = outcome.metadata?.owner,
+                        mode = outcome.metadata?.mode,
+                        selinuxContext = outcome.metadata?.selinuxContext
+                    )
+                }
+            }
         } finally {
-            Shell.cmd("rm -rf ${shellQuote(tempDir.absolutePath)}").exec()
+            tempDir.deleteRecursively()
         }
     }
 
@@ -533,11 +682,18 @@ class SsaidManager(private val context: Context) {
         return SsaidXmlCodec.parsePackageUids(result.out, userId)
     }
 
-    private fun queryPackageUidFromDataDir(userId: Int, packageName: String): Int? {
-        val path = "/data/user/$userId/$packageName"
-        val result = Shell.cmd("stat -c '%u' ${shellQuote(path)}").exec()
-        if (!result.isSuccess) return null
-        return result.out.firstOrNull()?.trim()?.toIntOrNull()
+    private fun queryPackageUidsFromDataDirs(userId: Int, packages: List<String>): Map<String, Int> {
+        if (packages.isEmpty()) return emptyMap()
+        val script = buildString {
+            for (pkg in packages) {
+                val path = shellQuote("/data/user/$userId/$pkg")
+                append("_u=\$(stat -c '%u' ").append(path)
+                    .append(" 2>/dev/null) && echo ").append(shellQuote("$pkg=")).append("\"\$_u\"\n")
+            }
+            append(':')
+        }
+        val result = Shell.cmd(script).exec()
+        return parseDataDirUidOutput(result.out)
     }
 
     private fun formatShellFailure(prefix: String, result: Shell.Result): String {

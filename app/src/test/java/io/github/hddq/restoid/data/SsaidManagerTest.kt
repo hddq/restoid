@@ -317,4 +317,84 @@ class SsaidManagerTest {
         assertTrue(xml.contains("""hex="0AFF""""))
         assertTrue(xml.contains("""b64="YWJj""""))
     }
+
+    @Test
+    fun parseSsaidReadShellOutput_handlesMissingMetadataAndSelinuxContext() {
+        assertEquals(
+            SsaidReadShellOutcome.Missing,
+            parseSsaidReadShellOutput(listOf(SSAID_MISSING_SENTINEL), requireFileMetadata = true)
+        )
+        assertEquals(
+            SsaidReadShellOutcome.Present(metadata = null),
+            parseSsaidReadShellOutput(emptyList(), requireFileMetadata = false)
+        )
+        assertEquals(
+            SsaidReadShellOutcome.Present(
+                SsaidFileMetadata(owner = "1000:1000", mode = "600", selinuxContext = "u:object_r:system_data_file:s0")
+            ),
+            parseSsaidReadShellOutput(
+                listOf("${SSAID_META_PREFIX}1000:1000|600|u:object_r:system_data_file:s0"),
+                requireFileMetadata = true
+            )
+        )
+        assertEquals(
+            SsaidReadShellOutcome.Present(
+                SsaidFileMetadata(owner = "1000:1000", mode = "600", selinuxContext = null)
+            ),
+            parseSsaidReadShellOutput(
+                listOf("${SSAID_META_PREFIX}1000:1000|600|?"),
+                requireFileMetadata = true
+            )
+        )
+        assertTrue(
+            parseSsaidReadShellOutput(emptyList(), requireFileMetadata = true) is SsaidReadShellOutcome.InvalidMetadata
+        )
+    }
+
+    @Test
+    fun parseDataDirUidOutput_parsesValidLinesAndSkipsInvalid() {
+        val parsed = parseDataDirUidOutput(
+            listOf(
+                "com.example.one=10123",
+                "com.example.two=10456",
+                "malformed",
+                "com.example.bad=notanint"
+            )
+        )
+        assertEquals(mapOf("com.example.one" to 10123, "com.example.two" to 10456), parsed)
+    }
+
+    @Test
+    fun patchSsaidXml_indexedBatchPreservesOrderAndHandlesLargeUpdates() {
+        val entryCount = 200
+        val xml = buildString {
+            append("<?xml version='1.0' encoding='UTF-8' standalone='yes' ?>\n")
+            append("<settings version=\"-1\">\n")
+            append("  <setting id=\"0\" name=\"userkey\" value=\"AABBCCDDEEFF00112233445566778899AABBCCDDEEFF00112233445566778899\" package=\"android\" />\n")
+            for (i in 1..entryCount) {
+                val ssaid = String.format("%016x", 0x1000000000000000L + i)
+                append("  <setting id=\"$i\" name=\"${10000 + i}\" value=\"$ssaid\" package=\"com.example.app$i\" />\n")
+            }
+            append("</settings>\n")
+        }
+
+        val targets = linkedMapOf<String, SsaidPatchTarget>()
+        for (i in 1..50) {
+            targets["com.example.app$i"] = SsaidPatchTarget(10000 + i, String.format("%016x", 0x2000000000000000L + i))
+        }
+        for (i in 51..100) {
+            targets["com.example.app$i"] = SsaidPatchTarget(20000 + i, String.format("%016x", 0x3000000000000000L + i))
+        }
+        targets["com.example.brandnew"] = SsaidPatchTarget(25000, "abcdef0123456789")
+
+        val patched = SsaidXmlCodec.patchSsaidXml(xml, targets)
+        val resolved = SsaidXmlCodec.resolvePackageSsaids(
+            patched,
+            mapOf("com.example.app60" to 20060, "com.example.brandnew" to 25000)
+        )
+        assertEquals(String.format("%016x", 0x2000000000000001L), resolved["com.example.app1"])
+        assertEquals(String.format("%016x", 0x300000000000003cL), resolved["com.example.app60"])
+        assertEquals(String.format("%016x", 0x1000000000000096L), resolved["com.example.app150"])
+        assertEquals("abcdef0123456789", resolved["com.example.brandnew"])
+    }
 }

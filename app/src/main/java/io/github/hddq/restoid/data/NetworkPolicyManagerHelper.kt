@@ -1,6 +1,7 @@
 package io.github.hddq.restoid.data
 
 import android.content.Context
+import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Process
@@ -131,11 +132,7 @@ class NetworkPolicyManagerHelper(
     suspend fun captureNetworkPolicies(packageNames: List<String>): Map<String, List<String>> {
         if (packageNames.isEmpty()) return emptyMap()
 
-        val uidByPackage = linkedMapOf<String, Int>()
-        for (pkg in packageNames) {
-            val uid = resolvePackageUid(pkg) ?: continue
-            uidByPackage[pkg] = uid
-        }
+        val uidByPackage = resolvePackageUids(packageNames)
         if (uidByPackage.isEmpty()) return emptyMap()
 
         val distinctUids = uidByPackage.values.distinct()
@@ -167,33 +164,117 @@ class NetworkPolicyManagerHelper(
      */
     suspend fun restoreNetworkPolicy(packageName: String, flags: List<String>): List<String> {
         val uid = resolvePackageUid(packageName) ?: return listOf("package UID not found")
-
-        val payloadJson = JSONObject().apply {
-            put("uid", uid)
-            put("flags", JSONArray(flags))
-        }.toString()
-
         return try {
-            val responseRaw = withBridge { it.importNetworkPolicy(payloadJson) }
-            val response = JSONObject(responseRaw)
-            val failures = mutableListOf<String>()
-            val unsupported = response.optJSONArray("unsupported")
-            if (unsupported != null) {
-                for (i in 0 until unsupported.length()) {
-                    val flag = unsupported.optString(i)
-                    if (flag.isNotBlank()) failures.add("unsupported flag $flag")
-                }
-            }
-            if (!response.optBoolean("ok", false)) {
-                val err = response.optString("error", "failed to apply network policy")
-                if (err.isNotBlank() && failures.isEmpty()) failures.add(err)
-            }
-            failures
+            withBridge { bridge -> applyNetworkPolicyOnBridge(bridge, uid, flags) }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Throwable) {
             listOf(e.message ?: e.javaClass.simpleName)
         }
+    }
+
+    /**
+     * Restores network policies for multiple packages in a single bridge session using bulk UID
+     * resolution when more than [BULK_UID_RESOLUTION_THRESHOLD] packages are requested.
+     * Returns a map of `packageName -> failure descriptions` (empty list on full success).
+     */
+    suspend fun restoreNetworkPolicies(
+        policiesByPackage: Map<String, List<String>>
+    ): Map<String, List<String>> {
+        if (policiesByPackage.isEmpty()) return emptyMap()
+
+        val uidByPackage = resolvePackageUids(policiesByPackage.keys)
+        val results = linkedMapOf<String, List<String>>()
+        val toRestore = mutableListOf<Triple<String, Int, List<String>>>()
+
+        for ((pkg, flags) in policiesByPackage) {
+            val uid = uidByPackage[pkg]
+            if (uid == null) {
+                results[pkg] = listOf("package UID not found")
+            } else {
+                toRestore.add(Triple(pkg, uid, flags))
+            }
+        }
+
+        if (toRestore.isEmpty()) return results
+
+        val groupedByUid = linkedMapOf<Int, MutableList<Pair<String, List<String>>>>()
+        for ((pkg, uid, flags) in toRestore) {
+            groupedByUid.getOrPut(uid) { mutableListOf() }.add(pkg to flags)
+        }
+
+        val uidWrites = mutableListOf<Triple<Int, List<String>, List<String>>>()
+        for ((uid, entries) in groupedByUid) {
+            val distinctFlagSets = entries.map { it.second.toSet() }.distinct()
+            if (distinctFlagSets.size > 1) {
+                val conflictMsg = "conflicting network policies for shared UID $uid"
+                for ((pkg, _) in entries) {
+                    results[pkg] = listOf(conflictMsg)
+                }
+            } else {
+                uidWrites.add(Triple(uid, entries.first().second, entries.map { it.first }))
+            }
+        }
+
+        if (uidWrites.isEmpty()) return results
+
+        try {
+            withBridge { bridge ->
+                for ((uid, flags, pkgs) in uidWrites) {
+                    val outcome = try {
+                        applyNetworkPolicyOnBridge(bridge, uid, flags)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Throwable) {
+                        listOf(e.message ?: e.javaClass.simpleName)
+                    }
+                    for (pkg in pkgs) {
+                        results[pkg] = outcome
+                    }
+                }
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Throwable) {
+            val err = e.message ?: e.javaClass.simpleName
+            for ((_, _, pkgs) in uidWrites) {
+                for (pkg in pkgs) {
+                    results.putIfAbsent(pkg, listOf(err))
+                }
+            }
+        }
+
+        return results
+    }
+
+    private fun applyNetworkPolicyOnBridge(
+        bridge: IPrivilegedBridge,
+        uid: Int,
+        flags: List<String>
+    ): List<String> {
+        val payloadJson = JSONObject().apply {
+            put("uid", uid)
+            put("flags", JSONArray(flags))
+        }.toString()
+        val responseRaw = bridge.importNetworkPolicy(payloadJson)
+        return parseImportNetworkPolicyResponse(responseRaw)
+    }
+
+    internal fun resolvePackageUids(packageNames: Collection<String>): Map<String, Int> {
+        if (packageNames.isEmpty()) return emptyMap()
+        if (packageNames.size > BULK_UID_RESOLUTION_THRESHOLD) {
+            val bulk = runCatching {
+                val installed = getInstalledApplicationsCompat(context.packageManager)
+                resolvePackageUidsFromInstalledApps(packageNames, installed)
+            }.getOrNull()
+            if (bulk != null) return bulk
+        }
+        val uidByPackage = linkedMapOf<String, Int>()
+        for (pkg in packageNames) {
+            val uid = resolvePackageUid(pkg) ?: continue
+            uidByPackage[pkg] = uid
+        }
+        return uidByPackage
     }
 
     private fun resolvePackageUid(packageName: String): Int? = runCatching {
@@ -211,4 +292,57 @@ class NetworkPolicyManagerHelper(
         }
         appInfo.uid
     }.getOrNull()?.takeIf { it >= Process.FIRST_APPLICATION_UID }
+
+    private fun getInstalledApplicationsCompat(pm: PackageManager): List<ApplicationInfo> =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) {
+            pm.getInstalledApplications(
+                PackageManager.ApplicationInfoFlags.of(PackageManager.MATCH_ARCHIVED_PACKAGES)
+            )
+        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            pm.getInstalledApplications(PackageManager.ApplicationInfoFlags.of(0L))
+        } else {
+            @Suppress("DEPRECATION")
+            pm.getInstalledApplications(0)
+        }
+
+    companion object {
+        internal const val BULK_UID_RESOLUTION_THRESHOLD = 5
+
+        internal fun resolvePackageUidsFromInstalledApps(
+            packageNames: Collection<String>,
+            installedApps: List<ApplicationInfo>,
+            firstApplicationUid: Int = Process.FIRST_APPLICATION_UID
+        ): Map<String, Int> {
+            val requested = packageNames.toSet()
+            val uidMap = HashMap<String, Int>(requested.size)
+            for (app in installedApps) {
+                val pkg = app.packageName ?: continue
+                if (pkg in requested && app.uid >= firstApplicationUid) {
+                    uidMap[pkg] = app.uid
+                }
+            }
+            val ordered = linkedMapOf<String, Int>()
+            for (pkg in packageNames) {
+                uidMap[pkg]?.let { ordered[pkg] = it }
+            }
+            return ordered
+        }
+
+        internal fun parseImportNetworkPolicyResponse(responseRaw: String): List<String> {
+            val response = JSONObject(responseRaw)
+            val failures = mutableListOf<String>()
+            val unsupported = response.optJSONArray("unsupported")
+            if (unsupported != null) {
+                for (i in 0 until unsupported.length()) {
+                    val flag = unsupported.optString(i)
+                    if (flag.isNotBlank()) failures.add("unsupported flag $flag")
+                }
+            }
+            if (!response.optBoolean("ok", false)) {
+                val err = response.optString("error", "failed to apply network policy")
+                if (err.isNotBlank() && failures.isEmpty()) failures.add(err)
+            }
+            return failures
+        }
+    }
 }
