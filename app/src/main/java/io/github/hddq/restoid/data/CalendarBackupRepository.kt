@@ -58,8 +58,7 @@ private data class DeviceCalendarRecord(
 
 private data class EventInsertResult(
     val eventId: Long?,
-    val childrenComplete: Boolean,
-    val usedMinimalFallback: Boolean = false
+    val childrenComplete: Boolean
 )
 
 private data class ExistingCalendarEvents(
@@ -384,7 +383,6 @@ class CalendarBackupRepository(private val context: Context) {
                 return preloadedAttendees
             }
 
-            var useOptionalColumns = true
             val pendingBatch = ArrayList<PendingCalendarEventInsert>()
             val pendingOps = ArrayList<ContentProviderOperation>()
             val pendingUidKeys = HashSet<String>()
@@ -431,24 +429,16 @@ class CalendarBackupRepository(private val context: Context) {
                 }
 
                 if (!batchSucceeded) {
-                    var optionalSucceededInFallback = 0
-                    var minimalSucceededInFallback = 0
                     for (item in pendingBatch) {
                         if (shouldStop()) break
                         val insertResult = insertEventWithChildren(
                             calendarId = targetCalendarId,
                             event = item.event,
                             timing = item.prepared.timing,
-                            resolvedOriginalId = item.resolvedOriginalId,
-                            tryOptionalColumns = useOptionalColumns
+                            resolvedOriginalId = item.resolvedOriginalId
                         )
                         val insertedId = insertResult.eventId
                         if (insertedId != null && insertedId > 0L) {
-                            if (insertResult.usedMinimalFallback) {
-                                minimalSucceededInFallback++
-                            } else {
-                                optionalSucceededInFallback++
-                            }
                             item.event.sourceEventId?.let { sourceIdToRestoredId[it] = insertedId }
                             dedupIndex.register(insertedId, item.prepared)
                             knownEventIds.add(insertedId)
@@ -468,9 +458,6 @@ class CalendarBackupRepository(private val context: Context) {
                         } else {
                             failedCount++
                         }
-                    }
-                    if (useOptionalColumns && optionalSucceededInFallback == 0 && minimalSucceededInFallback > 0) {
-                        useOptionalColumns = false
                     }
                 }
 
@@ -565,7 +552,7 @@ class CalendarBackupRepository(private val context: Context) {
                         timing = prepared.timing,
                         resolvedOriginalId = resolvedOriginalId,
                         eventOpIndex = eventOpIndex,
-                        includeOptionalColumns = useOptionalColumns,
+                        includeOptionalColumns = true,
                         includeChildren = true
                     )
                     pendingBatch.add(
@@ -927,31 +914,28 @@ class CalendarBackupRepository(private val context: Context) {
         calendarId: Long,
         event: BackedUpCalendarEvent,
         timing: NormalizedEventTiming,
-        resolvedOriginalId: Long?,
-        tryOptionalColumns: Boolean = true
+        resolvedOriginalId: Long?
     ): EventInsertResult {
-        if (tryOptionalColumns) {
-            val fullOps = ArrayList<ContentProviderOperation>(1 + event.reminders.size + event.attendees.size)
-            appendEventInsertOperations(
-                ops = fullOps,
-                calendarId = calendarId,
-                event = event,
-                timing = timing,
-                resolvedOriginalId = resolvedOriginalId,
-                eventOpIndex = 0,
-                includeOptionalColumns = true,
-                includeChildren = true
-            )
-            try {
-                val results = context.contentResolver.applyBatch(CalendarContract.AUTHORITY, fullOps)
-                val eventId = results.firstOrNull()?.uri?.let { ContentUris.parseId(it) } ?: -1L
-                val allResultsValid = results.size == fullOps.size && results.all { it.uri != null }
-                if (eventId > 0L) {
-                    return EventInsertResult(eventId = eventId, childrenComplete = allResultsValid, usedMinimalFallback = false)
-                }
-            } catch (batchEx: Exception) {
-                android.util.Log.w(TAG, "Full event batch insert failed for '${event.title}', retrying minimal", batchEx)
+        val fullOps = ArrayList<ContentProviderOperation>(1 + event.reminders.size + event.attendees.size)
+        appendEventInsertOperations(
+            ops = fullOps,
+            calendarId = calendarId,
+            event = event,
+            timing = timing,
+            resolvedOriginalId = resolvedOriginalId,
+            eventOpIndex = 0,
+            includeOptionalColumns = true,
+            includeChildren = true
+        )
+        try {
+            val results = context.contentResolver.applyBatch(CalendarContract.AUTHORITY, fullOps)
+            val eventId = results.firstOrNull()?.uri?.let { ContentUris.parseId(it) } ?: -1L
+            val allResultsValid = results.size == fullOps.size && results.all { it.uri != null }
+            if (eventId > 0L) {
+                return EventInsertResult(eventId = eventId, childrenComplete = allResultsValid)
             }
+        } catch (batchEx: Exception) {
+            android.util.Log.w(TAG, "Full event batch insert failed for '${event.title}', retrying minimal", batchEx)
         }
 
         // Fallback: insert core event first, then attach missing reminders/attendees.
@@ -982,7 +966,7 @@ class CalendarBackupRepository(private val context: Context) {
             preloadedRemindersMap = null,
             preloadedAttendeesMap = null
         )
-        return EventInsertResult(eventId = insertedId, childrenComplete = childrenComplete, usedMinimalFallback = true)
+        return EventInsertResult(eventId = insertedId, childrenComplete = childrenComplete)
     }
 
     private fun ensureEventChildren(
