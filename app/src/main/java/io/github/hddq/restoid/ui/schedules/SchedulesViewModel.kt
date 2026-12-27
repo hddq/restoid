@@ -16,6 +16,7 @@ import io.github.hddq.restoid.model.TaskPreset
 import io.github.hddq.restoid.model.TriggerConditions
 import io.github.hddq.restoid.work.OperationWorkRepository
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -83,6 +84,7 @@ class SchedulesViewModel(
 
     private var initialState: AddEditScheduleUiState? = null
     private var addEditSessionId: Long = 0L
+    private var refreshPresetsJob: Job? = null
 
     private val _uiEvents = MutableSharedFlow<SchedulesUiEvent>(extraBufferCapacity = 1)
     val uiEvents: SharedFlow<SchedulesUiEvent> = _uiEvents.asSharedFlow()
@@ -132,31 +134,50 @@ class SchedulesViewModel(
     }
 
     fun refreshPresets(selectPresetId: String? = null) {
+        refreshPresetsInternal(
+            sessionId = addEditSessionId,
+            preferredPresetId = selectPresetId,
+            forceSelectPreferred = selectPresetId != null,
+            reloadSchedules = true
+        )
+    }
+
+    private fun refreshPresetsInternal(
+        sessionId: Long,
+        preferredPresetId: String?,
+        forceSelectPreferred: Boolean,
+        reloadSchedules: Boolean
+    ) {
         val repoKey = _uiState.value.selectedRepoKey ?: repositoriesRepository.selectedRepository.value ?: return
         val repository = repositoriesRepository.getRepositoryByKey(repoKey) ?: return
         val repoId = repository.id ?: return
-        val sessionId = addEditSessionId
 
-        viewModelScope.launch {
+        refreshPresetsJob?.cancel()
+        refreshPresetsJob = viewModelScope.launch {
             val presets = taskPresetRepository.getPresets(repoId)
-            val schedules = scheduleRepository.getSchedules(repoId)
-            _uiState.update {
-                it.copy(
-                    schedules = schedules,
+            val schedules = if (reloadSchedules) scheduleRepository.getSchedules(repoId) else null
+            _uiState.update { state ->
+                state.copy(
+                    schedules = schedules ?: state.schedules,
                     presetsById = presets.associateBy { preset -> preset.id }
                 )
             }
             if (addEditSessionId != sessionId) return@launch
 
             val currentEditId = _addEditState.value.id
-            if (currentEditId != null && schedules.none { it.id == currentEditId }) {
+            if (schedules != null && currentEditId != null && schedules.none { it.id == currentEditId }) {
                 _uiEvents.tryEmit(SchedulesUiEvent.NavigateBack)
                 return@launch
             }
 
             _addEditState.update { current ->
+                val currentInitial = initialState
+                val userChangedPreset = currentInitial?.let { current.presetId != it.presetId } == true
+                val canApplyPreferred = preferredPresetId != null &&
+                    (forceSelectPreferred || !userChangedPreset) &&
+                    presets.any { it.id == preferredPresetId }
                 val resolvedPresetId = when {
-                    selectPresetId != null && presets.any { it.id == selectPresetId } -> selectPresetId
+                    canApplyPreferred -> preferredPresetId
                     current.presetId != null && presets.any { it.id == current.presetId } -> current.presetId
                     else -> presets.firstOrNull()?.id
                 }
@@ -164,8 +185,11 @@ class SchedulesViewModel(
                     availablePresets = presets,
                     presetId = resolvedPresetId
                 )
-                val currentInitial = initialState
-                if (selectPresetId == null && currentInitial != null && currentInitial.presetId == null && resolvedPresetId != null && !hasScheduleChanges(current, currentInitial)) {
+                val shouldSyncInitial = currentInitial != null &&
+                    !forceSelectPreferred &&
+                    !hasScheduleChanges(current, currentInitial) &&
+                    (!reloadSchedules || (currentInitial.presetId == null && resolvedPresetId != null))
+                if (shouldSyncInitial) {
                     initialState = currentInitial.copy(
                         availablePresets = presets,
                         presetId = resolvedPresetId
@@ -263,7 +287,12 @@ class SchedulesViewModel(
         )
         _addEditState.value = newState
         initialState = newState
-        refreshPresetsForSession(sessionId = sessionId, preferredPresetId = preselectedPresetId)
+        refreshPresetsInternal(
+            sessionId = sessionId,
+            preferredPresetId = preselectedPresetId,
+            forceSelectPreferred = false,
+            reloadSchedules = false
+        )
     }
 
     fun startEditSchedule(schedule: Schedule) {
@@ -281,40 +310,12 @@ class SchedulesViewModel(
         )
         _addEditState.value = editState
         initialState = editState
-        refreshPresetsForSession(sessionId = sessionId, preferredPresetId = schedule.presetId)
-    }
-
-    private fun refreshPresetsForSession(sessionId: Long, preferredPresetId: String?) {
-        val repoKey = _uiState.value.selectedRepoKey ?: repositoriesRepository.selectedRepository.value ?: return
-        val repository = repositoriesRepository.getRepositoryByKey(repoKey) ?: return
-        val repoId = repository.id ?: return
-
-        viewModelScope.launch {
-            val presets = taskPresetRepository.getPresets(repoId)
-            _uiState.update { it.copy(presetsById = presets.associateBy { preset -> preset.id }) }
-            if (addEditSessionId != sessionId) return@launch
-
-            _addEditState.update { current ->
-                val userChangedPreset = initialState?.let { current.presetId != it.presetId } == true
-                val resolvedPresetId = when {
-                    !userChangedPreset && preferredPresetId != null && presets.any { it.id == preferredPresetId } -> preferredPresetId
-                    current.presetId != null && presets.any { it.id == current.presetId } -> current.presetId
-                    else -> presets.firstOrNull()?.id
-                }
-                val updated = current.copy(
-                    availablePresets = presets,
-                    presetId = resolvedPresetId
-                )
-                val currentInitial = initialState
-                if (currentInitial != null && !hasScheduleChanges(current, currentInitial)) {
-                    initialState = currentInitial.copy(
-                        availablePresets = presets,
-                        presetId = resolvedPresetId
-                    )
-                }
-                updated
-            }
-        }
+        refreshPresetsInternal(
+            sessionId = sessionId,
+            preferredPresetId = schedule.presetId,
+            forceSelectPreferred = false,
+            reloadSchedules = false
+        )
     }
 
     fun hasChanges(current: AddEditScheduleUiState = _addEditState.value): Boolean {

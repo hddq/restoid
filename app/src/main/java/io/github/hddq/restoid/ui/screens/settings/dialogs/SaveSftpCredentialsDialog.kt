@@ -6,22 +6,25 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.hddq.restoid.R
+import io.github.hddq.restoid.ui.components.PasswordDialog
 import io.github.hddq.restoid.ui.components.PasswordTextField
 import io.github.hddq.restoid.ui.components.SshPrivateKeyField
 import io.github.hddq.restoid.ui.settings.SettingsViewModel
@@ -34,61 +37,63 @@ fun SaveSftpCredentialsDialog(
 ) {
     val repositories by viewModel.repositories.collectAsStateWithLifecycle()
     val repository = repositories.find { viewModel.repositoryKey(it) == repositoryKey }
+    val currentOnDismiss by rememberUpdatedState(onDismiss)
 
-    if (repository == null) {
-        onDismiss()
+    LaunchedEffect(repository) {
+        if (repository == null) {
+            currentOnDismiss()
+        }
+    }
+
+    if (repository == null) return
+
+    if (!repository.sftpKeyAuthRequired) {
+        PasswordDialog(
+            title = stringResource(R.string.dialog_save_sftp_password),
+            onPasswordEntered = { password, _ ->
+                viewModel.saveSftpPassword(repositoryKey, password)
+                onDismiss()
+            },
+            onDismiss = onDismiss,
+            passwordLabel = stringResource(R.string.label_sftp_password),
+            confirmLabel = stringResource(R.string.action_save),
+            showSaveOption = false,
+            showVisibilityToggle = true,
+            disableConfirmWhenEmpty = true
+        )
         return
     }
 
-    val isKeyAuth = repository.sftpKeyAuthRequired
     val requiresPassphrase = repository.sftpKeyPassphraseRequired
-
     var credentials by remember { mutableStateOf("") }
     var passphrase by remember { mutableStateOf("") }
     var importErrorMessage by remember { mutableStateOf<String?>(null) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { 
-            Text(
-                if (isKeyAuth) {
-                    stringResource(R.string.dialog_save_sftp_key_credentials)
-                } else {
-                    stringResource(R.string.dialog_save_sftp_password)
-                }
-            )
-        },
+        title = { Text(stringResource(R.string.dialog_save_sftp_key_credentials)) },
         text = {
             Column {
-                if (isKeyAuth) {
-                    SshPrivateKeyField(
-                        value = credentials,
-                        onValueChange = {
-                            credentials = it
-                            importErrorMessage = null
-                        },
-                        onImportError = { importErrorMessage = it },
-                        label = stringResource(R.string.label_sftp_private_key),
-                        placeholder = stringResource(R.string.placeholder_sftp_private_key),
-                        isError = importErrorMessage != null,
-                        supportingText = importErrorMessage?.let { message -> { Text(message) } },
-                        modifier = Modifier.fillMaxWidth()
-                    )
+                SshPrivateKeyField(
+                    value = credentials,
+                    onValueChange = {
+                        credentials = it
+                        importErrorMessage = null
+                    },
+                    onImportError = { importErrorMessage = it },
+                    label = stringResource(R.string.label_sftp_private_key),
+                    placeholder = stringResource(R.string.placeholder_sftp_private_key),
+                    isError = importErrorMessage != null,
+                    supportingText = importErrorMessage?.let { message -> { Text(message) } },
+                    modifier = Modifier.fillMaxWidth()
+                )
 
-                    if (requiresPassphrase) {
-                        Spacer(modifier = Modifier.height(8.dp))
-                        PasswordTextField(
-                            value = passphrase,
-                            onValueChange = { passphrase = it },
-                            label = stringResource(R.string.label_sftp_key_passphrase),
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                    }
-                } else {
+                if (requiresPassphrase) {
+                    Spacer(modifier = Modifier.height(8.dp))
                     PasswordTextField(
-                        value = credentials,
-                        onValueChange = { credentials = it },
-                        label = stringResource(R.string.label_sftp_password),
+                        value = passphrase,
+                        onValueChange = { passphrase = it },
+                        label = stringResource(R.string.label_sftp_key_passphrase),
                         modifier = Modifier.fillMaxWidth()
                     )
                 }
@@ -97,13 +102,9 @@ fun SaveSftpCredentialsDialog(
         confirmButton = {
             Button(
                 onClick = {
-                    if (isKeyAuth) {
-                        viewModel.saveSftpKey(repositoryKey, credentials)
-                        if (requiresPassphrase) {
-                            viewModel.saveSftpKeyPassphrase(repositoryKey, passphrase)
-                        }
-                    } else {
-                        viewModel.saveSftpPassword(repositoryKey, credentials)
+                    viewModel.saveSftpKey(repositoryKey, credentials)
+                    if (requiresPassphrase) {
+                        viewModel.saveSftpKeyPassphrase(repositoryKey, passphrase)
                     }
                     onDismiss()
                 },

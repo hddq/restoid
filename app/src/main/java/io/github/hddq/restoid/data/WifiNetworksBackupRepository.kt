@@ -1,11 +1,33 @@
 package io.github.hddq.restoid.data
 
 import android.content.Context
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
-import kotlinx.serialization.json.Json
-import org.json.JSONObject
+import kotlinx.serialization.Serializable
 import java.io.File
+
+@Serializable
+data class WifiNetworkEntry(
+    val ssid: String,
+    val securityType: String,
+    val preSharedKey: String? = null,
+    val hiddenSsid: Boolean = false,
+    val metered: Boolean = false,
+    val autoJoin: Boolean = true,
+    val shared: Boolean = true,
+    val macRandomization: String? = null
+)
+
+@Serializable
+data class WifiNetworksBackupPayload(
+    val formatVersion: Int = FORMAT_VERSION,
+    val sdkInt: Int = 0,
+    val deviceModel: String = "",
+    val networks: List<WifiNetworkEntry> = emptyList(),
+    val skippedCount: Int = 0
+) {
+    companion object {
+        const val FORMAT_VERSION = 1
+    }
+}
 
 data class ExportedWifiNetworksResult(
     val networkCount: Int,
@@ -20,57 +42,33 @@ data class ImportedWifiNetworksResult(
     val failedCount: Int
 )
 
-class WifiNetworksBackupRepository(
-    context: Context,
-    private val bridgeClient: PrivilegedBridgeClient = DefaultPrivilegedBridgeClient(context)
+class WifiNetworksBackupRepository internal constructor(
+    private val bridgeClient: PrivilegedBridgeClient
 ) {
-    private val json = Json {
-        ignoreUnknownKeys = true
-        prettyPrint = true
-        encodeDefaults = true
-    }
+    constructor(
+        context: Context,
+        bridgeClient: PrivilegedBridgeClient = DefaultPrivilegedBridgeClient(context)
+    ) : this(bridgeClient = bridgeClient)
 
     fun hasBridgeAccess(): Boolean = bridgeClient.isAvailable()
 
     suspend fun exportWifiNetworks(
         outputDir: File,
         shouldStop: () -> Boolean = { false }
-    ): ExportedWifiNetworksResult = withContext(Dispatchers.IO) {
-        if (!hasBridgeAccess()) {
-            throw IllegalStateException("Root or Shizuku access is required to back up Wi-Fi networks")
-        }
-        if (shouldStop()) {
-            throw IllegalStateException("Wi-Fi networks export cancelled")
-        }
-
-        outputDir.deleteRecursively()
-        if (!outputDir.mkdirs() && !outputDir.isDirectory) {
-            throw IllegalStateException("Failed to create Wi-Fi networks staging directory: ${outputDir.absolutePath}")
-        }
-
-        val rawResponse = bridgeClient.withBridge { bridge ->
-            runPrivilegedBridgeCallWithCancellation(bridge, shouldStop) {
-                bridge.exportWifiNetworks()
-            }
-        }
-        if (shouldStop()) {
-            throw IllegalStateException("Wi-Fi networks export cancelled")
-        }
-
-        val response = JSONObject(rawResponse)
-        if (!response.optBoolean("ok", false)) {
-            throw IllegalStateException(response.optString("error", "Wi-Fi networks export failed"))
-        }
-
-        val payloadRaw = response.getString("payload")
-        val payload = json.decodeFromString(WifiNetworksBackupPayload.serializer(), payloadRaw)
-        val outFile = File(outputDir, WIFI_NETWORKS_FILE_NAME)
-        outFile.writeText(json.encodeToString(WifiNetworksBackupPayload.serializer(), payload))
-
-        ExportedWifiNetworksResult(
-            networkCount = payload.networks.size,
-            skippedCount = payload.skippedCount,
-            totalSizeBytes = outFile.length(),
+    ): ExportedWifiNetworksResult {
+        val result = PrivilegedJsonBackupHelper.exportPayload(
+            bridgeClient = bridgeClient,
+            label = LABEL,
+            outputDir = outputDir,
+            fileName = WIFI_NETWORKS_FILE_NAME,
+            serializer = WifiNetworksBackupPayload.serializer(),
+            shouldStop = shouldStop,
+            bridgeCall = { bridge -> bridge.exportWifiNetworks() }
+        )
+        return ExportedWifiNetworksResult(
+            networkCount = result.payload.networks.size,
+            skippedCount = result.payload.skippedCount,
+            totalSizeBytes = result.outputFile.length(),
             outputDir = outputDir
         )
     }
@@ -78,41 +76,24 @@ class WifiNetworksBackupRepository(
     suspend fun importWifiNetworks(
         inputDir: File,
         shouldStop: () -> Boolean = { false }
-    ): ImportedWifiNetworksResult = withContext(Dispatchers.IO) {
-        if (!hasBridgeAccess()) {
-            throw IllegalStateException("Root or Shizuku access is required to restore Wi-Fi networks")
-        }
-        if (shouldStop()) {
-            throw IllegalStateException("Wi-Fi networks restore cancelled")
-        }
-
-        val inputFile = File(inputDir, WIFI_NETWORKS_FILE_NAME)
-        if (!inputFile.isFile) {
-            throw IllegalStateException("Wi-Fi networks backup file not found: ${inputFile.absolutePath}")
-        }
-
-        val rawResponse = bridgeClient.withBridge { bridge ->
-            runPrivilegedBridgeCallWithCancellation(bridge, shouldStop) {
-                bridge.importWifiNetworks(inputFile.readText())
-            }
-        }
-        if (shouldStop()) {
-            throw IllegalStateException("Wi-Fi networks restore cancelled")
-        }
-
-        val response = JSONObject(rawResponse)
-        if (!response.optBoolean("ok", false)) {
-            throw IllegalStateException(response.optString("error", "Wi-Fi networks restore failed"))
-        }
-
-        ImportedWifiNetworksResult(
-            restoredCount = response.optInt("restoredCount", 0),
-            skippedCount = response.optInt("skippedCount", 0),
-            failedCount = response.optInt("failedCount", 0)
+    ): ImportedWifiNetworksResult {
+        val counts = PrivilegedJsonBackupHelper.importPayload(
+            bridgeClient = bridgeClient,
+            label = LABEL,
+            inputDir = inputDir,
+            fileName = WIFI_NETWORKS_FILE_NAME,
+            shouldStop = shouldStop,
+            bridgeCall = { bridge, payloadText -> bridge.importWifiNetworks(payloadText) }
+        )
+        return ImportedWifiNetworksResult(
+            restoredCount = counts.restoredCount,
+            skippedCount = counts.skippedCount,
+            failedCount = counts.failedCount
         )
     }
 
     companion object {
+        private const val LABEL = "Wi-Fi networks"
         const val WIFI_NETWORKS_FILE_NAME = "wifi_networks.json"
         const val WIFI_NETWORKS_RELATIVE_STAGING_PATH = "device-data/wifi-networks"
     }

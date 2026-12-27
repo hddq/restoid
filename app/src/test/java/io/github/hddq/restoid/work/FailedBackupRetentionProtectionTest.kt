@@ -150,4 +150,60 @@ class FailedBackupRetentionProtectionTest {
         assertEquals(1, withoutBackup.taskCount)
         assertTrue(withoutBackup.request!!.forgetSnapshots)
     }
+
+    @Test
+    fun shouldSkipPostBackupSnapshotRefreshOnlyWhenBackupFollowedByForgetOrPrune() {
+        assertTrue(
+            shouldSkipPostBackupSnapshotRefresh(
+                runTasksRequest(backupEnabled = true, forgetSnapshots = true)
+            )
+        )
+        assertTrue(
+            shouldSkipPostBackupSnapshotRefresh(
+                runTasksRequest(backupEnabled = true, forgetSnapshots = false, pruneRepo = true)
+            )
+        )
+        assertFalse(
+            shouldSkipPostBackupSnapshotRefresh(
+                runTasksRequest(backupEnabled = true, forgetSnapshots = false, pruneRepo = false, checkRepo = true, unlockRepo = true)
+            )
+        )
+        assertFalse(
+            shouldSkipPostBackupSnapshotRefresh(
+                runTasksRequest(backupEnabled = false, forgetSnapshots = true, pruneRepo = true)
+            )
+        )
+    }
+
+    @Test
+    fun shouldInvalidateDeferredSnapshotCacheWhenMaintenanceDoesNotSucceed() {
+        assertTrue(
+            shouldInvalidateDeferredSnapshotCache(
+                backupCompletedSuccessfully = true,
+                skippedPostBackupRefresh = true,
+                maintenanceSucceeded = false
+            )
+        )
+        assertFalse(
+            shouldInvalidateDeferredSnapshotCache(
+                backupCompletedSuccessfully = true,
+                skippedPostBackupRefresh = true,
+                maintenanceSucceeded = true
+            )
+        )
+        assertFalse(
+            shouldInvalidateDeferredSnapshotCache(
+                backupCompletedSuccessfully = true,
+                skippedPostBackupRefresh = false,
+                maintenanceSucceeded = false
+            )
+        )
+        assertFalse(
+            shouldInvalidateDeferredSnapshotCache(
+                backupCompletedSuccessfully = false,
+                skippedPostBackupRefresh = true,
+                maintenanceSucceeded = false
+            )
+        )
+    }
 }

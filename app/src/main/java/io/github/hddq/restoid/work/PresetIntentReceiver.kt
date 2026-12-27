@@ -64,8 +64,17 @@ class PresetIntentWorker(
         val repositoryQuery = inputData.getString(PresetIntentReceiver.EXTRA_REPOSITORY)?.takeIf { it.isNotBlank() }
 
         val repositories = app.repositoriesRepository.repositories.value
+        val candidateRepos = if (presetId == null && presetName == null) {
+            emptyList()
+        } else {
+            filterCandidateRepositories(
+                repositories = repositories,
+                repositoryKeyOf = app.repositoriesRepository::repositoryKey,
+                repositoryQuery = repositoryQuery
+            )
+        }
         val presetsByRepoId = buildMap {
-            for (repo in repositories) {
+            for (repo in candidateRepos) {
                 val repoId = repo.id ?: continue
                 put(repoId, app.metadataRepository.getTaskPresets(repoId))
             }
@@ -154,6 +163,19 @@ internal sealed interface PresetIntentResolution {
     data class AmbiguousPreset(val name: String) : PresetIntentResolution
 }
 
+internal fun filterCandidateRepositories(
+    repositories: List<LocalRepository>,
+    repositoryKeyOf: (LocalRepository) -> String,
+    repositoryQuery: String?
+): List<LocalRepository> {
+    val normalizedRepo = repositoryQuery?.trim()?.takeIf { it.isNotEmpty() } ?: return repositories
+    return repositories.filter { repo ->
+        repo.name.equals(normalizedRepo, ignoreCase = true) ||
+            repo.path == normalizedRepo ||
+            repositoryKeyOf(repo) == normalizedRepo
+    }
+}
+
 internal fun resolvePresetForIntent(
     repositories: List<LocalRepository>,
     repositoryKeyOf: (LocalRepository) -> String,
@@ -171,16 +193,13 @@ internal fun resolvePresetForIntent(
         return PresetIntentResolution.MissingIdentifier
     }
 
-    val candidateRepos = if (normalizedRepo != null) {
-        repositories.filter { repo ->
-            repo.name.equals(normalizedRepo, ignoreCase = true) ||
-                repo.path == normalizedRepo ||
-                repositoryKeyOf(repo) == normalizedRepo
-        }.also { matched ->
-            if (matched.isEmpty()) return PresetIntentResolution.RepositoryNotFound(normalizedRepo)
-        }
-    } else {
-        repositories
+    val candidateRepos = filterCandidateRepositories(
+        repositories = repositories,
+        repositoryKeyOf = repositoryKeyOf,
+        repositoryQuery = normalizedRepo
+    )
+    if (normalizedRepo != null && candidateRepos.isEmpty()) {
+        return PresetIntentResolution.RepositoryNotFound(normalizedRepo)
     }
 
     val allCandidates = buildList {

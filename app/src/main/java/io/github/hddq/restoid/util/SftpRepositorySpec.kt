@@ -1,5 +1,7 @@
 package io.github.hddq.restoid.util
 
+import java.util.Locale
+
 /**
  * Builds a restic SFTP repository specification from individual connection fields
  * (host, port, username, path), so users never have to know restic's URL syntax.
@@ -54,33 +56,13 @@ object SftpRepositorySpec {
                     "" to authority
                 }
 
-                val (host, rawPort) = if (hostPort.startsWith("[")) {
-                    val closing = hostPort.indexOf(']')
-                    if (closing <= 1) return null
-                    val h = hostPort.substring(1, closing)
-                    val rest = hostPort.substring(closing + 1)
-                    val p = when {
-                        rest.isEmpty() -> ""
-                        rest.startsWith(":") -> rest.substring(1)
-                        else -> return null
-                    }
-                    h to p
-                } else {
-                    val colonIndex = hostPort.lastIndexOf(':')
-                    if (colonIndex >= 0) {
-                        hostPort.substring(0, colonIndex) to hostPort.substring(colonIndex + 1)
-                    } else {
-                        hostPort to ""
-                    }
-                }
+                val (host, rawPort) = splitHostAndPort(hostPort) ?: return null
 
                 if (host.isBlank()) return null
                 val port = if (rawPort.isEmpty()) {
                     DEFAULT_PORT.toString()
                 } else {
-                    val portNum = rawPort.toIntOrNull()?.takeIf { rawPort.all(Char::isDigit) && it in 1..65535 }
-                        ?: return null
-                    portNum.toString()
+                    (parsePortNumber(rawPort) ?: return null).toString()
                 }
                 val decodedPath = percentDecode(withoutScheme.substring(slashIndex + 1)) ?: return null
                 Parsed(host = host, port = port, user = user, path = decodedPath)
@@ -118,19 +100,9 @@ object SftpRepositorySpec {
 
         // A pasted path after the host: "host:/srv/repo" (scp-style, path is verbatim),
         // or "host:2222//srv/repo" / "host/repo" (URL-style, first slash is a separator).
-        val slashIndex = normalizedHost.indexOf('/')
-        if (slashIndex >= 0) {
-            val trailing = normalizedHost.substring(slashIndex)
-            var authority = normalizedHost.substring(0, slashIndex)
-            val trailingPath = if (authority.endsWith(":") && !authority.endsWith("]:")) {
-                authority = authority.removeSuffix(":")
-                trailing
-            } else {
-                trailing.removePrefix("/")
-            }
-            normalizedHost = authority
-            if (normalizedPath.isEmpty()) normalizedPath = trailingPath
-        }
+        val (hostWithoutPath, trailingPath) = splitHostAndTrailingPath(normalizedHost)
+        normalizedHost = hostWithoutPath
+        if (normalizedPath.isEmpty()) normalizedPath = trailingPath
 
         // "user@host" typed into the host field.
         val atIndex = normalizedHost.lastIndexOf('@')
@@ -143,17 +115,20 @@ object SftpRepositorySpec {
         // "host:port" / "[v6]:port" typed into the host field, or a bare IPv6 address.
         if (normalizedHost.startsWith("[")) {
             val closing = normalizedHost.indexOf(']')
-            if (closing > 0) {
-                val afterBracket = normalizedHost.substring(closing + 1)
-                normalizedHost = normalizedHost.substring(0, closing + 1)
-                val embeddedPort = afterBracket.removePrefix(":")
+            if (closing == 1) return Result.Failure(Error.MISSING_HOST)
+            val split = splitHostAndPort(normalizedHost)
+            if (split != null) {
+                val (innerHost, embeddedPort) = split
+                normalizedHost = "[$innerHost]"
                 if (embeddedPort.isNotEmpty() && normalizedPort.isEmpty()) normalizedPort = embeddedPort
+            } else if (closing > 1) {
+                return Result.Failure(Error.INVALID_PORT)
             }
         } else {
             val colonCount = normalizedHost.count { it == ':' }
             if (colonCount == 1) {
-                val afterColon = normalizedHost.substringAfter(':')
-                normalizedHost = normalizedHost.substringBefore(':')
+                val (hostPart, afterColon) = splitHostAndPort(normalizedHost)!!
+                normalizedHost = hostPart
                 if (afterColon.isNotEmpty()) {
                     // scp-style "host:relative/repo" vs "host:2222"
                     if (afterColon.all(Char::isDigit)) {
@@ -173,8 +148,7 @@ object SftpRepositorySpec {
         val portNumber = if (normalizedPort.isEmpty()) {
             null
         } else {
-            normalizedPort.toIntOrNull()?.takeIf { normalizedPort.all(Char::isDigit) && it in 1..65535 }
-                ?: return Result.Failure(Error.INVALID_PORT)
+            parsePortNumber(normalizedPort) ?: return Result.Failure(Error.INVALID_PORT)
         }
 
         // "~/repo" and "~" mean relative to the remote home directory.
@@ -199,6 +173,43 @@ object SftpRepositorySpec {
         return Result.Success(spec)
     }
 
+    private fun splitHostAndTrailingPath(rawHost: String): Pair<String, String> {
+        val slashIndex = rawHost.indexOf('/')
+        if (slashIndex < 0) return rawHost to ""
+        val trailing = rawHost.substring(slashIndex)
+        val authority = rawHost.substring(0, slashIndex)
+        return if (authority.endsWith(":") && !authority.endsWith("]:")) {
+            authority.removeSuffix(":") to trailing
+        } else {
+            authority to trailing.removePrefix("/")
+        }
+    }
+
+    private fun splitHostAndPort(hostPort: String): Pair<String, String>? {
+        return if (hostPort.startsWith("[")) {
+            val closing = hostPort.indexOf(']')
+            if (closing <= 1) return null
+            val host = hostPort.substring(1, closing)
+            val rest = hostPort.substring(closing + 1)
+            val port = when {
+                rest.isEmpty() -> ""
+                rest.startsWith(":") -> rest.substring(1)
+                else -> return null
+            }
+            host to port
+        } else {
+            val colonIndex = hostPort.lastIndexOf(':')
+            if (colonIndex >= 0) {
+                hostPort.substring(0, colonIndex) to hostPort.substring(colonIndex + 1)
+            } else {
+                hostPort to ""
+            }
+        }
+    }
+
+    private fun parsePortNumber(rawPort: String): Int? =
+        rawPort.toIntOrNull()?.takeIf { rawPort.all(Char::isDigit) && it in 1..65535 }
+
     private const val UNRESERVED = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~"
     private const val USER_SAFE_CHARS = "$UNRESERVED!$&'()*+,;="
     private const val PATH_SAFE_CHARS = "$UNRESERVED!$&'()*+,;=:@/"
@@ -210,7 +221,7 @@ object SftpRepositorySpec {
                 append(char)
             } else {
                 append('%')
-                append("%02X".format(byte.toInt() and 0xFF))
+                append("%02X".format(Locale.US, byte.toInt() and 0xFF))
             }
         }
     }

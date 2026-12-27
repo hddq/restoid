@@ -23,7 +23,7 @@ class MetadataRepository internal constructor(
 ) {
     constructor(context: Context) : this(File(context.filesDir, "metadata"))
 
-    // LEGACY_SCHEDULE_MIGRATION: per-repo lock to serialize lazy migration checks.
+    // LEGACY_SCHEDULE_MIGRATION: per-repo lock to avoid duplicate concurrent migrations.
     private val migrationMutexes = ConcurrentHashMap<String, Mutex>()
 
     internal fun writeTextAtomically(targetFile: File, content: String) {

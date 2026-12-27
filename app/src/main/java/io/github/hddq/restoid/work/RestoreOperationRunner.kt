@@ -9,8 +9,10 @@ import com.topjohnwu.superuser.CallbackList
 import com.topjohnwu.superuser.Shell
 import io.github.hddq.restoid.R
 import io.github.hddq.restoid.data.AndroidSettingsBackupRepository
+import io.github.hddq.restoid.data.BatchedRestoreCommand
 import io.github.hddq.restoid.data.CalendarBackupRepository
 import io.github.hddq.restoid.data.CallLogsBackupRepository
+import io.github.hddq.restoid.data.CommandResult
 import io.github.hddq.restoid.data.CommandRunner
 import io.github.hddq.restoid.data.ContactsBackupRepository
 import io.github.hddq.restoid.data.DefaultPrivilegedBridgeClient
@@ -30,6 +32,7 @@ import io.github.hddq.restoid.data.Softkeystore
 import io.github.hddq.restoid.data.SsaidManager
 import io.github.hddq.restoid.data.WallpaperBackupRepository
 import io.github.hddq.restoid.data.WifiNetworksBackupRepository
+import io.github.hddq.restoid.data.executeBatchedRestoreCommands
 import io.github.hddq.restoid.data.runPrivilegedBridgeCallWithCancellation
 import io.github.hddq.restoid.data.bridgeCommandRunner
 import io.github.hddq.restoid.data.rootCommandRunner
@@ -233,17 +236,24 @@ class RestoreOperationRunner(
                         password = password,
                         snapshotId = currentSnapshot.id,
                         environmentVariables = repositoriesRepository.getExecutionEnvironmentVariables(request.repositoryKey),
-                        resticOptions = repositoriesRepository.getExecutionResticOptions(request.repositoryKey)
+                        resticOptions = repositoriesRepository.getExecutionResticOptions(request.repositoryKey),
+                        noLock = true
                     ).getOrNull()
                 }
                 return cachedSnapshotPaths
             }
             val deviceDataBackupPaths = deviceDataTypes.associateWith { type ->
-                metadata?.deviceData?.pathFor(type) ?: resolveDeviceDataPathFromSnapshot(
-                    snapshotPaths = getSnapshotPaths(),
-                    relativeStagingPath = type.relativeStagingPath,
-                    fileName = type.fileName
-                )
+                metadata?.deviceData?.pathFor(type)
+                    ?: resolveDeviceDataPathFromSnapshot(
+                        snapshotPaths = currentSnapshot.paths,
+                        relativeStagingPath = type.relativeStagingPath,
+                        fileName = type.fileName
+                    )
+                    ?: resolveDeviceDataPathFromSnapshot(
+                        snapshotPaths = getSnapshotPaths(),
+                        relativeStagingPath = type.relativeStagingPath,
+                        fileName = type.fileName
+                    )
             }
             deviceDataBackupPaths.forEach { (type, path) ->
                 if (path != null) {
@@ -270,7 +280,8 @@ class RestoreOperationRunner(
                         snapshotId = currentSnapshot.id,
                         filePath = identityPath,
                         environmentVariables = repositoriesRepository.getExecutionEnvironmentVariables(request.repositoryKey),
-                        resticOptions = repositoriesRepository.getExecutionResticOptions(request.repositoryKey)
+                        resticOptions = repositoriesRepository.getExecutionResticOptions(request.repositoryKey),
+                        noLock = true
                     ).getOrThrow()
                     Softkeystore.importIdentity(context, identity.trim())
                 } catch (e: Softkeystore.IdentityConflictException) {
@@ -452,6 +463,14 @@ class RestoreOperationRunner(
                 currentStageNum = processingAppsStageIndex + 1
                 val processingStageTitle = context.getString(R.string.restore_stage_processing_template_apps, currentStageNum, totalStages)
 
+                val installStateCache = HashMap<String, PackageInstallState>(selectedAppPackages.size)
+                fun cachedInstallState(pkg: String): PackageInstallState =
+                    installStateCache.getOrPut(pkg) { getPackageInstallState(pkg) }
+
+                val stagedAppDirsIndex = tempRestoreDir
+                    ?.takeIf { anyDataRestoreSelected }
+                    ?.let { indexStagedAppDirs(it) }
+
                 val anyNetworkPolicyToRestore = selectedAppPackages.any { pkg ->
                     (effectiveRestoreTypes[pkg] ?: request.restoreTypes).networkPolicy &&
                         metadata?.apps?.get(pkg)?.hasNetworkPolicyBackup() == true
@@ -461,10 +480,23 @@ class RestoreOperationRunner(
                         val appMeta = metadata?.apps?.get(pkg)
                         if (appMeta?.isSystemApp == true) return@any false
                         val types = effectiveRestoreTypes[pkg] ?: request.restoreTypes
-                        !types.apk && types.anyEnabled() && getPackageInstallState(pkg) == PackageInstallState.NOT_INSTALLED
+                        !types.apk && types.anyEnabled() && cachedInstallState(pkg) == PackageInstallState.NOT_INSTALLED
                     }
 
                 suspend fun processSelectedApps(appBridge: IPrivilegedBridge?) {
+                    val currentUserId = DeviceUtils.currentUserId()
+                    val specialPermissionsManager = SpecialPermissionsManager(context, commandRunner)
+                    var networkPolicyHelper: NetworkPolicyManagerHelper? = if (anyNetworkPolicyToRestore) {
+                        NetworkPolicyManagerHelper(
+                            context = context,
+                            privilegedBridgeClient = privilegedBridgeClient,
+                            existingBridge = appBridge?.takeIf { it.asBinder().isBinderAlive }
+                        )
+                    } else {
+                        null
+                    }
+                    val pendingAccessibilityRestores = linkedMapOf<String, List<String>>()
+
                     for ((index, packageName) in selectedAppPackages.withIndex()) {
                     throwIfCancelled()
                     val appName = selectedAppNames[packageName] ?: packageName
@@ -502,9 +534,8 @@ class RestoreOperationRunner(
                         val apkFiles = restoredContentDir?.let(::findRestoredApkFiles) ?: emptyList()
 
                         if (apkFiles.isNotEmpty()) {
-                            val targetUserId = DeviceUtils.currentUserId()
                             val installCreateCommands = buildInstallCreateCommands(
-                                targetUserId = targetUserId,
+                                targetUserId = currentUserId,
                                 allowDowngrade = request.allowDowngrade,
                                 restoreInstallSource = request.restoreInstallSource,
                                 installerPackageName = appMeta?.installerPackageName,
@@ -554,6 +585,7 @@ class RestoreOperationRunner(
                                     failureDetails.add(context.getString(R.string.restore_failure_create_install_session, appName))
                                 }
                             }
+                            installStateCache.remove(packageName)
                         } else {
                             appProcessSuccess = false
                             failureDetails.add(context.getString(R.string.restore_failure_no_apk_files, appName))
@@ -562,7 +594,7 @@ class RestoreOperationRunner(
                         appMeta?.isSystemApp != true &&
                         appRestoreTypes.anyEnabled() &&
                         Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM &&
-                        getPackageInstallState(packageName) == PackageInstallState.NOT_INSTALLED
+                        cachedInstallState(packageName) == PackageInstallState.NOT_INSTALLED
                     ) {
                         throwIfCancelled()
                         val archivedInstallError = installArchivedApp(
@@ -570,9 +602,10 @@ class RestoreOperationRunner(
                             packageName = packageName,
                             appName = appName,
                             appMeta = appMeta,
-                            targetUserId = DeviceUtils.currentUserId(),
+                            targetUserId = currentUserId,
                             shouldStop = shouldStop
                         )
+                        installStateCache.remove(packageName)
                         if (archivedInstallError != null) {
                             appProcessSuccess = false
                             failureDetails.add(archivedInstallError)
@@ -588,13 +621,12 @@ class RestoreOperationRunner(
                     var softwareKeysFailed = false
                     if (appProcessSuccess && softwareKeysToRestore != null) {
                         throwIfCancelled()
-                        if (getPackageInstallState(packageName) == PackageInstallState.NOT_INSTALLED) {
+                        if (cachedInstallState(packageName) == PackageInstallState.NOT_INSTALLED) {
                             softwareKeysFailed = true
                             failureDetails.add(context.getString(R.string.restore_failure_software_keys_app_not_installed, appName))
                         } else {
-                            val userId = DeviceUtils.currentUserId()
-                            Shell.cmd("am force-stop --user $userId ${shellQuote(packageName)}").exec()
-                            runCatching { Softkeystore.importKeys(context, packageName, softwareKeysToRestore, userId) }
+                            Shell.cmd("am force-stop --user $currentUserId ${shellQuote(packageName)}").exec()
+                            runCatching { Softkeystore.importKeys(context, packageName, softwareKeysToRestore, currentUserId) }
                                 .onFailure {
                                     softwareKeysFailed = true
                                     failureDetails.add(context.getString(R.string.restore_failure_software_keys, appName, it.message.orEmpty()))
@@ -606,7 +638,7 @@ class RestoreOperationRunner(
                     if (softwareKeysFailed) appProcessSuccess = false
                     if (appProcessSuccess && with(appRestoreTypes) { data || deviceProtectedData || externalData || obb || media }) {
                         val stagingDir = tempRestoreDir
-                        if (stagingDir == null || !moveRestoredDataAndFixPerms(packageName, stagingDir, appRestoreTypes)) {
+                        if (stagingDir == null || !moveRestoredDataAndFixPerms(packageName, stagingDir, appRestoreTypes, stagedAppDirsIndex)) {
                             appProcessSuccess = false
                             failureDetails.add(context.getString(R.string.restore_failure_data_restore, appName))
                         }
@@ -641,22 +673,7 @@ class RestoreOperationRunner(
                     }
 
                     if (appProcessSuccess && (permissionsToRestore.isNotEmpty() || specialAccessToRestore != null || accessibilityToRestore.isNotEmpty() || shouldRestoreNetworkPolicy || ssaidToRestore != null)) {
-                        val specialPermissionsManager = if (specialAccessToRestore != null || accessibilityToRestore.isNotEmpty()) {
-                            SpecialPermissionsManager(context, commandRunner)
-                        } else {
-                            null
-                        }
-                        val networkPolicyHelper = if (shouldRestoreNetworkPolicy) {
-                            NetworkPolicyManagerHelper(
-                                context = context,
-                                privilegedBridgeClient = privilegedBridgeClient,
-                                existingBridge = appBridge?.takeIf { it.asBinder().isBinderAlive }
-                            )
-                        } else {
-                            null
-                        }
-                        val currentUserId = DeviceUtils.currentUserId()
-                        val installState = getPackageInstallState(packageName)
+                        val installState = cachedInstallState(packageName)
                         val installedFull = installState == PackageInstallState.INSTALLED
                         val installedOrArchived = installState != PackageInstallState.NOT_INSTALLED
 
@@ -682,38 +699,48 @@ class RestoreOperationRunner(
                                 partialFailureResId = R.string.restore_failure_special_access_partial,
                                 failureDetails = failureDetails
                             ) {
-                                specialPermissionsManager!!.restoreSpecialAccess(packageName, currentUserId, specialAccessToRestore!!)
+                                specialPermissionsManager.restoreSpecialAccess(packageName, currentUserId, specialAccessToRestore!!)
                             }
                         ) {
                             appProcessSuccess = false
                         }
 
-                        if (!restoreMetadataGrant(
-                                installed = installedFull,
-                                appName = appName,
-                                shouldRestore = accessibilityToRestore.isNotEmpty(),
-                                notInstalledResId = R.string.restore_failure_accessibility_app_not_installed,
-                                partialFailureResId = R.string.restore_failure_accessibility_partial,
-                                failureDetails = failureDetails
-                            ) {
-                                specialPermissionsManager!!.restoreAccessibilityServices(packageName, currentUserId, accessibilityToRestore)
+                        if (accessibilityToRestore.isNotEmpty()) {
+                            if (!installedFull) {
+                                appProcessSuccess = false
+                                failureDetails.add(context.getString(R.string.restore_failure_accessibility_app_not_installed, appName))
+                            } else {
+                                pendingAccessibilityRestores[packageName] = accessibilityToRestore
                             }
-                        ) {
-                            appProcessSuccess = false
                         }
 
-                        if (!restoreMetadataGrant(
-                                installed = installedOrArchived,
-                                appName = appName,
-                                shouldRestore = shouldRestoreNetworkPolicy,
-                                notInstalledResId = R.string.restore_failure_network_policy_app_not_installed,
-                                partialFailureResId = R.string.restore_failure_network_policy_partial,
-                                failureDetails = failureDetails
-                            ) {
-                                networkPolicyHelper!!.restoreNetworkPolicy(packageName, networkPoliciesToRestore)
+                        if (shouldRestoreNetworkPolicy) {
+                            val activeNetworkPolicyHelper = if (appBridge != null && !appBridge.asBinder().isBinderAlive) {
+                                NetworkPolicyManagerHelper(
+                                    context = context,
+                                    privilegedBridgeClient = privilegedBridgeClient,
+                                    existingBridge = null
+                                ).also { networkPolicyHelper = it }
+                            } else {
+                                networkPolicyHelper ?: NetworkPolicyManagerHelper(
+                                    context = context,
+                                    privilegedBridgeClient = privilegedBridgeClient,
+                                    existingBridge = appBridge?.takeIf { it.asBinder().isBinderAlive }
+                                ).also { networkPolicyHelper = it }
                             }
-                        ) {
-                            appProcessSuccess = false
+                            if (!restoreMetadataGrant(
+                                    installed = installedOrArchived,
+                                    appName = appName,
+                                    shouldRestore = true,
+                                    notInstalledResId = R.string.restore_failure_network_policy_app_not_installed,
+                                    partialFailureResId = R.string.restore_failure_network_policy_partial,
+                                    failureDetails = failureDetails
+                                ) {
+                                    activeNetworkPolicyHelper.restoreNetworkPolicy(packageName, networkPoliciesToRestore)
+                                }
+                            ) {
+                                appProcessSuccess = false
+                            }
                         }
 
                         if (ssaidToRestore != null) {
@@ -726,18 +753,7 @@ class RestoreOperationRunner(
                         }
                     }
 
-                    val isSsaidOnlyRestore = appRestoreTypes.ssaid &&
-                        !appRestoreTypes.apk &&
-                        !appRestoreTypes.data &&
-                        !appRestoreTypes.deviceProtectedData &&
-                        !appRestoreTypes.externalData &&
-                        !appRestoreTypes.obb &&
-                        !appRestoreTypes.media &&
-                        !appRestoreTypes.permissions &&
-                        !appRestoreTypes.specialAccess &&
-                        !appRestoreTypes.accessibility &&
-                        !appRestoreTypes.networkPolicy
-                    if (isSsaidOnlyRestore && ssaidToRestore == null) {
+                    if (isSsaidOnlyRestore(appRestoreTypes) && ssaidToRestore == null) {
                         appProcessSuccess = false
                         failureDetails.add(context.getString(R.string.restore_failure_ssaid_missing, appName))
                     }
@@ -748,6 +764,29 @@ class RestoreOperationRunner(
                     } else {
                         failures++
                     }
+                    }
+
+                    if (pendingAccessibilityRestores.isNotEmpty()) {
+                        throwIfCancelled()
+                        val accessibilityFailures = specialPermissionsManager.restoreAccessibilityServicesBatch(
+                            userId = currentUserId,
+                            servicesByPackage = pendingAccessibilityRestores
+                        )
+                        for ((pkg, pkgFailures) in accessibilityFailures) {
+                            if (pkgFailures.isEmpty()) continue
+                            val failedAppName = selectedAppNames[pkg] ?: pkg
+                            failureDetails.add(
+                                context.getString(
+                                    R.string.restore_failure_accessibility_partial,
+                                    failedAppName,
+                                    pkgFailures.joinToString(", ")
+                                )
+                            )
+                            if (appSucceededBeforeSsaid.remove(pkg)) {
+                                successes--
+                                failures++
+                            }
+                        }
                     }
                 }
 
@@ -1061,8 +1100,22 @@ class RestoreOperationRunner(
                 throwIfCancelled()
 
                 val activeStagingDir = tempRestoreDir
+                val candidateDeviceDataDirsByType = deviceDataTypes.associateWith { type ->
+                    activeStagingDir?.let { staging ->
+                        resolveDeviceDataCandidateDirs(
+                            stagingDir = staging,
+                            backupPath = deviceDataBackupPaths[type],
+                            snapshotPaths = currentSnapshot.paths,
+                            cachedTreePaths = cachedSnapshotPaths,
+                            type = type
+                        )
+                    }.orEmpty()
+                }
                 if (Shell.getShell().isRoot && activeStagingDir != null) {
-                    Shell.cmd("chmod -R a+rX ${shellQuote(activeStagingDir.absolutePath)}").exec()
+                    buildScopedDeviceDataChmodCommand(
+                        stagingRoot = activeStagingDir,
+                        deviceDataDirs = candidateDeviceDataDirsByType.values.flatten()
+                    )?.let { Shell.cmd(it).exec() }
                 }
 
                 val totalDeviceDataItems = deviceDataItemCount.coerceAtLeast(1)
@@ -1087,14 +1140,9 @@ class RestoreOperationRunner(
 
                 for (type in deviceDataTypes) {
                     throwIfCancelled()
-                    val sourceDir = activeStagingDir?.let { staging ->
-                        deviceDataBackupPaths[type]
-                            ?.let { File(staging, it.trimStart('/')) }
-                            ?.takeIf { File(it, type.fileName).exists() }
-                            ?: staging.takeIf { type.searchSnapshotForFile }?.walkTopDown()?.firstOrNull {
-                                it.isFile && it.name == type.fileName
-                            }?.parentFile
-                    }
+                    val sourceDir = candidateDeviceDataDirsByType[type]
+                        .orEmpty()
+                        .firstOrNull { File(it, type.fileName).isFile }
                     if (sourceDir == null) {
                         failures++
                         failureDetails.add(context.getString(type.restoreMissingRes))
@@ -1323,12 +1371,26 @@ class RestoreOperationRunner(
     ): String? {
         val paths = snapshotPaths ?: return null
         val jsonSuffix = "/$relativeStagingPath/$fileName"
-        val jsonPath = paths.find { it.endsWith(jsonSuffix) } ?: return null
-        return jsonPath.removeSuffix("/$fileName")
+        val dirSuffix = "/$relativeStagingPath"
+        for (rawPath in paths) {
+            val clean = rawPath.trimEnd('/')
+            if (clean.endsWith(jsonSuffix)) {
+                return clean.removeSuffix("/$fileName")
+            }
+            if (clean.endsWith(dirSuffix)) {
+                return clean
+            }
+        }
+        return null
     }
 
     private suspend fun findSnapshot(request: RestoreWorkRequest): SnapshotInfo? {
         val repository = repositoriesRepository.getRepositoryByKey(request.repositoryKey) ?: return null
+        fun List<SnapshotInfo>.matchSnapshot(): SnapshotInfo? =
+            find { it.id == request.snapshotId } ?: find { it.id.startsWith(request.snapshotId) }
+
+        resticRepository.getSnapshotsForRepo(repository.path)?.matchSnapshot()?.let { return it }
+
         val password = repositoriesRepository.getRepositoryPassword(request.repositoryKey) ?: return null
         val snapshotsResult = resticRepository.getSnapshots(
             repository.path,
@@ -1337,7 +1399,7 @@ class RestoreOperationRunner(
             repositoriesRepository.getExecutionResticOptions(request.repositoryKey)
         )
         val snapshots = snapshotsResult.getOrNull() ?: return null
-        return snapshots.find { it.id == request.snapshotId } ?: snapshots.find { it.id.startsWith(request.snapshotId) }
+        return snapshots.matchSnapshot()
     }
     private fun ceDataPath(userId: Int, packageName: String) = "/data/user/$userId/$packageName"
 
@@ -1355,36 +1417,33 @@ class RestoreOperationRunner(
         defaultTypes: RestoreTypeSelection,
         appRestoreTypes: Map<String, RestoreTypeSelection>
     ): List<String> {
-        val paths = mutableListOf<String>()
+        val index = indexSnapshotPaths(snapshot.paths)
+        val paths = LinkedHashSet<String>(selectedPackageNames.size * 2)
 
         selectedPackageNames.forEach { pkg ->
             val types = appRestoreTypes[pkg] ?: defaultTypes
 
-            fun addApkPathIfExists() {
-                ApkSnapshotPaths.resolveRestoreIncludePath(snapshot.paths, pkg)?.let { paths.add(it) }
+            if (types.apk) {
+                index.resolveApkIncludePath(pkg)?.let { paths.add(it) }
             }
-
-            fun addDataPaths() {
-                val escapedPackageName = Regex.escape(pkg)
-                snapshot.paths.filter {
-                    it == "/data/data/$pkg" || it.matches(Regex("^/data/user/\\d+/$escapedPackageName$"))
-                }.forEach { paths.add(it) }
+            if (types.data) {
+                index.ceDataPathsByPackage[pkg]?.let { paths.addAll(it) }
             }
-
-            fun addMatchingProfilePath(pattern: String) {
-                val regex = Regex(pattern.format(Regex.escape(pkg)))
-                snapshot.paths.filter { it.matches(regex) }.forEach { paths.add(it) }
+            if (types.deviceProtectedData) {
+                index.deDataPathsByPackage[pkg]?.let { paths.addAll(it) }
             }
-
-            if (types.apk) addApkPathIfExists()
-            if (types.data) addDataPaths()
-            if (types.deviceProtectedData) addMatchingProfilePath("^/data/user_de/\\d+/%s$")
-            if (types.externalData) addMatchingProfilePath("^/storage/emulated/\\d+/Android/data/%s$")
-            if (types.obb) addMatchingProfilePath("^/storage/emulated/\\d+/Android/obb/%s$")
-            if (types.media) addMatchingProfilePath("^/storage/emulated/\\d+/Android/media/%s$")
+            if (types.externalData) {
+                index.externalDataPathsByPackage[pkg]?.let { paths.addAll(it) }
+            }
+            if (types.obb) {
+                index.obbPathsByPackage[pkg]?.let { paths.addAll(it) }
+            }
+            if (types.media) {
+                index.mediaPathsByPackage[pkg]?.let { paths.addAll(it) }
+            }
         }
 
-        return paths.distinct()
+        return paths.toList()
     }
 
     /** Shizuku runs as shell, which cannot read our cache dir, so the APKs are handed over as file descriptors. */
@@ -1413,8 +1472,14 @@ class RestoreOperationRunner(
     }
 
     /** Without root we write OBBs through the ext_obb_rw group, so the owning app needs world read access to them. */
-    private fun restoreObbWithoutRoot(packageName: String, tempRestoreDir: File): Boolean {
-        val source = findRestoredExternalPackageDir(tempRestoreDir, "obb", packageName) ?: return true
+    private fun restoreObbWithoutRoot(
+        packageName: String,
+        tempRestoreDir: File,
+        stagedAppDirsIndex: StagedAppDirsIndex?
+    ): Boolean {
+        val source = stagedAppDirsIndex?.obbByPackage?.get(packageName)
+            ?: findRestoredExternalPackageDir(tempRestoreDir, "obb", packageName)
+            ?: return true
         val destination = shellQuote(obbPath(DeviceUtils.currentUserId(), packageName))
         return Shell.cmd(
             "mkdir -p $destination && find $destination -mindepth 1 -maxdepth 1 -exec rm -rf '{}' '+' && " +
@@ -1426,10 +1491,10 @@ class RestoreOperationRunner(
     private fun moveRestoredDataAndFixPerms(
         packageName: String,
         tempRestoreDir: File,
-        types: RestoreTypeSelection
+        types: RestoreTypeSelection,
+        stagedAppDirsIndex: StagedAppDirsIndex? = null
     ): Boolean {
-        if (!Shell.getShell().isRoot) return !types.obb || restoreObbWithoutRoot(packageName, tempRestoreDir)
-        var allSucceeded = true
+        if (!Shell.getShell().isRoot) return !types.obb || restoreObbWithoutRoot(packageName, tempRestoreDir, stagedAppDirsIndex)
 
         val currentUserId = DeviceUtils.currentUserId()
         val includeNoBackupData = types.noBackupData
@@ -1437,117 +1502,72 @@ class RestoreOperationRunner(
         val deDestination = deDataPath(currentUserId, packageName)
         val externalDestination = externalDataPath(currentUserId, packageName)
         val mediaDestination = mediaPath(currentUserId, packageName)
-        val ownerResult = Shell.cmd("stat -c '%u:%g' ${shellQuote(targetDestination)}").exec()
-        if (!ownerResult.isSuccess || ownerResult.out.isEmpty()) return false
-        val owner = ownerResult.out.first().trim()
 
-        val dataMappings = mutableListOf<Pair<File, String>>()
+        val dataMappings = mutableListOf<AppDataRestoreMapping>()
         if (types.data) {
-            val legacySource = File(tempRestoreDir, "data/data/$packageName")
-            if (Shell.cmd("[ -e ${shellQuote(legacySource.absolutePath)} ]").exec().isSuccess) {
-                dataMappings.add(legacySource to targetDestination)
+            val source = if (stagedAppDirsIndex != null) {
+                stagedAppDirsIndex.legacyDataByPackage[packageName]
+                    ?: stagedAppDirsIndex.userDataByPackage[packageName]
             } else {
-                findRestoredProfilePackageDir(tempRestoreDir, "data/user", 2, packageName)?.let {
-                    dataMappings.add(it to targetDestination)
+                val legacySource = File(tempRestoreDir, "data/data/$packageName")
+                if (Shell.cmd("[ -e ${shellQuote(legacySource.absolutePath)} ]").exec().isSuccess) {
+                    legacySource
+                } else {
+                    findRestoredProfilePackageDir(tempRestoreDir, "data/user", 2, packageName)
                 }
             }
+            source?.let { dataMappings.add(AppDataRestoreMapping(it.absolutePath, targetDestination, isPrivateAppData = true)) }
         }
         if (types.deviceProtectedData) {
-            findRestoredProfilePackageDir(tempRestoreDir, "data/user_de", 2, packageName)?.let {
-                dataMappings.add(it to deDestination)
+            val source = if (stagedAppDirsIndex != null) {
+                stagedAppDirsIndex.userDeDataByPackage[packageName]
+            } else {
+                findRestoredProfilePackageDir(tempRestoreDir, "data/user_de", 2, packageName)
             }
+            source?.let { dataMappings.add(AppDataRestoreMapping(it.absolutePath, deDestination, isPrivateAppData = true)) }
         }
         if (types.externalData) {
-            findRestoredExternalPackageDir(tempRestoreDir, "data", packageName)?.let {
-                dataMappings.add(it to externalDestination)
+            val source = if (stagedAppDirsIndex != null) {
+                stagedAppDirsIndex.externalDataByPackage[packageName]
+            } else {
+                findRestoredExternalPackageDir(tempRestoreDir, "data", packageName)
             }
+            source?.let { dataMappings.add(AppDataRestoreMapping(it.absolutePath, externalDestination, isPrivateAppData = false)) }
         }
         if (types.obb) {
-            findRestoredExternalPackageDir(tempRestoreDir, "obb", packageName)?.let {
-                dataMappings.add(it to obbPath(currentUserId, packageName))
+            val source = if (stagedAppDirsIndex != null) {
+                stagedAppDirsIndex.obbByPackage[packageName]
+            } else {
+                findRestoredExternalPackageDir(tempRestoreDir, "obb", packageName)
             }
+            source?.let { dataMappings.add(AppDataRestoreMapping(it.absolutePath, obbPath(currentUserId, packageName), isPrivateAppData = false)) }
         }
         if (types.media) {
-            findRestoredExternalPackageDir(tempRestoreDir, "media", packageName)?.let {
-                dataMappings.add(it to mediaDestination)
+            val source = if (stagedAppDirsIndex != null) {
+                stagedAppDirsIndex.mediaByPackage[packageName]
+            } else {
+                findRestoredExternalPackageDir(tempRestoreDir, "media", packageName)
             }
+            source?.let { dataMappings.add(AppDataRestoreMapping(it.absolutePath, mediaDestination, isPrivateAppData = false)) }
         }
 
         // No `pm clear`: it deletes the app's Android Keystore keys, which makes restored data encrypted with them unreadable.
-        Shell.cmd("am force-stop --user $currentUserId ${shellQuote(packageName)}").exec()
-
-        for ((source, destination) in dataMappings) {
-            if (Shell.cmd("[ -e ${shellQuote(source.absolutePath)} ]").exec().isSuccess) {
-                Shell.cmd("mkdir -p ${shellQuote(destination)}").exec()
-                val isPrivateAppData = destination.startsWith("/data/user/") || destination.startsWith("/data/user_de/")
-                if (isPrivateAppData) {
-                    Shell.cmd("restorecon -F ${shellQuote(destination)}").exec()
-                }
-                val destinationContext = if (isPrivateAppData) {
-                    val contextResult = Shell.cmd("stat -c '%C' ${shellQuote(destination)}").exec()
-                    contextResult.out.firstOrNull()?.trim()?.takeIf { contextResult.isSuccess && it.isNotEmpty() }
-                } else {
-                    null
-                }
-                val clearResult = Shell.cmd(
-                    buildAppDataClearCommand(destination, isPrivateAppData, includeNoBackupData)
-                ).exec()
-                if (!clearResult.isSuccess) {
-                    allSucceeded = false
-                    continue
-                }
-                if (isPrivateAppData && !Shell.cmd(buildAppCacheContentsClearCommand(destination)).exec().isSuccess) {
-                    allSucceeded = false
-                    continue
-                }
-
-                val copyResult = Shell.cmd(
-                    buildAppDataCopyCommand(source.absolutePath, destination, isPrivateAppData, includeNoBackupData)
-                ).exec()
-                if (!copyResult.isSuccess) {
-                    allSucceeded = false
-                    continue
-                }
-
-                if (isPrivateAppData) {
-                    val chownResult = Shell.cmd(buildPrivateAppDataChownCommand(destination, owner)).exec()
-                    if (!chownResult.isSuccess) {
-                        allSucceeded = false
-                    }
-                } else {
-                    val parentDir = File(destination).parentFile?.absolutePath
-                    if (parentDir != null) {
-                        val parentStat = Shell.cmd("stat -c '%g' ${shellQuote(parentDir)}").exec()
-                        val parentGid = parentStat.out.firstOrNull()?.trim()
-                        if (parentGid != null && parentGid.isNotEmpty()) {
-                            val uid = owner.substringBefore(":")
-                            val chownResult = Shell.cmd("chown -R $uid:$parentGid ${shellQuote(destination)}").exec()
-                            if (!chownResult.isSuccess) {
-                                allSucceeded = false
-                                Log.w("RestoreOperationRunner", "Failed to chown external path $destination to $uid:$parentGid")
-                            }
-                        }
-                    }
-                }
-
-                val isFuseExternal = !isPrivateAppData &&
-                    Shell.cmd("stat -c '%C' ${shellQuote(destination)}").exec()
-                        .out.firstOrNull()?.trim()?.split(':')?.getOrNull(2) == "fuse"
-                if (!isFuseExternal) {
-                    val relabelCommand = if (isPrivateAppData) {
-                        buildPrivateAppDataRelabelCommand(destination, destinationContext)
-                    } else {
-                        "restorecon -RF ${shellQuote(destination)}"
-                    }
-                    val relabelResult = Shell.cmd(relabelCommand).exec()
-                    if (!relabelResult.isSuccess) {
-                        allSucceeded = false
-                        Log.w("RestoreOperationRunner", "Failed to relabel restored path $destination")
-                    }
-                }
-            }
+        val script = buildBatchedAppDataRestoreCommand(
+            packageName = packageName,
+            currentUserId = currentUserId,
+            ownerStatTarget = targetDestination,
+            mappings = dataMappings,
+            includeNoBackupData = includeNoBackupData
+        )
+        val result = Shell.cmd(script).exec()
+        val succeeded = result.isSuccess && result.out.any { it.trim() == APP_DATA_RESTORE_OK_MARKER }
+        if (!succeeded) {
+            Log.w(
+                "RestoreOperationRunner",
+                "Failed to restore data for $packageName (code=${result.code}): ${(result.err + result.out).joinToString(" ").trim()}"
+            )
         }
-        return allSucceeded
+        return succeeded
     }
 
     private fun findRestoredApkFiles(restoredContentDir: File): List<RestoredApkFile> {
@@ -1632,18 +1652,12 @@ class RestoreOperationRunner(
     }
 
     private fun restoreGrantedRuntimePermissions(commandRunner: CommandRunner, packageName: String, permissions: List<String>): List<String> {
-        if (permissions.isEmpty()) return emptyList()
-
-        val failures = mutableListOf<String>()
-        val currentUserId = DeviceUtils.currentUserId()
-        permissions.forEach { permission ->
-            val result = commandRunner.run("pm grant --user $currentUserId ${shellQuote(packageName)} ${shellQuote(permission)}")
-            if (!result.isSuccess) {
-                val output = (result.err + result.out).joinToString(" ").trim()
-                failures.add(if (output.isBlank()) permission else "$permission ($output)")
-            }
-        }
-        return failures
+        return restoreGrantedRuntimePermissionsBatch(
+            commandRunner = commandRunner,
+            userId = DeviceUtils.currentUserId(),
+            packageName = packageName,
+            permissions = permissions
+        )
     }
 
     private enum class PackageInstallState {
@@ -1887,7 +1901,8 @@ internal fun buildAppDataCopyCommand(
     includeNoBackupData: Boolean = false
 ): String {
     if (!isPrivateAppData) {
-        return "find ${shellQuote(sourcePath)} -mindepth 1 -maxdepth 1 -exec cp -a '{}' ${shellQuote(destination)} ';'"
+        return "find ${shellQuote(sourcePath)} -mindepth 1 -maxdepth 1 -exec sh -c " +
+            "'d=\$1; shift; cp -a -- \"\$@\" \"\$d\"' _ ${shellQuote(destination)} '{}' '+'"
     }
     val trimmedSource = sourcePath.trimEnd('/')
     val sharedPrefsDir = shellQuote("$trimmedSource/shared_prefs")
@@ -1901,8 +1916,417 @@ internal fun buildAppDataCopyCommand(
             "if [ -f \"\$f\" ] || [ -L \"\$f\" ]; then rm -f \"\$f\"; fi; " +
             "done; " +
         "fi"
-    return "$removeStagedGmsAppId; " +
-        "find ${shellQuote(sourcePath)} -mindepth 1 -maxdepth 1$excludeClause -exec cp -a '{}' ${shellQuote(destination)} ';'"
+    // Staging lives on /data (same filesystem as /data/user and /data/user_de): use atomic mv with
+    // per-item cp -a fallback if rename fails across filesystems or partially.
+    val moveWithFallback =
+        "find ${shellQuote(sourcePath)} -mindepth 1 -maxdepth 1$excludeClause -exec sh -c " +
+            "'d=\$1; shift; if ! mv -f -- \"\$@\" \"\$d\" 2>/dev/null; then " +
+            "for item in \"\$@\"; do if [ -e \"\$item\" ] || [ -L \"\$item\" ]; then cp -a -- \"\$item\" \"\$d\" || exit 1; fi; done; " +
+            "fi' _ ${shellQuote(destination)} '{}' '+'"
+    return "$removeStagedGmsAppId; $moveWithFallback"
+}
+
+internal const val APP_DATA_RESTORE_OK_MARKER = "__RESTOID_DATA_OK__"
+internal const val APP_DATA_RESTORE_FAIL_MARKER = "__RESTOID_DATA_FAIL__"
+internal const val APP_DATA_RESTORE_OWNER_ERR_MARKER = "__RESTOID_DATA_ERR_OWNER__"
+
+internal data class AppDataRestoreMapping(
+    val sourcePath: String,
+    val destinationPath: String,
+    val isPrivateAppData: Boolean
+)
+
+internal fun buildBatchedAppDataRestoreCommand(
+    packageName: String,
+    currentUserId: Int,
+    ownerStatTarget: String,
+    mappings: List<AppDataRestoreMapping>,
+    includeNoBackupData: Boolean = false
+): String {
+    val quotedOwnerTarget = shellQuote(ownerStatTarget)
+    val quotedPkg = shellQuote(packageName)
+    return buildString {
+        append("owner=\$(stat -c '%u:%g' ").append(quotedOwnerTarget).append(" 2>/dev/null)\n")
+        append("if [ -z \"\$owner\" ]; then\n")
+        append("  echo '").append(APP_DATA_RESTORE_OWNER_ERR_MARKER).append("'\n")
+        append("else\n")
+        append("  uid=\${owner%%:*}\n")
+        append("  am force-stop --user ").append(currentUserId).append(' ').append(quotedPkg).append(" >/dev/null 2>&1\n")
+        append("  ok=1\n")
+        for (mapping in mappings) {
+            val quotedSrc = shellQuote(mapping.sourcePath)
+            val quotedDest = shellQuote(mapping.destinationPath)
+            append("  if [ -e ").append(quotedSrc).append(" ]; then\n")
+            append("    mkdir -p ").append(quotedDest).append('\n')
+            if (mapping.isPrivateAppData) {
+                append("    restorecon -F ").append(quotedDest).append(" >/dev/null 2>&1\n")
+                append("    ctx=\$(stat -c '%C' ").append(quotedDest).append(" 2>/dev/null) || ctx=''\n")
+                append("    if ").append(buildAppDataClearCommand(mapping.destinationPath, isPrivateAppData = true, includeNoBackupData = includeNoBackupData))
+                    .append(" && ").append(buildAppCacheContentsClearCommand(mapping.destinationPath))
+                    .append(" && { ").append(buildAppDataCopyCommand(mapping.sourcePath, mapping.destinationPath, isPrivateAppData = true, includeNoBackupData = includeNoBackupData))
+                    .append("; }; then\n")
+                append("      if ! chown \"\$owner\" ").append(quotedDest)
+                    .append(" || ! find ").append(quotedDest).append(" -mindepth 1 -maxdepth 1").append(PRIVATE_PRESERVED_ENTRIES_EXCLUDE_CLAUSE)
+                    .append(" -exec chown -hR \"\$owner\" '{}' '+'; then ok=0; fi\n")
+                append("      if [ -n \"\$ctx\" ]; then\n")
+                append("        if ! chcon -h \"\$ctx\" ").append(quotedDest)
+                    .append(" || ! find ").append(quotedDest).append(" -mindepth 1 -maxdepth 1").append(PRIVATE_PRESERVED_ENTRIES_EXCLUDE_CLAUSE)
+                    .append(" -exec chcon -h -R \"\$ctx\" '{}' '+'; then ok=0; fi\n")
+                append("      else\n")
+                append("        if ! restorecon -F ").append(quotedDest)
+                    .append(" || ! find ").append(quotedDest).append(" -mindepth 1 -maxdepth 1").append(PRIVATE_PRESERVED_ENTRIES_EXCLUDE_CLAUSE)
+                    .append(" -exec restorecon -RF '{}' '+'; then ok=0; fi\n")
+                append("      fi\n")
+                append("    else\n")
+                append("      ok=0\n")
+                append("    fi\n")
+            } else {
+                append("    if ").append(buildAppDataClearCommand(mapping.destinationPath, isPrivateAppData = false, includeNoBackupData = includeNoBackupData))
+                    .append(" && ").append(buildAppDataCopyCommand(mapping.sourcePath, mapping.destinationPath, isPrivateAppData = false, includeNoBackupData = includeNoBackupData))
+                    .append("; then\n")
+                val parentDir = File(mapping.destinationPath).parentFile?.absolutePath
+                if (parentDir != null) {
+                    append("      pgid=\$(stat -c '%g' ").append(shellQuote(parentDir)).append(" 2>/dev/null) || pgid=''\n")
+                    append("      if [ -n \"\$pgid\" ]; then\n")
+                    append("        if ! chown -R \"\$uid:\$pgid\" ").append(quotedDest).append("; then ok=0; fi\n")
+                    append("      fi\n")
+                }
+                append("      dctx=\$(stat -c '%C' ").append(quotedDest).append(" 2>/dev/null) || dctx=''\n")
+                append("      dtype=\${dctx#*:*:}; dtype=\${dtype%%:*}\n")
+                append("      if [ \"\$dtype\" != 'fuse' ]; then\n")
+                append("        if ! restorecon -RF ").append(quotedDest).append("; then ok=0; fi\n")
+                append("      fi\n")
+                append("    else\n")
+                append("      ok=0\n")
+                append("    fi\n")
+            }
+            append("  fi\n")
+        }
+        append("  if [ \"\$ok\" -eq 1 ]; then echo '").append(APP_DATA_RESTORE_OK_MARKER)
+            .append("'; else echo '").append(APP_DATA_RESTORE_FAIL_MARKER).append("'; fi\n")
+        append("fi")
+    }
+}
+
+internal fun isSsaidOnlyRestore(types: RestoreTypeSelection): Boolean =
+    types.ssaid &&
+        !types.apk &&
+        !types.data &&
+        !types.deviceProtectedData &&
+        !types.externalData &&
+        !types.obb &&
+        !types.media &&
+        !types.permissions &&
+        !types.specialAccess &&
+        !types.accessibility &&
+        !types.networkPolicy &&
+        !types.softwareKeys
+
+internal fun restoreGrantedRuntimePermissionsBatch(
+    commandRunner: CommandRunner,
+    userId: Int,
+    packageName: String,
+    permissions: List<String>
+): List<String> {
+    if (permissions.isEmpty()) return emptyList()
+    val quotedPkg = shellQuote(packageName)
+    val steps = permissions.map { permission ->
+        BatchedRestoreCommand(
+            label = permission,
+            primaryCommand = "pm grant --user $userId $quotedPkg ${shellQuote(permission)}"
+        )
+    }
+    val failuresByIndex = executeBatchedRestoreCommands(steps, commandRunner)
+    return permissions.indices.mapNotNull { failuresByIndex[it] }
+}
+
+internal data class SnapshotPathIndex(
+    val stagedApkPackages: Set<String>,
+    val legacyApkPathByPackage: Map<String, String>,
+    val ceDataPathsByPackage: Map<String, List<String>>,
+    val deDataPathsByPackage: Map<String, List<String>>,
+    val externalDataPathsByPackage: Map<String, List<String>>,
+    val obbPathsByPackage: Map<String, List<String>>,
+    val mediaPathsByPackage: Map<String, List<String>>
+) {
+    fun resolveApkIncludePath(packageName: String): String? {
+        if (packageName in stagedApkPackages) {
+            return ApkSnapshotPaths.snapshotTreeDirForPackage(packageName)
+        }
+        return legacyApkPathByPackage[packageName]
+    }
+}
+
+internal fun indexSnapshotPaths(snapshotPaths: List<String>): SnapshotPathIndex {
+    val stagedApkPackages = HashSet<String>()
+    val legacyApkPathByPackage = HashMap<String, String>()
+    val ceDataPathsByPackage = HashMap<String, MutableList<String>>()
+    val deDataPathsByPackage = HashMap<String, MutableList<String>>()
+    val externalDataPathsByPackage = HashMap<String, MutableList<String>>()
+    val obbPathsByPackage = HashMap<String, MutableList<String>>()
+    val mediaPathsByPackage = HashMap<String, MutableList<String>>()
+
+    fun String.isAllDigits(): Boolean = isNotEmpty() && all(Char::isDigit)
+
+    val stagedPrefix = "/${ApkSnapshotPaths.APKS_DIR_NAME}/"
+    val stagedMarker = "/${ApkSnapshotPaths.STAGING_DIR_NAME}$stagedPrefix"
+
+    for (path in snapshotPaths) {
+        val markerIdx = path.indexOf(stagedMarker)
+        if (markerIdx >= 0) {
+            val pkgStart = markerIdx + stagedMarker.length
+            val pkgEnd = path.indexOf('/', pkgStart)
+            if (pkgEnd > pkgStart) {
+                stagedApkPackages.add(path.substring(pkgStart, pkgEnd))
+            }
+            continue
+        }
+        when {
+            path.startsWith(stagedPrefix) -> {
+                val pkgEnd = path.indexOf('/', stagedPrefix.length).let { if (it == -1) path.length else it }
+                if (pkgEnd > stagedPrefix.length) {
+                    stagedApkPackages.add(path.substring(stagedPrefix.length, pkgEnd))
+                }
+            }
+            path.startsWith("/data/app/") -> {
+                var pos = 10
+                while (pos < path.length) {
+                    val slashIdx = path.indexOf('/', pos).let { if (it == -1) path.length else it }
+                    val dashIdx = path.indexOf('-', pos)
+                    if (dashIdx in (pos + 1) until slashIdx) {
+                        val pkg = path.substring(pos, dashIdx)
+                        if (!pkg.startsWith("~~")) {
+                            legacyApkPathByPackage.putIfAbsent(pkg, path)
+                        }
+                    }
+                    pos = slashIdx + 1
+                }
+            }
+            path.startsWith("/data/data/") -> {
+                val pkg = path.substring(11)
+                if (pkg.isNotEmpty() && '/' !in pkg) {
+                    ceDataPathsByPackage.getOrPut(pkg) { mutableListOf() }.add(path)
+                }
+            }
+            path.startsWith("/data/user/") -> {
+                val userEnd = path.indexOf('/', 11)
+                if (userEnd > 11 && path.substring(11, userEnd).isAllDigits()) {
+                    val pkg = path.substring(userEnd + 1)
+                    if (pkg.isNotEmpty() && '/' !in pkg) {
+                        ceDataPathsByPackage.getOrPut(pkg) { mutableListOf() }.add(path)
+                    }
+                }
+            }
+            path.startsWith("/data/user_de/") -> {
+                val userEnd = path.indexOf('/', 14)
+                if (userEnd > 14 && path.substring(14, userEnd).isAllDigits()) {
+                    val pkg = path.substring(userEnd + 1)
+                    if (pkg.isNotEmpty() && '/' !in pkg) {
+                        deDataPathsByPackage.getOrPut(pkg) { mutableListOf() }.add(path)
+                    }
+                }
+            }
+            path.startsWith("/storage/emulated/") -> {
+                val userEnd = path.indexOf('/', 18)
+                if (userEnd > 18 && path.substring(18, userEnd).isAllDigits()) {
+                    when {
+                        path.startsWith("/Android/data/", userEnd) -> {
+                            val pkg = path.substring(userEnd + 14)
+                            if (pkg.isNotEmpty() && '/' !in pkg) {
+                                externalDataPathsByPackage.getOrPut(pkg) { mutableListOf() }.add(path)
+                            }
+                        }
+                        path.startsWith("/Android/obb/", userEnd) -> {
+                            val pkg = path.substring(userEnd + 13)
+                            if (pkg.isNotEmpty() && '/' !in pkg) {
+                                obbPathsByPackage.getOrPut(pkg) { mutableListOf() }.add(path)
+                            }
+                        }
+                        path.startsWith("/Android/media/", userEnd) -> {
+                            val pkg = path.substring(userEnd + 15)
+                            if (pkg.isNotEmpty() && '/' !in pkg) {
+                                mediaPathsByPackage.getOrPut(pkg) { mutableListOf() }.add(path)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    return SnapshotPathIndex(
+        stagedApkPackages = stagedApkPackages,
+        legacyApkPathByPackage = legacyApkPathByPackage,
+        ceDataPathsByPackage = ceDataPathsByPackage,
+        deDataPathsByPackage = deDataPathsByPackage,
+        externalDataPathsByPackage = externalDataPathsByPackage,
+        obbPathsByPackage = obbPathsByPackage,
+        mediaPathsByPackage = mediaPathsByPackage
+    )
+}
+
+internal data class StagedAppDirsIndex(
+    val legacyDataByPackage: Map<String, File> = emptyMap(),
+    val userDataByPackage: Map<String, File> = emptyMap(),
+    val userDeDataByPackage: Map<String, File> = emptyMap(),
+    val externalDataByPackage: Map<String, File> = emptyMap(),
+    val obbByPackage: Map<String, File> = emptyMap(),
+    val mediaByPackage: Map<String, File> = emptyMap()
+)
+
+internal fun buildIndexStagedAppDirsCommand(tempRestoreDir: File): String {
+    val base = shellQuote(tempRestoreDir.absolutePath.trimEnd('/'))
+    return buildString {
+        append("base=").append(base).append("; _rc=0\n")
+        append("if [ -d \"\$base/data/data\" ]; then find \"\$base/data/data\" -mindepth 1 -maxdepth 1 || _rc=1; fi\n")
+        append("if [ -d \"\$base/data/user\" ]; then find \"\$base/data/user\" -mindepth 2 -maxdepth 2 -type d || _rc=1; fi\n")
+        append("if [ -d \"\$base/data/user_de\" ]; then find \"\$base/data/user_de\" -mindepth 2 -maxdepth 2 -type d || _rc=1; fi\n")
+        append("if [ -d \"\$base/storage/emulated\" ]; then find \"\$base/storage/emulated\" -mindepth 4 -maxdepth 4 -type d \\( -path '*/Android/data/*' -o -path '*/Android/obb/*' -o -path '*/Android/media/*' \\) || _rc=1; fi\n")
+        append("[ \"\$_rc\" -eq 0 ]")
+    }
+}
+
+internal fun parseIndexStagedAppDirsOutput(tempRestoreDir: File, lines: List<String>): StagedAppDirsIndex {
+    val basePrefix = tempRestoreDir.absolutePath.trimEnd('/') + "/"
+    val legacyData = HashMap<String, File>()
+    val userData = HashMap<String, File>()
+    val userDeData = HashMap<String, File>()
+    val externalData = HashMap<String, File>()
+    val obb = HashMap<String, File>()
+    val media = HashMap<String, File>()
+
+    for (rawLine in lines) {
+        val line = rawLine.trim()
+        if (!line.startsWith(basePrefix)) continue
+        val rel = line.substring(basePrefix.length).trimEnd('/')
+        val file = File(line)
+        when {
+            rel.startsWith("data/data/") -> {
+                val pkg = rel.substring("data/data/".length)
+                if (pkg.isNotEmpty() && '/' !in pkg) legacyData.putIfAbsent(pkg, file)
+            }
+            rel.startsWith("data/user/") -> {
+                val rest = rel.substring("data/user/".length)
+                val slash = rest.indexOf('/')
+                if (slash > 0) {
+                    val pkg = rest.substring(slash + 1)
+                    if (pkg.isNotEmpty() && '/' !in pkg) userData.putIfAbsent(pkg, file)
+                }
+            }
+            rel.startsWith("data/user_de/") -> {
+                val rest = rel.substring("data/user_de/".length)
+                val slash = rest.indexOf('/')
+                if (slash > 0) {
+                    val pkg = rest.substring(slash + 1)
+                    if (pkg.isNotEmpty() && '/' !in pkg) userDeData.putIfAbsent(pkg, file)
+                }
+            }
+            rel.startsWith("storage/emulated/") -> {
+                val rest = rel.substring("storage/emulated/".length)
+                val userEnd = rest.indexOf('/')
+                if (userEnd > 0) {
+                    when {
+                        rest.startsWith("/Android/data/", userEnd) -> {
+                            val pkg = rest.substring(userEnd + "/Android/data/".length)
+                            if (pkg.isNotEmpty() && '/' !in pkg) externalData.putIfAbsent(pkg, file)
+                        }
+                        rest.startsWith("/Android/obb/", userEnd) -> {
+                            val pkg = rest.substring(userEnd + "/Android/obb/".length)
+                            if (pkg.isNotEmpty() && '/' !in pkg) obb.putIfAbsent(pkg, file)
+                        }
+                        rest.startsWith("/Android/media/", userEnd) -> {
+                            val pkg = rest.substring(userEnd + "/Android/media/".length)
+                            if (pkg.isNotEmpty() && '/' !in pkg) media.putIfAbsent(pkg, file)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    return StagedAppDirsIndex(
+        legacyDataByPackage = legacyData,
+        userDataByPackage = userData,
+        userDeDataByPackage = userDeData,
+        externalDataByPackage = externalData,
+        obbByPackage = obb,
+        mediaByPackage = media
+    )
+}
+
+internal fun indexStagedAppDirs(
+    tempRestoreDir: File,
+    runShell: (String) -> CommandResult = rootCommandRunner::run
+): StagedAppDirsIndex? {
+    val result = runShell(buildIndexStagedAppDirsCommand(tempRestoreDir))
+    if (!result.isSuccess) return null
+    return parseIndexStagedAppDirsOutput(tempRestoreDir, result.out)
+}
+
+internal fun resolveDeviceDataCandidateDirs(
+    stagingDir: File,
+    backupPath: String?,
+    snapshotPaths: List<String>,
+    cachedTreePaths: List<String>?,
+    type: DeviceDataType
+): List<File> {
+    val candidates = LinkedHashSet<File>()
+    backupPath?.trimEnd('/')?.takeIf { it.isNotEmpty() }?.let {
+        candidates.add(File(stagingDir, it.trimStart('/')))
+    }
+    if (type.searchSnapshotForFile) {
+        val fileSuffix = "/${type.fileName}"
+        val dirSuffix = "/${type.relativeStagingPath}"
+        val allInMemoryPaths = if (cachedTreePaths != null) snapshotPaths + cachedTreePaths else snapshotPaths
+        for (rawPath in allInMemoryPaths) {
+            val clean = rawPath.trimEnd('/')
+            when {
+                clean.endsWith(fileSuffix) -> {
+                    val parent = clean.removeSuffix(fileSuffix).trimStart('/')
+                    if (parent.isNotEmpty()) candidates.add(File(stagingDir, parent))
+                }
+                clean.endsWith(dirSuffix) -> {
+                    val rel = clean.trimStart('/')
+                    if (rel.isNotEmpty()) candidates.add(File(stagingDir, rel))
+                }
+            }
+        }
+    }
+    return candidates.toList()
+}
+
+internal fun buildScopedDeviceDataChmodCommand(
+    stagingRoot: File,
+    deviceDataDirs: List<File>
+): String? {
+    val rootPath = runCatching { stagingRoot.canonicalPath.trimEnd('/') }.getOrNull() ?: return null
+    val distinctDirs = deviceDataDirs
+        .mapNotNull { runCatching { it.canonicalPath.trimEnd('/') }.getOrNull() }
+        .filter { it == rootPath || it.startsWith("$rootPath/") }
+        .distinct()
+    if (distinctDirs.isEmpty()) return null
+
+    val ancestorDirs = LinkedHashSet<String>()
+    for (dir in distinctDirs) {
+        var parent = File(dir).parentFile?.path?.trimEnd('/')
+        val chain = mutableListOf<String>()
+        while (parent != null && parent.length > rootPath.length && parent.startsWith("$rootPath/")) {
+            chain.add(parent)
+            parent = File(parent).parentFile?.path?.trimEnd('/')
+        }
+        chain.asReversed().forEach { ancestorDirs.add(it) }
+    }
+
+    return buildString {
+        for (ancestor in ancestorDirs) {
+            val quoted = shellQuote(ancestor)
+            append("if [ -d ").append(quoted).append(" ]; then chmod a+X ").append(quoted).append("; fi\n")
+        }
+        for (dir in distinctDirs) {
+            val quoted = shellQuote(dir)
+            append("if [ -d ").append(quoted).append(" ]; then chmod -R a+rX ").append(quoted).append("; fi\n")
+        }
+    }.trimEnd()
 }
 
 internal fun buildPrivateAppDataChownCommand(

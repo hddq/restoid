@@ -7,8 +7,7 @@ import io.github.hddq.restoid.R
 import io.github.hddq.restoid.util.buildResticCommand
 import io.github.hddq.restoid.util.isValidEnvironmentVariableName
 import io.github.hddq.restoid.util.isValidResticOptionName
-import io.github.hddq.restoid.util.chownRcloneConfigToApp
-import io.github.hddq.restoid.util.chownResticCacheToApp
+import io.github.hddq.restoid.util.chownResticDirsToApp
 import io.github.hddq.restoid.util.resticCacheDir
 import io.github.hddq.restoid.util.shellQuote
 import kotlinx.coroutines.Dispatchers
@@ -96,8 +95,11 @@ class ResticExecutor(
             } catch (e: Exception) {
                 Result.failure(e)
             } finally {
-                chownResticCacheToApp(context.cacheDir)
-                chownRcloneConfigToApp(context.filesDir)
+                chownResticDirsToApp(
+                    appCacheDir = context.cacheDir,
+                    appFilesDir = context.filesDir,
+                    includeRcloneConfig = !environmentVariables["RCLONE_CONFIG"].isNullOrBlank()
+                )
             }
         }
     }

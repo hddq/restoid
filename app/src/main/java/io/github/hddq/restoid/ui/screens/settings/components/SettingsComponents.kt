@@ -17,17 +17,16 @@ import androidx.compose.material.icons.outlined.Dns
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.Key
-import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.LockReset
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.Restore
 import androidx.compose.material.icons.outlined.Terminal
-import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.ListItemShapes
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
@@ -54,14 +53,13 @@ import io.github.hddq.restoid.data.LocalRepository
 import io.github.hddq.restoid.data.RepositoryBackendType
 import io.github.hddq.restoid.data.ResticState
 import io.github.hddq.restoid.ui.components.ExpressiveLabel
+import io.github.hddq.restoid.ui.components.PasswordDialog
+import io.github.hddq.restoid.ui.components.UsernamePasswordDialog
 import io.github.hddq.restoid.ui.components.expressiveListItemColors
 import io.github.hddq.restoid.ui.screens.settings.dialogs.ChangePasswordDialog
-import io.github.hddq.restoid.ui.screens.settings.dialogs.SavePasswordDialog
-import io.github.hddq.restoid.ui.screens.settings.dialogs.SaveCredentialsDialog
 import io.github.hddq.restoid.ui.screens.settings.dialogs.SaveSftpCredentialsDialog
 import io.github.hddq.restoid.ui.settings.SettingsViewModel
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun SettingsToggleRow(
     title: String,
@@ -107,25 +105,6 @@ fun SettingsToggleRow(
     )
 }
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
-@Composable
-fun AppUnlockOnStartRow(
-    enabled: Boolean,
-    shapes: ListItemShapes,
-    onCheckedChange: (Boolean) -> Unit,
-    modifier: Modifier = Modifier
-) {
-    SettingsToggleRow(
-        title = stringResource(R.string.require_app_unlock_on_start),
-        icon = Icons.Outlined.Lock,
-        enabled = enabled,
-        shapes = shapes,
-        onCheckedChange = onCheckedChange,
-        modifier = modifier
-    )
-}
-
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun DeviceHostnameRow(
     hostname: String,
@@ -164,7 +143,6 @@ fun DeviceHostnameRow(
     )
 }
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun SelectableRepositoryRowLayout(
     repo: LocalRepository,
@@ -253,7 +231,6 @@ internal fun SelectableRepositoryRowLayout(
     )
 }
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun SelectableRepositoryRow(
     repo: LocalRepository,
@@ -289,10 +266,17 @@ fun SelectableRepositoryRow(
         }
 
         if (showSavePasswordDialog) {
-            SavePasswordDialog(
-                viewModel = viewModel,
-                repositoryKey = repoKey,
-                onDismiss = { showSavePasswordDialog = false }
+            PasswordDialog(
+                title = stringResource(R.string.dialog_save_password),
+                onPasswordEntered = { password, _ ->
+                    viewModel.savePassword(repoKey, password)
+                    showSavePasswordDialog = false
+                },
+                onDismiss = { showSavePasswordDialog = false },
+                confirmLabel = stringResource(R.string.action_save),
+                showSaveOption = false,
+                showVisibilityToggle = true,
+                disableConfirmWhenEmpty = true
             )
         }
 
@@ -305,24 +289,36 @@ fun SelectableRepositoryRow(
         }
 
         if (showSaveRestCredentialsDialog) {
-            SaveCredentialsDialog(
+            UsernamePasswordDialog(
                 title = stringResource(R.string.dialog_save_rest_credentials),
                 usernameLabel = stringResource(R.string.label_rest_username),
                 passwordLabel = stringResource(R.string.label_rest_password),
                 hint = stringResource(R.string.rest_credentials_hint),
-                onSave = { username, password -> viewModel.saveRestCredentials(repoKey, username, password) },
-                onDismiss = { showSaveRestCredentialsDialog = false }
+                onCredentialsEntered = { username, password, _ ->
+                    viewModel.saveRestCredentials(repoKey, username, password)
+                    showSaveRestCredentialsDialog = false
+                },
+                onDismiss = { showSaveRestCredentialsDialog = false },
+                confirmLabel = stringResource(R.string.action_save),
+                showSaveOption = false,
+                disableConfirmWhenEmpty = true
             )
         }
 
         if (showSaveS3CredentialsDialog) {
-            SaveCredentialsDialog(
+            UsernamePasswordDialog(
                 title = stringResource(R.string.dialog_save_s3_credentials),
                 usernameLabel = stringResource(R.string.label_s3_access_key_id),
                 passwordLabel = stringResource(R.string.label_s3_secret_access_key),
                 hint = stringResource(R.string.s3_credentials_hint),
-                onSave = { accessKeyId, secretAccessKey -> viewModel.saveS3Credentials(repoKey, accessKeyId, secretAccessKey) },
-                onDismiss = { showSaveS3CredentialsDialog = false }
+                onCredentialsEntered = { accessKeyId, secretAccessKey, _ ->
+                    viewModel.saveS3Credentials(repoKey, accessKeyId, secretAccessKey)
+                    showSaveS3CredentialsDialog = false
+                },
+                onDismiss = { showSaveS3CredentialsDialog = false },
+                confirmLabel = stringResource(R.string.action_save),
+                showSaveOption = false,
+                disableConfirmWhenEmpty = true
             )
         }
 
@@ -334,17 +330,13 @@ fun SelectableRepositoryRow(
                 expanded = showMenu,
                 onDismissRequest = { showMenu = false }
             ) {
+                val dismissMenu = { showMenu = false }
                 DropdownMenuItem(
                     text = { Text(stringResource(R.string.action_edit)) },
-                    leadingIcon = {
-                        Icon(
-                            imageVector = Icons.Outlined.Edit,
-                            contentDescription = null
-                        )
-                    },
+                    leadingIcon = { Icon(imageVector = Icons.Outlined.Edit, contentDescription = null) },
                     onClick = {
                         viewModel.onShowEditRepoSheet(repoKey)
-                        showMenu = false
+                        dismissMenu()
                     }
                 )
                 DropdownMenuItem(
@@ -358,185 +350,87 @@ fun SelectableRepositoryRow(
                     },
                     onClick = {
                         viewModel.deleteRepository(repoKey)
-                        showMenu = false
+                        dismissMenu()
                     }
                 )
                 DropdownMenuItem(
                     text = { Text(stringResource(R.string.action_restore_metadata)) },
-                    leadingIcon = {
-                        Icon(
-                            imageVector = Icons.Outlined.Restore,
-                            contentDescription = null
-                        )
-                    },
+                    leadingIcon = { Icon(imageVector = Icons.Outlined.Restore, contentDescription = null) },
                     onClick = {
                         viewModel.openMetadataRestoreSheet(repoKey)
-                        showMenu = false
+                        dismissMenu()
                     }
                 )
                 if (repo.backendType == RepositoryBackendType.SFTP) {
-                    val hasCredentials = viewModel.hasStoredSftpCredentialsEntry(repoKey)
-                    if (hasCredentials) {
-                        DropdownMenuItem(
-                            text = {
-                                Text(
-                                    if (repo.sftpKeyAuthRequired) {
-                                        stringResource(R.string.action_forget_sftp_key_credentials)
-                                    } else {
-                                        stringResource(R.string.action_forget_sftp_password)
-                                    }
-                                )
-                            },
-                            leadingIcon = {
-                                Icon(
-                                    imageVector = Icons.Outlined.Key,
-                                    contentDescription = null
-                                )
-                            },
-                            onClick = {
-                                if (repo.sftpKeyAuthRequired) viewModel.forgetSftpKey(repoKey) else viewModel.forgetSftpPassword(repoKey)
-                                showMenu = false
+                    CredentialToggleMenuItem(
+                        hasStored = viewModel.hasStoredSftpCredentialsEntry(repoKey),
+                        forgetLabel = stringResource(
+                            if (repo.sftpKeyAuthRequired) {
+                                R.string.action_forget_sftp_key_credentials
+                            } else {
+                                R.string.action_forget_sftp_password
                             }
-                        )
-                    } else {
-                        DropdownMenuItem(
-                            text = {
-                                Text(
-                                    if (repo.sftpKeyAuthRequired) {
-                                        stringResource(R.string.action_save_sftp_key_credentials)
-                                    } else {
-                                        stringResource(R.string.action_save_sftp_password)
-                                    }
-                                )
-                            },
-                            leadingIcon = {
-                                Icon(
-                                    imageVector = Icons.Outlined.Key,
-                                    contentDescription = null
-                                )
-                            },
-                            onClick = {
-                                showSaveSftpCredentialsDialog = true
-                                showMenu = false
+                        ),
+                        saveLabel = stringResource(
+                            if (repo.sftpKeyAuthRequired) {
+                                R.string.action_save_sftp_key_credentials
+                            } else {
+                                R.string.action_save_sftp_password
                             }
-                        )
-                    }
+                        ),
+                        onForget = {
+                            if (repo.sftpKeyAuthRequired) {
+                                viewModel.forgetSftpKey(repoKey)
+                            } else {
+                                viewModel.forgetSftpPassword(repoKey)
+                            }
+                        },
+                        onSave = { showSaveSftpCredentialsDialog = true },
+                        onDismissMenu = dismissMenu
+                    )
                 }
                 if (repo.backendType == RepositoryBackendType.REST) {
-                    if (viewModel.hasStoredRestCredentialsEntry(repoKey)) {
-                        DropdownMenuItem(
-                            text = { Text(stringResource(R.string.action_forget_rest_credentials)) },
-                            leadingIcon = {
-                                Icon(
-                                    imageVector = Icons.Outlined.Key,
-                                    contentDescription = null
-                                )
-                            },
-                            onClick = {
-                                viewModel.forgetRestCredentials(repoKey)
-                                showMenu = false
-                            }
-                        )
-                    } else {
-                        DropdownMenuItem(
-                            text = { Text(stringResource(R.string.action_save_rest_credentials)) },
-                            leadingIcon = {
-                                Icon(
-                                    imageVector = Icons.Outlined.Key,
-                                    contentDescription = null
-                                )
-                            },
-                            onClick = {
-                                showSaveRestCredentialsDialog = true
-                                showMenu = false
-                            }
-                        )
-                    }
+                    CredentialToggleMenuItem(
+                        hasStored = viewModel.hasStoredRestCredentialsEntry(repoKey),
+                        forgetLabel = stringResource(R.string.action_forget_rest_credentials),
+                        saveLabel = stringResource(R.string.action_save_rest_credentials),
+                        onForget = { viewModel.forgetRestCredentials(repoKey) },
+                        onSave = { showSaveRestCredentialsDialog = true },
+                        onDismissMenu = dismissMenu
+                    )
                 }
                 if (repo.backendType == RepositoryBackendType.S3) {
-                    if (viewModel.hasStoredS3CredentialsEntry(repoKey)) {
-                        DropdownMenuItem(
-                            text = { Text(stringResource(R.string.action_forget_s3_credentials)) },
-                            leadingIcon = {
-                                Icon(
-                                    imageVector = Icons.Outlined.Key,
-                                    contentDescription = null
-                                )
-                            },
-                            onClick = {
-                                viewModel.forgetS3Credentials(repoKey)
-                                showMenu = false
-                            }
-                        )
-                    } else {
-                        DropdownMenuItem(
-                            text = { Text(stringResource(R.string.action_save_s3_credentials)) },
-                            leadingIcon = {
-                                Icon(
-                                    imageVector = Icons.Outlined.Key,
-                                    contentDescription = null
-                                )
-                            },
-                            onClick = {
-                                showSaveS3CredentialsDialog = true
-                                showMenu = false
-                            }
-                        )
-                    }
-                }
-                if (viewModel.hasStoredRepositoryPasswordEntry(repoKey)) {
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.action_forget_password)) },
-                        leadingIcon = {
-                            Icon(
-                                imageVector = Icons.Outlined.Key,
-                                contentDescription = null
-                            )
-                        },
-                        onClick = {
-                            viewModel.forgetPassword(repoKey)
-                            showMenu = false
-                        }
-                    )
-                } else {
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.action_save_password)) },
-                        leadingIcon = {
-                            Icon(
-                                imageVector = Icons.Outlined.Key,
-                                contentDescription = null
-                            )
-                        },
-                        onClick = {
-                            showSavePasswordDialog = true
-                            showMenu = false
-                        }
+                    CredentialToggleMenuItem(
+                        hasStored = viewModel.hasStoredS3CredentialsEntry(repoKey),
+                        forgetLabel = stringResource(R.string.action_forget_s3_credentials),
+                        saveLabel = stringResource(R.string.action_save_s3_credentials),
+                        onForget = { viewModel.forgetS3Credentials(repoKey) },
+                        onSave = { showSaveS3CredentialsDialog = true },
+                        onDismissMenu = dismissMenu
                     )
                 }
+                CredentialToggleMenuItem(
+                    hasStored = viewModel.hasStoredRepositoryPasswordEntry(repoKey),
+                    forgetLabel = stringResource(R.string.action_forget_password),
+                    saveLabel = stringResource(R.string.action_save_password),
+                    onForget = { viewModel.forgetPassword(repoKey) },
+                    onSave = { showSavePasswordDialog = true },
+                    onDismissMenu = dismissMenu
+                )
                 DropdownMenuItem(
                     text = { Text(stringResource(R.string.action_change_password)) },
-                    leadingIcon = {
-                        Icon(
-                            imageVector = Icons.Outlined.LockReset,
-                            contentDescription = null
-                        )
-                    },
+                    leadingIcon = { Icon(imageVector = Icons.Outlined.LockReset, contentDescription = null) },
                     onClick = {
                         showChangePasswordDialog = true
-                        showMenu = false
+                        dismissMenu()
                     }
                 )
                 DropdownMenuItem(
                     text = { Text(stringResource(R.string.action_open_shell)) },
-                    leadingIcon = {
-                        Icon(
-                            imageVector = Icons.Outlined.Terminal,
-                            contentDescription = null
-                        )
-                    },
+                    leadingIcon = { Icon(imageVector = Icons.Outlined.Terminal, contentDescription = null) },
                     onClick = {
                         onOpenShell(repoKey)
-                        showMenu = false
+                        dismissMenu()
                     }
                 )
             }
@@ -544,64 +438,33 @@ fun SelectableRepositoryRow(
     }
 }
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-fun ResticDependencyRow(
-    state: ResticState,
-    shapes: ListItemShapes,
-    modifier: Modifier = Modifier
+private fun CredentialToggleMenuItem(
+    hasStored: Boolean,
+    forgetLabel: String,
+    saveLabel: String,
+    onForget: () -> Unit,
+    onSave: () -> Unit,
+    onDismissMenu: () -> Unit
 ) {
-    SegmentedListItem(
-        shapes = shapes,
-        modifier = modifier,
-        verticalAlignment = Alignment.CenterVertically,
-        colors = expressiveListItemColors(),
-        leadingContent = {
-            AnimatedContent(targetState = state, label = "ResticIconAnimation") { targetState ->
-                val icon: ImageVector
-                val iconColor: Color
-                when (targetState) {
-                    is ResticState.Installed -> {
-                        icon = Icons.Outlined.CheckCircle
-                        iconColor = MaterialTheme.colorScheme.primary
-                    }
-                    is ResticState.Error -> {
-                        icon = Icons.Outlined.ErrorOutline
-                        iconColor = MaterialTheme.colorScheme.error
-                    }
-                    ResticState.Idle -> {
-                        icon = Icons.Outlined.CheckCircle
-                        iconColor = MaterialTheme.colorScheme.onSurfaceVariant
-                    }
-                }
-                Icon(imageVector = icon, contentDescription = null, tint = iconColor)
-            }
-        },
-        supportingContent = {
-            AnimatedContent(targetState = state, label = "ResticStatusAnimation") { targetState ->
-                val supportingText = when (targetState) {
-                    ResticState.Idle -> stringResource(R.string.restic_checking_status)
-                    is ResticState.Installed -> targetState.fullVersionOutput
-                    is ResticState.Error -> stringResource(R.string.restic_error_with_message, targetState.message)
-                }
-                Text(
-                    text = supportingText,
-                    style = MaterialTheme.typography.bodySmall,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-        },
-        content = { Text(stringResource(R.string.restic_binary)) }
+    DropdownMenuItem(
+        text = { Text(if (hasStored) forgetLabel else saveLabel) },
+        leadingIcon = { Icon(imageVector = Icons.Outlined.Key, contentDescription = null) },
+        onClick = {
+            if (hasStored) onForget() else onSave()
+            onDismissMenu()
+        }
     )
 }
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-fun RcloneDependencyRow(
+fun BinaryDependencyRow(
+    title: String,
     state: ResticState,
     shapes: ListItemShapes,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    installedFallback: String = "",
+    formatError: @Composable (String) -> String = { it }
 ) {
     SegmentedListItem(
         shapes = shapes,
@@ -609,7 +472,7 @@ fun RcloneDependencyRow(
         verticalAlignment = Alignment.CenterVertically,
         colors = expressiveListItemColors(),
         leadingContent = {
-            AnimatedContent(targetState = state, label = "RcloneIconAnimation") { targetState ->
+            AnimatedContent(targetState = state, label = "${title}IconAnimation") { targetState ->
                 val icon: ImageVector
                 val iconColor: Color
                 when (targetState) {
@@ -630,11 +493,11 @@ fun RcloneDependencyRow(
             }
         },
         supportingContent = {
-            AnimatedContent(targetState = state, label = "RcloneStatusAnimation") { targetState ->
+            AnimatedContent(targetState = state, label = "${title}StatusAnimation") { targetState ->
                 val supportingText = when (targetState) {
                     ResticState.Idle -> stringResource(R.string.restic_checking_status)
-                    is ResticState.Installed -> targetState.fullVersionOutput.ifBlank { "rclone" }
-                    is ResticState.Error -> targetState.message
+                    is ResticState.Installed -> targetState.fullVersionOutput.ifBlank { installedFallback }
+                    is ResticState.Error -> formatError(targetState.message)
                 }
                 Text(
                     text = supportingText,
@@ -644,6 +507,6 @@ fun RcloneDependencyRow(
                 )
             }
         },
-        content = { Text(stringResource(R.string.rclone_binary)) }
+        content = { Text(title) }
     )
 }

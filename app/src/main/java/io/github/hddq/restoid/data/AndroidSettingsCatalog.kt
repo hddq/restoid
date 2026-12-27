@@ -41,31 +41,6 @@ data class AndroidSettingsBackupPayload(
     }
 }
 
-@Serializable
-data class WifiNetworkEntry(
-    val ssid: String,
-    val securityType: String,
-    val preSharedKey: String? = null,
-    val hiddenSsid: Boolean = false,
-    val metered: Boolean = false,
-    val autoJoin: Boolean = true,
-    val shared: Boolean = true,
-    val macRandomization: String? = null
-)
-
-@Serializable
-data class WifiNetworksBackupPayload(
-    val formatVersion: Int = FORMAT_VERSION,
-    val sdkInt: Int = 0,
-    val deviceModel: String = "",
-    val networks: List<WifiNetworkEntry> = emptyList(),
-    val skippedCount: Int = 0
-) {
-    companion object {
-        const val FORMAT_VERSION = 1
-    }
-}
-
 /**
  * Minimal safety exclusions applied on top of the ROM's own backup/validator tables.
  *

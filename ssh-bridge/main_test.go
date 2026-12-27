@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"golang.org/x/crypto/ssh"
 )
@@ -23,6 +24,7 @@ type testServerOpts struct {
 	kbdInteractive   bool
 	authorizedKey    ssh.PublicKey
 	exitStatus       uint32
+	sftpHandler      func(ch ssh.Channel, in <-chan *ssh.Request)
 }
 
 func startTestSSHServer(t *testing.T, opts testServerOpts) (host, port string, hostSigner ssh.Signer, cleanup func()) {
@@ -80,7 +82,7 @@ func startTestSSHServer(t *testing.T, opts testServerOpts) (host, port string, h
 			if err != nil {
 				return
 			}
-			go handleTestSSHConn(conn, serverCfg, opts.exitStatus)
+			go handleTestSSHConn(conn, serverCfg, opts)
 		}
 	}()
 
@@ -91,7 +93,7 @@ func startTestSSHServer(t *testing.T, opts testServerOpts) (host, port string, h
 	return host, port, hostSigner, func() { _ = ln.Close() }
 }
 
-func handleTestSSHConn(conn net.Conn, serverCfg *ssh.ServerConfig, exitStatus uint32) {
+func handleTestSSHConn(conn net.Conn, serverCfg *ssh.ServerConfig, opts testServerOpts) {
 	defer conn.Close()
 	_, chans, reqs, err := ssh.NewServerConn(conn, serverCfg)
 	if err != nil {
@@ -113,10 +115,14 @@ func handleTestSSHConn(conn net.Conn, serverCfg *ssh.ServerConfig, exitStatus ui
 			for req := range in {
 				if req.Type == "subsystem" && len(req.Payload) >= 4 && string(req.Payload[4:]) == "sftp" {
 					_ = req.Reply(true, nil)
+					if opts.sftpHandler != nil {
+						opts.sftpHandler(ch, in)
+						return
+					}
 					// Echo stdin back to stdout with a prefix, then send exit-status.
 					data, _ := io.ReadAll(ch)
 					_, _ = fmt.Fprintf(ch, "echo:%s", string(data))
-					_, _ = ch.SendRequest("exit-status", false, ssh.Marshal(struct{ Status uint32 }{exitStatus}))
+					_, _ = ch.SendRequest("exit-status", false, ssh.Marshal(struct{ Status uint32 }{opts.exitStatus}))
 					return
 				}
 				_ = req.Reply(false, nil)
@@ -314,5 +320,287 @@ func TestRemoteNonZeroExitStatusPropagated(t *testing.T) {
 	}
 	if !strings.Contains(err.Error(), "status 42") {
 		t.Fatalf("expected exit status 42 in error, got: %v", err)
+	}
+}
+
+func TestSftpShutdownDoesNotStallWithoutExitStatus(t *testing.T) {
+	host, port, _, cleanup := startTestSSHServer(t, testServerOpts{
+		expectedUser:     "backup",
+		expectedPassword: "pw",
+		sftpHandler: func(ch ssh.Channel, in <-chan *ssh.Request) {
+			data, _ := io.ReadAll(ch)
+			_, _ = fmt.Fprintf(ch, "echo:%s", string(data))
+			// Signal EOF on stdout/stderr without sending exit-status and wait for client channel close.
+			_ = ch.CloseWrite()
+			for range in {
+			}
+		},
+	})
+	defer cleanup()
+
+	knownHosts := filepath.Join(t.TempDir(), "known_hosts")
+	if err := run([]string{"-probe", "-host", host, "-port", port, "-known-hosts", knownHosts}, strings.NewReader(""), io.Discard, io.Discard); err != nil {
+		t.Fatalf("probe failed: %v", err)
+	}
+
+	t.Setenv("RESTOID_SSH_PASSWORD", "pw")
+	var out bytes.Buffer
+	start := time.Now()
+	err := run(
+		[]string{"-host", host, "-port", port, "-user", "backup", "-known-hosts", knownHosts},
+		strings.NewReader("no-exit-status"),
+		&out,
+		io.Discard,
+	)
+	elapsed := time.Since(start)
+	t.Logf("shutdown without exit-status elapsed=%v", elapsed)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if out.String() != "echo:no-exit-status" {
+		t.Fatalf("unexpected stdout: %q", out.String())
+	}
+	if elapsed > 750*time.Millisecond {
+		t.Fatalf("expected fast shutdown without 2s stall, took %v", elapsed)
+	}
+}
+
+func TestSftpShutdownWithOpenStdinDoesNotStall(t *testing.T) {
+	host, port, _, cleanup := startTestSSHServer(t, testServerOpts{
+		expectedUser:     "backup",
+		expectedPassword: "pw",
+		sftpHandler: func(ch ssh.Channel, in <-chan *ssh.Request) {
+			_, _ = io.WriteString(ch, "early-eof")
+			_ = ch.CloseWrite()
+			// Wait until client closes the channel.
+			_, _ = io.Copy(io.Discard, ch)
+		},
+	})
+	defer cleanup()
+
+	knownHosts := filepath.Join(t.TempDir(), "known_hosts")
+	if err := run([]string{"-probe", "-host", host, "-port", port, "-known-hosts", knownHosts}, strings.NewReader(""), io.Discard, io.Discard); err != nil {
+		t.Fatalf("probe failed: %v", err)
+	}
+
+	t.Setenv("RESTOID_SSH_PASSWORD", "pw")
+	pr, pw := io.Pipe()
+	defer pw.Close()
+
+	var out bytes.Buffer
+	start := time.Now()
+	err := run(
+		[]string{"-host", host, "-port", port, "-user", "backup", "-known-hosts", knownHosts},
+		pr,
+		&out,
+		io.Discard,
+	)
+	elapsed := time.Since(start)
+	t.Logf("shutdown with open stdin elapsed=%v", elapsed)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if out.String() != "early-eof" {
+		t.Fatalf("unexpected stdout: %q", out.String())
+	}
+	if elapsed > 750*time.Millisecond {
+		t.Fatalf("expected fast shutdown without 2s stall, took %v", elapsed)
+	}
+}
+
+func TestRemoteDelayedNonZeroExitStatusPropagated(t *testing.T) {
+	host, port, _, cleanup := startTestSSHServer(t, testServerOpts{
+		expectedUser:     "backup",
+		expectedPassword: "pw",
+		sftpHandler: func(ch ssh.Channel, _ <-chan *ssh.Request) {
+			data, _ := io.ReadAll(ch)
+			_, _ = fmt.Fprintf(ch, "echo:%s", string(data))
+			_ = ch.CloseWrite()
+			time.Sleep(10 * time.Millisecond)
+			_, _ = ch.SendRequest("exit-status", false, ssh.Marshal(struct{ Status uint32 }{17}))
+		},
+	})
+	defer cleanup()
+
+	knownHosts := filepath.Join(t.TempDir(), "known_hosts")
+	if err := run([]string{"-probe", "-host", host, "-port", port, "-known-hosts", knownHosts}, strings.NewReader(""), io.Discard, io.Discard); err != nil {
+		t.Fatalf("probe failed: %v", err)
+	}
+
+	t.Setenv("RESTOID_SSH_PASSWORD", "pw")
+	err := run(
+		[]string{"-host", host, "-port", port, "-user", "backup", "-known-hosts", knownHosts},
+		strings.NewReader("delayed-exit"),
+		io.Discard,
+		io.Discard,
+	)
+	if err == nil {
+		t.Fatal("expected error for delayed non-zero exit-status, got nil")
+	}
+	if !strings.Contains(err.Error(), "status 17") {
+		t.Fatalf("expected exit status 17 in error, got: %v", err)
+	}
+}
+
+func TestRemoteLateNonZeroExitStatusAfterChannelClose(t *testing.T) {
+	host, port, _, cleanup := startTestSSHServer(t, testServerOpts{
+		expectedUser:     "backup",
+		expectedPassword: "pw",
+		sftpHandler: func(ch ssh.Channel, _ <-chan *ssh.Request) {
+			_, _ = io.ReadAll(ch)
+			_ = ch.CloseWrite()
+			time.Sleep(100 * time.Millisecond)
+			_, _ = ch.SendRequest("exit-status", false, ssh.Marshal(struct{ Status uint32 }{17}))
+		},
+	})
+	defer cleanup()
+
+	knownHosts := filepath.Join(t.TempDir(), "known_hosts")
+	if err := run([]string{"-probe", "-host", host, "-port", port, "-known-hosts", knownHosts}, strings.NewReader(""), io.Discard, io.Discard); err != nil {
+		t.Fatalf("probe failed: %v", err)
+	}
+
+	t.Setenv("RESTOID_SSH_PASSWORD", "pw")
+	err := run(
+		[]string{"-host", host, "-port", port, "-user", "backup", "-known-hosts", knownHosts},
+		strings.NewReader("late-exit"),
+		io.Discard,
+		io.Discard,
+	)
+	if err == nil {
+		t.Fatal("expected error for late non-zero exit-status, got nil")
+	}
+	if !strings.Contains(err.Error(), "status 17") {
+		t.Fatalf("expected exit status 17 in error, got: %v", err)
+	}
+}
+
+func TestRemoteLateExitSignalAfterChannelClose(t *testing.T) {
+	host, port, _, cleanup := startTestSSHServer(t, testServerOpts{
+		expectedUser:     "backup",
+		expectedPassword: "pw",
+		sftpHandler: func(ch ssh.Channel, _ <-chan *ssh.Request) {
+			_, _ = io.ReadAll(ch)
+			_ = ch.CloseWrite()
+			time.Sleep(100 * time.Millisecond)
+			_, _ = ch.SendRequest("exit-signal", false, ssh.Marshal(struct {
+				Signal string
+				Core   bool
+				Msg    string
+				Lang   string
+			}{Signal: "TERM"}))
+		},
+	})
+	defer cleanup()
+
+	knownHosts := filepath.Join(t.TempDir(), "known_hosts")
+	if err := run([]string{"-probe", "-host", host, "-port", port, "-known-hosts", knownHosts}, strings.NewReader(""), io.Discard, io.Discard); err != nil {
+		t.Fatalf("probe failed: %v", err)
+	}
+
+	t.Setenv("RESTOID_SSH_PASSWORD", "pw")
+	err := run(
+		[]string{"-host", host, "-port", port, "-user", "backup", "-known-hosts", knownHosts},
+		strings.NewReader("late-signal"),
+		io.Discard,
+		io.Discard,
+	)
+	if err == nil {
+		t.Fatal("expected error for late exit-signal, got nil")
+	}
+	if !strings.Contains(err.Error(), "signal TERM") {
+		t.Fatalf("expected signal TERM in error, got: %v", err)
+	}
+}
+
+func TestSftpConcurrentStdinWritesWithEarlyServerEOFHasNoRace(t *testing.T) {
+	host, port, _, cleanup := startTestSSHServer(t, testServerOpts{
+		expectedUser:     "backup",
+		expectedPassword: "pw",
+		sftpHandler: func(ch ssh.Channel, _ <-chan *ssh.Request) {
+			_, _ = io.WriteString(ch, "early-eof")
+			_ = ch.CloseWrite()
+			_, _ = io.Copy(io.Discard, ch)
+		},
+	})
+	defer cleanup()
+
+	knownHosts := filepath.Join(t.TempDir(), "known_hosts")
+	if err := run([]string{"-probe", "-host", host, "-port", port, "-known-hosts", knownHosts}, strings.NewReader(""), io.Discard, io.Discard); err != nil {
+		t.Fatalf("probe failed: %v", err)
+	}
+
+	t.Setenv("RESTOID_SSH_PASSWORD", "pw")
+	pr, pw := io.Pipe()
+	doneWriting := make(chan struct{})
+	go func() {
+		defer close(doneWriting)
+		defer pw.Close()
+		chunk := []byte("concurrent-stdin-payload\n")
+		for i := 0; i < 64; i++ {
+			if _, err := pw.Write(chunk); err != nil {
+				return
+			}
+			time.Sleep(time.Millisecond)
+		}
+	}()
+
+	var out bytes.Buffer
+	err := run(
+		[]string{"-host", host, "-port", port, "-user", "backup", "-known-hosts", knownHosts},
+		pr,
+		&out,
+		io.Discard,
+	)
+	_ = pr.Close()
+	<-doneWriting
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if out.String() != "early-eof" {
+		t.Fatalf("unexpected stdout: %q", out.String())
+	}
+}
+
+func TestSftpShutdownWithBlockedStdinExceedingWindowDoesNotHang(t *testing.T) {
+	host, port, _, cleanup := startTestSSHServer(t, testServerOpts{
+		expectedUser:     "backup",
+		expectedPassword: "pw",
+		sftpHandler: func(ch ssh.Channel, in <-chan *ssh.Request) {
+			// Do NOT drain stdin; send stdout EOF and wait for client channel close.
+			_, _ = io.WriteString(ch, "early-eof")
+			_ = ch.CloseWrite()
+			for range in {
+			}
+		},
+	})
+	defer cleanup()
+
+	knownHosts := filepath.Join(t.TempDir(), "known_hosts")
+	if err := run([]string{"-probe", "-host", host, "-port", port, "-known-hosts", knownHosts}, strings.NewReader(""), io.Discard, io.Discard); err != nil {
+		t.Fatalf("probe failed: %v", err)
+	}
+
+	t.Setenv("RESTOID_SSH_PASSWORD", "pw")
+	// 4 MiB exceeds golang.org/x/crypto/ssh's default 2 MiB channel window, so ch.Write blocks.
+	largeStdin := bytes.NewReader(bytes.Repeat([]byte("A"), 4*1024*1024))
+	var out bytes.Buffer
+	start := time.Now()
+	err := run(
+		[]string{"-host", host, "-port", port, "-user", "backup", "-known-hosts", knownHosts},
+		largeStdin,
+		&out,
+		io.Discard,
+	)
+	elapsed := time.Since(start)
+	t.Logf("shutdown with 4 MiB blocked stdin elapsed=%v", elapsed)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if out.String() != "early-eof" {
+		t.Fatalf("unexpected stdout: %q", out.String())
+	}
+	if elapsed > 1200*time.Millisecond {
+		t.Fatalf("expected bounded shutdown when stdin blocks on peer window, took %v", elapsed)
 	}
 }

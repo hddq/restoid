@@ -31,11 +31,9 @@ class ScheduleWorker(
         val repository = app.repositoriesRepository.getRepositoryByKey(repoKey) ?: return Result.failure()
         val repoId = repository.id ?: return Result.failure()
 
-        val schedules = app.metadataRepository.getSchedules(repoId).toMutableList()
-        val scheduleIndex = schedules.indexOfFirst { it.id == scheduleId }
-        if (scheduleIndex == -1) return Result.failure()
-
-        val schedule = schedules[scheduleIndex]
+        val schedule = app.metadataRepository.getSchedules(repoId)
+            .firstOrNull { it.id == scheduleId }
+            ?: return Result.failure()
         if (!schedule.isEnabled) return Result.success()
 
         val preset = app.metadataRepository.getTaskPresets(repoId)

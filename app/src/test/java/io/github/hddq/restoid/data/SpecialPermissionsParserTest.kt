@@ -449,4 +449,235 @@ class SpecialPermissionsParserTest {
         }
         assertNull(stderrTimeout)
     }
+
+    @Test
+    fun restoreSpecialAccess_batchesAllCommandsInOneShellCallAndPreservesPerItemFailures() {
+        val executedCommands = mutableListOf<String>()
+        val cmdInvocations = mutableListOf<String>()
+        val runner = CommandRunner { cmd ->
+            executedCommands.add(cmd)
+            val logFile = java.io.File.createTempFile("appops_stub_", ".log")
+            try {
+                // Execute via /bin/sh using stubbed commands to test real shell control flow
+                val stubbed = """
+                    cmd() {
+                      echo "${'$'}*" >> '${logFile.absolutePath}'
+                      if [ "${'$'}1" = "appops" ] && [ "${'$'}5" = "--uid" ]; then
+                        echo "uid mode unsupported" >&2
+                        return 1
+                      fi
+                      if [ "${'$'}1" = "notification" ] && [ "${'$'}2" = "allow_dnd" ]; then
+                        echo "dnd denied" >&2
+                        return 1
+                      fi
+                      return 0
+                    }
+                    dumpsys() { return 0; }
+                    dpm() { echo "admin error" >&2; return 1; }
+                    $cmd
+                """.trimIndent()
+                val proc = ProcessBuilder("/bin/sh", "-c", stubbed).start()
+                val out = proc.inputStream.bufferedReader().readLines()
+                val err = proc.errorStream.bufferedReader().readLines()
+                val code = proc.waitFor()
+                cmdInvocations.addAll(logFile.readLines())
+                CommandResult(code, out, err)
+            } finally {
+                logFile.delete()
+            }
+        }
+
+        val manager = SpecialPermissionsManager(context = DummyContext, commandRunner = runner)
+        val failures = manager.restoreSpecialAccess(
+            packageName = "com.example.app",
+            userId = 0,
+            specialAccess = SpecialAccessMetadata(
+                allowedAppOps = listOf(
+                    AppOpPermission("MANAGE_EXTERNAL_STORAGE", isUidMode = true),
+                    AppOpPermission("ACCESS_RESTRICTED_SETTINGS", isUidMode = false)
+                ),
+                enabledNotificationListeners = listOf(
+                    "com.example.app/.Listener",
+                    "com.other/.ForeignListener"
+                ),
+                notificationPolicyAccess = true,
+                ignoringBatteryOptimizations = true,
+                activeDeviceAdmins = listOf(
+                    "com.example.app/.AdminReceiver",
+                    "com.other/.ForeignAdmin"
+                )
+            )
+        )
+
+        assertEquals(1, executedCommands.size)
+        // ACCESS_RESTRICTED_SETTINGS must be ordered before MANAGE_EXTERNAL_STORAGE
+        assertTrue(
+            executedCommands[0].indexOf("ACCESS_RESTRICTED_SETTINGS") <
+                executedCommands[0].indexOf("MANAGE_EXTERNAL_STORAGE")
+        )
+        // Verify UID-mode attempt failed and fell back to package-mode retry
+        val uidIdx = cmdInvocations.indexOfFirst {
+            it == "appops set --user 0 --uid com.example.app MANAGE_EXTERNAL_STORAGE allow"
+        }
+        val pkgIdx = cmdInvocations.indexOfFirst {
+            it == "appops set --user 0 com.example.app MANAGE_EXTERNAL_STORAGE allow"
+        }
+        assertTrue("Expected UID-mode appops call to be attempted: $cmdInvocations", uidIdx >= 0)
+        assertTrue("Expected package-mode fallback after UID-mode failure: $cmdInvocations", pkgIdx > uidIdx)
+        assertEquals(
+            listOf(
+                "com.other/.ForeignListener (package mismatch)",
+                "DND access (dnd denied)",
+                "com.other/.ForeignAdmin (package mismatch)",
+                "com.example.app/.AdminReceiver (admin error)"
+            ),
+            failures
+        )
+    }
+
+    @Test
+    fun restoreSpecialAccess_fallsBackToSequentialWhenBatchFailsWithoutDoneMarker() {
+        val executedCommands = mutableListOf<String>()
+        val runner = CommandRunner { cmd ->
+            executedCommands.add(cmd)
+            if (cmd.contains(BATCH_DONE_MARKER)) {
+                CommandResult(code = 1, out = emptyList(), err = listOf("bridge error"))
+            } else if (cmd.contains("allow_dnd")) {
+                CommandResult(code = 1, out = emptyList(), err = listOf("denied"))
+            } else {
+                CommandResult(code = 0, out = emptyList(), err = emptyList())
+            }
+        }
+
+        val manager = SpecialPermissionsManager(context = DummyContext, commandRunner = runner)
+        val failures = manager.restoreSpecialAccess(
+            packageName = "com.example.app",
+            userId = 0,
+            specialAccess = SpecialAccessMetadata(
+                allowedAppOps = listOf(AppOpPermission("SYSTEM_ALERT_WINDOW", isUidMode = false)),
+                notificationPolicyAccess = true
+            )
+        )
+
+        assertEquals(3, executedCommands.size)
+        assertEquals(listOf("DND access (denied)"), failures)
+    }
+
+    @Test
+    fun restoreAccessibilityServicesBatch_mergesAllPackagesInOneReadModifyWrite() {
+        val executedCommands = mutableListOf<String>()
+        val runner = CommandRunner { cmd ->
+            executedCommands.add(cmd)
+            when {
+                cmd.contains("settings get") -> CommandResult(
+                    code = 0,
+                    out = listOf("com.existing/.Svc"),
+                    err = emptyList()
+                )
+                cmd.contains(BATCH_DONE_MARKER) -> CommandResult(
+                    code = 0,
+                    out = listOf(BATCH_DONE_MARKER),
+                    err = emptyList()
+                )
+                else -> CommandResult(code = 0, out = emptyList(), err = emptyList())
+            }
+        }
+
+        val manager = SpecialPermissionsManager(context = DummyContext, commandRunner = runner)
+        val failures = manager.restoreAccessibilityServicesBatch(
+            userId = 0,
+            servicesByPackage = linkedMapOf(
+                "com.app.one" to listOf("com.app.one/.AccOne", "com.bad/.Wrong"),
+                "com.app.two" to listOf("com.app.two/.AccTwo")
+            ),
+            sdkInt = 35
+        )
+
+        assertEquals(3, executedCommands.size)
+        assertTrue(executedCommands[0].contains("com.app.one"))
+        assertTrue(executedCommands[0].contains("com.app.two"))
+        assertTrue(executedCommands[0].contains("ACCESS_RESTRICTED_SETTINGS"))
+        assertTrue(executedCommands[1].startsWith("settings get --user 0 secure "))
+        assertTrue(executedCommands[2].contains("com.existing/.Svc:com.app.one/.AccOne:com.app.two/.AccTwo"))
+        assertTrue(executedCommands[2].contains("accessibility_enabled 1"))
+        assertEquals(
+            mapOf("com.app.one" to listOf("com.bad/.Wrong (package mismatch)")),
+            failures
+        )
+    }
+
+    @Test
+    fun restoreAccessibilityServicesBatch_fallsBackPerPackageWhenAppOpsChunkFailsAndStillWritesSettings() {
+        val executedCommands = mutableListOf<String>()
+        val runner = CommandRunner { cmd ->
+            executedCommands.add(cmd)
+            when {
+                cmd.contains("ACCESS_RESTRICTED_SETTINGS") && cmd.contains("; true") ->
+                    CommandResult(code = 124, out = emptyList(), err = listOf("timed out"))
+                cmd.contains("settings get") ->
+                    CommandResult(code = 0, out = listOf("com.existing/.Svc"), err = emptyList())
+                cmd.contains(BATCH_DONE_MARKER) ->
+                    CommandResult(code = 0, out = listOf(BATCH_DONE_MARKER), err = emptyList())
+                else -> CommandResult(code = 0, out = emptyList(), err = emptyList())
+            }
+        }
+
+        val manager = SpecialPermissionsManager(context = DummyContext, commandRunner = runner)
+        val failures = manager.restoreAccessibilityServicesBatch(
+            userId = 0,
+            servicesByPackage = linkedMapOf(
+                "com.app.one" to listOf("com.app.one/.AccOne"),
+                "com.app.two" to listOf("com.app.two/.AccTwo")
+            ),
+            sdkInt = 35
+        )
+
+        assertTrue(failures.isEmpty())
+        // 1 failed chunk + 2 per-package fallbacks + 1 settings get + 1 write batch
+        assertEquals(5, executedCommands.size)
+        assertTrue(executedCommands[1].contains("com.app.one"))
+        assertTrue(executedCommands[2].contains("com.app.two"))
+        assertTrue(executedCommands[3].startsWith("settings get --user 0 secure "))
+        assertTrue(executedCommands[4].contains("com.existing/.Svc:com.app.one/.AccOne:com.app.two/.AccTwo"))
+    }
+
+    @Test
+    fun restoreAccessibilityServicesBatch_propagatesWriteFailureToValidPackages() {
+        val runner = CommandRunner { cmd ->
+            when {
+                cmd.contains("settings get") -> CommandResult(code = 0, out = listOf("null"), err = emptyList())
+                cmd.contains(BATCH_DONE_MARKER) -> CommandResult(
+                    code = 0,
+                    out = listOf(
+                        "${BATCH_FAIL_START_PREFIX}1",
+                        "permission denied",
+                        BATCH_FAIL_END_MARKER,
+                        BATCH_DONE_MARKER
+                    ),
+                    err = emptyList()
+                )
+                else -> CommandResult(code = 0, out = emptyList(), err = emptyList())
+            }
+        }
+
+        val manager = SpecialPermissionsManager(context = DummyContext, commandRunner = runner)
+        val failures = manager.restoreAccessibilityServicesBatch(
+            userId = 0,
+            servicesByPackage = linkedMapOf(
+                "com.app.one" to listOf("com.app.one/.AccOne"),
+                "com.app.two" to listOf("com.app.two/.AccTwo")
+            ),
+            sdkInt = 31
+        )
+
+        assertEquals(
+            mapOf(
+                "com.app.one" to listOf("accessibility_enabled (permission denied)"),
+                "com.app.two" to listOf("accessibility_enabled (permission denied)")
+            ),
+            failures
+        )
+    }
+
+    private object DummyContext : android.content.ContextWrapper(null)
 }

@@ -113,18 +113,22 @@ class NoBackupAndGmsAppIdExclusionTest {
                 "if [ -f \"\$f\" ] || [ -L \"\$f\" ]; then rm -f \"\$f\"; fi; " +
                 "done; " +
             "fi; "
+        val moveFallbackExec =
+            "-exec sh -c 'd=\$1; shift; if ! mv -f -- \"\$@\" \"\$d\" 2>/dev/null; then " +
+                "for item in \"\$@\"; do if [ -e \"\$item\" ] || [ -L \"\$item\" ]; then cp -a -- \"\$item\" \"\$d\" || exit 1; fi; done; " +
+                "fi' _ '/data/user/0/com.example.app' '{}' '+'"
         assertEquals(
             cleanupPrefix +
-                "find '/tmp/src' -mindepth 1 -maxdepth 1 ! -name 'cache' ! -name 'code_cache' ! -name 'lib' ! -name 'no_backup' -exec cp -a '{}' '/data/user/0/com.example.app' ';'",
+                "find '/tmp/src' -mindepth 1 -maxdepth 1 ! -name 'cache' ! -name 'code_cache' ! -name 'lib' ! -name 'no_backup' $moveFallbackExec",
             buildAppDataCopyCommand("/tmp/src", "/data/user/0/com.example.app", isPrivateAppData = true, includeNoBackupData = false)
         )
         assertEquals(
             cleanupPrefix +
-                "find '/tmp/src' -mindepth 1 -maxdepth 1 ! -name 'cache' ! -name 'code_cache' ! -name 'lib' -exec cp -a '{}' '/data/user/0/com.example.app' ';'",
+                "find '/tmp/src' -mindepth 1 -maxdepth 1 ! -name 'cache' ! -name 'code_cache' ! -name 'lib' $moveFallbackExec",
             buildAppDataCopyCommand("/tmp/src", "/data/user/0/com.example.app", isPrivateAppData = true, includeNoBackupData = true)
         )
         assertEquals(
-            "find '/tmp/ext' -mindepth 1 -maxdepth 1 -exec cp -a '{}' '/storage/emulated/0/Android/data/com.example.app' ';'",
+            "find '/tmp/ext' -mindepth 1 -maxdepth 1 -exec sh -c 'd=\$1; shift; cp -a -- \"\$@\" \"\$d\"' _ '/storage/emulated/0/Android/data/com.example.app' '{}' '+'",
             buildAppDataCopyCommand("/tmp/ext", "/storage/emulated/0/Android/data/com.example.app", isPrivateAppData = false, includeNoBackupData = false)
         )
     }

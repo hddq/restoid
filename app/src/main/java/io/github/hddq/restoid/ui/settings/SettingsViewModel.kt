@@ -179,14 +179,15 @@ class SettingsViewModel(
     }
 
     private fun refreshRcloneStateSync() {
-        val remotes = repositoriesRepository.getRcloneRemotes()
-        _rcloneRemotes.value = remotes
-        _rcloneRemoteTypes.value = readRcloneRemoteTypes(remotes)
+        val remotesWithTypes = repositoriesRepository.readRcloneRemotesWithTypes()
+        _rcloneRemotes.value = remotesWithTypes.keys.toList()
+        _rcloneRemoteTypes.value = buildMap(remotesWithTypes.size) {
+            for ((remote, type) in remotesWithTypes) {
+                if (type != null) put(remote, type)
+            }
+        }
         _hasRcloneConfig.value = repositoriesRepository.hasRcloneConfig()
     }
-
-    private fun readRcloneRemoteTypes(remotes: List<String>): Map<String, String> =
-        remotes.mapNotNull { remote -> repositoriesRepository.getRcloneRemoteType(remote)?.let { remote to it } }.toMap()
 
     fun deleteRcloneRemote(remote: String) {
         viewModelScope.launch {
@@ -964,14 +965,7 @@ class SettingsViewModel(
                 _addRepoUiState.update { it.copy(state = AddRepositoryState.Initializing, sftpServerTrustInfo = null) }
 
                 val trustInfoResult = repositoriesRepository.probeSftpServerTrust(
-                    path = input.path,
-                    password = input.password,
-                    environmentVariables = input.environmentVariables,
-                    resticOptions = emptyMap(),
-                    sftpPassword = input.sftpPassword,
-                    sftpKey = input.sftpKey,
-                    sftpKeyAuthRequired = input.sftpAuthMethod == SftpAuthMethod.KEY,
-                    sftpKeyPassphrase = input.sftpKeyPassphrase
+                    path = input.path
                 )
 
                 if (trustInfoResult.isFailure) {

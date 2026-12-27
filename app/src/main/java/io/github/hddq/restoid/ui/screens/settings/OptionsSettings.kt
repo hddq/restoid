@@ -17,12 +17,12 @@ import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Bolt
+import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.ListItemDefaults
 import io.github.hddq.restoid.R
 import io.github.hddq.restoid.ui.components.ExpressiveCardGroup
 import io.github.hddq.restoid.ui.components.ExpressiveSectionHeader
-import io.github.hddq.restoid.ui.screens.settings.components.AppUnlockOnStartRow
 import io.github.hddq.restoid.ui.screens.settings.components.DeviceHostnameRow
 import io.github.hddq.restoid.ui.screens.settings.components.SettingsToggleRow
 import io.github.hddq.restoid.ui.screens.settings.dialogs.EditHostnameDialog
@@ -106,7 +106,9 @@ internal fun OptionsSettingsContent(
     Column(modifier = Modifier.fillMaxWidth()) {
         ExpressiveSectionHeader(title = stringResource(R.string.options_title))
         ExpressiveCardGroup {
-            AppUnlockOnStartRow(
+            SettingsToggleRow(
+                title = stringResource(R.string.require_app_unlock_on_start),
+                icon = Icons.Outlined.Lock,
                 enabled = requireAppUnlock,
                 shapes = ListItemDefaults.segmentedShapes(index = 0, count = 3),
                 onCheckedChange = onRequireAppUnlockChange
