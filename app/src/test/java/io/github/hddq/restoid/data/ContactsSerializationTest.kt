@@ -13,6 +13,7 @@ import io.github.hddq.restoid.model.buildContactAccountSelectionKey
 import io.github.hddq.restoid.model.buildContactDedupKeys
 import io.github.hddq.restoid.model.coalesceContactsForImport
 import io.github.hddq.restoid.model.filterContactsArchiveForRestore
+import io.github.hddq.restoid.model.memoizeE164Formatter
 import io.github.hddq.restoid.model.normalizePhoneForDedup
 import io.github.hddq.restoid.model.selectExportedContactGroups
 import io.github.hddq.restoid.model.summarizeBackedUpContactAccounts
@@ -593,5 +594,30 @@ class ContactsSerializationTest {
         assertTrue(emptyFiltered.contacts.isEmpty())
         assertTrue(emptyFiltered.groups.isEmpty())
         assertNotEquals(selectedKey, excludedKey)
+    }
+
+    @Test
+    fun `memoizeE164Formatter caches both non-null and null results per country`() {
+        var calls = 0
+        val memoized = memoizeE164Formatter { number, country ->
+            calls++
+            when {
+                country == "US" && number == "555-123-4567" -> "+15551234567"
+                country == "GB" && number == "555-123-4567" -> "+445551234567"
+                else -> null
+            }
+        }
+
+        assertEquals("+15551234567", memoized("555-123-4567", "US"))
+        assertEquals("+15551234567", memoized("555-123-4567", "US"))
+        assertEquals(1, calls)
+
+        assertNull(memoized("invalid", "US"))
+        assertNull(memoized("invalid", "US"))
+        assertEquals(2, calls)
+
+        assertEquals("+445551234567", memoized("555-123-4567", "GB"))
+        assertEquals("+445551234567", memoized("555-123-4567", "GB"))
+        assertEquals(3, calls)
     }
 }

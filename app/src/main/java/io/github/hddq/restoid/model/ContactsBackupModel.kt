@@ -185,6 +185,29 @@ internal fun filterContactsArchiveForRestore(
     )
 }
 
+internal fun memoizeE164Formatter(
+    formatter: (String, String) -> String?
+): (String, String) -> String? {
+    var lastCountry: String? = null
+    var lastMap: HashMap<String, String?>? = null
+    val byCountry = HashMap<String, HashMap<String, String?>>(4)
+    return { number, country ->
+        val countryMap = if (country == lastCountry && lastMap != null) {
+            lastMap!!
+        } else {
+            byCountry.getOrPut(country) { HashMap() }.also {
+                lastCountry = country
+                lastMap = it
+            }
+        }
+        if (countryMap.containsKey(number)) {
+            countryMap[number]
+        } else {
+            formatter(number, country).also { countryMap[number] = it }
+        }
+    }
+}
+
 internal fun normalizePhoneForDedup(
     raw: String,
     defaultCountryIso: String? = null,

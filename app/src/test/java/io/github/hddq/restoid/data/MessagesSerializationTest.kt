@@ -9,9 +9,13 @@ import io.github.hddq.restoid.model.MMS_INSERT_ADDRESS_TOKEN
 import io.github.hddq.restoid.model.MessagesBackupArchive
 import io.github.hddq.restoid.model.MessagesBackupMetadata
 import io.github.hddq.restoid.model.RestoidMetadata
+import io.github.hddq.restoid.model.buildMmsDedupKey
 import io.github.hddq.restoid.model.buildSmsDedupKey
 import io.github.hddq.restoid.model.normalizeMessageAddressForDedup
+import io.github.hddq.restoid.model.normalizeMmsAddressesForDedup
 import io.github.hddq.restoid.model.normalizeMmsTimestampSeconds
+import io.github.hddq.restoid.model.sha256Hex
+import io.github.hddq.restoid.model.toDedupFingerprint
 import io.github.hddq.restoid.model.toDedupKey
 import io.github.hddq.restoid.util.PrettyLenientJson
 import io.github.hddq.restoid.work.DeviceDataBackupSelection
@@ -297,5 +301,47 @@ class MessagesSerializationTest {
         } finally {
             tempRoot.deleteRecursively()
         }
+    }
+
+    @Test
+    fun `sha256Hex ThreadLocal digest and precomputed MMS addresses match direct dedup computation`() {
+        assertEquals(
+            "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            sha256Hex("")
+        )
+        assertEquals(
+            "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824",
+            sha256Hex("hello")
+        )
+        // Re-hash empty string to confirm digest state was reset properly
+        assertEquals(
+            "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            sha256Hex("")
+        )
+
+        val entry = BackedUpMmsEntry(
+            msgBox = 1,
+            dateSeconds = 1_710_000_000L,
+            subject = "Vacation",
+            addresses = listOf(
+                BackedUpMmsAddress("+1 555-987-6543", type = 151),
+                BackedUpMmsAddress(MMS_INSERT_ADDRESS_TOKEN, type = 151),
+                BackedUpMmsAddress("(555) 123-4567", type = 137)
+            ),
+            parts = listOf(
+                BackedUpMmsPart(seq = 0, contentType = "text/plain", text = "Hello")
+            )
+        )
+        val precomputed = normalizeMmsAddressesForDedup(entry.addresses, defaultCountryIso = "US")
+        val withPrecomputed = buildMmsDedupKey(
+            addresses = entry.addresses,
+            dateSeconds = entry.dateSeconds,
+            msgBox = entry.msgBox,
+            subject = entry.subject,
+            partFingerprints = entry.parts.mapNotNull { it.toDedupFingerprint() },
+            defaultCountryIso = "US",
+            precomputedNormalizedAddresses = precomputed
+        )
+        assertEquals(entry.toDedupKey(defaultCountryIso = "US"), withPrecomputed)
     }
 }

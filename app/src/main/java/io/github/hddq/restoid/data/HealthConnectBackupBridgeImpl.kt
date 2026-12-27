@@ -22,6 +22,7 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
+import java.util.zip.Deflater
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 
@@ -366,6 +367,7 @@ class HealthConnectBackupBridgeImpl : IHealthConnectBackupBridge.Stub() {
 
     private fun zipSingleEntry(sourceFile: File, entryName: String, destZip: File): Boolean {
         ZipOutputStream(BufferedOutputStream(FileOutputStream(destZip))).use { zos ->
+            zos.setLevel(Deflater.NO_COMPRESSION)
             zos.putNextEntry(ZipEntry(entryName))
             BufferedInputStream(FileInputStream(sourceFile)).use { fis ->
                 val buf = ByteArray(64 * 1024)

@@ -154,6 +154,32 @@ class HealthConnectShizukuBridgeTest {
     }
 
     @Test
+    fun zipSingleEntry_usesNoCompressionForEphemeralTransferAndRoundTripsLargePayload() {
+        val payload = ByteArray(256 * 1024) { 'A'.code.toByte() }
+        val sourceDb = File(tempFolder.root, "compressible.db").apply { writeBytes(payload) }
+        val zipFile = File(tempFolder.root, "transfer_nocomp.zip")
+        val extractedDb = File(tempFolder.root, "extracted_nocomp.db")
+
+        assertTrue(
+            HealthConnectBackupRepository.zipSingleEntry(
+                sourceFile = sourceDb,
+                entryName = HealthConnectBackupBridgeImpl.EXPORT_DB_FILE_NAME,
+                destZip = zipFile
+            )
+        )
+        // NO_COMPRESSION emits stored DEFLATE blocks, so a highly compressible payload stays >= raw size.
+        assertTrue("Expected uncompressed staging zip >= source size, got ${zipFile.length()}", zipFile.length() >= payload.size)
+        assertTrue(
+            HealthConnectBackupRepository.extractSingleZipEntry(
+                zipFile = zipFile,
+                targetEntryName = HealthConnectBackupBridgeImpl.EXPORT_DB_FILE_NAME,
+                destFile = extractedDb
+            )
+        )
+        assertTrue(payload.contentEquals(extractedDb.readBytes()))
+    }
+
+    @Test
     fun extractSingleZipEntry_returnsFalseWhenTargetMissing() {
         val sourceFile = File(tempFolder.root, "other.txt").apply { writeText("hello") }
         val zipFile = File(tempFolder.root, "other.zip")

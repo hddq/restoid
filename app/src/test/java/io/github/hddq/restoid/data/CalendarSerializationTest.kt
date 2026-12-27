@@ -18,6 +18,7 @@ import io.github.hddq.restoid.model.buildCalendarSelectionKey
 import io.github.hddq.restoid.model.filterCalendarsForRestore
 import io.github.hddq.restoid.model.isRecurringEvent
 import io.github.hddq.restoid.model.normalizeEventTiming
+import io.github.hddq.restoid.model.prepareDedup
 import io.github.hddq.restoid.model.resolveCalendarSelectionKey
 import io.github.hddq.restoid.model.summarizeBackedUpCalendars
 import io.github.hddq.restoid.model.toCalendarInfo
@@ -573,5 +574,47 @@ class CalendarSerializationTest {
                 selectedCalendarKeys = emptySet()
             ).isEmpty()
         )
+    }
+
+    @Test
+    fun `prepareDedup produces identical keys and timing as direct dedup index registration`() {
+        val index = CalendarEventDedupIndex(defaultCalendarTimezone = "America/New_York")
+        val recurring = BackedUpCalendarEvent(
+            sourceEventId = 10L,
+            title = " Weekly Sync ",
+            eventLocation = " Room 1 ",
+            dtStart = 1_700_000_000_000L,
+            dtEnd = 1_700_003_600_000L,
+            allDay = false,
+            eventTimezone = null,
+            rrule = "FREQ=WEEKLY",
+            uid2445 = " sync-10@example.com "
+        )
+        val prepared = recurring.prepareDedup(
+            calendarTimezone = "America/New_York",
+            fallbackTimezone = "America/New_York"
+        )
+        assertEquals("sync-10@example.com", prepared.normalizedUid)
+        assertEquals("PT3600S", prepared.timing.duration)
+        assertNull(prepared.timing.dtEnd)
+        assertEquals("America/New_York", prepared.timing.eventTimezone)
+
+        index.register(100L, prepared)
+        assertEquals(100L, index.findDuplicateEventId(prepared))
+        assertEquals(100L, index.findDuplicateEventId(recurring, calendarTimezone = "America/New_York"))
+
+        val exception = BackedUpCalendarEvent(
+            sourceEventId = 11L,
+            title = "Weekly Sync (Moved)",
+            dtStart = 1_700_608_400_000L,
+            dtEnd = 1_700_612_000_000L,
+            originalSourceEventId = 10L,
+            originalInstanceTime = 1_700_604_800_000L
+        )
+        val prepExA = exception.prepareDedup(calendarTimezone = "America/New_York", resolvedOriginalId = 100L)
+        val prepExB = exception.prepareDedup(calendarTimezone = "America/New_York", resolvedOriginalId = 200L)
+        index.register(101L, prepExA)
+        assertEquals(101L, index.findDuplicateEventId(prepExA))
+        assertNull(index.findDuplicateEventId(prepExB))
     }
 }
