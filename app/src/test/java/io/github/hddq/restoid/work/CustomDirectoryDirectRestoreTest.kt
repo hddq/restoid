@@ -232,6 +232,7 @@ class CustomDirectoryDirectRestoreTest {
     fun `isFatExternalMetadataOnlyErrors matches only lchown and chmod EPERM under media_rw`() {
         val metaErrors = listOf(
             ResticRestoreError("/dir/a.txt", "lchown /mnt/media_rw/ABCD-1234/dir/a.txt: operation not permitted"),
+            ResticRestoreError("/dir/a\u2028b.txt", "lchown /mnt/media_rw/ABCD-1234/dir/a\u2028b.txt: operation not permitted"),
             ResticRestoreError("/dir", "chmod /mnt/media_rw/ABCD-1234/dir: operation not permitted")
         )
         assertTrue(isFatExternalMetadataOnlyErrors("/mnt/media_rw/ABCD-1234", metaErrors))

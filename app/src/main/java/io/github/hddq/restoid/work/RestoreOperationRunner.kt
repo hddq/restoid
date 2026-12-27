@@ -2147,7 +2147,10 @@ internal fun extractCanonicalTargetDir(
 }
 
 private val FAT_METADATA_EPERM_REGEX =
-    Regex("^(?:lchown|chmod)\\s.+:\\s*operation not permitted$", RegexOption.IGNORE_CASE)
+    Regex(
+        "^(?:lchown|chmod)\\s.+:\\s*operation not permitted$",
+        setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL)
+    )
 
 internal fun isFatExternalMetadataOnlyErrors(
     targetDir: String,
