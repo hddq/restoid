@@ -377,47 +377,59 @@ internal class MmsBackupHelper(private val context: Context) {
         shouldStop: () -> Boolean
     ): Map<Long, List<RawMmsPart>>? {
         if (mmsIds.isEmpty()) return emptyMap()
+        // For small candidate sets, per-message URI queries avoid building an IN clause or scanning broadly.
+        if (mmsIds.size <= BULK_MMS_PART_MIN_IDS) return null
         return runCatching {
             val map = HashMap<Long, MutableList<RawMmsPart>>(mmsIds.size)
-            val cursor = context.contentResolver.query(
-                Uri.parse("content://mms/part"),
-                arrayOf(
-                    Telephony.Mms.Part.MSG_ID,
-                    Telephony.Mms.Part._ID,
-                    Telephony.Mms.Part.SEQ,
-                    Telephony.Mms.Part.CONTENT_TYPE,
-                    Telephony.Mms.Part.NAME,
-                    Telephony.Mms.Part.CHARSET,
-                    Telephony.Mms.Part.CONTENT_ID,
-                    Telephony.Mms.Part.CONTENT_LOCATION,
-                    Telephony.Mms.Part.FILENAME,
-                    Telephony.Mms.Part._DATA,
-                    Telephony.Mms.Part.TEXT
-                ),
-                null,
-                null,
-                "${Telephony.Mms.Part.MSG_ID} ASC, ${Telephony.Mms.Part.SEQ} ASC, ${Telephony.Mms.Part._ID} ASC"
-            ) ?: return null
-            cursor.use { c ->
-                while (c.moveToNext() && !shouldStop()) {
-                    val mid = c.getLongOrNull(0) ?: continue
-                    if (mid !in mmsIds) continue
-                    val partId = c.getLongOrNull(1) ?: continue
-                    val contentType = c.getStringOrNull(3)?.trim()?.takeIf { it.isNotEmpty() } ?: continue
-                    map.getOrPut(mid) { mutableListOf() }.add(
-                        RawMmsPart(
-                            partId = partId,
-                            seq = c.getIntOrNull(2),
-                            contentType = contentType,
-                            name = c.getStringOrNull(4),
-                            charset = c.getIntOrNull(5),
-                            contentId = c.getStringOrNull(6),
-                            contentLocation = c.getStringOrNull(7),
-                            filename = c.getStringOrNull(8),
-                            dataPath = c.getStringOrNull(9),
-                            text = c.getStringOrNull(10)
+            val projection = arrayOf(
+                Telephony.Mms.Part.MSG_ID,
+                Telephony.Mms.Part._ID,
+                Telephony.Mms.Part.SEQ,
+                Telephony.Mms.Part.CONTENT_TYPE,
+                Telephony.Mms.Part.NAME,
+                Telephony.Mms.Part.CHARSET,
+                Telephony.Mms.Part.CONTENT_ID,
+                Telephony.Mms.Part.CONTENT_LOCATION,
+                Telephony.Mms.Part.FILENAME,
+                Telephony.Mms.Part._DATA,
+                Telephony.Mms.Part.TEXT
+            )
+            val partUri = Uri.parse("content://mms/part")
+            val sortOrder = "${Telephony.Mms.Part.MSG_ID} ASC, ${Telephony.Mms.Part.SEQ} ASC, ${Telephony.Mms.Part._ID} ASC"
+            for (chunk in mmsIds.chunked(MMS_PART_QUERY_IN_CHUNK_SIZE)) {
+                if (shouldStop()) return null
+                val placeholders = Array(chunk.size) { "?" }.joinToString(",")
+                val selection = "${Telephony.Mms.Part.MSG_ID} IN ($placeholders)"
+                val selectionArgs = Array(chunk.size) { idx -> chunk[idx].toString() }
+                val cursor = context.contentResolver.query(
+                    partUri,
+                    projection,
+                    selection,
+                    selectionArgs,
+                    sortOrder
+                ) ?: return null
+                cursor.use { c ->
+                    while (c.moveToNext()) {
+                        if (shouldStop()) return null
+                        val mid = c.getLongOrNull(0) ?: continue
+                        if (mid !in mmsIds) continue
+                        val partId = c.getLongOrNull(1) ?: continue
+                        val contentType = c.getStringOrNull(3)?.trim()?.takeIf { it.isNotEmpty() } ?: continue
+                        map.getOrPut(mid) { mutableListOf() }.add(
+                            RawMmsPart(
+                                partId = partId,
+                                seq = c.getIntOrNull(2),
+                                contentType = contentType,
+                                name = c.getStringOrNull(4),
+                                charset = c.getIntOrNull(5),
+                                contentId = c.getStringOrNull(6),
+                                contentLocation = c.getStringOrNull(7),
+                                filename = c.getStringOrNull(8),
+                                dataPath = c.getStringOrNull(9),
+                                text = c.getStringOrNull(10)
+                            )
                         )
-                    )
+                    }
                 }
             }
             map
@@ -663,9 +675,8 @@ internal class MmsBackupHelper(private val context: Context) {
 
         try {
             val addrUri = Uri.parse("content://mms/$mmsId/addr")
-            if (entry.addresses.size == 1) {
+            for (addr in entry.addresses) {
                 if (shouldStop()) throw MmsImportCancelledException()
-                val addr = entry.addresses[0]
                 val addrValues = ContentValues().apply {
                     put(Telephony.Mms.Addr.ADDRESS, addr.address)
                     put(Telephony.Mms.Addr.TYPE, addr.type)
@@ -673,20 +684,6 @@ internal class MmsBackupHelper(private val context: Context) {
                 }
                 if (resolver.insert(addrUri, addrValues) == null) {
                     throw IllegalStateException("MMS addr insert returned null")
-                }
-            } else if (entry.addresses.size > 1) {
-                if (shouldStop()) throw MmsImportCancelledException()
-                val addrValuesArray = Array(entry.addresses.size) { idx ->
-                    val addr = entry.addresses[idx]
-                    ContentValues().apply {
-                        put(Telephony.Mms.Addr.ADDRESS, addr.address)
-                        put(Telephony.Mms.Addr.TYPE, addr.type)
-                        put(Telephony.Mms.Addr.CHARSET, addr.charset ?: DEFAULT_CHARSET_UTF8)
-                    }
-                }
-                val inserted = resolver.bulkInsert(addrUri, addrValuesArray)
-                if (inserted != entry.addresses.size) {
-                    throw IllegalStateException("MMS addr bulkInsert inserted $inserted/${entry.addresses.size}")
                 }
             }
 
@@ -934,6 +931,8 @@ internal class MmsBackupHelper(private val context: Context) {
         private const val DEFAULT_CHARSET_UTF8 = 106
         private const val PDU_HEADER_FROM = 137
         private const val IO_BUFFER_SIZE = 16 * 1024
+        private const val BULK_MMS_PART_MIN_IDS = 4
+        private const val MMS_PART_QUERY_IN_CHUNK_SIZE = 400
         private val WHITESPACE_REGEX = Regex("\\s+")
 
         private val MMS_EXPORT_PROJECTION: Array<String> = buildList {

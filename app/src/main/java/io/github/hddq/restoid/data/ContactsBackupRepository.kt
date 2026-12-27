@@ -489,7 +489,6 @@ class ContactsBackupRepository(private val context: Context) {
         ) {
             targetOps.add(
                 ContentProviderOperation.newInsert(ContactsContract.RawContacts.CONTENT_URI)
-                    .withYieldAllowed(true)
                     .withValue(ContactsContract.RawContacts.ACCOUNT_TYPE, null)
                     .withValue(ContactsContract.RawContacts.ACCOUNT_NAME, null)
                     .withValue(ContactsContract.RawContacts.STARRED, if (contact.starred) 1 else 0)
@@ -568,21 +567,9 @@ class ContactsBackupRepository(private val context: Context) {
                 }
             } catch (batchEx: Exception) {
                 android.util.Log.w(TAG, "Contacts batch insert failed (${pendingBatch.size} contacts), falling back per contact", batchEx)
-                val reloadedKeys = if (hasReadContactsPermission()) {
-                    loadExistingDedupKeys(deviceCountryIso, e164Formatter)
-                } else {
-                    emptySet()
-                }
-                existingKeys.addAll(reloadedKeys)
-
+                // Without yield points, ContactsProvider rolls back the entire failed batch atomically.
                 for (item in pendingBatch) {
                     if (shouldStop()) break
-                    if (item.dedupKeys.isNotEmpty() && item.dedupKeys.any { it in reloadedKeys }) {
-                        // Already committed before a yield point in the failed batch.
-                        if (item.photoReadFailed) failedPhotoCount++
-                        restoredCount++
-                        continue
-                    }
                     val singleOps = ArrayList<ContentProviderOperation>()
                     appendContactOps(
                         targetOps = singleOps,

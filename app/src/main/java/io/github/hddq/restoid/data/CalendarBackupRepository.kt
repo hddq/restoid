@@ -340,19 +340,21 @@ class CalendarBackupRepository(private val context: Context) {
 
             fun getPreloadedReminders(): MutableMap<Long, MutableList<BackedUpCalendarReminder>>? {
                 if (preloadedReminders == null && !preloadedRemindersFailed) {
-                    preloadedReminders = if (knownEventIds.isEmpty()) {
-                        HashMap()
+                    if (knownEventIds.isEmpty()) {
+                        preloadedReminders = HashMap()
                     } else {
                         try {
-                            loadRemindersForEvents(
+                            val loaded = loadRemindersForEvents(
                                 eventIds = knownEventIds,
                                 filterAtQueryLevel = true,
                                 shouldStop = shouldStop
                             )
+                            if (shouldStop()) return null
+                            preloadedReminders = loaded
                         } catch (e: Exception) {
                             android.util.Log.w(TAG, "Failed to bulk-preload reminders for calendar $targetCalendarId", e)
                             preloadedRemindersFailed = true
-                            null
+                            return null
                         }
                     }
                 }
@@ -361,19 +363,21 @@ class CalendarBackupRepository(private val context: Context) {
 
             fun getPreloadedAttendees(): MutableMap<Long, MutableList<BackedUpCalendarAttendee>>? {
                 if (preloadedAttendees == null && !preloadedAttendeesFailed) {
-                    preloadedAttendees = if (knownEventIds.isEmpty()) {
-                        HashMap()
+                    if (knownEventIds.isEmpty()) {
+                        preloadedAttendees = HashMap()
                     } else {
                         try {
-                            loadAttendeesForEvents(
+                            val loaded = loadAttendeesForEvents(
                                 eventIds = knownEventIds,
                                 filterAtQueryLevel = true,
                                 shouldStop = shouldStop
                             )
+                            if (shouldStop()) return null
+                            preloadedAttendees = loaded
                         } catch (e: Exception) {
                             android.util.Log.w(TAG, "Failed to bulk-preload attendees for calendar $targetCalendarId", e)
                             preloadedAttendeesFailed = true
-                            null
+                            return null
                         }
                     }
                 }
@@ -409,6 +413,8 @@ class CalendarBackupRepository(private val context: Context) {
                                     }
                                     restoredCount++
                                 } else {
+                                    preloadedReminders = null
+                                    preloadedAttendees = null
                                     failedCount++
                                 }
                             } else {
@@ -455,6 +461,8 @@ class CalendarBackupRepository(private val context: Context) {
                                 }
                                 restoredCount++
                             } else {
+                                preloadedReminders = null
+                                preloadedAttendees = null
                                 failedCount++
                             }
                         } else {
@@ -511,12 +519,21 @@ class CalendarBackupRepository(private val context: Context) {
                     if (existingMatchId != null) {
                         event.sourceEventId?.let { sourceIdToRestoredId[it] = existingMatchId }
                         dedupIndex.register(existingMatchId, prepared)
+                        val remindersMap = if (event.reminders.isNotEmpty()) getPreloadedReminders() else null
+                        val attendeesMap = if (event.attendees.isNotEmpty()) getPreloadedAttendees() else null
+                        if (shouldStop()) {
+                            return@withContext ImportedCalendarResult(
+                                restoredCount = restoredCount,
+                                skippedCount = skippedCount,
+                                failedCount = failedCount
+                            )
+                        }
                         val childrenComplete = ensureEventChildren(
                             eventId = existingMatchId,
                             reminders = event.reminders,
                             attendees = event.attendees,
-                            preloadedRemindersMap = if (event.reminders.isNotEmpty()) getPreloadedReminders() else null,
-                            preloadedAttendeesMap = if (event.attendees.isNotEmpty()) getPreloadedAttendees() else null
+                            preloadedRemindersMap = remindersMap,
+                            preloadedAttendeesMap = attendeesMap
                         )
                         if (childrenComplete) {
                             skippedCount++
