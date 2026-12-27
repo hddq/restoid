@@ -49,18 +49,20 @@ class RepositoriesRepositoryHelpersTest {
 
         val rootCmd = buildRestoreMetadataCopyCommand(src, dest, uid = 10123, isRoot = true)
         assertEquals(
-            "cp -a '/cache/metadata_restore_123/.' '/data/user/0/app'\"'\"'s/files/metadata/' && " +
-                "chown -R 10123:10123 '/data/user/0/app'\"'\"'s/files/metadata' && " +
-                "chmod -R u+rwX '/data/user/0/app'\"'\"'s/files/metadata' && " +
-                "rm -rf '/cache/metadata_restore_123'",
+            "cp -a '/cache/metadata_restore_123/.' '/data/user/0/app'\"'\"'s/files/metadata/'; _cp_rc=\$?; " +
+                "chown -R 10123:10123 '/data/user/0/app'\"'\"'s/files/metadata'; _chown_rc=\$?; " +
+                "chmod -R u+rwX '/data/user/0/app'\"'\"'s/files/metadata'; _chmod_rc=\$?; " +
+                "rm -rf '/cache/metadata_restore_123' >/dev/null 2>&1 || true; " +
+                "[ \"\$_cp_rc\" -eq 0 ] && [ \"\$_chown_rc\" -eq 0 ] && [ \"\$_chmod_rc\" -eq 0 ]",
             rootCmd
         )
 
         val nonRootCmd = buildRestoreMetadataCopyCommand(src, dest, uid = 10123, isRoot = false)
         assertEquals(
-            "chmod -R u+rwX '/cache/metadata_restore_123' && " +
-                "cp -a '/cache/metadata_restore_123/.' '/data/user/0/app'\"'\"'s/files/metadata/' && " +
-                "chmod -R u+rwX '/data/user/0/app'\"'\"'s/files/metadata'",
+            "chmod -R u+rwX '/cache/metadata_restore_123'; _src_rc=\$?; " +
+                "cp -a '/cache/metadata_restore_123/.' '/data/user/0/app'\"'\"'s/files/metadata/'; _cp_rc=\$?; " +
+                "chmod -R u+rwX '/data/user/0/app'\"'\"'s/files/metadata'; _chmod_rc=\$?; " +
+                "[ \"\$_src_rc\" -eq 0 ] && [ \"\$_cp_rc\" -eq 0 ] && [ \"\$_chmod_rc\" -eq 0 ]",
             nonRootCmd
         )
     }

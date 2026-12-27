@@ -360,7 +360,7 @@ func TestSftpShutdownDoesNotStallWithoutExitStatus(t *testing.T) {
 	if out.String() != "echo:no-exit-status" {
 		t.Fatalf("unexpected stdout: %q", out.String())
 	}
-	if elapsed > 500*time.Millisecond {
+	if elapsed > 750*time.Millisecond {
 		t.Fatalf("expected fast shutdown without 2s stall, took %v", elapsed)
 	}
 }
@@ -439,5 +439,76 @@ func TestRemoteDelayedNonZeroExitStatusPropagated(t *testing.T) {
 	}
 	if !strings.Contains(err.Error(), "status 17") {
 		t.Fatalf("expected exit status 17 in error, got: %v", err)
+	}
+}
+
+func TestRemoteLateNonZeroExitStatusAfterChannelClose(t *testing.T) {
+	host, port, _, cleanup := startTestSSHServer(t, testServerOpts{
+		expectedUser:     "backup",
+		expectedPassword: "pw",
+		sftpHandler: func(ch ssh.Channel, _ <-chan *ssh.Request) {
+			_, _ = io.ReadAll(ch)
+			_ = ch.CloseWrite()
+			time.Sleep(100 * time.Millisecond)
+			_, _ = ch.SendRequest("exit-status", false, ssh.Marshal(struct{ Status uint32 }{17}))
+		},
+	})
+	defer cleanup()
+
+	knownHosts := filepath.Join(t.TempDir(), "known_hosts")
+	if err := run([]string{"-probe", "-host", host, "-port", port, "-known-hosts", knownHosts}, strings.NewReader(""), io.Discard, io.Discard); err != nil {
+		t.Fatalf("probe failed: %v", err)
+	}
+
+	t.Setenv("RESTOID_SSH_PASSWORD", "pw")
+	err := run(
+		[]string{"-host", host, "-port", port, "-user", "backup", "-known-hosts", knownHosts},
+		strings.NewReader("late-exit"),
+		io.Discard,
+		io.Discard,
+	)
+	if err == nil {
+		t.Fatal("expected error for late non-zero exit-status, got nil")
+	}
+	if !strings.Contains(err.Error(), "status 17") {
+		t.Fatalf("expected exit status 17 in error, got: %v", err)
+	}
+}
+
+func TestRemoteLateExitSignalAfterChannelClose(t *testing.T) {
+	host, port, _, cleanup := startTestSSHServer(t, testServerOpts{
+		expectedUser:     "backup",
+		expectedPassword: "pw",
+		sftpHandler: func(ch ssh.Channel, _ <-chan *ssh.Request) {
+			_, _ = io.ReadAll(ch)
+			_ = ch.CloseWrite()
+			time.Sleep(100 * time.Millisecond)
+			_, _ = ch.SendRequest("exit-signal", false, ssh.Marshal(struct {
+				Signal string
+				Core   bool
+				Msg    string
+				Lang   string
+			}{Signal: "TERM"}))
+		},
+	})
+	defer cleanup()
+
+	knownHosts := filepath.Join(t.TempDir(), "known_hosts")
+	if err := run([]string{"-probe", "-host", host, "-port", port, "-known-hosts", knownHosts}, strings.NewReader(""), io.Discard, io.Discard); err != nil {
+		t.Fatalf("probe failed: %v", err)
+	}
+
+	t.Setenv("RESTOID_SSH_PASSWORD", "pw")
+	err := run(
+		[]string{"-host", host, "-port", port, "-user", "backup", "-known-hosts", knownHosts},
+		strings.NewReader("late-signal"),
+		io.Discard,
+		io.Discard,
+	)
+	if err == nil {
+		t.Fatal("expected error for late exit-signal, got nil")
+	}
+	if !strings.Contains(err.Error(), "signal TERM") {
+		t.Fatalf("expected signal TERM in error, got: %v", err)
 	}
 }

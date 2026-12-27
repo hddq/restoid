@@ -81,8 +81,11 @@ class RunTasksOperationRunner(
             isStageIndeterminate = true
         )
         val summaries = mutableListOf<String>()
+        val skippedPostBackupRefresh = shouldSkipPostBackupSnapshotRefresh(request)
         var overallSuccess = true
         var backupSucceeded = true
+        var backupCompletedSuccessfully = false
+        var maintenanceSucceeded = false
         var wasCancelled = false
 
         fun mapChildProgress(
@@ -140,7 +143,7 @@ class RunTasksOperationRunner(
                         completedStagesBefore = completedTaskUnits,
                         totalStages = totalEnabledTasks
                     ),
-                    refreshSnapshotsOnSuccess = !shouldSkipPostBackupSnapshotRefresh(request)
+                    refreshSnapshotsOnSuccess = !skippedPostBackupRefresh
                 )
 
                 completedTaskUnits += backupStageCount
@@ -150,6 +153,7 @@ class RunTasksOperationRunner(
                     result.progress.finalSummary
                 )
                 backupSucceeded = result.success
+                backupCompletedSuccessfully = result.success
                 overallSuccess = overallSuccess && result.success
                 throwIfCancelled()
             }
@@ -189,6 +193,7 @@ class RunTasksOperationRunner(
                     context.getString(R.string.operation_maintenance),
                     result.progress.finalSummary
                 )
+                maintenanceSucceeded = result.success
                 overallSuccess = overallSuccess && result.success
                 throwIfCancelled()
             }
@@ -199,6 +204,17 @@ class RunTasksOperationRunner(
         } catch (e: Exception) {
             overallSuccess = false
             summaries += context.getString(R.string.error_fatal_with_message, e.message ?: "")
+        }
+
+        if (shouldInvalidateDeferredSnapshotCache(
+                backupCompletedSuccessfully = backupCompletedSuccessfully,
+                skippedPostBackupRefresh = skippedPostBackupRefresh,
+                maintenanceSucceeded = maintenanceSucceeded
+            )
+        ) {
+            repositoriesRepository.getRepositoryByKey(request.repositoryKey)
+                ?.path
+                ?.let(resticRepository::clearSnapshots)
         }
 
         val finalSummary = summaries.joinToString("\n\n").trim()
@@ -228,6 +244,12 @@ class RunTasksOperationRunner(
 
 internal fun shouldSkipPostBackupSnapshotRefresh(request: RunTasksWorkRequest): Boolean =
     request.backupEnabled && (request.forgetSnapshots || request.pruneRepo)
+
+internal fun shouldInvalidateDeferredSnapshotCache(
+    backupCompletedSuccessfully: Boolean,
+    skippedPostBackupRefresh: Boolean,
+    maintenanceSucceeded: Boolean
+): Boolean = backupCompletedSuccessfully && skippedPostBackupRefresh && !maintenanceSucceeded
 
 internal data class PostBackupMaintenancePlan(
     val request: MaintenanceWorkRequest?,

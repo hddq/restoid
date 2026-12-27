@@ -20,7 +20,7 @@ import (
 const (
 	defaultPort            = "22"
 	defaultTimeout         = 15 * time.Second
-	exitStatusGrace        = 25 * time.Millisecond
+	exitStatusGrace        = 250 * time.Millisecond
 	exitStatusCloseTimeout = 500 * time.Millisecond
 )
 
@@ -302,14 +302,19 @@ func runSftpSubsystem(cfg config, stdin io.Reader, stdout, stderr io.Writer) err
 	}()
 
 	wg.Wait()
+	// Signal EOF to the server right away once stdout/stderr are done so servers
+	// waiting on client EOF unblock without losing a subsequent exit-status/signal.
+	_ = ch.CloseWrite()
+
 	select {
 	case err := <-exitErrCh:
 		return err
 	default:
 	}
 
-	// Give the server a brief grace window to deliver an in-flight exit-status after EOF
-	// before sending CHANNEL_CLOSE to prompt servers waiting on client close to shut down.
+	// Give the server a grace window (covering WAN/mobile RTT) to deliver an in-flight
+	// exit-status or exit-signal after EOF before sending CHANNEL_CLOSE to prompt servers
+	// that omit exit-status and wait on client close.
 	graceTimer := time.NewTimer(exitStatusGrace)
 	select {
 	case err := <-exitErrCh:

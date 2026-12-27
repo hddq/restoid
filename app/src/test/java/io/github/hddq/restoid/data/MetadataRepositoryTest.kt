@@ -193,7 +193,7 @@ class MetadataRepositoryTest {
             metadataRoot = metadataRoot,
             migrateLegacySchedules = { dir, writeAtomically ->
                 migrationChecks.incrementAndGet()
-                LegacyScheduleMigration.migrateIfNeeded(dir, io.github.hddq.restoid.util.LenientJson, writeAtomically)
+                LegacyScheduleMigration.migrateIfNeededDetailed(dir, io.github.hddq.restoid.util.LenientJson, writeAtomically)
             }
         )
 
@@ -214,6 +214,52 @@ class MetadataRepositoryTest {
         // Subsequent reads hit the updated cache.
         repository.getTaskPresets(repoId)
         repository.getSchedules(repoId)
+        assertEquals(2, migrationChecks.get())
+
+        // Explicit invalidation (used after cp -a metadata restores) forces a re-check even
+        // when timestamp and length are unchanged.
+        MetadataRepository.invalidateLegacyScheduleMigrationCache(metadataRoot)
+        repository.getSchedules(repoId)
+        assertEquals(3, migrationChecks.get())
+    }
+
+    @Test
+    fun `blocked legacy schedule migration is not cached and retries after presets json is repaired`() = runTest {
+        val metadataRoot = tempFolder.newFolder("metadata_blocked")
+        val repoId = "blocked-repo"
+        val repoDir = File(metadataRoot, repoId).apply { mkdirs() }
+        val schedulesFile = File(repoDir, MetadataRepository.SCHEDULES_FILE_NAME)
+        val presetsFile = File(repoDir, MetadataRepository.PRESETS_FILE_NAME)
+        schedulesFile.writeText(
+            """[{"id":"legacy-1","name":"Nightly","intervalHours":24,"config":{"backupEnabled":true},"isEnabled":true}]"""
+        )
+        presetsFile.writeText("{corrupted-json")
+
+        val migrationChecks = AtomicInteger(0)
+        val repository = MetadataRepository(
+            metadataRoot = metadataRoot,
+            migrateLegacySchedules = { dir, writeAtomically ->
+                migrationChecks.incrementAndGet()
+                LegacyScheduleMigration.migrateIfNeededDetailed(dir, io.github.hddq.restoid.util.LenientJson, writeAtomically)
+            }
+        )
+
+        // First read sees corrupted presets.json -> BLOCKED -> must NOT cache stamp.
+        assertEquals(emptyList<io.github.hddq.restoid.model.Schedule>(), repository.getSchedules(repoId))
+        assertEquals(1, migrationChecks.get())
+
+        // Repair presets.json without changing schedules.json timestamp or length.
+        repository.saveTaskPresets(repoId, emptyList())
+
+        // Next read retries migration and migrates the legacy schedule.
+        val migrated = repository.getSchedules(repoId)
+        assertEquals(1, migrated.size)
+        assertEquals("legacy-1", migrated.single().id)
+        assertEquals(2, migrationChecks.get())
+
+        // Subsequent reads use the cached migrated stamp.
+        repository.getSchedules(repoId)
+        repository.getTaskPresets(repoId)
         assertEquals(2, migrationChecks.get())
     }
 }

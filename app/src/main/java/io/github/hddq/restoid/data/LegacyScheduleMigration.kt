@@ -23,6 +23,12 @@ import kotlinx.serialization.json.decodeFromJsonElement
 import java.io.File
 import java.util.UUID
 
+internal enum class LegacyScheduleMigrationResult {
+    MIGRATED,
+    NOT_NEEDED,
+    BLOCKED
+}
+
 internal object LegacyScheduleMigration {
 
     @Serializable
@@ -56,31 +62,37 @@ internal object LegacyScheduleMigration {
         repoDir: File,
         json: Json,
         writeTextAtomically: (File, String) -> Unit
-    ): Boolean {
+    ): Boolean = migrateIfNeededDetailed(repoDir, json, writeTextAtomically) == LegacyScheduleMigrationResult.MIGRATED
+
+    fun migrateIfNeededDetailed(
+        repoDir: File,
+        json: Json,
+        writeTextAtomically: (File, String) -> Unit
+    ): LegacyScheduleMigrationResult {
         val schedulesFile = File(repoDir, MetadataRepository.SCHEDULES_FILE_NAME)
-        if (!schedulesFile.exists() || !schedulesFile.isFile) return false
+        if (!schedulesFile.exists() || !schedulesFile.isFile) return LegacyScheduleMigrationResult.NOT_NEEDED
 
         val rawText = schedulesFile.readText()
-        if (rawText.isBlank()) return false
+        if (rawText.isBlank()) return LegacyScheduleMigrationResult.NOT_NEEDED
 
         val rootElement = runCatching { json.parseToJsonElement(rawText) }.getOrNull()
-            ?: return false
-        val scheduleElements = rootElement as? JsonArray ?: return false
-        if (scheduleElements.isEmpty()) return false
+            ?: return LegacyScheduleMigrationResult.NOT_NEEDED
+        val scheduleElements = rootElement as? JsonArray ?: return LegacyScheduleMigrationResult.NOT_NEEDED
+        if (scheduleElements.isEmpty()) return LegacyScheduleMigrationResult.NOT_NEEDED
 
         val hasLegacyEntry = scheduleElements.any { element ->
             element is JsonObject &&
                 !element.containsKey("presetId") &&
                 element.containsKey("config")
         }
-        if (!hasLegacyEntry) return false
+        if (!hasLegacyEntry) return LegacyScheduleMigrationResult.NOT_NEEDED
 
         val presetsFile = File(repoDir, MetadataRepository.PRESETS_FILE_NAME)
         val existingPresets = if (presetsFile.exists() && presetsFile.isFile) {
             runCatching {
                 json.decodeFromString<List<TaskPreset>>(presetsFile.readText())
             }.getOrElse {
-                return false
+                return LegacyScheduleMigrationResult.BLOCKED
             }
         } else {
             emptyList()
@@ -128,6 +140,6 @@ internal object LegacyScheduleMigration {
         // Write presets.json FIRST so a crash between writes never loses task configurations.
         writeTextAtomically(presetsFile, json.encodeToString(mergedPresets))
         writeTextAtomically(schedulesFile, json.encodeToString(migratedSchedules))
-        return true
+        return LegacyScheduleMigrationResult.MIGRATED
     }
 }

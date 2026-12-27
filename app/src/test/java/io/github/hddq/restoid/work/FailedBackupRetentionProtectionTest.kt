@@ -174,4 +174,36 @@ class FailedBackupRetentionProtectionTest {
             )
         )
     }
+
+    @Test
+    fun shouldInvalidateDeferredSnapshotCacheWhenMaintenanceDoesNotSucceed() {
+        assertTrue(
+            shouldInvalidateDeferredSnapshotCache(
+                backupCompletedSuccessfully = true,
+                skippedPostBackupRefresh = true,
+                maintenanceSucceeded = false
+            )
+        )
+        assertFalse(
+            shouldInvalidateDeferredSnapshotCache(
+                backupCompletedSuccessfully = true,
+                skippedPostBackupRefresh = true,
+                maintenanceSucceeded = true
+            )
+        )
+        assertFalse(
+            shouldInvalidateDeferredSnapshotCache(
+                backupCompletedSuccessfully = true,
+                skippedPostBackupRefresh = false,
+                maintenanceSucceeded = false
+            )
+        )
+        assertFalse(
+            shouldInvalidateDeferredSnapshotCache(
+                backupCompletedSuccessfully = false,
+                skippedPostBackupRefresh = true,
+                maintenanceSucceeded = false
+            )
+        )
+    }
 }

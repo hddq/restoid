@@ -1070,6 +1070,7 @@ class RepositoriesRepository(
                         isRoot = isRoot
                     )
                     val copyResult = Shell.cmd(copyCommand).exec()
+                    MetadataRepository.invalidateLegacyScheduleMigrationCache(finalMetadataParentDir)
                     if (copyResult.isSuccess) {
                         Result.success(Unit)
                     } else {
@@ -1869,8 +1870,8 @@ internal fun buildRestoreMetadataCopyCommand(
     val dest = shellQuote("${finalMetadataParentDir.absolutePath}/")
     val destDir = shellQuote(finalMetadataParentDir.absolutePath)
     return if (isRoot) {
-        "cp -a $src $dest && chown -R $uid:$uid $destDir && chmod -R u+rwX $destDir && rm -rf $srcDir"
+        "cp -a $src $dest; _cp_rc=\$?; chown -R $uid:$uid $destDir; _chown_rc=\$?; chmod -R u+rwX $destDir; _chmod_rc=\$?; rm -rf $srcDir >/dev/null 2>&1 || true; [ \"\$_cp_rc\" -eq 0 ] && [ \"\$_chown_rc\" -eq 0 ] && [ \"\$_chmod_rc\" -eq 0 ]"
     } else {
-        "chmod -R u+rwX $srcDir && cp -a $src $dest && chmod -R u+rwX $destDir"
+        "chmod -R u+rwX $srcDir; _src_rc=\$?; cp -a $src $dest; _cp_rc=\$?; chmod -R u+rwX $destDir; _chmod_rc=\$?; [ \"\$_src_rc\" -eq 0 ] && [ \"\$_cp_rc\" -eq 0 ] && [ \"\$_chmod_rc\" -eq 0 ]"
     }
 }
