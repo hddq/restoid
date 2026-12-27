@@ -12,11 +12,11 @@ import android.os.Process
 import androidx.core.content.ContextCompat
 import com.topjohnwu.superuser.Shell
 import io.github.hddq.restoid.util.DeviceUtils
+import io.github.hddq.restoid.util.PrettyEncodeDefaultsJson
 import io.github.hddq.restoid.util.shellQuote
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
-import kotlinx.serialization.json.Json
 import java.io.File
 import java.io.FileInputStream
 import java.io.InputStream
@@ -111,34 +111,23 @@ internal class AndroidWallpaperPlatform(
     }
 
     override fun copySystemWallpaperViaRoot(which: Int, destination: File): Boolean {
-        val userId = DeviceUtils.currentUserId()
-        val systemDir = "/data/system/users/$userId"
-        val candidates = if (which == WallpaperManager.FLAG_LOCK) {
-            listOf("$systemDir/wallpaper_lock_orig", "$systemDir/wallpaper_lock")
-        } else {
-            listOf("$systemDir/wallpaper_orig", "$systemDir/wallpaper")
+        val result = Shell.cmd(
+            WallpaperBackupRepository.buildRootWallpaperCopyCommand(
+                which = which,
+                userId = DeviceUtils.currentUserId(),
+                uid = Process.myUid(),
+                destination = destination
+            )
+        ).exec()
+        if (result.isSuccess && destination.isFile && destination.length() > 0L) {
+            return true
         }
-        val uid = Process.myUid()
-        val quotedDst = shellQuote(destination.absolutePath)
-        var sawExistingFailure = false
-        for (src in candidates) {
-            val quotedSrc = shellQuote(src)
-            val result = Shell.cmd(
-                "if [ -s $quotedSrc ]; then cp -f $quotedSrc $quotedDst && chown $uid:$uid $quotedDst && chmod 600 $quotedDst; else printf '__MISSING__\\n'; fi"
-            ).exec()
-            if (result.isSuccess && destination.isFile && destination.length() > 0L) {
-                return true
-            }
-            destination.delete()
-            if (!result.isSuccess || result.out.none { it == "__MISSING__" }) {
-                sawExistingFailure = true
-            }
+        destination.delete()
+        if (result.isSuccess && result.out.any { it == "__MISSING__" }) {
+            return false
         }
-        if (sawExistingFailure) {
-            val target = if (which == WallpaperManager.FLAG_LOCK) "lock" else "home"
-            throw IllegalStateException("Failed to copy existing $target wallpaper via root")
-        }
-        return false
+        val target = if (which == WallpaperManager.FLAG_LOCK) "lock" else "home"
+        throw IllegalStateException("Failed to copy existing $target wallpaper via root")
     }
 
     override fun exportBuiltInWallpaper(destination: File): Boolean {
@@ -184,12 +173,6 @@ class WallpaperBackupRepository internal constructor(
     private val platform: WallpaperPlatform
 ) {
     constructor(context: Context) : this(AndroidWallpaperPlatform(context.applicationContext))
-
-    private val json = Json {
-        ignoreUnknownKeys = true
-        prettyPrint = true
-        encodeDefaults = true
-    }
 
     suspend fun exportWallpaper(
         outputDir: File,
@@ -245,7 +228,7 @@ class WallpaperBackupRepository internal constructor(
                 lockFileName = if (hasLock) LOCK_WALLPAPER_FILE_NAME else null
             )
             val manifestFile = File(outputDir, WALLPAPER_MANIFEST_FILE_NAME)
-            manifestFile.writeText(json.encodeToString(WallpaperBackupPayload.serializer(), payload))
+            manifestFile.writeText(PrettyEncodeDefaultsJson.encodeToString(WallpaperBackupPayload.serializer(), payload))
 
             val totalSize = manifestFile.length() +
                 (if (hasHome) homeFile.length() else 0L) +
@@ -324,7 +307,7 @@ class WallpaperBackupRepository internal constructor(
         if (!manifestFile.isFile) {
             throw IllegalStateException("Wallpaper backup manifest not found: ${manifestFile.absolutePath}")
         }
-        val payload = json.decodeFromString(WallpaperBackupPayload.serializer(), manifestFile.readText())
+        val payload = PrettyEncodeDefaultsJson.decodeFromString(WallpaperBackupPayload.serializer(), manifestFile.readText())
         if (!payload.hasHome && !payload.hasLock) {
             throw IllegalStateException("Wallpaper backup contains no wallpaper images")
         }
@@ -354,32 +337,21 @@ class WallpaperBackupRepository internal constructor(
         var restoredLock = false
 
         if (homeFile != null) {
-            if (shouldStop()) throw IllegalStateException("Wallpaper restore cancelled")
-            val which = if (payload.lockSharesHome && !payload.hasLock) {
+            val applyBoth = payload.lockSharesHome && !payload.hasLock
+            val which = if (applyBoth) {
                 WallpaperManager.FLAG_SYSTEM or WallpaperManager.FLAG_LOCK
             } else {
                 WallpaperManager.FLAG_SYSTEM
             }
-            homeFile.inputStream().use { input ->
-                val id = platform.applyWallpaperStream(input, which)
-                if (id == 0) {
-                    throw IllegalStateException("Failed to apply home wallpaper (WallpaperManager returned 0)")
-                }
-            }
+            applyWallpaper(homeFile, which, "home", shouldStop)
             restoredHome = true
-            if (payload.lockSharesHome && !payload.hasLock) {
+            if (applyBoth) {
                 restoredLock = true
             }
         }
 
         if (lockFile != null) {
-            if (shouldStop()) throw IllegalStateException("Wallpaper restore cancelled")
-            lockFile.inputStream().use { input ->
-                val id = platform.applyWallpaperStream(input, WallpaperManager.FLAG_LOCK)
-                if (id == 0) {
-                    throw IllegalStateException("Failed to apply lock wallpaper (WallpaperManager returned 0)")
-                }
-            }
+            applyWallpaper(lockFile, WallpaperManager.FLAG_LOCK, "lock", shouldStop)
             restoredLock = true
         }
 
@@ -387,6 +359,21 @@ class WallpaperBackupRepository internal constructor(
             restoredHome = restoredHome,
             restoredLock = restoredLock
         )
+    }
+
+    private fun applyWallpaper(
+        file: File,
+        which: Int,
+        targetLabel: String,
+        shouldStop: () -> Boolean
+    ) {
+        if (shouldStop()) throw IllegalStateException("Wallpaper restore cancelled")
+        file.inputStream().use { input ->
+            val id = platform.applyWallpaperStream(input, which)
+            if (id == 0) {
+                throw IllegalStateException("Failed to apply $targetLabel wallpaper (WallpaperManager returned 0)")
+            }
+        }
     }
 
     private fun resolveWallpaperImageFile(
@@ -414,5 +401,26 @@ class WallpaperBackupRepository internal constructor(
         const val WALLPAPER_RELATIVE_STAGING_PATH = "device-data/wallpaper"
         const val HOME_WALLPAPER_FILE_NAME = "wallpaper_home"
         const val LOCK_WALLPAPER_FILE_NAME = "wallpaper_lock"
+
+        internal fun buildRootWallpaperCopyCommand(
+            which: Int,
+            userId: Int,
+            uid: Int,
+            destination: File
+        ): String {
+            val systemDir = "/data/system/users/$userId"
+            val (cand1, cand2) = if (which == WallpaperManager.FLAG_LOCK) {
+                "$systemDir/wallpaper_lock_orig" to "$systemDir/wallpaper_lock"
+            } else {
+                "$systemDir/wallpaper_orig" to "$systemDir/wallpaper"
+            }
+            val q1 = shellQuote(cand1)
+            val q2 = shellQuote(cand2)
+            val qDst = shellQuote(destination.absolutePath)
+            val copyCmd: (String) -> String = { src ->
+                "cp -f $src $qDst && chown $uid:$uid $qDst && chmod 600 $qDst"
+            }
+            return "if [ -s $q1 ]; then ${copyCmd(q1)}; elif [ -s $q2 ]; then ${copyCmd(q2)}; else printf '__MISSING__\\n'; fi"
+        }
     }
 }

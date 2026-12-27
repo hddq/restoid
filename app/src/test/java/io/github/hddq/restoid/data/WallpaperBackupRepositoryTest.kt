@@ -231,4 +231,53 @@ class WallpaperBackupRepositoryTest {
             assertTrue(platform.applied.isEmpty())
         }
     }
+
+    @Test
+    fun `import fails with lock label when lock wallpaper setStream returns zero`() = runTest {
+        val homeData = byteArrayOf(1, 2)
+        val lockData = byteArrayOf(3, 4)
+        var calls = 0
+        val platform = object : WallpaperPlatform by FakeWallpaperPlatform(homeBytes = homeData, lockBytes = lockData) {
+            override fun applyWallpaperStream(input: InputStream, which: Int): Int {
+                calls++
+                return if (which == WallpaperManager.FLAG_LOCK) 0 else 1
+            }
+        }
+        val repo = WallpaperBackupRepository(platform)
+        val dir = File(tempFolder.root, "wallpaper_lock_zero")
+        repo.exportWallpaper(dir)
+
+        try {
+            repo.importWallpaper(dir)
+            fail("Expected importWallpaper to fail when lock apply returns 0")
+        } catch (e: IllegalStateException) {
+            assertEquals("Failed to apply lock wallpaper (WallpaperManager returned 0)", e.message)
+            assertEquals(2, calls)
+        }
+    }
+
+    @Test
+    fun `buildRootWallpaperCopyCommand combines both candidates into one shell command`() {
+        val dst = File("/tmp/stage/wallpaper_home")
+        val homeCmd = WallpaperBackupRepository.buildRootWallpaperCopyCommand(
+            which = WallpaperManager.FLAG_SYSTEM,
+            userId = 10,
+            uid = 10234,
+            destination = dst
+        )
+        assertTrue(homeCmd.contains("if [ -s '/data/system/users/10/wallpaper_orig' ]; then"))
+        assertTrue(homeCmd.contains("elif [ -s '/data/system/users/10/wallpaper' ]; then"))
+        assertTrue(homeCmd.contains("chown 10234:10234 '/tmp/stage/wallpaper_home' && chmod 600 '/tmp/stage/wallpaper_home'"))
+        assertTrue(homeCmd.contains("else printf '__MISSING__\\n'; fi"))
+        assertFalse(homeCmd.contains("exit "))
+
+        val lockCmd = WallpaperBackupRepository.buildRootWallpaperCopyCommand(
+            which = WallpaperManager.FLAG_LOCK,
+            userId = 0,
+            uid = 10001,
+            destination = File("/tmp/stage/wallpaper_lock")
+        )
+        assertTrue(lockCmd.contains("if [ -s '/data/system/users/0/wallpaper_lock_orig' ]; then"))
+        assertTrue(lockCmd.contains("elif [ -s '/data/system/users/0/wallpaper_lock' ]; then"))
+    }
 }

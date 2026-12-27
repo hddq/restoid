@@ -1,13 +1,31 @@
 package io.github.hddq.restoid.data
 
+import android.os.IBinder
+import android.os.ParcelFileDescriptor
+import io.github.hddq.restoid.privileged.IPrivilegedBridge
+import io.github.hddq.restoid.util.LenientJson
+import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.int
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.put
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import java.io.File
 
 class AndroidSettingsAndWifiBackupTest {
+
+    @get:Rule
+    val tempFolder = TemporaryFolder()
 
     @Test
     fun exclusions_blockDangerousMediaComponentAndLineageHardwareKeys() {
@@ -303,5 +321,122 @@ class AndroidSettingsAndWifiBackupTest {
         assertEquals("custom_bedtime", PrivilegedBridgeImpl.resolveNightModeArg("3", "1", sdkInt = 34))
         assertNull(PrivilegedBridgeImpl.resolveNightModeArg("3", "99", sdkInt = 34))
         assertNull(PrivilegedBridgeImpl.resolveNightModeArg("99", null, sdkInt = 34))
+    }
+
+    private fun fakePrivilegedBridge(
+        onExportSettings: (String) -> String = { """{"ok":false,"error":"unused"}""" },
+        onImportSettings: (String) -> String = { """{"ok":false,"error":"unused"}""" },
+        onExportWifi: () -> String = { """{"ok":false,"error":"unused"}""" },
+        onImportWifi: (String) -> String = { """{"ok":false,"error":"unused"}""" }
+    ): PrivilegedBridgeClient {
+        val bridge = object : IPrivilegedBridge {
+            override fun asBinder(): IBinder? = null
+            override fun destroy() = Unit
+            override fun hasLineageSettings(): Boolean = false
+            override fun exportSettings(requestJson: String?): String = onExportSettings(requestJson.orEmpty())
+            override fun importSettings(payloadJson: String?): String = onImportSettings(payloadJson.orEmpty())
+            override fun exportWifiNetworks(): String = onExportWifi()
+            override fun importWifiNetworks(payloadJson: String?): String = onImportWifi(payloadJson.orEmpty())
+            override fun setSmsWriteAccess(userId: Int, packageName: String?, allowed: Boolean): String = """{"ok":true}"""
+            override fun cancelCurrentOperation() = Unit
+            override fun allowRestrictedSettings(userId: Int, packageName: String?): String = """{"ok":true}"""
+            override fun installPackage(createCommands: Array<String>?, apks: Array<ParcelFileDescriptor>?): String = """{"ok":true}"""
+            override fun runCommand(command: String?): String = """{"ok":true}"""
+            override fun exportNetworkPolicies(requestJson: String?): String = """{"ok":true}"""
+            override fun importNetworkPolicy(payloadJson: String?): String = """{"ok":true}"""
+            override fun installArchivedPackage(payloadJson: String?): String = """{"ok":true}"""
+        }
+        return object : PrivilegedBridgeClient {
+            override fun isAvailable(): Boolean = true
+            override suspend fun <T> withBridge(block: suspend (IPrivilegedBridge) -> T): T = block(bridge)
+        }
+    }
+
+    @Test
+    fun androidSettingsRepository_exportAndImportRoundTrip() = runBlocking {
+        val stagingDir = File(tempFolder.root, "settings")
+        var exportReqJson: String? = null
+        var importWrapperJson: String? = null
+
+        val payload = AndroidSettingsBackupPayload(
+            sdkInt = 35,
+            deviceModel = "Pixel",
+            entries = listOf(SettingEntry("system", "font_scale", "1.15"))
+        )
+        val exportResponse = buildJsonObject {
+            put("ok", true)
+            put("payload", LenientJson.encodeToString(AndroidSettingsBackupPayload.serializer(), payload))
+            put("skippedNamespaces", JsonArray(listOf(JsonPrimitive("lineage_global"), JsonPrimitive(""))))
+        }.toString()
+
+        val repo = AndroidSettingsBackupRepository(
+            bridgeClient = fakePrivilegedBridge(
+                onExportSettings = { req ->
+                    exportReqJson = req
+                    exportResponse
+                },
+                onImportSettings = { wrapper ->
+                    importWrapperJson = wrapper
+                    """{"ok":true,"restoredCount":1,"skippedCount":2,"failedCount":0}"""
+                }
+            ),
+            isSdkSupported = { true },
+            userIdProvider = { 10 }
+        )
+
+        val exported = repo.exportSettings(stagingDir)
+        assertEquals(1, exported.settingCount)
+        assertEquals(listOf("lineage_global"), exported.skippedNamespaces)
+        assertTrue(exported.totalSizeBytes > 0L)
+        assertEquals(10, LenientJson.parseToJsonElement(requireNotNull(exportReqJson)).jsonObject["userId"]!!.jsonPrimitive.int)
+
+        val imported = repo.importSettings(stagingDir)
+        assertEquals(ImportedAndroidSettingsResult(restoredCount = 1, skippedCount = 2, failedCount = 0), imported)
+        val wrapperObj = LenientJson.parseToJsonElement(requireNotNull(importWrapperJson)).jsonObject
+        assertEquals(10, wrapperObj["userId"]!!.jsonPrimitive.int)
+        val restoredPayload = LenientJson.decodeFromString(
+            AndroidSettingsBackupPayload.serializer(),
+            wrapperObj["payload"]!!.jsonPrimitive.content
+        )
+        assertEquals(payload.entries, restoredPayload.entries)
+    }
+
+    @Test
+    fun wifiNetworksRepository_exportAndImportRoundTrip() = runBlocking {
+        val stagingDir = File(tempFolder.root, "wifi")
+        var importedRawPayload: String? = null
+        val payload = WifiNetworksBackupPayload(
+            sdkInt = 35,
+            deviceModel = "Pixel",
+            networks = listOf(WifiNetworkEntry(ssid = "HomeNet", securityType = "wpa3", preSharedKey = "secret")),
+            skippedCount = 1
+        )
+        val exportResponse = buildJsonObject {
+            put("ok", true)
+            put("payload", LenientJson.encodeToString(WifiNetworksBackupPayload.serializer(), payload))
+        }.toString()
+
+        val repo = WifiNetworksBackupRepository(
+            bridgeClient = fakePrivilegedBridge(
+                onExportWifi = { exportResponse },
+                onImportWifi = { raw ->
+                    importedRawPayload = raw
+                    """{"ok":true,"restoredCount":1,"skippedCount":0,"failedCount":0}"""
+                }
+            )
+        )
+
+        val exported = repo.exportWifiNetworks(stagingDir)
+        assertEquals(1, exported.networkCount)
+        assertEquals(1, exported.skippedCount)
+        assertTrue(exported.totalSizeBytes > 0L)
+
+        val imported = repo.importWifiNetworks(stagingDir)
+        assertEquals(ImportedWifiNetworksResult(restoredCount = 1, skippedCount = 0, failedCount = 0), imported)
+        val decoded = LenientJson.decodeFromString(
+            WifiNetworksBackupPayload.serializer(),
+            requireNotNull(importedRawPayload)
+        )
+        assertEquals(payload.networks, decoded.networks)
     }
 }
