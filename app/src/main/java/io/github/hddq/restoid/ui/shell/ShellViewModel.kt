@@ -16,11 +16,14 @@ import io.github.hddq.restoid.util.shellQuote
 import io.github.hddq.restoid.util.withDefaultAndroidSslCertDir
 import io.github.hddq.restoid.util.withDefaultTmpDir
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.util.concurrent.Executor
 
 data class ShellLine(
@@ -104,7 +107,7 @@ class ShellViewModel(
                 }.onFailure { lineBuffer.append(it.message.orEmpty()) }
                 chownRcloneConfigToApp(context.filesDir)
             } finally {
-                flushJob.cancel()
+                withContext(NonCancellable) { flushJob.cancelAndJoin() }
                 flushLinesIfDirty()
                 _isRunning.value = false
             }

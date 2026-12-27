@@ -128,19 +128,19 @@ fun FolderPickerSheet(
         initialPath?.let { StorageUtils.resolveCustomDirectoryPath(it) }
     }
 
-    var targetPath by remember { mutableStateOf(resolvedInitialCandidate ?: "/storage/emulated/0") }
-    var targetAtRoots by remember { mutableStateOf(resolvedInitialCandidate == null) }
+    var targetPath by remember { mutableStateOf("/storage/emulated/0") }
+    var targetAtRoots by remember { mutableStateOf(true) }
     var showHidden by remember { mutableStateOf(false) }
     var refreshTrigger by remember { mutableIntStateOf(0) }
 
     var viewState by remember {
         mutableStateOf(
             FolderBrowserViewState(
-                atRoots = resolvedInitialCandidate == null,
-                path = resolvedInitialCandidate ?: "/storage/emulated/0",
+                atRoots = true,
+                path = "/storage/emulated/0",
                 entries = emptyList(),
                 isLoading = true,
-                depth = if (resolvedInitialCandidate == null) 0 else resolvedInitialCandidate.count { it == '/' }
+                depth = 0
             )
         )
     }
@@ -363,7 +363,7 @@ fun FolderPickerSheet(
                         newFolderError = null
                         showNewFolderDialog = true
                     },
-                    enabled = !atRoots,
+                    enabled = isInitialized && !atRoots,
                     shapes = IconButtonDefaults.shapes()
                 ) {
                     Icon(
@@ -626,7 +626,7 @@ fun FolderPickerSheet(
                 }
             }
 
-            if (!atRoots) {
+            if (isInitialized && !atRoots) {
                 val selectButtonHeight = ButtonDefaults.MediumContainerHeight
                 Box(
                     modifier = Modifier

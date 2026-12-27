@@ -16,13 +16,18 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import io.github.hddq.restoid.R
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
@@ -45,29 +50,48 @@ fun SshPrivateKeyField(
     val scope = rememberCoroutineScope()
     val currentOnValueChange by rememberUpdatedState(onValueChange)
     val currentOnImportError by rememberUpdatedState(onImportError)
+    var importGeneration by remember { mutableIntStateOf(0) }
+    var isImporting by remember { mutableStateOf(false) }
+    var activeImportJob by remember { mutableStateOf<Job?>(null) }
+
     val launcher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument(),
         onResult = { uri ->
             if (uri == null) return@rememberLauncherForActivityResult
 
-            scope.launch {
-                val result = withContext(Dispatchers.IO) {
-                    readPrivateKeyText(context, uri)
-                }
-                result
-                    .onSuccess(currentOnValueChange)
-                    .onFailure { error ->
-                        currentOnImportError(
-                            error.message ?: context.getString(R.string.error_sftp_key_import_failed)
-                        )
+            activeImportJob?.cancel()
+            val token = ++importGeneration
+            isImporting = true
+            activeImportJob = scope.launch {
+                try {
+                    val result = withContext(Dispatchers.IO) {
+                        readPrivateKeyText(context, uri)
                     }
+                    if (token != importGeneration) return@launch
+                    result
+                        .onSuccess(currentOnValueChange)
+                        .onFailure { error ->
+                            currentOnImportError(
+                                error.message ?: context.getString(R.string.error_sftp_key_import_failed)
+                            )
+                        }
+                } finally {
+                    if (token == importGeneration) {
+                        isImporting = false
+                    }
+                }
             }
         }
     )
 
     OutlinedTextField(
         value = value,
-        onValueChange = onValueChange,
+        onValueChange = { updated ->
+            importGeneration++
+            activeImportJob?.cancel()
+            isImporting = false
+            onValueChange(updated)
+        },
         label = { Text(label) },
         placeholder = if (placeholder.isNotBlank()) {
             { Text(placeholder) }
@@ -79,7 +103,7 @@ fun SshPrivateKeyField(
         trailingIcon = {
             IconButton(
                 onClick = { launcher.launch(arrayOf("*/*")) },
-                enabled = enabled,
+                enabled = enabled && !isImporting,
                 shapes = IconButtonDefaults.shapes()
             ) {
                 Icon(

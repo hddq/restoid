@@ -291,8 +291,6 @@ class HomeViewModel(
     private var lastObservedRepoKey: String? = null
     private var tagReadSequence = 0L
     private var loadAppInfoJob: Job? = null
-    private var lastLoadedPackageSet: Set<String> = emptySet()
-    private var cachedAppInfoByPackage: Map<String, AppInfo> = emptyMap()
 
     init {
         viewModelScope.launch {
@@ -398,11 +396,13 @@ class HomeViewModel(
                 }
 
                 if (snapshots != null && canLoadSelectedRepo) {
-                    // Stale-while-revalidate: keep target repo's cached snapshots visible immediately
-                    // while refreshing silently in the background.
+                    // Hide the previous repository's rows immediately while target repo metadata
+                    // loads from disk, and trigger a silent background refresh.
                     _uiState.update {
                         it.copy(
-                            isLoading = false,
+                            snapshotsWithMetadata = emptyList(),
+                            appInfoMap = emptyMap(),
+                            isLoading = true,
                             isRefreshing = false,
                             error = null,
                             isMissingLocalPermissions = false,
@@ -416,6 +416,7 @@ class HomeViewModel(
                             isUpdatingTags = false,
                             updateTagsError = null,
                             bulkTagDraft = null,
+                            repoTagsByName = emptyMap(),
                             selectedFilterTags = emptySet()
                         )
                     }
@@ -899,21 +900,11 @@ class HomeViewModel(
                 }
 
                 if (distinctPackages.isEmpty()) {
-                    lastLoadedPackageSet = emptySet()
-                    cachedAppInfoByPackage = emptyMap()
                     emptyMap()
                 } else {
-                    val appInfoByPackage = if (distinctPackages == lastLoadedPackageSet && cachedAppInfoByPackage.isNotEmpty()) {
-                        cachedAppInfoByPackage
-                    } else {
-                        appInfoRepository
-                            .getAppInfoForPackages(distinctPackages.toList())
-                            .associateBy { it.packageName }
-                            .also { loaded ->
-                                lastLoadedPackageSet = distinctPackages
-                                cachedAppInfoByPackage = loaded
-                            }
-                    }
+                    val appInfoByPackage = appInfoRepository
+                        .getAppInfoForPackages(distinctPackages.toList())
+                        .associateBy { it.packageName }
 
                     val map = HashMap<String, List<AppInfo>>(snapshotsWithMetadata.size)
                     snapshotsWithMetadata.forEach { item ->

@@ -406,7 +406,6 @@ class SnapshotDetailsViewModel(
         val repoId = repo.id
             ?: return Result.failure(IllegalStateException(application.getString(R.string.error_repository_password_or_id_not_found)))
 
-        var updatedSnapshot: SnapshotInfo? = null
         if (removeFromSnapshots) {
             val removeResult = repositoriesRepository.removeTagFromAllSnapshots(
                 tagName = name,
@@ -423,22 +422,21 @@ class SnapshotDetailsViewModel(
             val currentSnapshotId = _uiState.value.snapshot?.id
             val updatedId = currentSnapshotId?.let { idMap[it] }
             if (updatedId != null) {
-                updatedSnapshot = resticRepository.getSnapshotsForRepo(repo.path)
+                val updatedSnapshot = resticRepository.getSnapshotsForRepo(repo.path)
                     ?.find { it.id == updatedId }
+                if (updatedSnapshot != null) {
+                    // Publish the replacement snapshot ID immediately before local tag deletion
+                    // suspends so cancellation/recreation never leaves the ViewModel targeting the
+                    // removed snapshot ID.
+                    _uiState.update { it.copy(snapshot = updatedSnapshot) }
+                }
             }
         }
 
         val result = tagRepository.deleteTag(repoId, name)
         if (result.isSuccess) {
             val tags = tagRepository.getTags(repoId)
-            _uiState.update {
-                it.copy(
-                    snapshot = updatedSnapshot ?: it.snapshot,
-                    availableTags = tags
-                )
-            }
-        } else if (updatedSnapshot != null) {
-            _uiState.update { it.copy(snapshot = updatedSnapshot) }
+            _uiState.update { it.copy(availableTags = tags) }
         }
         return result
     }

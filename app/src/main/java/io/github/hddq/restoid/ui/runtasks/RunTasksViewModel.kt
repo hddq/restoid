@@ -43,6 +43,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -328,22 +329,36 @@ class RunTasksViewModel(
     }
 
     private fun schedulePersistCustomEditor(editor: TaskConfigEditorState) {
+        val version = nextPersistVersion.incrementAndGet()
         persistCustomJob?.cancel()
         persistCustomJob = viewModelScope.launch(Dispatchers.IO) {
             delay(300L)
-            persistCustomEditorToPreferences(editor)
+            persistCustomEditorOrdered(version, editor)
+        }
+    }
+
+    private fun enqueueDetachedPersist(editor: TaskConfigEditorState) {
+        val version = nextPersistVersion.incrementAndGet()
+        persistCustomJob?.cancel()
+        persistCustomJob = null
+        persistScope.launch {
+            persistCustomEditorOrdered(version, editor)
         }
     }
 
     override fun onCleared() {
         if (persistCustomJob?.isActive == true && _uiState.value.selectedPresetId == null) {
-            persistCustomJob?.cancel()
-            val editorSnapshot = _uiState.value.editor
-            CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
-                persistCustomEditorToPreferences(editorSnapshot)
-            }
+            enqueueDetachedPersist(_uiState.value.editor)
         }
         super.onCleared()
+    }
+
+    private fun persistCustomEditorOrdered(version: Long, editor: TaskConfigEditorState) {
+        synchronized(persistLock) {
+            if (version < lastPersistedVersion) return
+            persistCustomEditorToPreferences(editor)
+            lastPersistedVersion = version
+        }
     }
 
     private fun persistCustomEditorToPreferences(editor: TaskConfigEditorState) {
@@ -406,11 +421,7 @@ class RunTasksViewModel(
         if (state.editor.isLoadingApps) return
 
         if (state.selectedPresetId == null) {
-            persistCustomJob?.cancel()
-            val editorSnapshot = state.editor
-            persistCustomJob = viewModelScope.launch(Dispatchers.IO) {
-                persistCustomEditorToPreferences(editorSnapshot)
-            }
+            enqueueDetachedPersist(state.editor)
         }
 
         val hasShizuku = shizukuAccessState.value == ShizukuAccessState.Granted
@@ -603,5 +614,13 @@ class RunTasksViewModel(
     private fun currentSelectedRepoId(): String? {
         val repoKey = repositoriesRepository.selectedRepository.value ?: return null
         return repositoriesRepository.getRepositoryByKey(repoKey)?.id
+    }
+
+    private companion object {
+        private val persistLock = Any()
+        private val nextPersistVersion = AtomicLong(0L)
+        @Volatile
+        private var lastPersistedVersion: Long = 0L
+        private val persistScope = CoroutineScope(SupervisorJob() + Dispatchers.IO.limitedParallelism(1))
     }
 }

@@ -329,50 +329,40 @@ fun BackupTagPickerSheet(
             }
 
             val entries = remember(availableTags, selectedTags, partialTags, extraTags) {
-                val availableLower = availableTags.mapTo(HashSet(availableTags.size)) { it.name.lowercase() }
-                val selectedLower = selectedTags.mapTo(HashSet(selectedTags.size)) { it.lowercase() }
-                val partialLower = partialTags.mapTo(HashSet(partialTags.size)) { it.lowercase() }
-
-                val seenOrphans = HashSet<String>()
+                val availableNames = availableTags.map { it.name }
                 val orphanedTags = buildList {
-                    for (name in selectedTags) {
-                        val lower = name.lowercase()
-                        if (lower !in availableLower && seenOrphans.add(lower)) add(name)
+                    fun addIfOrphan(name: String) {
+                        if (!availableNames.containsIgnoreCase(name) && !this.containsIgnoreCase(name)) {
+                            add(name)
+                        }
                     }
-                    for (name in partialTags) {
-                        val lower = name.lowercase()
-                        if (lower !in availableLower && seenOrphans.add(lower)) add(name)
-                    }
-                    for (name in extraTags) {
-                        val lower = name.lowercase()
-                        if (lower !in availableLower && seenOrphans.add(lower)) add(name)
-                    }
+                    selectedTags.forEach(::addIfOrphan)
+                    partialTags.forEach(::addIfOrphan)
+                    extraTags.forEach(::addIfOrphan)
                 }
 
                 buildList(availableTags.size + orphanedTags.size) {
                     for (tag in availableTags) {
-                        val lower = tag.name.lowercase()
-                        val isSelected = lower in selectedLower
+                        val isSelected = selectedTags.containsIgnoreCase(tag.name)
                         add(
                             TagPickerEntry(
                                 key = "tracked_${tag.name}",
                                 name = tag.name,
                                 tag = tag,
                                 isSelected = isSelected,
-                                isPartial = !isSelected && lower in partialLower
+                                isPartial = !isSelected && partialTags.containsIgnoreCase(tag.name)
                             )
                         )
                     }
                     for (tagName in orphanedTags) {
-                        val lower = tagName.lowercase()
-                        val isSelected = lower in selectedLower
+                        val isSelected = selectedTags.containsIgnoreCase(tagName)
                         add(
                             TagPickerEntry(
                                 key = "orphan_$tagName",
                                 name = tagName,
                                 tag = null,
                                 isSelected = isSelected,
-                                isPartial = !isSelected && lower in partialLower
+                                isPartial = !isSelected && partialTags.containsIgnoreCase(tagName)
                             )
                         )
                     }
@@ -670,9 +660,6 @@ fun TagColorEditorDialog(
         hexText = formatRgbHex(newArgb)
     }
 
-    val existingLower = remember(existingTagNames) {
-        existingTagNames.mapTo(HashSet(existingTagNames.size)) { it.lowercase() }
-    }
     val normalizedName = BackupTagRules.normalizeTagName(name)
     val validationError = if (isEditMode) {
         null
@@ -681,7 +668,7 @@ fun TagColorEditorDialog(
             BackupTagRules.TagValidationError.EMPTY -> stringResource(R.string.tag_error_name_empty)
             BackupTagRules.TagValidationError.CONTAINS_COMMA -> stringResource(R.string.tag_error_name_comma)
             BackupTagRules.TagValidationError.RESERVED -> stringResource(R.string.tag_error_name_reserved)
-            null -> if (normalizedName.lowercase() in existingLower) {
+            null -> if (existingTagNames.containsIgnoreCase(normalizedName)) {
                 stringResource(R.string.tag_error_name_duplicate)
             } else {
                 null
@@ -892,3 +879,6 @@ private fun parseRgbHex(raw: String): Int? {
     val rgb = cleaned.toIntOrNull(16) ?: return null
     return (0xFF shl 24) or rgb
 }
+
+private fun Collection<String>.containsIgnoreCase(target: String): Boolean =
+    any { it.equals(target, ignoreCase = true) }
