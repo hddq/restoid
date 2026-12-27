@@ -285,9 +285,10 @@ func runSftpSubsystem(cfg config, stdin io.Reader, stdout, stderr io.Writer) err
 		}
 	}()
 
+	chWriter := &lockedChannelWriter{ch: ch}
 	go func() {
-		_, _ = io.Copy(ch, stdin)
-		_ = ch.CloseWrite()
+		_, _ = io.Copy(chWriter, stdin)
+		_ = chWriter.CloseWrite()
 	}()
 
 	var wg sync.WaitGroup
@@ -304,7 +305,7 @@ func runSftpSubsystem(cfg config, stdin io.Reader, stdout, stderr io.Writer) err
 	wg.Wait()
 	// Signal EOF to the server right away once stdout/stderr are done so servers
 	// waiting on client EOF unblock without losing a subsequent exit-status/signal.
-	_ = ch.CloseWrite()
+	_ = chWriter.CloseWrite()
 
 	select {
 	case err := <-exitErrCh:
@@ -333,6 +334,31 @@ func runSftpSubsystem(cfg config, stdin io.Reader, stdout, stderr io.Writer) err
 	case <-closeTimer.C:
 		return nil
 	}
+}
+
+type lockedChannelWriter struct {
+	mu     sync.Mutex
+	ch     ssh.Channel
+	closed bool
+}
+
+func (w *lockedChannelWriter) Write(p []byte) (int, error) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if w.closed {
+		return 0, io.EOF
+	}
+	return w.ch.Write(p)
+}
+
+func (w *lockedChannelWriter) CloseWrite() error {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if w.closed {
+		return nil
+	}
+	w.closed = true
+	return w.ch.CloseWrite()
 }
 
 func buildAuthMethods(cfg config) ([]ssh.AuthMethod, error) {

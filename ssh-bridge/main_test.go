@@ -512,3 +512,52 @@ func TestRemoteLateExitSignalAfterChannelClose(t *testing.T) {
 		t.Fatalf("expected signal TERM in error, got: %v", err)
 	}
 }
+
+func TestSftpConcurrentStdinWritesWithEarlyServerEOFHasNoRace(t *testing.T) {
+	host, port, _, cleanup := startTestSSHServer(t, testServerOpts{
+		expectedUser:     "backup",
+		expectedPassword: "pw",
+		sftpHandler: func(ch ssh.Channel, _ <-chan *ssh.Request) {
+			_, _ = io.WriteString(ch, "early-eof")
+			_ = ch.CloseWrite()
+			_, _ = io.Copy(io.Discard, ch)
+		},
+	})
+	defer cleanup()
+
+	knownHosts := filepath.Join(t.TempDir(), "known_hosts")
+	if err := run([]string{"-probe", "-host", host, "-port", port, "-known-hosts", knownHosts}, strings.NewReader(""), io.Discard, io.Discard); err != nil {
+		t.Fatalf("probe failed: %v", err)
+	}
+
+	t.Setenv("RESTOID_SSH_PASSWORD", "pw")
+	pr, pw := io.Pipe()
+	doneWriting := make(chan struct{})
+	go func() {
+		defer close(doneWriting)
+		defer pw.Close()
+		chunk := []byte("concurrent-stdin-payload\n")
+		for i := 0; i < 64; i++ {
+			if _, err := pw.Write(chunk); err != nil {
+				return
+			}
+			time.Sleep(time.Millisecond)
+		}
+	}()
+
+	var out bytes.Buffer
+	err := run(
+		[]string{"-host", host, "-port", port, "-user", "backup", "-known-hosts", knownHosts},
+		pr,
+		&out,
+		io.Discard,
+	)
+	_ = pr.Close()
+	<-doneWriting
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if out.String() != "early-eof" {
+		t.Fatalf("unexpected stdout: %q", out.String())
+	}
+}

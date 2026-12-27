@@ -32,7 +32,7 @@ class MetadataRepository internal constructor(
 ) {
     constructor(context: Context) : this(File(context.filesDir, "metadata"))
 
-    private data class FileStamp(val lastModified: Long, val length: Long)
+    private data class FileStamp(val lastModified: Long, val length: Long, val generation: Long)
 
     // LEGACY_SCHEDULE_MIGRATION: per-repo lock to avoid duplicate concurrent migrations.
     private val migrationMutexes = ConcurrentHashMap<String, Mutex>()
@@ -83,7 +83,11 @@ class MetadataRepository internal constructor(
             verifiedScheduleStamps.remove(cacheKey)
             return
         }
-        val currentStamp = FileStamp(schedulesFile.lastModified(), schedulesFile.length())
+        val currentStamp = FileStamp(
+            schedulesFile.lastModified(),
+            schedulesFile.length(),
+            invalidationGeneration.get()
+        )
         if (verifiedScheduleStamps[cacheKey] == currentStamp) return
 
         val mutex = migrationMutexes.computeIfAbsent(repoId) { Mutex() }
@@ -93,12 +97,20 @@ class MetadataRepository internal constructor(
                 return
             }
             val generationBefore = invalidationGeneration.get()
-            val lockedStamp = FileStamp(schedulesFile.lastModified(), schedulesFile.length())
+            val lockedStamp = FileStamp(
+                schedulesFile.lastModified(),
+                schedulesFile.length(),
+                generationBefore
+            )
             if (verifiedScheduleStamps[cacheKey] == lockedStamp) return
 
             val outcome = migrateLegacySchedules(repoDir, ::writeTextAtomically)
             val stampAfter = if (schedulesFile.exists()) {
-                FileStamp(schedulesFile.lastModified(), schedulesFile.length())
+                FileStamp(
+                    schedulesFile.lastModified(),
+                    schedulesFile.length(),
+                    generationBefore
+                )
             } else {
                 null
             }
@@ -182,7 +194,11 @@ class MetadataRepository internal constructor(
                 writeTextAtomically(schedulesFile, LenientJson.encodeToString(schedules))
                 val cacheKey = scheduleStampCacheKey(schedulesFile)
                 if (schedulesFile.exists() && invalidationGeneration.get() == generationBefore) {
-                    verifiedScheduleStamps[cacheKey] = FileStamp(schedulesFile.lastModified(), schedulesFile.length())
+                    verifiedScheduleStamps[cacheKey] = FileStamp(
+                        schedulesFile.lastModified(),
+                        schedulesFile.length(),
+                        generationBefore
+                    )
                 } else {
                     verifiedScheduleStamps.remove(cacheKey)
                 }
