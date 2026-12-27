@@ -150,4 +150,28 @@ class FailedBackupRetentionProtectionTest {
         assertEquals(1, withoutBackup.taskCount)
         assertTrue(withoutBackup.request!!.forgetSnapshots)
     }
+
+    @Test
+    fun shouldSkipPostBackupSnapshotRefreshOnlyWhenBackupFollowedByForgetOrPrune() {
+        assertTrue(
+            shouldSkipPostBackupSnapshotRefresh(
+                runTasksRequest(backupEnabled = true, forgetSnapshots = true)
+            )
+        )
+        assertTrue(
+            shouldSkipPostBackupSnapshotRefresh(
+                runTasksRequest(backupEnabled = true, forgetSnapshots = false, pruneRepo = true)
+            )
+        )
+        assertFalse(
+            shouldSkipPostBackupSnapshotRefresh(
+                runTasksRequest(backupEnabled = true, forgetSnapshots = false, pruneRepo = false, checkRepo = true, unlockRepo = true)
+            )
+        )
+        assertFalse(
+            shouldSkipPostBackupSnapshotRefresh(
+                runTasksRequest(backupEnabled = false, forgetSnapshots = true, pruneRepo = true)
+            )
+        )
+    }
 }

@@ -19,12 +19,24 @@ import java.nio.file.StandardCopyOption
 import java.util.concurrent.ConcurrentHashMap
 
 class MetadataRepository internal constructor(
-    private val metadataRoot: File
+    private val metadataRoot: File,
+    private val migrateLegacySchedules: (repoDir: File, writeTextAtomically: (File, String) -> Unit) -> Boolean =
+        { repoDir, writeAtomically ->
+            LegacyScheduleMigration.migrateIfNeeded(
+                repoDir = repoDir,
+                json = LenientJson,
+                writeTextAtomically = writeAtomically
+            )
+        }
 ) {
     constructor(context: Context) : this(File(context.filesDir, "metadata"))
 
-    // LEGACY_SCHEDULE_MIGRATION: per-repo lock to serialize lazy migration checks.
+    private data class FileStamp(val lastModified: Long, val length: Long)
+
+    // LEGACY_SCHEDULE_MIGRATION: per-repo lock and (lastModified, length) cache to avoid
+    // re-reading and DOM-parsing schedules.json on every getSchedules()/getTaskPresets() call.
     private val migrationMutexes = ConcurrentHashMap<String, Mutex>()
+    private val verifiedScheduleStamps = ConcurrentHashMap<String, FileStamp>()
 
     internal fun writeTextAtomically(targetFile: File, content: String) {
         val parentDir = targetFile.parentFile
@@ -65,14 +77,28 @@ class MetadataRepository internal constructor(
     private suspend fun ensureLegacySchedulesMigrated(repoId: String) {
         val repoDir = File(metadataRoot, repoId)
         val schedulesFile = File(repoDir, SCHEDULES_FILE_NAME)
-        if (!schedulesFile.exists()) return
+        if (!schedulesFile.exists()) {
+            verifiedScheduleStamps.remove(repoId)
+            return
+        }
+        val currentStamp = FileStamp(schedulesFile.lastModified(), schedulesFile.length())
+        if (verifiedScheduleStamps[repoId] == currentStamp) return
+
         val mutex = migrationMutexes.computeIfAbsent(repoId) { Mutex() }
         mutex.withLock {
-            LegacyScheduleMigration.migrateIfNeeded(
-                repoDir = repoDir,
-                json = LenientJson,
-                writeTextAtomically = ::writeTextAtomically
-            )
+            if (!schedulesFile.exists()) {
+                verifiedScheduleStamps.remove(repoId)
+                return
+            }
+            val lockedStamp = FileStamp(schedulesFile.lastModified(), schedulesFile.length())
+            if (verifiedScheduleStamps[repoId] == lockedStamp) return
+
+            migrateLegacySchedules(repoDir, ::writeTextAtomically)
+            if (schedulesFile.exists()) {
+                verifiedScheduleStamps[repoId] = FileStamp(schedulesFile.lastModified(), schedulesFile.length())
+            } else {
+                verifiedScheduleStamps.remove(repoId)
+            }
         }
     }
 
@@ -134,6 +160,9 @@ class MetadataRepository internal constructor(
                 if (!repoDir.exists()) repoDir.mkdirs()
                 val schedulesFile = File(repoDir, SCHEDULES_FILE_NAME)
                 writeTextAtomically(schedulesFile, LenientJson.encodeToString(schedules))
+                if (schedulesFile.exists()) {
+                    verifiedScheduleStamps[repoId] = FileStamp(schedulesFile.lastModified(), schedulesFile.length())
+                }
                 true
             } catch (e: Exception) {
                 e.printStackTrace()

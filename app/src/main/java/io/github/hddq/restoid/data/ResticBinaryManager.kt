@@ -5,6 +5,7 @@ import android.os.Build
 import android.util.Log
 import io.github.hddq.restoid.R
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.sync.Mutex
@@ -101,34 +102,38 @@ class ResticBinaryManager(
                 return
             }
             withContext(Dispatchers.IO) {
-                val binary = resticFile
-                if (binary.exists() && binary.canExecute()) {
-                    val (isSuccess, out) = versionCommandRunner(binary)
-                    if (isSuccess) {
-                        val versionOutput = out.firstOrNull()?.trim() ?: stringResolver(R.string.restic_unknown_version)
-                        val version = versionOutput.split(" ").getOrNull(1) ?: stringResolver(R.string.restic_unknown)
-                        _resticState.value = ResticState.Installed(binary.absolutePath, version, versionOutput)
-                    } else {
-                        _resticState.value = ResticState.Error(stringResolver(R.string.restic_error_binary_corrupted))
-                    }
-                } else {
-                    _resticState.value = ResticState.Error(stringResolver(R.string.restic_error_bundled_not_found))
+                val resticDeferred = async {
+                    probeBinaryVersion(
+                        binary = resticFile,
+                        missingMessageRes = R.string.restic_error_bundled_not_found
+                    )
                 }
-
-                val rcloneBin = rcloneFile
-                if (rcloneBin.exists() && rcloneBin.canExecute()) {
-                    val (isSuccess, out) = versionCommandRunner(rcloneBin)
-                    if (isSuccess) {
-                        val versionOutput = out.firstOrNull()?.trim() ?: stringResolver(R.string.restic_unknown_version)
-                        val version = versionOutput.split(" ").getOrNull(1) ?: stringResolver(R.string.restic_unknown)
-                        _rcloneState.value = ResticState.Installed(rcloneBin.absolutePath, version, versionOutput)
-                    } else {
-                        _rcloneState.value = ResticState.Error(stringResolver(R.string.restic_error_binary_corrupted))
-                    }
-                } else {
-                    _rcloneState.value = ResticState.Error(stringResolver(R.string.repo_error_rclone_binary_not_ready))
+                val rcloneDeferred = async {
+                    probeBinaryVersion(
+                        binary = rcloneFile,
+                        missingMessageRes = R.string.repo_error_rclone_binary_not_ready
+                    )
                 }
+                _resticState.value = resticDeferred.await()
+                _rcloneState.value = rcloneDeferred.await()
             }
+        }
+    }
+
+    private suspend fun probeBinaryVersion(
+        binary: File,
+        missingMessageRes: Int
+    ): ResticState {
+        if (!binary.exists() || !binary.canExecute()) {
+            return ResticState.Error(stringResolver(missingMessageRes))
+        }
+        val (isSuccess, out) = versionCommandRunner(binary)
+        return if (isSuccess) {
+            val versionOutput = out.firstOrNull()?.trim() ?: stringResolver(R.string.restic_unknown_version)
+            val version = versionOutput.split(" ").getOrNull(1) ?: stringResolver(R.string.restic_unknown)
+            ResticState.Installed(binary.absolutePath, version, versionOutput)
+        } else {
+            ResticState.Error(stringResolver(R.string.restic_error_binary_corrupted))
         }
     }
 

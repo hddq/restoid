@@ -12,6 +12,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.io.File
+import java.util.concurrent.atomic.AtomicInteger
 
 class MetadataRepositoryTest {
 
@@ -176,5 +177,43 @@ class MetadataRepositoryTest {
         assertFalse(File(repoDir, "$oldId.json").exists())
         assertTrue(File(repoDir, "$newId.json").exists())
         assertEquals(metadata, repository.getMetadataForSnapshot(repoId, newId))
+    }
+
+    @Test
+    fun `legacy schedule migration check is cached by file stamp and re-runs when schedules json changes`() = runTest {
+        val metadataRoot = tempFolder.newFolder("metadata")
+        val repoId = "cached-repo"
+        val repoDir = File(metadataRoot, repoId).apply { mkdirs() }
+        val schedulesFile = File(repoDir, MetadataRepository.SCHEDULES_FILE_NAME)
+        schedulesFile.writeText("[]")
+        File(repoDir, MetadataRepository.PRESETS_FILE_NAME).writeText("[]")
+
+        val migrationChecks = AtomicInteger(0)
+        val repository = MetadataRepository(
+            metadataRoot = metadataRoot,
+            migrateLegacySchedules = { dir, writeAtomically ->
+                migrationChecks.incrementAndGet()
+                LegacyScheduleMigration.migrateIfNeeded(dir, io.github.hddq.restoid.util.LenientJson, writeAtomically)
+            }
+        )
+
+        repeat(10) {
+            repository.getSchedules(repoId)
+            repository.getTaskPresets(repoId)
+        }
+        assertEquals(1, migrationChecks.get())
+
+        // Simulate an external metadata restore modifying schedules.json.
+        schedulesFile.writeText("""[{"id":"s1","presetId":"p1","intervalHours":24,"isEnabled":true}]""")
+        schedulesFile.setLastModified(schedulesFile.lastModified() + 5_000L)
+
+        val loaded = repository.getSchedules(repoId)
+        assertEquals(1, loaded.size)
+        assertEquals(2, migrationChecks.get())
+
+        // Subsequent reads hit the updated cache.
+        repository.getTaskPresets(repoId)
+        repository.getSchedules(repoId)
+        assertEquals(2, migrationChecks.get())
     }
 }

@@ -1,7 +1,9 @@
 package io.github.hddq.restoid.data
 
 import android.content.Context
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
+import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -191,6 +193,44 @@ class ResticBinaryManagerTest {
             val installed = manager.resticState.value as ResticState.Installed
             assertEquals("0.19.1", installed.version)
             assertEquals("restic 0.19.1 compiled with go1.24", installed.fullVersionOutput)
+        } finally {
+            tempDir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun checkResticStatus_probesResticAndRcloneConcurrently() = kotlinx.coroutines.test.runTest {
+        val tempDir = Files.createTempDirectory("restoid_test_parallel_probe").toFile()
+        try {
+            File(tempDir, "librestic.so").apply { writeText("#!/bin/sh\n"); setExecutable(true) }
+            File(tempDir, "librclone.so").apply { writeText("#!/bin/sh\n"); setExecutable(true) }
+
+            val resticStarted = CompletableDeferred<Unit>()
+            val rcloneStarted = CompletableDeferred<Unit>()
+
+            val manager = ResticBinaryManager(
+                context = FakeContext(),
+                nativeLibDirProvider = { tempDir },
+                stringResolver = { "error" },
+                versionCommandRunner = { binary ->
+                    if (binary.name == "librestic.so") {
+                        resticStarted.complete(Unit)
+                        withTimeout(2_000L) { rcloneStarted.await() }
+                        Pair(true, listOf("restic 0.19.1"))
+                    } else {
+                        rcloneStarted.complete(Unit)
+                        withTimeout(2_000L) { resticStarted.await() }
+                        Pair(true, listOf("rclone v1.69.2"))
+                    }
+                }
+            )
+
+            manager.checkResticStatus()
+
+            val resticInstalled = manager.resticState.value as ResticState.Installed
+            val rcloneInstalled = manager.rcloneState.value as ResticState.Installed
+            assertEquals("0.19.1", resticInstalled.version)
+            assertEquals("v1.69.2", rcloneInstalled.version)
         } finally {
             tempDir.deleteRecursively()
         }

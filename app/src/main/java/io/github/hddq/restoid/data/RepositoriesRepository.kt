@@ -387,14 +387,7 @@ class RepositoriesRepository(
     }
 
     suspend fun probeSftpServerTrust(
-        path: String,
-        password: String,
-        environmentVariables: Map<String, String>,
-        resticOptions: Map<String, String>,
-        sftpPassword: String,
-        sftpKey: String,
-        sftpKeyAuthRequired: Boolean,
-        sftpKeyPassphrase: String
+        path: String
     ): Result<SftpServerTrustInfo> {
         return withContext(Dispatchers.IO) {
             val normalizedPath = normalizeRepositoryPath(path, RepositoryBackendType.SFTP)
@@ -740,7 +733,6 @@ class RepositoriesRepository(
                 return@withContext AddRepositoryState.Error(context.getString(R.string.repo_error_binary_not_ready))
             }
 
-            val wasEmpty = repositories.value.isEmpty()
             val addRepositoryEnvironment = executionEnvironmentVariables + ("HOME" to context.cacheDir.absolutePath)
             fun addRepositoryCommand(subcommand: String, timeoutSeconds: Int? = null) = buildResticCommand(
                 resticPath = resticPath,
@@ -772,7 +764,6 @@ class RepositoriesRepository(
                                 executionResticOptions = executionResticOptions,
                                 savePassword = savePassword,
                                 preserveExistingSecretPersistence = preserveExistingSecretPersistence,
-                                wasEmpty = wasEmpty,
                                 sftpPassword = sftpPassword,
                                 sftpKey = sftpKey,
                                 sftpKeyPassphrase = sftpKeyPassphrase,
@@ -815,7 +806,6 @@ class RepositoriesRepository(
                                 executionResticOptions = executionResticOptions,
                                 savePassword = savePassword,
                                 preserveExistingSecretPersistence = preserveExistingSecretPersistence,
-                                wasEmpty = wasEmpty,
                                 sftpPassword = sftpPassword,
                                 sftpKey = sftpKey,
                                 sftpKeyPassphrase = sftpKeyPassphrase,
@@ -851,7 +841,6 @@ class RepositoriesRepository(
                             executionResticOptions = executionResticOptions,
                             savePassword = savePassword,
                             preserveExistingSecretPersistence = preserveExistingSecretPersistence,
-                            wasEmpty = wasEmpty,
                             sftpPassword = sftpPassword,
                             sftpKey = sftpKey,
                             sftpKeyPassphrase = sftpKeyPassphrase,
@@ -909,7 +898,6 @@ class RepositoriesRepository(
                                     executionEnvironmentVariables = executionEnvironmentVariables,
                                     executionResticOptions = executionResticOptions,
                                     savePassword = savePassword,
-                                    wasEmpty = wasEmpty,
                                     sftpPassword = sftpPassword,
                                     sftpKey = sftpKey,
                                     sftpKeyPassphrase = sftpKeyPassphrase,
@@ -936,7 +924,9 @@ class RepositoriesRepository(
                 }
             } finally {
                 tempSftpKeyFile?.delete()
-                chownRcloneConfigToApp(context.filesDir)
+                if (backendType == RepositoryBackendType.RCLONE) {
+                    chownRcloneConfigToApp(context.filesDir)
+                }
             }
         }
     }
@@ -971,7 +961,6 @@ class RepositoriesRepository(
         executionResticOptions: Map<String, String>,
         savePassword: Boolean,
         preserveExistingSecretPersistence: Boolean = false,
-        wasEmpty: Boolean,
         sftpPassword: String,
         sftpKey: String,
         sftpKeyPassphrase: String,
@@ -1019,8 +1008,7 @@ class RepositoriesRepository(
                 restUsername = restUsername,
                 restPassword = restPassword,
                 save = savePassword,
-                preserveExistingSecretPersistence = preserveExistingSecretPersistence,
-                wasEmpty = wasEmpty
+                preserveExistingSecretPersistence = preserveExistingSecretPersistence
             )
             return if (metadataRestoreSuccess) {
                 AddRepositoryState.Success
@@ -1074,27 +1062,18 @@ class RepositoriesRepository(
                     val finalMetadataParentDir = File(context.filesDir, "metadata")
                     if (!finalMetadataParentDir.exists()) finalMetadataParentDir.mkdirs()
 
-                    val ownerResult = Shell.cmd("stat -c '%u:%g' ${context.filesDir.absolutePath}").exec()
-                    val owner = if (ownerResult.isSuccess) ownerResult.out.firstOrNull()?.trim() else null
-
-                    if (owner != null) {
-                        Shell.cmd("chown -R $owner ${shellQuote(tempRestoreDir.absolutePath)}").exec()
-                        Shell.cmd("chmod -R u+rwX ${shellQuote(tempRestoreDir.absolutePath)}").exec()
-                        val cpResult = Shell.cmd("cp -a ${shellQuote(tempRestoreDir.absolutePath + "/.")} ${shellQuote(finalMetadataParentDir.absolutePath + "/")}").exec()
-                        val chownDestResult = Shell.cmd("chown -R $owner ${shellQuote(finalMetadataParentDir.absolutePath)}").exec()
-                        val chmodDestResult = Shell.cmd("chmod -R u+rwX ${shellQuote(finalMetadataParentDir.absolutePath)}").exec()
-                        if (cpResult.isSuccess && chownDestResult.isSuccess && chmodDestResult.isSuccess) {
-                            Result.success(Unit)
-                        } else {
-                            Result.failure(Exception("Failed to copy or set permissions on metadata files"))
-                        }
+                    val isRoot = runCatching { Shell.getShell().isRoot }.getOrDefault(false)
+                    val copyCommand = buildRestoreMetadataCopyCommand(
+                        tempRestoreDir = tempRestoreDir,
+                        finalMetadataParentDir = finalMetadataParentDir,
+                        uid = android.os.Process.myUid(),
+                        isRoot = isRoot
+                    )
+                    val copyResult = Shell.cmd(copyCommand).exec()
+                    if (copyResult.isSuccess) {
+                        Result.success(Unit)
                     } else {
-                        try {
-                            tempRestoreDir.copyRecursively(finalMetadataParentDir, overwrite = true)
-                            Result.success(Unit)
-                        } catch (e: Exception) {
-                            Result.failure(e)
-                        }
+                        Result.failure(Exception("Failed to copy or set permissions on metadata files"))
                     }
                 } else {
                     Result.failure(Exception("Restic restore command failed"))
@@ -1160,7 +1139,11 @@ class RepositoriesRepository(
             Log.e("RepoRepo", "Error during metadata restore", e)
             Result.failure(e)
         } finally {
-            tempRestoreDir.deleteRecursively()
+            if (tempRestoreDir.exists() && !tempRestoreDir.deleteRecursively() &&
+                runCatching { Shell.getShell().isRoot }.getOrDefault(false)
+            ) {
+                Shell.cmd("rm -rf ${shellQuote(tempRestoreDir.absolutePath)}").exec()
+            }
         }
     }
 
@@ -1501,8 +1484,7 @@ class RepositoriesRepository(
         restUsername: String,
         restPassword: String,
         save: Boolean,
-        preserveExistingSecretPersistence: Boolean,
-        wasEmpty: Boolean
+        preserveExistingSecretPersistence: Boolean
     ) {
         val key = repositoryKey(repo)
         val existingRepository = existingKey?.let { getRepositoryByKey(it) }
@@ -1820,11 +1802,12 @@ class RepositoriesRepository(
         return getRcloneConfigFile().delete()
     }
 
-    fun getRcloneRemotes(): List<String> {
-        val content = getRcloneConfigContent() ?: return emptyList()
-        val regex = Regex("""^\s*\[([^\]]+)\]\s*$""", RegexOption.MULTILINE)
-        return regex.findAll(content).map { it.groupValues[1].trim() }.filter { it.isNotBlank() }.toList()
+    fun readRcloneRemotesWithTypes(): Map<String, String?> {
+        val content = getRcloneConfigContent() ?: return emptyMap()
+        return parseRcloneRemotesWithTypes(content)
     }
+
+    fun getRcloneRemotes(): List<String> = readRcloneRemotesWithTypes().keys.toList()
 
     fun extractRcloneRemote(path: String): String? {
         val withoutPrefix = path.trim().removePrefix("rclone:")
@@ -1836,21 +1819,7 @@ class RepositoriesRepository(
     }
 
     fun getRcloneRemoteType(remoteName: String): String? {
-        val content = getRcloneConfigContent() ?: return null
-        val targetRemote = remoteName.trim()
-        var inSection = false
-        for (line in content.lineSequence()) {
-            val trimmed = line.trim()
-            if (trimmed.startsWith("[") && trimmed.endsWith("]")) {
-                inSection = trimmed.substring(1, trimmed.length - 1).trim() == targetRemote
-            } else if (inSection && trimmed.startsWith("type", ignoreCase = true)) {
-                val parts = trimmed.split("=", limit = 2)
-                if (parts.size == 2 && parts[0].trim().equals("type", ignoreCase = true)) {
-                    return parts[1].trim()
-                }
-            }
-        }
-        return null
+        return readRcloneRemotesWithTypes()[remoteName.trim()]
     }
 
     fun isRemoteRepository(repository: LocalRepository?): Boolean {
@@ -1862,5 +1831,46 @@ class RepositoriesRepository(
             false
         }
         return isRemoteBackend(repository?.backendType, isRcloneLocal)
+    }
+}
+
+internal fun parseRcloneRemotesWithTypes(content: String): Map<String, String?> {
+    val remotes = linkedMapOf<String, String?>()
+    var currentSection: String? = null
+    for (line in content.lineSequence()) {
+        val trimmed = line.trim()
+        if (trimmed.isEmpty() || trimmed.startsWith("#") || trimmed.startsWith(";")) continue
+        if (trimmed.startsWith("[") && trimmed.endsWith("]") && trimmed.indexOf(']') == trimmed.lastIndex) {
+            val sectionName = trimmed.substring(1, trimmed.lastIndex).trim()
+            if (sectionName.isNotEmpty()) {
+                currentSection = sectionName
+                remotes.putIfAbsent(sectionName, null)
+            } else {
+                currentSection = null
+            }
+        } else if (currentSection != null && remotes[currentSection] == null) {
+            val eqIdx = trimmed.indexOf('=')
+            if (eqIdx > 0 && trimmed.substring(0, eqIdx).trim().equals("type", ignoreCase = true)) {
+                remotes[currentSection] = trimmed.substring(eqIdx + 1).trim()
+            }
+        }
+    }
+    return remotes
+}
+
+internal fun buildRestoreMetadataCopyCommand(
+    tempRestoreDir: File,
+    finalMetadataParentDir: File,
+    uid: Int,
+    isRoot: Boolean
+): String {
+    val srcDir = shellQuote(tempRestoreDir.absolutePath)
+    val src = shellQuote("${tempRestoreDir.absolutePath}/.")
+    val dest = shellQuote("${finalMetadataParentDir.absolutePath}/")
+    val destDir = shellQuote(finalMetadataParentDir.absolutePath)
+    return if (isRoot) {
+        "cp -a $src $dest && chown -R $uid:$uid $destDir && chmod -R u+rwX $destDir && rm -rf $srcDir"
+    } else {
+        "chmod -R u+rwX $srcDir && cp -a $src $dest && chmod -R u+rwX $destDir"
     }
 }

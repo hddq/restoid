@@ -139,7 +139,8 @@ class RunTasksOperationRunner(
                     stageContext = OperationStageContext(
                         completedStagesBefore = completedTaskUnits,
                         totalStages = totalEnabledTasks
-                    )
+                    ),
+                    refreshSnapshotsOnSuccess = !shouldSkipPostBackupSnapshotRefresh(request)
                 )
 
                 completedTaskUnits += backupStageCount
@@ -224,6 +225,9 @@ class RunTasksOperationRunner(
         )
     }
 }
+
+internal fun shouldSkipPostBackupSnapshotRefresh(request: RunTasksWorkRequest): Boolean =
+    request.backupEnabled && (request.forgetSnapshots || request.pruneRepo)
 
 internal data class PostBackupMaintenancePlan(
     val request: MaintenanceWorkRequest?,
