@@ -2,11 +2,13 @@ package io.github.hddq.restoid.data
 
 import android.app.admin.DevicePolicyManager
 import android.content.Context
+import android.content.pm.PackageManager
 import android.os.Build
 import com.topjohnwu.superuser.Shell
 import io.github.hddq.restoid.model.AppOpPermission
 import io.github.hddq.restoid.privileged.IPrivilegedBridge
 import io.github.hddq.restoid.model.SpecialAccessMetadata
+import io.github.hddq.restoid.util.DeviceUtils
 import io.github.hddq.restoid.util.shellQuote
 import org.json.JSONObject
 
@@ -190,7 +192,156 @@ object SpecialPermissionsParser {
 
         return merged.joinToString(":")
     }
+
+    private const val PER_USER_RANGE = 100_000
+    private const val FIRST_APPLICATION_UID = 10_000
+    private const val FIRST_APP_ZYGOTE_ISOLATED_UID = 90_000
+    private const val FIRST_ISOLATED_UID = 99_000
+    private val FORMATTED_UID_REGEX = Regex("^u(\\d+)(s|ai|a|i)(\\d+)$")
+
+    /**
+     * Parses a UID token formatted by Android's `UserHandle.formatUid` (e.g. `0`, `1000`, `u0a523`,
+     * `u10s1001`, `u11a10534`, `u0i12`, `u0ai3`) into its numeric Android UID.
+     */
+    fun parseDumpsysUid(uidToken: String): Int? {
+        val trimmed = uidToken.trim()
+        if (trimmed.isEmpty()) return null
+        if (trimmed.all(Char::isDigit)) {
+            return trimmed.toIntOrNull()
+        }
+        val match = FORMATTED_UID_REGEX.matchEntire(trimmed) ?: return null
+        val userId = match.groupValues[1].toIntOrNull() ?: return null
+        val kind = match.groupValues[2]
+        val offset = match.groupValues[3].toIntOrNull() ?: return null
+        val appId = when (kind) {
+            "s" -> offset
+            "a" -> FIRST_APPLICATION_UID + offset
+            "ai" -> FIRST_APP_ZYGOTE_ISOLATED_UID + offset
+            "i" -> FIRST_ISOLATED_UID + offset
+            else -> return null
+        }
+        return userId * PER_USER_RANGE + appId
+    }
+
+    /**
+     * Parses `dumpsys appops` (or `dumpsys appops --mode allow`, optionally pre-filtered with `grep`)
+     * into a per-user [PreloadedAppOps] index. Returns null if [lines] does not resemble valid
+     * `dumpsys appops` output so callers can fall back cleanly to per-package queries.
+     */
+    fun parseDumpsysAppOps(lines: List<String>, userId: Int): PreloadedAppOps? {
+        var sawServiceStateHeader = false
+        var sawUidSection = false
+        var currentUid: Int? = null
+        var currentPackage: String? = null
+
+        val uidModeOpsByUid = linkedMapOf<Int, MutableSet<String>>()
+        val packageModeOpsByPackage = linkedMapOf<String, MutableSet<String>>()
+        val uidByPackage = linkedMapOf<String, Int>()
+
+        for (rawLine in lines) {
+            if (rawLine.contains("DUMP TIMEOUT")) {
+                return null
+            }
+            if (rawLine.startsWith("AppOps Service state:") ||
+                rawLine.startsWith("Current AppOps Service state:")
+            ) {
+                sawServiceStateHeader = true
+                continue
+            }
+            if (rawLine.startsWith("AppOps Uid Op State")) {
+                sawUidSection = true
+                continue
+            }
+            if (rawLine.startsWith("History:")) {
+                break
+            }
+
+            if (rawLine.startsWith("  Uid ") && rawLine.endsWith(":")) {
+                sawUidSection = true
+                val token = rawLine.substring("  Uid ".length, rawLine.length - 1).trim()
+                val parsedUid = parseDumpsysUid(token)
+                currentUid = if (parsedUid != null && parsedUid / PER_USER_RANGE == userId) parsedUid else null
+                currentPackage = null
+                continue
+            }
+
+            val uid = currentUid ?: continue
+
+            if (rawLine.startsWith("    Package ") && rawLine.endsWith(":")) {
+                val pkg = rawLine.substring("    Package ".length, rawLine.length - 1).trim()
+                currentPackage = pkg.takeIf { it.isNotEmpty() }
+                if (currentPackage != null) {
+                    uidByPackage[currentPackage] = uid
+                }
+                continue
+            }
+
+            if (!rawLine.startsWith("      ")) continue
+            val trimmed = rawLine.trim()
+            if (trimmed.isEmpty()) continue
+
+            val pkg = currentPackage
+            if (pkg == null) {
+                val colonIndex = trimmed.indexOf(':')
+                if (colonIndex <= 0) continue
+                val opName = trimmed.substring(0, colonIndex).trim()
+                if (opName !in SPECIAL_ACCESS_APP_OPS) continue
+                val modeToken = trimmed.substring(colonIndex + 1)
+                    .substringAfter("mode=", "")
+                    .substringBefore(' ')
+                    .substringBefore(';')
+                    .trim()
+                    .lowercase()
+                if (modeToken == "allow") {
+                    uidModeOpsByUid.getOrPut(uid) { linkedSetOf() }.add(opName)
+                }
+            } else {
+                val openParen = trimmed.indexOf('(')
+                val closeParen = if (openParen > 0) trimmed.indexOf(')', openParen + 1) else -1
+                if (openParen <= 0 || closeParen <= openParen) continue
+                val opName = trimmed.substring(0, openParen).trim()
+                if (opName !in SPECIAL_ACCESS_APP_OPS) continue
+                val modeToken = trimmed.substring(openParen + 1, closeParen).trim().lowercase()
+                if (modeToken == "allow") {
+                    packageModeOpsByPackage.getOrPut(pkg) { linkedSetOf() }.add(opName)
+                }
+            }
+        }
+
+        if (!sawServiceStateHeader || !sawUidSection) return null
+
+        return PreloadedAppOps(
+            uidModeOpsByUid = uidModeOpsByUid,
+            packageModeOpsByPackage = packageModeOpsByPackage,
+            uidByPackage = uidByPackage
+        )
+    }
+
+    fun resolveAllowedAppOps(
+        packageName: String,
+        packageUid: Int?,
+        preloaded: PreloadedAppOps
+    ): List<AppOpPermission> {
+        val uidOps = packageUid?.let { preloaded.uidModeOpsByUid[it] }.orEmpty()
+        val pkgOps = preloaded.packageModeOpsByPackage[packageName].orEmpty()
+        if (uidOps.isEmpty() && pkgOps.isEmpty()) return emptyList()
+
+        val merged = linkedMapOf<String, AppOpPermission>()
+        for (op in pkgOps) {
+            merged[op] = AppOpPermission(op = op, isUidMode = false)
+        }
+        for (op in uidOps) {
+            merged[op] = AppOpPermission(op = op, isUidMode = true)
+        }
+        return merged.values.sortedBy { it.op }
+    }
 }
+
+data class PreloadedAppOps(
+    val uidModeOpsByUid: Map<Int, Set<String>> = emptyMap(),
+    val packageModeOpsByPackage: Map<String, Set<String>> = emptyMap(),
+    val uidByPackage: Map<String, Int> = emptyMap()
+)
 
 /**
  * Snapshot of system-wide per-user access lists collected once per backup run
@@ -201,7 +352,8 @@ data class DeviceAccessSnapshot(
     val notificationListenersByPackage: Map<String, List<String>> = emptyMap(),
     val notificationPolicyPackages: Set<String> = emptySet(),
     val batteryUnrestrictedPackages: Set<String> = emptySet(),
-    val accessibilityServicesByPackage: Map<String, List<String>> = emptyMap()
+    val accessibilityServicesByPackage: Map<String, List<String>> = emptyMap(),
+    val preloadedAppOps: PreloadedAppOps? = null
 )
 
 data class CommandResult(val code: Int, val out: List<String>, val err: List<String>) {
@@ -258,12 +410,19 @@ class SpecialPermissionsManager(
             emptyMap()
         }
 
+        val preloadedAppOps = if (includeSpecialAccess) {
+            preloadAppOps(userId, commandRunner)
+        } else {
+            null
+        }
+
         return DeviceAccessSnapshot(
             activeDeviceAdminsByPackage = adminsByPkg,
             notificationListenersByPackage = listenersByPkg,
             notificationPolicyPackages = dndPackages,
             batteryUnrestrictedPackages = batteryPackages,
-            accessibilityServicesByPackage = accessibilityByPkg
+            accessibilityServicesByPackage = accessibilityByPkg,
+            preloadedAppOps = preloadedAppOps
         )
     }
 
@@ -272,13 +431,20 @@ class SpecialPermissionsManager(
         userId: Int,
         snapshot: DeviceAccessSnapshot
     ): SpecialAccessMetadata? {
-        val result = commandRunner.run("cmd appops get --user $userId ${shellQuote(packageName)}")
-        if (!result.isSuccess) {
-            throw IllegalStateException(
-                formatShellFailure("Failed to query AppOps for $packageName (user $userId)", result)
-            )
+        val preloaded = snapshot.preloadedAppOps
+        val appOps = if (preloaded != null) {
+            val uid = preloaded.uidByPackage[packageName]
+                ?: if (preloaded.uidModeOpsByUid.isNotEmpty()) resolvePackageUid(packageName, userId) else null
+            SpecialPermissionsParser.resolveAllowedAppOps(packageName, uid, preloaded)
+        } else {
+            val result = commandRunner.run("cmd appops get --user $userId ${shellQuote(packageName)}")
+            if (!result.isSuccess) {
+                throw IllegalStateException(
+                    formatShellFailure("Failed to query AppOps for $packageName (user $userId)", result)
+                )
+            }
+            SpecialPermissionsParser.parseAppOpsOutput(result.out)
         }
-        val appOps = SpecialPermissionsParser.parseAppOpsOutput(result.out)
 
         val metadata = SpecialAccessMetadata(
             allowedAppOps = appOps,
@@ -462,6 +628,26 @@ class SpecialPermissionsManager(
         return SpecialPermissionsParser.parseColonSeparatedSetting(result.out.joinToString("\n"))
     }
 
+    private fun resolvePackageUid(packageName: String, userId: Int): Int? {
+        if (userId != DeviceUtils.currentUserId()) return null
+        val pm = context.packageManager
+        return try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) {
+                pm.getApplicationInfo(
+                    packageName,
+                    PackageManager.ApplicationInfoFlags.of(PackageManager.MATCH_ARCHIVED_PACKAGES)
+                ).uid
+            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                pm.getApplicationInfo(packageName, PackageManager.ApplicationInfoFlags.of(0L)).uid
+            } else {
+                @Suppress("DEPRECATION")
+                pm.getApplicationInfo(packageName, 0).uid
+            }
+        } catch (_: Exception) {
+            null
+        }
+    }
+
     private fun queryUserDeviceIdleWhitelist(): Set<String> {
         val result = commandRunner.run("dumpsys deviceidle whitelist")
         if (!result.isSuccess) {
@@ -486,4 +672,29 @@ class SpecialPermissionsManager(
         const val SETTING_NOTIFICATION_POLICY_ACCESS = "enabled_notification_policy_access_packages"
         const val SETTING_ACCESSIBILITY_SERVICES = "enabled_accessibility_services"
     }
+}
+
+internal fun preloadAppOps(userId: Int, commandRunner: CommandRunner): PreloadedAppOps? {
+    // Filter dumpsys output inside the shell so Shizuku Binder IPC stays well below the 1 MiB limit.
+    val grepFilter = "grep -F" +
+        " -e 'AppOps Service state:'" +
+        " -e 'Current AppOps Service state:'" +
+        " -e 'AppOps Uid Op State'" +
+        " -e '  Uid '" +
+        " -e '    Package '" +
+        " -e 'mode=allow'" +
+        " -e '(allow)'" +
+        " -e 'History:'" +
+        " -e 'DUMP TIMEOUT'"
+    val commands = listOf(
+        "(set -o pipefail 2>/dev/null; dumpsys appops --mode allow | $grepFilter)",
+        "(set -o pipefail 2>/dev/null; dumpsys appops | $grepFilter)"
+    )
+    for (command in commands) {
+        val result = commandRunner.run(command)
+        if (result.isSuccess && result.err.none { it.contains("DUMP TIMEOUT") }) {
+            SpecialPermissionsParser.parseDumpsysAppOps(result.out, userId)?.let { return it }
+        }
+    }
+    return null
 }

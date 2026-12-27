@@ -12,6 +12,7 @@ import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -246,5 +247,206 @@ class SpecialPermissionsParserTest {
         )
         assertEquals(disabledBackup, disabledBackup.toSelection().toUiModel())
         assertFalse(disabledBackup.anyEnabled())
+    }
+
+    @Test
+    fun parseDumpsysUid_handlesSystemAppSandboxAndIsolatedFormats() {
+        assertEquals(0, SpecialPermissionsParser.parseDumpsysUid("0"))
+        assertEquals(1000, SpecialPermissionsParser.parseDumpsysUid("1000"))
+        assertEquals(10523, SpecialPermissionsParser.parseDumpsysUid("u0a523"))
+        assertEquals(1001001, SpecialPermissionsParser.parseDumpsysUid("u10s1001"))
+        assertEquals(1010523, SpecialPermissionsParser.parseDumpsysUid("u10a523"))
+        assertEquals(1120534, SpecialPermissionsParser.parseDumpsysUid("u11a10534"))
+        assertEquals(99005, SpecialPermissionsParser.parseDumpsysUid("u0i5"))
+        assertEquals(90002, SpecialPermissionsParser.parseDumpsysUid("u0ai2"))
+        assertNull(SpecialPermissionsParser.parseDumpsysUid("invalid"))
+        assertNull(SpecialPermissionsParser.parseDumpsysUid(""))
+    }
+
+    @Test
+    fun parseDumpsysAppOps_filtersByUserDistinguishesUidVsPackageModeAndStopsAtHistory() {
+        val lines = listOf(
+            "AppOps Service state:",
+            "AppOps Uid Op State",
+            "  Uid 1000:",
+            "    Package com.android.settings:",
+            "      WRITE_SETTINGS (allow): ",
+            "  Uid u0a523:",
+            "      COARSE_LOCATION: mode=ignore",
+            "      MANAGE_EXTERNAL_STORAGE: mode=allow",
+            "      CAMERA: mode=allow",
+            "    Package org.swiftapps.swiftbackup:",
+            "      WAKE_LOCK (allow): ",
+            "      MANAGE_EXTERNAL_STORAGE (allow): ",
+            "      SCHEDULE_EXACT_ALARM (allow): ",
+            "      ACCESS_RESTRICTED_SETTINGS (default): ",
+            "  Uid u0a600:",
+            "      GET_USAGE_STATS: mode=allow",
+            "  Uid u10a523:",
+            "      SYSTEM_ALERT_WINDOW: mode=allow",
+            "    Package org.swiftapps.swiftbackup:",
+            "      REQUEST_INSTALL_PACKAGES (allow): ",
+            "History:  mode=HISTORICAL_MODE_ENABLED_ACTIVE",
+            "  Uid u0a999:",
+            "    Package com.should.ignore:",
+            "      MANAGE_EXTERNAL_STORAGE (allow): "
+        )
+
+        val user0 = SpecialPermissionsParser.parseDumpsysAppOps(lines, userId = 0)
+        assertNotNull(user0)
+        user0!!
+
+        // UID mode takes precedence when op is allowed in both UID and package mode
+        assertEquals(
+            listOf(
+                AppOpPermission("MANAGE_EXTERNAL_STORAGE", isUidMode = true),
+                AppOpPermission("SCHEDULE_EXACT_ALARM", isUidMode = false)
+            ),
+            SpecialPermissionsParser.resolveAllowedAppOps(
+                packageName = "org.swiftapps.swiftbackup",
+                packageUid = user0.uidByPackage["org.swiftapps.swiftbackup"],
+                preloaded = user0
+            )
+        )
+
+        // Package with ONLY a UID-mode allow (no Package line under Uid u0a600) resolves via UID
+        assertEquals(
+            listOf(AppOpPermission("GET_USAGE_STATS", isUidMode = true)),
+            SpecialPermissionsParser.resolveAllowedAppOps(
+                packageName = "com.uidonly.app",
+                packageUid = 10600,
+                preloaded = user0
+            )
+        )
+
+        // System UID 1000 belongs to user 0
+        assertEquals(
+            listOf(AppOpPermission("WRITE_SETTINGS", isUidMode = false)),
+            SpecialPermissionsParser.resolveAllowedAppOps(
+                packageName = "com.android.settings",
+                packageUid = user0.uidByPackage["com.android.settings"],
+                preloaded = user0
+            )
+        )
+
+        // History section must not be parsed
+        assertEquals(
+            emptyList<AppOpPermission>(),
+            SpecialPermissionsParser.resolveAllowedAppOps(
+                packageName = "com.should.ignore",
+                packageUid = user0.uidByPackage["com.should.ignore"],
+                preloaded = user0
+            )
+        )
+
+        // User 10 sees only user 10's ops
+        val user10 = SpecialPermissionsParser.parseDumpsysAppOps(lines, userId = 10)
+        assertNotNull(user10)
+        assertEquals(
+            listOf(
+                AppOpPermission("REQUEST_INSTALL_PACKAGES", isUidMode = false),
+                AppOpPermission("SYSTEM_ALERT_WINDOW", isUidMode = true)
+            ),
+            SpecialPermissionsParser.resolveAllowedAppOps(
+                packageName = "org.swiftapps.swiftbackup",
+                packageUid = user10!!.uidByPackage["org.swiftapps.swiftbackup"],
+                preloaded = user10
+            )
+        )
+    }
+
+    @Test
+    fun parseDumpsysAppOps_returnsNullForInvalidOrErrorOutput() {
+        assertNull(SpecialPermissionsParser.parseDumpsysAppOps(emptyList(), userId = 0))
+        assertNull(
+            SpecialPermissionsParser.parseDumpsysAppOps(
+                listOf("Unknown option: --mode"),
+                userId = 0
+            )
+        )
+        assertNull(
+            SpecialPermissionsParser.parseDumpsysAppOps(
+                listOf("Permission Denial: can't dump appops from from pid=123"),
+                userId = 0
+            )
+        )
+    }
+
+    @Test
+    fun preloadAppOps_fallsBackFromModeAllowToUnfilteredDumpsysAndReturnsNullOnFailure() {
+        val validDump = listOf(
+            "AppOps Service state:",
+            "  Uid u0a10:",
+            "    Package com.example.app:",
+            "      SYSTEM_ALERT_WINDOW (allow): "
+        )
+
+        // 1. Succeeds on first command (--mode allow) without running fallback
+        val firstCalls = mutableListOf<String>()
+        val first = preloadAppOps(userId = 0) { cmd ->
+            firstCalls.add(cmd)
+            CommandResult(code = 0, out = validDump, err = emptyList())
+        }
+        assertNotNull(first)
+        assertEquals(1, firstCalls.size)
+        assertTrue(firstCalls[0].contains("--mode allow"))
+
+        // 2. Falls back to unfiltered dumpsys when --mode allow fails
+        val fallbackCalls = mutableListOf<String>()
+        val fallback = preloadAppOps(userId = 0) { cmd ->
+            fallbackCalls.add(cmd)
+            if (cmd.contains("--mode allow")) {
+                CommandResult(code = 1, out = emptyList(), err = listOf("Unknown option: --mode"))
+            } else {
+                CommandResult(code = 0, out = validDump, err = emptyList())
+            }
+        }
+        assertNotNull(fallback)
+        assertEquals(2, fallbackCalls.size)
+        assertTrue(fallbackCalls[0].contains("--mode allow"))
+        assertFalse(fallbackCalls[1].contains("--mode allow"))
+
+        // 3. Returns null when both dumpsys commands fail (so collectSpecialAccess falls back to cmd appops get)
+        val failed = preloadAppOps(userId = 0) {
+            CommandResult(code = 1, out = emptyList(), err = listOf("Permission Denial"))
+        }
+        assertNull(failed)
+    }
+
+    @Test
+    fun parseDumpsysAppOps_andPreloadAppOps_rejectTimedOutDumps() {
+        val timedOutOut = listOf(
+            "AppOps Service state:",
+            "  Uid u0a10:",
+            "    Package com.example.app:",
+            "      SYSTEM_ALERT_WINDOW (allow): ",
+            "*** SERVICE 'appops' DUMP TIMEOUT (10000ms) EXPIRED ***"
+        )
+        assertNull(SpecialPermissionsParser.parseDumpsysAppOps(timedOutOut, userId = 0))
+
+        // Timed out on stdout: preloadAppOps must retain DUMP TIMEOUT in its grep filter and reject it
+        val stdoutTimeoutCmds = mutableListOf<String>()
+        val stdoutTimeout = preloadAppOps(userId = 0) { cmd ->
+            stdoutTimeoutCmds.add(cmd)
+            CommandResult(code = 0, out = timedOutOut, err = emptyList())
+        }
+        assertNull(stdoutTimeout)
+        assertTrue(stdoutTimeoutCmds.all { it.contains("DUMP TIMEOUT") })
+
+        // Timed out on stderr: preloadAppOps must also reject even if stdout looked valid
+        val validDump = listOf(
+            "AppOps Service state:",
+            "  Uid u0a10:",
+            "    Package com.example.app:",
+            "      SYSTEM_ALERT_WINDOW (allow): "
+        )
+        val stderrTimeout = preloadAppOps(userId = 0) {
+            CommandResult(
+                code = 0,
+                out = validDump,
+                err = listOf("*** SERVICE 'appops' DUMP TIMEOUT (10000ms) EXPIRED ***")
+            )
+        }
+        assertNull(stderrTimeout)
     }
 }

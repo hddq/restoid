@@ -57,4 +57,36 @@ class StorageUtilsUserVolumesTest {
         assertFalse(isExternalStoragePath("/mnt/user/10/other"))
         assertFalse(isExternalStoragePath("/data/user/0"))
     }
+
+    @Test
+    fun `ShellPathResolver caches proc mounts and mount directory probes across multiple paths`() {
+        var mountReads = 0
+        val dirChecks = mutableMapOf<String, Int>()
+        val resolver = StorageUtils.ShellPathResolver(
+            isRootProvider = { true },
+            currentUserIdProvider = { 0 },
+            readMounts = {
+                mountReads++
+                listOf(
+                    "/dev/block/vold/public:179_1 /mnt/media_rw/1234-ABCD exfat rw 0 0",
+                    "/dev/fuse /storage/1234-ABCD fuse rw 0 0"
+                )
+            },
+            checkDirExists = { dir ->
+                dirChecks[dir] = (dirChecks[dir] ?: 0) + 1
+                dir == "/mnt/media_rw/1234-ABCD" || dir == "/mnt/user/10/emulated/10"
+            },
+            checkPathExists = { false }
+        )
+
+        assertEquals("/mnt/media_rw/1234-ABCD/DCIM", resolver.resolve("/storage/1234-ABCD/DCIM"))
+        assertEquals("/mnt/media_rw/1234-ABCD/Music", resolver.resolve("/storage/1234-ABCD/Music"))
+        assertEquals("/mnt/media_rw/1234-ABCD/Docs", resolver.resolve("/storage/1234-ABCD/Docs"))
+        assertEquals("/mnt/user/10/emulated/10/Download", resolver.resolve("/storage/emulated/10/Download"))
+        assertEquals("/mnt/user/10/emulated/10/Pictures", resolver.resolve("/storage/emulated/10/Pictures"))
+
+        assertEquals(1, mountReads)
+        assertEquals(1, dirChecks["/mnt/media_rw/1234-ABCD"])
+        assertEquals(1, dirChecks["/mnt/user/10/emulated/10"])
+    }
 }
