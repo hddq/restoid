@@ -239,6 +239,9 @@ object SpecialPermissionsParser {
         val uidByPackage = linkedMapOf<String, Int>()
 
         for (rawLine in lines) {
+            if (rawLine.contains("DUMP TIMEOUT")) {
+                return null
+            }
             if (rawLine.startsWith("AppOps Service state:") ||
                 rawLine.startsWith("Current AppOps Service state:")
             ) {
@@ -681,14 +684,15 @@ internal fun preloadAppOps(userId: Int, commandRunner: CommandRunner): Preloaded
         " -e '    Package '" +
         " -e 'mode=allow'" +
         " -e '(allow)'" +
-        " -e 'History:'"
+        " -e 'History:'" +
+        " -e 'DUMP TIMEOUT'"
     val commands = listOf(
         "(set -o pipefail 2>/dev/null; dumpsys appops --mode allow | $grepFilter)",
         "(set -o pipefail 2>/dev/null; dumpsys appops | $grepFilter)"
     )
     for (command in commands) {
         val result = commandRunner.run(command)
-        if (result.isSuccess) {
+        if (result.isSuccess && result.err.none { it.contains("DUMP TIMEOUT") }) {
             SpecialPermissionsParser.parseDumpsysAppOps(result.out, userId)?.let { return it }
         }
     }

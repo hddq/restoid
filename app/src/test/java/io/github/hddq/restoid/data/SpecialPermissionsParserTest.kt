@@ -412,4 +412,41 @@ class SpecialPermissionsParserTest {
         }
         assertNull(failed)
     }
+
+    @Test
+    fun parseDumpsysAppOps_andPreloadAppOps_rejectTimedOutDumps() {
+        val timedOutOut = listOf(
+            "AppOps Service state:",
+            "  Uid u0a10:",
+            "    Package com.example.app:",
+            "      SYSTEM_ALERT_WINDOW (allow): ",
+            "*** SERVICE 'appops' DUMP TIMEOUT (10000ms) EXPIRED ***"
+        )
+        assertNull(SpecialPermissionsParser.parseDumpsysAppOps(timedOutOut, userId = 0))
+
+        // Timed out on stdout: preloadAppOps must retain DUMP TIMEOUT in its grep filter and reject it
+        val stdoutTimeoutCmds = mutableListOf<String>()
+        val stdoutTimeout = preloadAppOps(userId = 0) { cmd ->
+            stdoutTimeoutCmds.add(cmd)
+            CommandResult(code = 0, out = timedOutOut, err = emptyList())
+        }
+        assertNull(stdoutTimeout)
+        assertTrue(stdoutTimeoutCmds.all { it.contains("DUMP TIMEOUT") })
+
+        // Timed out on stderr: preloadAppOps must also reject even if stdout looked valid
+        val validDump = listOf(
+            "AppOps Service state:",
+            "  Uid u0a10:",
+            "    Package com.example.app:",
+            "      SYSTEM_ALERT_WINDOW (allow): "
+        )
+        val stderrTimeout = preloadAppOps(userId = 0) {
+            CommandResult(
+                code = 0,
+                out = validDump,
+                err = listOf("*** SERVICE 'appops' DUMP TIMEOUT (10000ms) EXPIRED ***")
+            )
+        }
+        assertNull(stderrTimeout)
+    }
 }

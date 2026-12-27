@@ -13,6 +13,7 @@ import io.github.hddq.restoid.ui.shared.resolveEditorAppBackupTypes
 import io.github.hddq.restoid.ui.shared.toRunTasksConfig
 import io.github.hddq.restoid.ui.shared.toUiModel
 import io.github.hddq.restoid.ui.shared.withAppliedRunTasksConfig
+import io.github.hddq.restoid.util.shellQuote
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -535,13 +536,49 @@ class SelectAllAppsBackupTest {
     }
 
     @Test
-    fun chunkPathsForShellProbe_respectsCountAndCharLimits() {
+    fun chunkPathsForShellProbe_respectsCountAndActualGeneratedCommandCharLimits() {
         val paths = (1..5).map { "/some/long/path/number/$it" }
         val byCount = chunkPathsForShellProbe(paths, maxPathsPerChunk = 2, maxCommandChars = 10_000)
         assertEquals(listOf(2, 2, 1), byCount.map { it.size })
 
-        val byChars = chunkPathsForShellProbe(paths, maxPathsPerChunk = 100, maxCommandChars = 60)
+        // Limit tight enough to fit at most 2 paths including fixed loop wrapper and quotes
+        val twoPathLen = buildBatchPathProbeCommand(paths.take(2)).length
+        val byChars = chunkPathsForShellProbe(paths, maxPathsPerChunk = 100, maxCommandChars = twoPathLen)
         assertEquals(3, byChars.size)
         assertEquals(paths, byChars.flatten())
+        assertTrue(byChars.all { buildBatchPathProbeCommand(it).length <= twoPathLen })
+
+        // Apostrophe-heavy paths expand 5x via shellQuote; every chunk must still respect maxCommandChars
+        val apostrophePaths = (1..6).map { "/dir/${"'".repeat(40)}/$it" }
+        val limit = 500
+        val apostropheChunks = chunkPathsForShellProbe(apostrophePaths, maxPathsPerChunk = 100, maxCommandChars = limit)
+        assertTrue(apostropheChunks.size > 1)
+        assertEquals(apostrophePaths, apostropheChunks.flatten())
+        assertTrue(apostropheChunks.all { buildBatchPathProbeCommand(it).length <= limit })
+
+        // Single path whose quoted command exceeds maxCommandChars is isolated and falls back to per-path probe
+        val oversizedPath = "/oversized/${"'".repeat(40)}"
+        val mixedPaths = listOf("/short/a", oversizedPath, "/short/b")
+        val smallLimit = 200
+        val commandsRun = mutableListOf<String>()
+        val results = probePathsBatch(
+            paths = mixedPaths,
+            maxCommandChars = smallLimit,
+            runShell = { cmd ->
+                commandsRun.add(cmd)
+                when {
+                    cmd.startsWith("i=0;") -> {
+                        assertTrue("Batch command exceeded limit: ${cmd.length}", cmd.length <= smallLimit)
+                        CommandResult(code = 0, out = listOf("0 d"), err = emptyList())
+                    }
+                    cmd.startsWith("[ -d ") -> CommandResult(code = 0, out = emptyList(), err = emptyList())
+                    else -> CommandResult(code = 1, out = emptyList(), err = emptyList())
+                }
+            }
+        )
+        assertEquals(ProbedPathState.DIRECTORY, results["/short/a"])
+        assertEquals(ProbedPathState.DIRECTORY, results[oversizedPath])
+        assertEquals(ProbedPathState.DIRECTORY, results["/short/b"])
+        assertTrue(commandsRun.any { it.startsWith("[ -d ") && it.contains(shellQuote(oversizedPath)) })
     }
 }

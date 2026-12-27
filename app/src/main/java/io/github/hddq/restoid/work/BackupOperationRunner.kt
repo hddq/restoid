@@ -1254,24 +1254,40 @@ internal enum class ProbedPathState {
     DIRECTORY
 }
 
+private const val BATCH_PATH_PROBE_PREFIX = "i=0; for p in "
+private const val BATCH_PATH_PROBE_SUFFIX =
+    "; do if [ -d \"\$p\" ]; then echo \"\$i d\"; elif [ -e \"\$p\" ]; then echo \"\$i e\"; fi; i=\$((i + 1)); done"
+private const val DEFAULT_MAX_PROBE_PATHS_PER_CHUNK = 200
+private const val DEFAULT_MAX_PROBE_COMMAND_CHARS = 32_768
+
 internal fun chunkPathsForShellProbe(
     paths: List<String>,
-    maxPathsPerChunk: Int = 200,
-    maxCommandChars: Int = 32_768
+    maxPathsPerChunk: Int = DEFAULT_MAX_PROBE_PATHS_PER_CHUNK,
+    maxCommandChars: Int = DEFAULT_MAX_PROBE_COMMAND_CHARS
 ): List<List<String>> {
     if (paths.isEmpty()) return emptyList()
+    val fixedOverhead = BATCH_PATH_PROBE_PREFIX.length + BATCH_PATH_PROBE_SUFFIX.length
     val chunks = mutableListOf<List<String>>()
     var current = mutableListOf<String>()
-    var currentChars = 0
+    var currentChars = fixedOverhead
     for (path in paths) {
-        val quotedLen = path.length + 4
-        if (current.isNotEmpty() && (current.size >= maxPathsPerChunk || currentChars + quotedLen > maxCommandChars)) {
+        val quotedLen = shellQuote(path).length
+        val separatorLen = if (current.isEmpty()) 0 else 1
+        val nextChars = currentChars + separatorLen + quotedLen
+        if (current.isNotEmpty() && (current.size >= maxPathsPerChunk || nextChars > maxCommandChars)) {
             chunks.add(current)
             current = mutableListOf()
-            currentChars = 0
+            currentChars = fixedOverhead
         }
+        val addedSeparator = if (current.isEmpty()) 0 else 1
         current.add(path)
-        currentChars += quotedLen
+        currentChars += addedSeparator + quotedLen
+        // Isolate an individually oversized path in its own single-item chunk so callers can fall back cleanly.
+        if (current.size == 1 && currentChars > maxCommandChars) {
+            chunks.add(current)
+            current = mutableListOf()
+            currentChars = fixedOverhead
+        }
     }
     if (current.isNotEmpty()) {
         chunks.add(current)
@@ -1283,10 +1299,7 @@ internal fun buildBatchPathProbeCommand(paths: List<String>): String {
     if (paths.isEmpty()) return ""
     val quotedArgs = paths.joinToString(" ") { shellQuote(it) }
     // Use `echo` (shell builtin in Android mksh) rather than `printf` (external /system/bin/printf fork).
-    return "i=0; for p in $quotedArgs; do " +
-        "if [ -d \"\$p\" ]; then echo \"\$i d\"; " +
-        "elif [ -e \"\$p\" ]; then echo \"\$i e\"; " +
-        "fi; i=\$((i + 1)); done"
+    return "$BATCH_PATH_PROBE_PREFIX$quotedArgs$BATCH_PATH_PROBE_SUFFIX"
 }
 
 internal fun parseBatchPathProbeOutput(
@@ -1317,19 +1330,21 @@ internal fun parseBatchPathProbeOutput(
 internal fun probePathsBatch(
     paths: List<String>,
     throwIfCancelled: () -> Unit = {},
+    maxPathsPerChunk: Int = DEFAULT_MAX_PROBE_PATHS_PER_CHUNK,
+    maxCommandChars: Int = DEFAULT_MAX_PROBE_COMMAND_CHARS,
     runShell: (String) -> CommandResult = rootCommandRunner::run
 ): Map<String, ProbedPathState> {
     val distinctPaths = paths.distinct()
     if (distinctPaths.isEmpty()) return emptyMap()
     val results = LinkedHashMap<String, ProbedPathState>(distinctPaths.size)
-    for (chunk in chunkPathsForShellProbe(distinctPaths)) {
+    for (chunk in chunkPathsForShellProbe(distinctPaths, maxPathsPerChunk, maxCommandChars)) {
         throwIfCancelled()
         val cmd = buildBatchPathProbeCommand(chunk)
-        val result = runShell(cmd)
-        if (result.isSuccess) {
+        val result = if (cmd.length <= maxCommandChars) runShell(cmd) else null
+        if (result != null && result.isSuccess) {
             results.putAll(parseBatchPathProbeOutput(chunk, result.out))
         } else {
-            // Fall back to per-path checks if the batch shell invocation itself failed.
+            // Fall back to per-path checks if the batch command exceeds the limit or failed.
             for (path in chunk) {
                 throwIfCancelled()
                 val quoted = shellQuote(path)
