@@ -453,30 +453,38 @@ class SpecialPermissionsParserTest {
     @Test
     fun restoreSpecialAccess_batchesAllCommandsInOneShellCallAndPreservesPerItemFailures() {
         val executedCommands = mutableListOf<String>()
+        val cmdInvocations = mutableListOf<String>()
         val runner = CommandRunner { cmd ->
             executedCommands.add(cmd)
-            // Execute via /bin/sh using stubbed commands to test real shell control flow
-            val stubbed = """
-                cmd() {
-                  if [ "${'$'}1" = "appops" ] && [ "${'$'}4" = "--uid" ]; then
-                    echo "uid mode unsupported" >&2
-                    return 1
-                  fi
-                  if [ "${'$'}1" = "notification" ] && [ "${'$'}2" = "allow_dnd" ]; then
-                    echo "dnd denied" >&2
-                    return 1
-                  fi
-                  return 0
-                }
-                dumpsys() { return 0; }
-                dpm() { echo "admin error" >&2; return 1; }
-                $cmd
-            """.trimIndent()
-            val proc = ProcessBuilder("/bin/sh", "-c", stubbed).start()
-            val out = proc.inputStream.bufferedReader().readLines()
-            val err = proc.errorStream.bufferedReader().readLines()
-            val code = proc.waitFor()
-            CommandResult(code, out, err)
+            val logFile = java.io.File.createTempFile("appops_stub_", ".log")
+            try {
+                // Execute via /bin/sh using stubbed commands to test real shell control flow
+                val stubbed = """
+                    cmd() {
+                      echo "${'$'}*" >> '${logFile.absolutePath}'
+                      if [ "${'$'}1" = "appops" ] && [ "${'$'}5" = "--uid" ]; then
+                        echo "uid mode unsupported" >&2
+                        return 1
+                      fi
+                      if [ "${'$'}1" = "notification" ] && [ "${'$'}2" = "allow_dnd" ]; then
+                        echo "dnd denied" >&2
+                        return 1
+                      fi
+                      return 0
+                    }
+                    dumpsys() { return 0; }
+                    dpm() { echo "admin error" >&2; return 1; }
+                    $cmd
+                """.trimIndent()
+                val proc = ProcessBuilder("/bin/sh", "-c", stubbed).start()
+                val out = proc.inputStream.bufferedReader().readLines()
+                val err = proc.errorStream.bufferedReader().readLines()
+                val code = proc.waitFor()
+                cmdInvocations.addAll(logFile.readLines())
+                CommandResult(code, out, err)
+            } finally {
+                logFile.delete()
+            }
         }
 
         val manager = SpecialPermissionsManager(context = DummyContext, commandRunner = runner)
@@ -507,6 +515,15 @@ class SpecialPermissionsParserTest {
             executedCommands[0].indexOf("ACCESS_RESTRICTED_SETTINGS") <
                 executedCommands[0].indexOf("MANAGE_EXTERNAL_STORAGE")
         )
+        // Verify UID-mode attempt failed and fell back to package-mode retry
+        val uidIdx = cmdInvocations.indexOfFirst {
+            it == "appops set --user 0 --uid com.example.app MANAGE_EXTERNAL_STORAGE allow"
+        }
+        val pkgIdx = cmdInvocations.indexOfFirst {
+            it == "appops set --user 0 com.example.app MANAGE_EXTERNAL_STORAGE allow"
+        }
+        assertTrue("Expected UID-mode appops call to be attempted: $cmdInvocations", uidIdx >= 0)
+        assertTrue("Expected package-mode fallback after UID-mode failure: $cmdInvocations", pkgIdx > uidIdx)
         assertEquals(
             listOf(
                 "com.other/.ForeignListener (package mismatch)",

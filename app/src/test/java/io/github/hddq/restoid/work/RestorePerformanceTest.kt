@@ -214,11 +214,34 @@ class RestorePerformanceTest {
             includeNoBackupData = false
         )
 
-        // Never run bare exit in persistent root shell (only inside child sh -c)
+        // Never run bare exit in persistent root shell (only inside single-quoted child `sh -c '...'` payloads)
+        val topLevelScript = stripSingleQuotedShellStrings(script)
+        val bareExitRegex = Regex("""(^|[;&|\n(\s])exit(\s|$|[;&|)])""")
+        assertFalse(
+            "Top-level shell script must not invoke bare exit: $topLevelScript",
+            bareExitRegex.containsMatchIn(topLevelScript)
+        )
+        assertTrue(
+            "Guard regex must reject inline top-level exit",
+            bareExitRegex.containsMatchIn(stripSingleQuotedShellStrings("$script; exit 1"))
+        )
         assertTrue(script.contains(APP_DATA_RESTORE_OK_MARKER))
         assertTrue(script.contains(APP_DATA_RESTORE_FAIL_MARKER))
         assertTrue(script.contains(APP_DATA_RESTORE_OWNER_ERR_MARKER))
         assertTrue(script.contains("&& { if [ ! -L"))
         assertFalse(script.contains("printf"))
+    }
+
+    private fun stripSingleQuotedShellStrings(script: String): String {
+        val sb = StringBuilder(script.length)
+        var inSingleQuote = false
+        for (ch in script) {
+            if (ch == '\'') {
+                inSingleQuote = !inSingleQuote
+            } else if (!inSingleQuote) {
+                sb.append(ch)
+            }
+        }
+        return sb.toString()
     }
 }
