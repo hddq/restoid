@@ -3,6 +3,7 @@ package io.github.hddq.restoid.work
 import android.content.Context
 import androidx.work.ExistingWorkPolicy
 import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.Operation
 import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import com.topjohnwu.superuser.Shell
@@ -73,14 +74,8 @@ class OperationWorkRepository(
         )
 
         repositoryScope.launch {
-            workManager.cancelUniqueWork(OperationWorkContract.UNIQUE_WORK_NAME)
-            workManager.cancelAllWorkByTag(OperationWorkContract.TAG_HEAVY_OPERATION)
-            try {
-                Shell.getCachedShell()?.close()
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Exception) {
-            }
+            cancelHeavyWork(await = false)
+            closeCachedShellSafely()
             finalizeCancellationIfNeeded(operationType)
         }
     }
@@ -88,26 +83,38 @@ class OperationWorkRepository(
     fun forceStopCurrentOperation() {
         repositoryScope.launch {
             enqueueMutex.withLock {
-                try {
-                    workManager.cancelUniqueWork(OperationWorkContract.UNIQUE_WORK_NAME).result.get()
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (_: Exception) {
-                }
-                try {
-                    workManager.cancelAllWorkByTag(OperationWorkContract.TAG_HEAVY_OPERATION).result.get()
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (_: Exception) {
-                }
-                try {
-                    Shell.getCachedShell()?.close()
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (_: Exception) {
-                }
+                cancelHeavyWork(await = true)
+                closeCachedShellSafely()
                 runtimeRepository.forceClear()
             }
+        }
+    }
+
+    private fun cancelHeavyWork(await: Boolean) {
+        val cancelOps: List<() -> Operation> = listOf(
+            { workManager.cancelUniqueWork(OperationWorkContract.UNIQUE_WORK_NAME) },
+            { workManager.cancelAllWorkByTag(OperationWorkContract.TAG_HEAVY_OPERATION) }
+        )
+        for (cancelOp in cancelOps) {
+            if (await) {
+                try {
+                    cancelOp().result.get()
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                }
+            } else {
+                cancelOp()
+            }
+        }
+    }
+
+    private fun closeCachedShellSafely() {
+        try {
+            Shell.getCachedShell()?.close()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
         }
     }
 
@@ -132,22 +139,13 @@ class OperationWorkRepository(
             progress = state.progress.copy(
                 stageTitle = appContext.getString(
                     R.string.progress_operation_failed,
-                    operationLabel(operationType)
+                    appContext.getString(operationType.labelRes)
                 ),
                 isFinished = true,
                 error = interruptedSummary,
                 finalSummary = interruptedSummary
             )
         )
-    }
-
-    private fun operationLabel(operationType: OperationType): String {
-        return when (operationType) {
-            OperationType.BACKUP -> appContext.getString(R.string.operation_backup)
-            OperationType.RUN_TASKS -> appContext.getString(R.string.operation_run_tasks)
-            OperationType.RESTORE -> appContext.getString(R.string.operation_restore)
-            OperationType.MAINTENANCE -> appContext.getString(R.string.operation_maintenance)
-        }
     }
 
     private suspend fun enqueueOperation(
