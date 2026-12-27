@@ -102,11 +102,13 @@ object StorageUtils {
         if (isRoot) {
             val quoted = shellQuote(path)
             val probe = runCatching {
-                Shell.cmd("if [ -d $quoted ]; then echo D; else echo F; fi").exec()
+                Shell.cmd("if [ -d $quoted ]; then echo D; elif [ -e $quoted ]; then echo F; else echo M; fi").exec()
             }.getOrNull()
-            when (probe?.out?.firstOrNull()?.trim()) {
-                "D" -> return true
-                "F" -> return false
+            if (probe?.isSuccess == true) {
+                when (probe.out.firstOrNull()?.trim()) {
+                    "D" -> return true
+                    "F" -> return false
+                }
             }
         }
         return !file.name.contains(".")
