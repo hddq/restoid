@@ -257,7 +257,7 @@ class WallpaperBackupRepositoryTest {
     }
 
     @Test
-    fun `buildRootWallpaperCopyCommand combines both candidates into one shell command`() {
+    fun `buildRootWallpaperCopyCommand tries orig then regular candidate in one shell command`() {
         val dst = File("/tmp/stage/wallpaper_home")
         val homeCmd = WallpaperBackupRepository.buildRootWallpaperCopyCommand(
             which = WallpaperManager.FLAG_SYSTEM,
@@ -265,10 +265,10 @@ class WallpaperBackupRepositoryTest {
             uid = 10234,
             destination = dst
         )
-        assertTrue(homeCmd.contains("if [ -s '/data/system/users/10/wallpaper_orig' ]; then"))
-        assertTrue(homeCmd.contains("elif [ -s '/data/system/users/10/wallpaper' ]; then"))
-        assertTrue(homeCmd.contains("chown 10234:10234 '/tmp/stage/wallpaper_home' && chmod 600 '/tmp/stage/wallpaper_home'"))
-        assertTrue(homeCmd.contains("else printf '__MISSING__\\n'; fi"))
+        assertTrue(homeCmd.contains("for src in '/data/system/users/10/wallpaper_orig' '/data/system/users/10/wallpaper'; do"))
+        assertTrue(homeCmd.contains("if [ -s \"\$src\" ]; then found=1;"))
+        assertTrue(homeCmd.contains("if cp -f \"\$src\" '/tmp/stage/wallpaper_home' && chown 10234:10234 '/tmp/stage/wallpaper_home' && chmod 600 '/tmp/stage/wallpaper_home'; then copied=1; break; fi; rm -f '/tmp/stage/wallpaper_home';"))
+        assertTrue(homeCmd.contains("if [ \"\$copied\" = 1 ]; then true; elif [ \"\$found\" = 0 ]; then echo __MISSING__; else false; fi"))
         assertFalse(homeCmd.contains("exit "))
 
         val lockCmd = WallpaperBackupRepository.buildRootWallpaperCopyCommand(
@@ -277,7 +277,53 @@ class WallpaperBackupRepositoryTest {
             uid = 10001,
             destination = File("/tmp/stage/wallpaper_lock")
         )
-        assertTrue(lockCmd.contains("if [ -s '/data/system/users/0/wallpaper_lock_orig' ]; then"))
-        assertTrue(lockCmd.contains("elif [ -s '/data/system/users/0/wallpaper_lock' ]; then"))
+        assertTrue(lockCmd.contains("for src in '/data/system/users/0/wallpaper_lock_orig' '/data/system/users/0/wallpaper_lock'; do"))
+    }
+
+    @Test
+    fun `buildRootWallpaperCopyCommand shell logic falls back from failed orig to regular candidate`() {
+        val tmp = tempFolder.newFolder("sh_test")
+        val orig = File(tmp, "wallpaper_orig").apply { writeText("orig-bytes") }
+        val regular = File(tmp, "wallpaper").apply { writeText("regular-bytes") }
+        val dst = File(tmp, "dst")
+
+        fun runAdapted(c1: File, c2: File, failFirstCopy: Boolean = false): Pair<Int, String> {
+            val template = WallpaperBackupRepository.buildRootWallpaperCopyCommand(
+                which = WallpaperManager.FLAG_SYSTEM,
+                userId = 0,
+                uid = 0,
+                destination = dst
+            )
+                .replace("'/data/system/users/0/wallpaper_orig'", "'${c1.absolutePath}'")
+                .replace("'/data/system/users/0/wallpaper'", "'${c2.absolutePath}'")
+                .replace("&& chown 0:0 '${dst.absolutePath}'", "")
+            val script = if (failFirstCopy) {
+                "cp() { if [ \"\$2\" = '${c1.absolutePath}' ]; then return 1; fi; command cp \"\$@\"; }; $template"
+            } else {
+                template
+            }
+            val proc = ProcessBuilder("sh", "-c", script).redirectErrorStream(true).start()
+            val out = proc.inputStream.bufferedReader().readText().trim()
+            return proc.waitFor() to out
+        }
+
+        // Case 1: orig fails cp -> falls back to regular and succeeds.
+        val (rcFallback, outFallback) = runAdapted(orig, regular, failFirstCopy = true)
+        assertEquals(0, rcFallback)
+        assertEquals("", outFallback)
+        assertEquals("regular-bytes", dst.readText())
+
+        // Case 2: orig exists and fails cp, regular missing -> fails non-zero without __MISSING__.
+        dst.delete()
+        val missing = File(tmp, "does_not_exist")
+        val (rcFail, outFail) = runAdapted(orig, missing, failFirstCopy = true)
+        assertTrue("Expected non-zero exit when existing candidate copy failed", rcFail != 0)
+        assertFalse(outFail.contains("__MISSING__"))
+        assertFalse(dst.exists())
+
+        // Case 3: neither candidate exists -> succeeds and emits __MISSING__.
+        val (rcMissing, outMissing) = runAdapted(missing, File(tmp, "also_missing"))
+        assertEquals(0, rcMissing)
+        assertEquals("__MISSING__", outMissing)
     }
 }

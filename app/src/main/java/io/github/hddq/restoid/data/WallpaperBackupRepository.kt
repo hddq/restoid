@@ -417,10 +417,17 @@ class WallpaperBackupRepository internal constructor(
             val q1 = shellQuote(cand1)
             val q2 = shellQuote(cand2)
             val qDst = shellQuote(destination.absolutePath)
-            val copyCmd: (String) -> String = { src ->
-                "cp -f $src $qDst && chown $uid:$uid $qDst && chmod 600 $qDst"
-            }
-            return "if [ -s $q1 ]; then ${copyCmd(q1)}; elif [ -s $q2 ]; then ${copyCmd(q2)}; else printf '__MISSING__\\n'; fi"
+            return "found=0; copied=0; " +
+                "for src in $q1 $q2; do " +
+                "if [ -s \"\$src\" ]; then " +
+                "found=1; " +
+                "if cp -f \"\$src\" $qDst && chown $uid:$uid $qDst && chmod 600 $qDst; then copied=1; break; fi; " +
+                "rm -f $qDst; " +
+                "fi; " +
+                "done; " +
+                "if [ \"\$copied\" = 1 ]; then true; " +
+                "elif [ \"\$found\" = 0 ]; then echo __MISSING__; " +
+                "else false; fi"
         }
     }
 }
