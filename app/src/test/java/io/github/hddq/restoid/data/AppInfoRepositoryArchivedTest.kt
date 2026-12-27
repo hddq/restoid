@@ -11,12 +11,17 @@ import io.github.hddq.restoid.ui.restore.applyLoadedSnapshotToState
 import io.github.hddq.restoid.ui.restore.filterRestoreBackupDetails
 import io.github.hddq.restoid.ui.restore.toRestoreRequest
 import io.github.hddq.restoid.ui.restore.RestoreTypes
+import io.github.hddq.restoid.util.LenientJson
 import io.github.hddq.restoid.work.BackupTypeSelection
 import io.github.hddq.restoid.work.generateFilePathsForApp
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
+import java.nio.file.Files
 
 class AppInfoRepositoryArchivedTest {
 
@@ -179,5 +184,59 @@ class AppInfoRepositoryArchivedTest {
         assertEquals(1, lookupCounts["android.permission.CAMERA"])
         assertEquals(1, lookupCounts["android.permission.READ_CONTACTS"])
         assertEquals(2, lookupCounts[transientErrorPerm])
+    }
+
+    @Test
+    fun cachedAppInfo_serializesLightweightMetadataWithoutBase64Icons() {
+        val original = AppInfo(
+            name = "Demo App",
+            packageName = "com.example.demo",
+            versionName = "2.1.0",
+            versionCode = 42L,
+            icon = ColorDrawable(),
+            apkPaths = listOf("/data/app/~~abc/com.example.demo/base.apk"),
+            firstInstallTime = 1700000000000L,
+            isSystemApp = false,
+            isLaunchable = true,
+            isArchived = false
+        )
+        val cached = original.toCachedAppInfo()
+        val encoded = LenientJson.encodeToString(mapOf(cached.packageName to cached))
+
+        assertFalse(encoded.contains("iconBase64"))
+        val decoded = LenientJson.decodeFromString<Map<String, CachedAppInfo>>(encoded)
+        val restored = decoded.getValue("com.example.demo").toAppInfo(icon = ColorDrawable())
+        assertEquals(original.name, restored.name)
+        assertEquals(original.packageName, restored.packageName)
+        assertEquals(original.versionName, restored.versionName)
+        assertEquals(original.versionCode, restored.versionCode)
+        assertEquals(original.apkPaths, restored.apkPaths)
+        assertEquals(original.firstInstallTime, restored.firstInstallTime)
+        assertEquals(original.isSystemApp, restored.isSystemApp)
+        assertEquals(original.isLaunchable, restored.isLaunchable)
+        assertEquals(original.isArchived, restored.isArchived)
+    }
+
+    @Test
+    fun appIconFile_validatesPackageNameAndLegacyCleanupDeletesOldFileOnly() {
+        val tempRoot = Files.createTempDirectory("restoid-appinfo-cache-test").toFile()
+        try {
+            val iconDir = File(tempRoot, APP_ICONS_CACHE_DIR)
+            assertNotNull(appIconFile(iconDir, "com.example.valid_app1"))
+            assertNull(appIconFile(iconDir, ""))
+            assertNull(appIconFile(iconDir, "../escape"))
+            assertNull(appIconFile(iconDir, "a/b"))
+            assertNull(appIconFile(iconDir, "a\\b"))
+
+            val legacyFile = File(tempRoot, LEGACY_APP_INFO_CACHE_FILE).apply { writeText("{\"old\":1}") }
+            val v2File = File(tempRoot, APP_INFO_CACHE_FILE).apply { writeText("{}") }
+
+            cleanupLegacyAppInfoCache(tempRoot)
+
+            assertFalse(legacyFile.exists())
+            assertTrue(v2File.exists())
+        } finally {
+            tempRoot.deleteRecursively()
+        }
     }
 }

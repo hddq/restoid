@@ -24,6 +24,7 @@ import dalvik.system.PathClassLoader
 import io.github.hddq.restoid.model.AppArchiveMetadata
 import io.github.hddq.restoid.model.InstallArchivedPackagePayload
 import io.github.hddq.restoid.privileged.IPrivilegedBridge
+import io.github.hddq.restoid.util.shellQuote
 import io.github.hddq.restoid.work.createInstallSession
 import kotlinx.serialization.json.Json
 import org.json.JSONArray
@@ -37,6 +38,7 @@ import java.lang.reflect.Modifier
 import java.security.cert.CertificateFactory
 import java.util.Collections
 import java.util.IdentityHashMap
+import java.util.UUID
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
@@ -346,6 +348,7 @@ class PrivilegedBridgeImpl : IPrivilegedBridge.Stub() {
             var skipped = 0
             var failed = 0
             val changedSettings = linkedMapOf<Pair<SettingsNamespace, String>, String>()
+            val pendingWrites = mutableListOf<PendingSettingWrite>()
 
             for (entry in payload.entries) {
                 if (cancelled.get()) return errorJson(ERR_CANCELLED)
@@ -376,14 +379,34 @@ class PrivilegedBridgeImpl : IPrivilegedBridge.Stub() {
                     continue
                 }
 
-                val proc = runProcess(buildSettingsPutCommand(ns, userId, entry.key, entry.value))
+                pendingWrites.add(
+                    PendingSettingWrite(
+                        namespace = ns,
+                        wireNamespace = entry.namespace,
+                        key = entry.key,
+                        value = entry.value,
+                        argv = buildSettingsPutCommand(ns, userId, entry.key, entry.value)
+                    )
+                )
+            }
+
+            for (chunk in pendingWrites.chunked(BATCH_CHUNK_SIZE)) {
                 if (cancelled.get()) return errorJson(ERR_CANCELLED)
-                if (proc.exitCode == 0) {
-                    restored++
-                    changedSettings[ns to entry.key] = entry.value
-                } else {
-                    Log.w(TAG, "Failed to restore ${entry.namespace}/${entry.key}: ${proc.stderr}")
-                    failed++
+                val results = runBatchedCommands(
+                    commands = chunk.map { it.argv },
+                    timeoutSeconds = maxOf(30L, chunk.size * 2L)
+                )
+                if (cancelled.get()) return errorJson(ERR_CANCELLED)
+                chunk.forEachIndexed { idx, write ->
+                    val res = results[idx]
+                    if (res != null && res.exitCode == 0) {
+                        restored++
+                        changedSettings[write.namespace to write.key] = write.value
+                    } else {
+                        val detail = res?.output?.trim().orEmpty().ifEmpty { "exit code ${res?.exitCode ?: -1}" }
+                        Log.w(TAG, "Failed to restore ${write.wireNamespace}/${write.key}: $detail")
+                        failed++
+                    }
                 }
             }
 
@@ -476,6 +499,7 @@ class PrivilegedBridgeImpl : IPrivilegedBridge.Stub() {
             var restored = 0
             var skipped = 0
             var failed = 0
+            val pendingNetworks = mutableListOf<Pair<WifiNetworkEntry, List<String>>>()
 
             for (network in payload.networks) {
                 if (cancelled.get()) return errorJson(ERR_CANCELLED)
@@ -488,14 +512,25 @@ class PrivilegedBridgeImpl : IPrivilegedBridge.Stub() {
                     skipped++
                     continue
                 }
-                val proc = runProcess(cmd)
+                pendingNetworks.add(network to cmd)
+            }
+
+            for (chunk in pendingNetworks.chunked(BATCH_CHUNK_SIZE)) {
                 if (cancelled.get()) return errorJson(ERR_CANCELLED)
-                if (proc.exitCode == 0 && !outputIndicatesWifiFailure(proc.stdout, proc.stderr)) {
-                    restored++
-                } else {
-                    val detail = (proc.stderr.ifBlank { proc.stdout }).trim()
-                    Log.w(TAG, "Failed to restore Wi-Fi network '${network.ssid}': $detail")
-                    failed++
+                val results = runBatchedCommands(
+                    commands = chunk.map { it.second },
+                    timeoutSeconds = maxOf(30L, chunk.size * 5L)
+                )
+                if (cancelled.get()) return errorJson(ERR_CANCELLED)
+                chunk.forEachIndexed { idx, (network, _) ->
+                    val res = results[idx]
+                    if (res != null && res.exitCode == 0 && !outputIndicatesWifiFailure(res.output, "")) {
+                        restored++
+                    } else {
+                        val detail = res?.output?.trim().orEmpty().ifEmpty { "exit code ${res?.exitCode ?: -1}" }
+                        Log.w(TAG, "Failed to restore Wi-Fi network '${network.ssid}': $detail")
+                        failed++
+                    }
                 }
             }
 
@@ -659,13 +694,16 @@ class PrivilegedBridgeImpl : IPrivilegedBridge.Stub() {
         if (lastError != null) throw lastError
     }
 
-    private fun getNetworkPolicyManagerService(): Any? {
+    private fun getSystemServiceInterface(serviceName: String, stubClassName: String): Any? {
         val smClass = Class.forName("android.os.ServiceManager")
-        val getService = smClass.getMethod("getService", String::class.java)
-        val binder = getService.invoke(null, "netpolicy") as? IBinder ?: return null
-        val stubClass = Class.forName("android.net.INetworkPolicyManager\$Stub")
+        val binder = smClass.getMethod("getService", String::class.java).invoke(null, serviceName) as? IBinder
+            ?: return null
+        val stubClass = Class.forName(stubClassName)
         return stubClass.getMethod("asInterface", IBinder::class.java).invoke(null, binder)
     }
+
+    private fun getNetworkPolicyManagerService(): Any? =
+        getSystemServiceInterface("netpolicy", "android.net.INetworkPolicyManager\$Stub")
 
     // No cancellation reset here: a Stop may already be on its way. Each restore binds and then removes the Shizuku
     // service (unbindUserService with remove = true), so a cancellation never carries over to a later operation.
@@ -763,12 +801,7 @@ class PrivilegedBridgeImpl : IPrivilegedBridge.Stub() {
                 }
             }
 
-            val smClass = Class.forName("android.os.ServiceManager")
-            val pmBinder = smClass.getMethod("getService", String::class.java).invoke(null, "package") as? IBinder
-                ?: return errorJson("IPackageManager service unavailable")
-            val ipm = Class.forName("android.content.pm.IPackageManager\$Stub")
-                .getMethod("asInterface", IBinder::class.java)
-                .invoke(null, pmBinder)
+            val ipm = getSystemServiceInterface("package", "android.content.pm.IPackageManager\$Stub")
                 ?: return errorJson("IPackageManager unavailable")
             val packageInstaller = ipm.javaClass.getMethod("getPackageInstaller").invoke(ipm)
                 ?: return errorJson("IPackageInstaller unavailable")
@@ -864,11 +897,7 @@ class PrivilegedBridgeImpl : IPrivilegedBridge.Stub() {
     @Suppress("DEPRECATION")
     private fun exportWifiViaService(): Pair<List<WifiNetworkEntry>, Int>? {
         return runCatching {
-            val smClass = Class.forName("android.os.ServiceManager")
-            val getService = smClass.getMethod("getService", String::class.java)
-            val binder = getService.invoke(null, "wifi") as? IBinder ?: return null
-            val stubClass = Class.forName("android.net.wifi.IWifiManager\$Stub")
-            val wifiManager = stubClass.getMethod("asInterface", IBinder::class.java).invoke(null, binder)
+            val wifiManager = getSystemServiceInterface("wifi", "android.net.wifi.IWifiManager\$Stub")
                 ?: return null
 
             val callingPackage = if (android.os.Process.myUid() == 2000) "com.android.shell" else "android"
@@ -1026,13 +1055,36 @@ class PrivilegedBridgeImpl : IPrivilegedBridge.Stub() {
             put("error", message)
         }.toString()
 
+    private data class PendingSettingWrite(
+        val namespace: SettingsNamespace,
+        val wireNamespace: String,
+        val key: String,
+        val value: String,
+        val argv: List<String>
+    )
+
     private data class ProcessResult(
         val exitCode: Int,
         val stdout: String,
         val stderr: String
     )
 
-    private fun runProcess(command: List<String>, timeoutSeconds: Long = 15L): ProcessResult {
+    private fun runBatchedCommands(
+        commands: List<List<String>>,
+        timeoutSeconds: Long
+    ): Map<Int, BatchedCommandResult> {
+        if (commands.isEmpty()) return emptyMap()
+        val sentinel = "__RESTOID_BATCH_${UUID.randomUUID().toString().replace("-", "")}__"
+        val script = buildBatchedShellScript(commands, sentinel)
+        val proc = runProcess(listOf("sh"), timeoutSeconds = timeoutSeconds, stdin = script)
+        return parseBatchedShellOutput(proc.stdout, commands.size, sentinel)
+    }
+
+    private fun runProcess(
+        command: List<String>,
+        timeoutSeconds: Long = 15L,
+        stdin: String? = null
+    ): ProcessResult {
         var process: Process? = null
         return try {
             val started = ProcessBuilder(command).start()
@@ -1061,6 +1113,16 @@ class PrivilegedBridgeImpl : IPrivilegedBridge.Stub() {
             }
             outThread.start()
             errThread.start()
+            if (stdin != null) {
+                try {
+                    started.outputStream.use { out ->
+                        out.write(stdin.toByteArray(Charsets.UTF_8))
+                        out.flush()
+                    }
+                } catch (_: Throwable) {
+                    // Process may have been destroyed due to cancellation or early exit.
+                }
+            }
             val finished = started.waitFor(timeoutSeconds, TimeUnit.SECONDS)
             if (!finished) {
                 started.destroyForcibly()
@@ -1080,6 +1142,11 @@ class PrivilegedBridgeImpl : IPrivilegedBridge.Stub() {
         }
     }
 
+    internal data class BatchedCommandResult(
+        val exitCode: Int,
+        val output: String
+    )
+
     internal enum class ValidationResult {
         VALID,
         REJECTED,
@@ -1088,7 +1155,77 @@ class PrivilegedBridgeImpl : IPrivilegedBridge.Stub() {
 
     companion object {
         private const val TAG = "PrivilegedBridge"
+        private const val BATCH_CHUNK_SIZE = 64
         const val ERR_CANCELLED = "Operation cancelled"
+
+        private val VALID_MAC_RANDOMIZATION = setOf("auto", "none", "persistent", "non_persistent")
+
+        private val WIFI_NETWORK_BLOCK_REGEX = Regex("<WifiConfiguration>(.*?)</WifiConfiguration>", RegexOption.DOT_MATCHES_ALL)
+        private val WIFI_STRING_TAG_REGEX = Regex("<string name=\"([^\"]+)\">(.*?)</string>")
+        private val WIFI_BOOL_TAG_REGEX = Regex("<boolean name=\"([^\"]+)\" value=\"(true|false)\"\\s*/>")
+        private val WIFI_INT_TAG_REGEX = Regex("<int name=\"([^\"]+)\" value=\"(-?\\d+)\"\\s*/>")
+        private val WIFI_BYTE_ARRAY_TAG_REGEX = Regex("<byte-array name=\"([^\"]+)\"[^>]*>([0-9a-fA-F]*)</byte-array>")
+        private val WIFI_WEP_ARRAY_REGEX = Regex("<string-array name=\"WEPKeys\"[^>]*>(.*?)</string-array>", RegexOption.DOT_MATCHES_ALL)
+        private val WIFI_ITEM_VALUE_REGEX = Regex("<item\\s+value=\"([^\"]*)\"\\s*/>")
+
+        internal fun buildBatchedShellScript(
+            commands: List<List<String>>,
+            sentinel: String
+        ): String = buildString(commands.size * 96) {
+            commands.forEachIndexed { index, argv ->
+                append("echo ").append(shellQuote("$sentinel:BEGIN:$index")).append('\n')
+                append(argv.joinToString(" ") { shellQuote(it) }).append(" 2>&1\n")
+                append("_rc=\$?\n")
+                append("echo ''\n")
+                append("echo ").append(shellQuote("$sentinel:END:$index:")).append("\"\$_rc\"\n")
+            }
+        }
+
+        internal fun parseBatchedShellOutput(
+            stdout: String,
+            commandCount: Int,
+            sentinel: String
+        ): Map<Int, BatchedCommandResult> {
+            val beginPrefix = "$sentinel:BEGIN:"
+            val endPrefix = "$sentinel:END:"
+            val results = HashMap<Int, BatchedCommandResult>(commandCount)
+            var activeIndex: Int? = null
+            val buffer = StringBuilder()
+
+            for (rawLine in stdout.lineSequence()) {
+                val line = rawLine.trimEnd('\r')
+                if (line.startsWith(beginPrefix)) {
+                    val idx = line.removePrefix(beginPrefix).toIntOrNull()
+                    if (idx != null && idx in 0 until commandCount) {
+                        activeIndex = idx
+                        buffer.setLength(0)
+                        continue
+                    }
+                }
+                if (activeIndex != null && line.startsWith(endPrefix)) {
+                    val suffix = line.removePrefix(endPrefix)
+                    val colon = suffix.indexOf(':')
+                    if (colon > 0) {
+                        val idx = suffix.substring(0, colon).toIntOrNull()
+                        val rc = suffix.substring(colon + 1).toIntOrNull()
+                        if (idx == activeIndex && rc != null) {
+                            results[idx] = BatchedCommandResult(
+                                exitCode = rc,
+                                output = buffer.toString().trim()
+                            )
+                            activeIndex = null
+                            buffer.setLength(0)
+                            continue
+                        }
+                    }
+                }
+                if (activeIndex != null) {
+                    if (buffer.isNotEmpty()) buffer.append('\n')
+                    buffer.append(line)
+                }
+            }
+            return results
+        }
 
         private val SIDE_EFFECT_KEYS = setOf(
             SettingsNamespace.SECURE to "ui_night_mode",
@@ -1219,7 +1356,7 @@ class PrivilegedBridgeImpl : IPrivilegedBridge.Stub() {
             if (!network.autoJoin) cmd.add("-d")
             if (network.hiddenSsid) cmd.add("-h")
             if (!network.shared) cmd.add("-p")
-            network.macRandomization?.takeIf { it in setOf("auto", "none", "persistent", "non_persistent") }?.let {
+            network.macRandomization?.takeIf { it in VALID_MAC_RANDOMIZATION }?.let {
                 cmd.add("-r")
                 cmd.add(it)
             }
@@ -1239,23 +1376,15 @@ class PrivilegedBridgeImpl : IPrivilegedBridge.Stub() {
             xml: String,
             defaultShared: Boolean = true
         ): Pair<List<WifiNetworkEntry>, Int> {
-            val networkBlockRegex = Regex("<WifiConfiguration>(.*?)</WifiConfiguration>", RegexOption.DOT_MATCHES_ALL)
-            val stringTagRegex = Regex("<string name=\"([^\"]+)\">(.*?)</string>")
-            val boolTagRegex = Regex("<boolean name=\"([^\"]+)\" value=\"(true|false)\"\\s*/>")
-            val intTagRegex = Regex("<int name=\"([^\"]+)\" value=\"(-?\\d+)\"\\s*/>")
-            val byteArrayTagRegex = Regex("<byte-array name=\"([^\"]+)\"[^>]*>([0-9a-fA-F]*)</byte-array>")
-            val wepArrayRegex = Regex("<string-array name=\"WEPKeys\"[^>]*>(.*?)</string-array>", RegexOption.DOT_MATCHES_ALL)
-            val itemValueRegex = Regex("<item\\s+value=\"([^\"]*)\"\\s*/>")
-
             val networks = mutableListOf<WifiNetworkEntry>()
             var skipped = 0
 
-            for (match in networkBlockRegex.findAll(xml)) {
+            for (match in WIFI_NETWORK_BLOCK_REGEX.findAll(xml)) {
                 val block = match.groupValues[1]
-                val strings = stringTagRegex.findAll(block).associate { it.groupValues[1] to decodeXmlEntities(it.groupValues[2]) }
-                val bools = boolTagRegex.findAll(block).associate { it.groupValues[1] to (it.groupValues[2] == "true") }
-                val ints = intTagRegex.findAll(block).associate { it.groupValues[1] to it.groupValues[2].toInt() }
-                val bytes = byteArrayTagRegex.findAll(block).associate { it.groupValues[1] to it.groupValues[2] }
+                val strings = WIFI_STRING_TAG_REGEX.findAll(block).associate { it.groupValues[1] to decodeXmlEntities(it.groupValues[2]) }
+                val bools = WIFI_BOOL_TAG_REGEX.findAll(block).associate { it.groupValues[1] to (it.groupValues[2] == "true") }
+                val ints = WIFI_INT_TAG_REGEX.findAll(block).associate { it.groupValues[1] to it.groupValues[2].toInt() }
+                val bytes = WIFI_BYTE_ARRAY_TAG_REGEX.findAll(block).associate { it.groupValues[1] to it.groupValues[2] }
 
                 val rawSsid = strings["SSID"] ?: continue
                 val ssid = unquoteWifiValue(rawSsid)
@@ -1269,8 +1398,8 @@ class PrivilegedBridgeImpl : IPrivilegedBridge.Stub() {
                     continue
                 }
 
-                val wepKeys = wepArrayRegex.find(block)?.groupValues?.get(1)?.let { arrayBody ->
-                    itemValueRegex.findAll(arrayBody)
+                val wepKeys = WIFI_WEP_ARRAY_REGEX.find(block)?.groupValues?.get(1)?.let { arrayBody ->
+                    WIFI_ITEM_VALUE_REGEX.findAll(arrayBody)
                         .map { decodeXmlEntities(it.groupValues[1]) }
                         .toList()
                 }.orEmpty()

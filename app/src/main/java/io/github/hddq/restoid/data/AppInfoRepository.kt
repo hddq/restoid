@@ -8,6 +8,7 @@ import android.content.pm.PackageInfo
 import android.content.pm.PackageInstaller
 import android.content.pm.PackageManager
 import android.content.pm.PermissionInfo
+import android.content.pm.ResolveInfo
 import android.content.pm.SigningInfo
 import android.graphics.Color
 import android.graphics.drawable.ColorDrawable
@@ -27,16 +28,17 @@ import java.util.concurrent.ConcurrentHashMap
 /**
  * A repository for fetching information about installed applications.
  * It uses a two-layer cache: an in-memory cache for speed and a persistent
- * JSON file cache on disk to survive app restarts.
+ * lightweight metadata JSON cache paired with per-package PNG files under `cacheDir/app_icons/`.
  */
 class AppInfoRepository(private val context: Context) {
 
     // Hot cache: In-memory for fully inflated AppInfo objects with Drawables.
     private val appInfoCache = mutableMapOf<String, AppInfo>()
-    // Warm cache: In-memory representation of the JSON on disk.
+    // Warm cache: In-memory representation of the lightweight metadata JSON on disk.
     private val diskCache = mutableMapOf<String, CachedAppInfo>()
 
-    private val cacheFile = File(context.filesDir, "app_info_cache.json")
+    private val cacheFile = File(context.filesDir, APP_INFO_CACHE_FILE)
+    private val iconCacheDir = File(context.cacheDir, APP_ICONS_CACHE_DIR)
     private val cacheMutex = Mutex()
     private var isDiskCacheLoaded = false
     private val dangerousPermissionCache = ConcurrentHashMap<String, Boolean>()
@@ -44,6 +46,7 @@ class AppInfoRepository(private val context: Context) {
     private suspend fun ensureDiskCacheLoaded() = cacheMutex.withLock {
         if (isDiskCacheLoaded) return@withLock
         isDiskCacheLoaded = true
+        cleanupLegacyAppInfoCache(context.filesDir)
         if (!cacheFile.exists()) return@withLock
         try {
             val content = cacheFile.readText()
@@ -51,7 +54,7 @@ class AppInfoRepository(private val context: Context) {
                 val cachedItems = LenientJson.decodeFromString<Map<String, CachedAppInfo>>(content)
                 diskCache.putAll(cachedItems)
             }
-        } catch (e: Exception) {
+        } catch (_: Exception) {
             // Error reading or parsing cache, it might be corrupted or empty.
             cacheFile.delete()
         }
@@ -61,9 +64,14 @@ class AppInfoRepository(private val context: Context) {
         withContext(Dispatchers.IO) {
             try {
                 val content = LenientJson.encodeToString(diskCache)
-                cacheFile.writeText(content)
-            } catch (e: Exception) {
-                // Handle serialization/write error, e.g., log it.
+                val tmp = File(cacheFile.parentFile, "${cacheFile.name}.tmp")
+                tmp.writeText(content)
+                if (!tmp.renameTo(cacheFile)) {
+                    cacheFile.writeText(content)
+                    tmp.delete()
+                }
+            } catch (_: Exception) {
+                // Handle serialization/write error.
             }
         }
     }
@@ -78,39 +86,79 @@ class AppInfoRepository(private val context: Context) {
         packageNames: List<String>,
         launchablePackages: Set<String>? = null,
         includeIcons: Boolean = true
-    ): List<AppInfo> {
-        return withContext(Dispatchers.IO) {
-            if (includeIcons) {
-                ensureDiskCacheLoaded()
-            }
-            val resolvedLaunchablePackages = if (includeIcons) {
-                launchablePackages ?: getLaunchablePackageNames()
+    ): List<AppInfo> = withContext(Dispatchers.IO) {
+        if (packageNames.isEmpty()) return@withContext emptyList()
+        val pm = context.packageManager
+        val resolvedLaunchablePackages = if (includeIcons) {
+            launchablePackages ?: getLaunchablePackageNames()
+        } else {
+            launchablePackages
+        }
+
+        val foundPackages = ArrayList<PackageInfo>(packageNames.size)
+        val missingPackageNames = mutableListOf<String>()
+        if (packageNames.size > BULK_PACKAGE_INFO_THRESHOLD) {
+            val installedByName = runCatching {
+                pm.getInstalledPackagesCompat(includeArchived = true).associateBy { it.packageName }
+            }.getOrNull()
+            if (installedByName != null) {
+                for (packageName in packageNames) {
+                    val pkgInfo = installedByName[packageName]
+                    if (pkgInfo != null) {
+                        foundPackages.add(pkgInfo)
+                    } else {
+                        missingPackageNames.add(packageName)
+                    }
+                }
             } else {
-                launchablePackages
+                resolvePackageInfosIndividually(pm, packageNames, foundPackages, missingPackageNames)
             }
-            var diskCacheDirty = false
-            val results = packageNames.mapNotNull { packageName ->
-                getAppInfo(
-                    packageName = packageName,
-                    launchablePackages = resolvedLaunchablePackages,
-                    includeIcon = includeIcons
-                ) { diskCacheDirty = true }
+        } else {
+            resolvePackageInfosIndividually(pm, packageNames, foundPackages, missingPackageNames)
+        }
+
+        resolveAppInfoBatch(
+            packages = foundPackages,
+            missingPackageNames = missingPackageNames,
+            launchablePackages = resolvedLaunchablePackages,
+            includeIcons = includeIcons
+        )
+    }
+
+    private fun resolvePackageInfosIndividually(
+        pm: PackageManager,
+        packageNames: List<String>,
+        foundPackages: MutableList<PackageInfo>,
+        missingPackageNames: MutableList<String>
+    ) {
+        for (packageName in packageNames) {
+            try {
+                foundPackages.add(pm.getPackageInfoCompat(packageName, includeArchived = true))
+            } catch (_: PackageManager.NameNotFoundException) {
+                missingPackageNames.add(packageName)
             }
-            if (diskCacheDirty) {
-                saveCacheToDisk()
-            }
-            results
         }
     }
 
     /**
      * Gets all user-installed applications, leveraging the cache.
-     * It refreshes the list from the package manager and fetches info for any new apps.
+     * Uses a single bulk [PackageManager.getInstalledPackages] IPC instead of N+1 per-package calls.
      */
     suspend fun getInstalledUserApps(): List<AppInfo> = withContext(Dispatchers.IO) {
-        // This will fetch from cache if available, or from system for new apps.
-        val appInfos = getAppInfoForPackages(getInstalledUserPackageNames())
-        return@withContext appInfos.sortedBy { it.name.lowercase() }
+        val pm = context.packageManager
+        val userPackages = pm.getInstalledPackagesCompat(includeArchived = true)
+            .filter { pkg ->
+                val app = pkg.applicationInfo ?: return@filter false
+                (app.flags and ApplicationInfo.FLAG_SYSTEM) == 0 &&
+                    pkg.packageName != context.packageName // Exclude self
+            }
+        val launchablePackages = getLaunchablePackageNames()
+        resolveAppInfoBatch(
+            packages = userPackages,
+            missingPackageNames = emptyList(),
+            launchablePackages = launchablePackages,
+            includeIcons = true
+        ).sortedBy { it.name.lowercase() }
     }
 
     /**
@@ -122,28 +170,27 @@ class AppInfoRepository(private val context: Context) {
         launchableOnly: Boolean = true,
         includePackageNames: Set<String> = emptySet()
     ): List<AppInfo> = withContext(Dispatchers.IO) {
+        val pm = context.packageManager
         val launchablePackages = getLaunchablePackageNames()
-        val packageNames = getInstalledSystemPackageNames(
-            launchableOnly = launchableOnly,
-            includePackageNames = includePackageNames,
-            launchablePackages = launchablePackages
-        )
-        val appInfos = getAppInfoForPackages(packageNames, launchablePackages = launchablePackages)
-        return@withContext appInfos.sortedBy { it.name.lowercase() }
+        val systemPackages = pm.getInstalledPackagesCompat(includeArchived = false)
+            .filter { pkg ->
+                val app = pkg.applicationInfo ?: return@filter false
+                (app.flags and ApplicationInfo.FLAG_SYSTEM) != 0 &&
+                    pkg.packageName != context.packageName &&
+                    (!launchableOnly || pkg.packageName in launchablePackages || pkg.packageName in includePackageNames)
+            }
+        resolveAppInfoBatch(
+            packages = systemPackages,
+            missingPackageNames = emptyList(),
+            launchablePackages = launchablePackages,
+            includeIcons = true
+        ).sortedBy { it.name.lowercase() }
     }
 
     /** Package names of user-installed applications (including archived apps on Android 15+), without loading their info. */
     fun getInstalledUserPackageNames(): List<String> {
         val pm = context.packageManager
-        val installedApps = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) {
-            pm.getInstalledApplications(PackageManager.ApplicationInfoFlags.of(PackageManager.MATCH_ARCHIVED_PACKAGES))
-        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            pm.getInstalledApplications(PackageManager.ApplicationInfoFlags.of(0L))
-        } else {
-            @Suppress("DEPRECATION")
-            pm.getInstalledApplications(0)
-        }
-        return installedApps
+        return pm.getInstalledApplicationsCompat(includeArchived = true)
             .filter { app ->
                 (app.flags and ApplicationInfo.FLAG_SYSTEM) == 0 &&
                     app.packageName != context.packageName // Exclude self
@@ -158,12 +205,7 @@ class AppInfoRepository(private val context: Context) {
         launchablePackages: Set<String>? = null
     ): List<String> {
         val pm = context.packageManager
-        val installedApps = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            pm.getInstalledApplications(PackageManager.ApplicationInfoFlags.of(0L))
-        } else {
-            @Suppress("DEPRECATION")
-            pm.getInstalledApplications(0)
-        }
+        val installedApps = pm.getInstalledApplicationsCompat(includeArchived = false)
         val resolvedLaunchable = if (launchableOnly) {
             launchablePackages ?: getLaunchablePackageNames()
         } else {
@@ -187,162 +229,181 @@ class AppInfoRepository(private val context: Context) {
         )
         return buildSet {
             intents.forEach { intent ->
-                val resolved = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                    pm.queryIntentActivities(intent, PackageManager.ResolveInfoFlags.of(0L))
-                } else {
-                    @Suppress("DEPRECATION")
-                    pm.queryIntentActivities(intent, 0)
-                }
-                resolved.mapNotNullTo(this) { it.activityInfo?.packageName }
+                pm.queryIntentActivitiesCompat(intent)
+                    .mapNotNullTo(this) { it.activityInfo?.packageName }
             }
         }
     }
 
-
     /**
-     * Fetches information for a single application.
-     * 1. Checks hot (in-memory) cache.
-     * 2. Checks warm (disk-backed) cache.
-     * 3. Fetches from the system if not found in any cache.
-     * It now includes version and first install time checks to invalidate stale cache entries.
+     * Resolves a batch of [PackageInfo]s against the hot and warm caches with a single
+     * [cacheMutex] snapshot before the loop and a single commit afterward.
      */
-    private suspend fun getAppInfo(
-        packageName: String,
+    private suspend fun resolveAppInfoBatch(
+        packages: List<PackageInfo>,
+        missingPackageNames: List<String>,
         launchablePackages: Set<String>?,
-        includeIcon: Boolean,
-        onDiskCacheModified: () -> Unit
-    ): AppInfo? {
+        includeIcons: Boolean
+    ): List<AppInfo> {
+        if (includeIcons) {
+            ensureDiskCacheLoaded()
+        }
         val pm = context.packageManager
-        val currentPackageInfo: PackageInfo = try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) {
-                pm.getPackageInfo(
-                    packageName,
-                    PackageManager.PackageInfoFlags.of(PackageManager.MATCH_ARCHIVED_PACKAGES)
-                )
-            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                pm.getPackageInfo(packageName, PackageManager.PackageInfoFlags.of(0L))
+        val (hotSnapshot, warmSnapshot) = cacheMutex.withLock {
+            HashMap(appInfoCache) to HashMap(diskCache)
+        }
+
+        val hotUpdates = mutableMapOf<String, AppInfo>()
+        val warmUpdates = mutableMapOf<String, CachedAppInfo>()
+        val removedPackages = mutableSetOf<String>()
+
+        for (missingPkg in missingPackageNames) {
+            if (missingPkg in hotSnapshot || missingPkg in warmSnapshot) {
+                removedPackages.add(missingPkg)
+            }
+            deleteCachedAppIcon(iconCacheDir, missingPkg)
+        }
+
+        val results = ArrayList<AppInfo>(packages.size)
+        for (currentPackageInfo in packages) {
+            val packageName = currentPackageInfo.packageName
+            val currentVersionCode = currentPackageInfo.longVersionCode
+            val currentAppInfo = currentPackageInfo.applicationInfo
+            val currentSourceDir = currentAppInfo?.sourceDir?.takeIf { it.isNotEmpty() }
+            val currentFirstInstallTime = currentPackageInfo.firstInstallTime
+            val currentIsSystemApp = ((currentAppInfo?.flags ?: 0) and ApplicationInfo.FLAG_SYSTEM) != 0
+            val currentIsLaunchable = launchablePackages?.contains(packageName)
+            val currentIsArchived = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) {
+                currentAppInfo?.isArchived == true
             } else {
-                @Suppress("DEPRECATION")
-                pm.getPackageInfo(packageName, 0)
+                false
             }
-        } catch (e: PackageManager.NameNotFoundException) {
-            // App isn't installed. Clean up cache if it exists.
-            var wasCached = false
-            cacheMutex.withLock {
-                if (appInfoCache.remove(packageName) != null) wasCached = true
-                if (diskCache.remove(packageName) != null) wasCached = true
-            }
-            if (wasCached) onDiskCacheModified()
-            return null
-        }
 
-        val currentVersionCode =
-            currentPackageInfo.longVersionCode
-
-        val currentAppInfo = currentPackageInfo.applicationInfo
-        val currentSourceDir = currentAppInfo?.sourceDir?.takeIf { it.isNotEmpty() }
-        val currentFirstInstallTime = currentPackageInfo.firstInstallTime
-        val currentIsSystemApp = ((currentAppInfo?.flags ?: 0) and ApplicationInfo.FLAG_SYSTEM) != 0
-        val currentIsLaunchable = launchablePackages?.contains(packageName)
-        val currentIsArchived = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) {
-            currentAppInfo?.isArchived == true
-        } else {
-            false
-        }
-
-        // 1. Check hot in-memory cache.
-        val hotCached = cacheMutex.withLock { appInfoCache[packageName] }
-        if (
-            hotCached != null &&
-            hotCached.versionCode == currentVersionCode &&
-            hotCached.firstInstallTime == currentFirstInstallTime &&
-            hotCached.isArchived == currentIsArchived &&
-            matchesCachedApkState(hotCached.apkPaths, currentSourceDir)
-        ) {
-            val resolvedLaunchable = currentIsLaunchable ?: hotCached.isLaunchable
-            return if (hotCached.isSystemApp != currentIsSystemApp || hotCached.isLaunchable != resolvedLaunchable) {
-                val updated = hotCached.copy(isSystemApp = currentIsSystemApp, isLaunchable = resolvedLaunchable)
-                cacheMutex.withLock { appInfoCache[packageName] = updated }
-                updated
-            } else {
-                hotCached
-            }
-        }
-
-        // 2. Check warm disk-backed cache.
-        val warmCached = cacheMutex.withLock { diskCache[packageName] }
-        if (
-            warmCached != null &&
-            warmCached.versionCode == currentVersionCode &&
-            warmCached.firstInstallTime == currentFirstInstallTime &&
-            warmCached.isArchived == currentIsArchived &&
-            matchesCachedApkState(warmCached.apkPaths, currentSourceDir)
-        ) {
-            if (!includeIcon) {
-                return AppInfo(
-                    name = warmCached.name,
-                    packageName = warmCached.packageName,
-                    versionName = warmCached.versionName,
-                    versionCode = warmCached.versionCode,
-                    icon = ColorDrawable(Color.TRANSPARENT),
-                    apkPaths = warmCached.apkPaths,
-                    firstInstallTime = warmCached.firstInstallTime,
-                    isSystemApp = currentIsSystemApp,
-                    isLaunchable = currentIsLaunchable ?: warmCached.isLaunchable,
-                    isArchived = warmCached.isArchived
-                )
-            }
-            val appInfo = warmCached.toAppInfo(context).copy(
-                isSystemApp = currentIsSystemApp,
-                isLaunchable = currentIsLaunchable ?: warmCached.isLaunchable
-            )
-            return cacheMutex.withLock {
-                val finalInfo = appInfoCache[packageName]?.isSelected?.let { isSelected ->
-                    appInfo.copy(isSelected = isSelected)
-                } ?: appInfo
-                appInfoCache[packageName] = finalInfo // Promote to hot cache.
-                finalInfo
-            }
-        }
-
-        // 3. Not in any cache or cache is stale, so fetch fresh info.
-        // We can use the PackageInfo we already retrieved. This is faster and doesn't need root.
-        return try {
-            currentAppInfo?.let { app ->
-                val apkPaths = mutableListOf<String>()
-                app.sourceDir?.takeIf { it.isNotEmpty() }?.let { apkPaths.add(it) }
-                app.splitSourceDirs?.let { apkPaths.addAll(it) }
-
-                val preservedSelection = cacheMutex.withLock { appInfoCache[packageName]?.isSelected } ?: true
-                val info = AppInfo(
-                    name = app.loadLabel(pm).toString(),
-                    packageName = app.packageName,
-                    versionName = currentPackageInfo.versionName ?: "N/A",
-                    versionCode = currentVersionCode,
-                    icon = if (includeIcon) app.loadIcon(pm) else ColorDrawable(Color.TRANSPARENT),
-                    apkPaths = apkPaths.distinct(),
-                    // Preserve selection state if it was in the hot cache before being found stale
-                    isSelected = preservedSelection,
-                    firstInstallTime = currentFirstInstallTime,
-                    isSystemApp = currentIsSystemApp,
-                    isLaunchable = currentIsLaunchable ?: true,
-                    isArchived = currentIsArchived
-                )
-
-                if (includeIcon) {
-                    // Update caches and mark disk cache as dirty for batch save.
-                    cacheMutex.withLock {
-                        appInfoCache[packageName] = info
-                        diskCache[packageName] = info.toCachedAppInfo()
-                    }
-                    onDiskCacheModified()
+            // 1. Check hot in-memory cache.
+            val hotCached = hotUpdates[packageName] ?: hotSnapshot[packageName]
+            if (
+                hotCached != null &&
+                hotCached.versionCode == currentVersionCode &&
+                hotCached.firstInstallTime == currentFirstInstallTime &&
+                hotCached.isArchived == currentIsArchived &&
+                matchesCachedApkState(hotCached.apkPaths, currentSourceDir)
+            ) {
+                val resolvedLaunchable = currentIsLaunchable ?: hotCached.isLaunchable
+                val resolved = if (
+                    hotCached.isSystemApp != currentIsSystemApp ||
+                    hotCached.isLaunchable != resolvedLaunchable
+                ) {
+                    hotCached.copy(isSystemApp = currentIsSystemApp, isLaunchable = resolvedLaunchable)
+                        .also { hotUpdates[packageName] = it }
+                } else {
+                    hotCached
                 }
-                info
+                results.add(resolved)
+                continue
             }
-        } catch (e: Exception) {
-            // Something went wrong while building AppInfo.
-            null
+
+            // 2. Check warm disk-backed metadata cache + per-package PNG icon cache.
+            val warmCached = warmUpdates[packageName] ?: warmSnapshot[packageName]
+            if (
+                warmCached != null &&
+                warmCached.versionCode == currentVersionCode &&
+                warmCached.firstInstallTime == currentFirstInstallTime &&
+                warmCached.isArchived == currentIsArchived &&
+                matchesCachedApkState(warmCached.apkPaths, currentSourceDir)
+            ) {
+                if (!includeIcons) {
+                    results.add(
+                        warmCached.toAppInfo(icon = ColorDrawable(Color.TRANSPARENT)).copy(
+                            isSystemApp = currentIsSystemApp,
+                            isLaunchable = currentIsLaunchable ?: warmCached.isLaunchable
+                        )
+                    )
+                    continue
+                }
+                val cachedIcon = loadCachedAppIcon(context, iconCacheDir, packageName)
+                    ?: currentAppInfo?.let { app ->
+                        runCatching { app.loadIcon(pm) }.getOrNull()?.also { freshIcon ->
+                            saveCachedAppIcon(iconCacheDir, packageName, freshIcon)
+                        }
+                    }
+                if (cachedIcon != null) {
+                    val preservedSelection = hotSnapshot[packageName]?.isSelected ?: true
+                    val promoted = warmCached.toAppInfo(icon = cachedIcon).copy(
+                        isSelected = preservedSelection,
+                        isSystemApp = currentIsSystemApp,
+                        isLaunchable = currentIsLaunchable ?: warmCached.isLaunchable
+                    )
+                    hotUpdates[packageName] = promoted
+                    results.add(promoted)
+                    continue
+                }
+            }
+
+            // 3. Not in any cache or cache is stale: build fresh AppInfo from the already-fetched PackageInfo.
+            val freshInfo = try {
+                currentAppInfo?.let { app ->
+                    val apkPaths = mutableListOf<String>()
+                    app.sourceDir?.takeIf { it.isNotEmpty() }?.let { apkPaths.add(it) }
+                    app.splitSourceDirs?.let { apkPaths.addAll(it) }
+
+                    val preservedSelection = hotSnapshot[packageName]?.isSelected ?: true
+                    val icon = if (includeIcons) app.loadIcon(pm) else ColorDrawable(Color.TRANSPARENT)
+                    val info = AppInfo(
+                        name = app.loadLabel(pm).toString(),
+                        packageName = app.packageName,
+                        versionName = currentPackageInfo.versionName ?: "N/A",
+                        versionCode = currentVersionCode,
+                        icon = icon,
+                        apkPaths = apkPaths.distinct(),
+                        isSelected = preservedSelection,
+                        firstInstallTime = currentFirstInstallTime,
+                        isSystemApp = currentIsSystemApp,
+                        isLaunchable = currentIsLaunchable ?: true,
+                        isArchived = currentIsArchived
+                    )
+
+                    if (includeIcons) {
+                        saveCachedAppIcon(iconCacheDir, packageName, icon)
+                        hotUpdates[packageName] = info
+                        warmUpdates[packageName] = info.toCachedAppInfo()
+                    }
+                    info
+                }
+            } catch (_: Exception) {
+                null
+            }
+            if (freshInfo != null) {
+                results.add(freshInfo)
+            }
         }
+
+        var shouldSaveDiskCache = false
+        if (hotUpdates.isNotEmpty() || warmUpdates.isNotEmpty() || removedPackages.isNotEmpty()) {
+            cacheMutex.withLock {
+                var diskCacheDirty = false
+                for (pkg in removedPackages) {
+                    if (appInfoCache.remove(pkg) != null) diskCacheDirty = true
+                    if (diskCache.remove(pkg) != null) diskCacheDirty = true
+                }
+                for ((pkg, updated) in hotUpdates) {
+                    val existingSelected = appInfoCache[pkg]?.isSelected
+                    appInfoCache[pkg] = if (existingSelected != null) {
+                        updated.copy(isSelected = existingSelected)
+                    } else {
+                        updated
+                    }
+                }
+                if (warmUpdates.isNotEmpty()) {
+                    diskCache.putAll(warmUpdates)
+                    diskCacheDirty = true
+                }
+                shouldSaveDiskCache = diskCacheDirty && isDiskCacheLoaded
+            }
+        }
+        if (shouldSaveDiskCache) {
+            saveCacheToDisk()
+        }
+        return results
     }
 
     /**
@@ -352,22 +413,11 @@ class AppInfoRepository(private val context: Context) {
     suspend fun getGrantedRuntimePermissions(packageName: String): List<String> = withContext(Dispatchers.IO) {
         val pm = context.packageManager
         val packageInfo = try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) {
-                pm.getPackageInfo(
-                    packageName,
-                    PackageManager.PackageInfoFlags.of(
-                        PackageManager.GET_PERMISSIONS.toLong() or PackageManager.MATCH_ARCHIVED_PACKAGES
-                    )
-                )
-            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                pm.getPackageInfo(
-                    packageName,
-                    PackageManager.PackageInfoFlags.of(PackageManager.GET_PERMISSIONS.toLong())
-                )
-            } else {
-                @Suppress("DEPRECATION")
-                pm.getPackageInfo(packageName, PackageManager.GET_PERMISSIONS)
-            }
+            pm.getPackageInfoCompat(
+                packageName = packageName,
+                flags = PackageManager.GET_PERMISSIONS.toLong(),
+                includeArchived = true
+            )
         } catch (_: Exception) {
             return@withContext emptyList()
         }
@@ -442,34 +492,18 @@ class AppInfoRepository(private val context: Context) {
                 }
             }
 
-            val packageInfo = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) {
-                pm.getPackageInfo(
-                    packageName,
-                    PackageManager.PackageInfoFlags.of(
-                        PackageManager.GET_SIGNING_CERTIFICATES.toLong() or PackageManager.MATCH_ARCHIVED_PACKAGES
-                    )
-                )
-            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                pm.getPackageInfo(
-                    packageName,
-                    PackageManager.PackageInfoFlags.of(PackageManager.GET_SIGNING_CERTIFICATES.toLong())
-                )
-            } else {
-                @Suppress("DEPRECATION")
-                pm.getPackageInfo(packageName, PackageManager.GET_SIGNING_CERTIFICATES)
-            }
+            val packageInfo = pm.getPackageInfoCompat(
+                packageName = packageName,
+                flags = PackageManager.GET_SIGNING_CERTIFICATES.toLong(),
+                includeArchived = true
+            )
 
             val signers = packageInfo.signingInfo?.let(::extractArchiveMetadataFromSigningInfo) ?: return@withContext null
             val targetSdk = packageInfo.applicationInfo?.targetSdkVersion ?: return@withContext null
             val launcherIntent = Intent(Intent.ACTION_MAIN)
                 .addCategory(Intent.CATEGORY_LAUNCHER)
                 .setPackage(packageName)
-            val resolvedActivities = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                pm.queryIntentActivities(launcherIntent, PackageManager.ResolveInfoFlags.of(0L))
-            } else {
-                @Suppress("DEPRECATION")
-                pm.queryIntentActivities(launcherIntent, 0)
-            }
+            val resolvedActivities = pm.queryIntentActivitiesCompat(launcherIntent)
             val activities = resolvedActivities.mapNotNull { resolveInfo ->
                 val activityInfo = resolveInfo.activityInfo ?: return@mapNotNull null
                 val component = ComponentName(activityInfo.packageName, activityInfo.name)
@@ -522,6 +556,74 @@ class AppInfoRepository(private val context: Context) {
             apkContentsSigners = apkSigners,
             signingCertificateHistory = history
         )
+    }
+
+    private companion object {
+        const val BULK_PACKAGE_INFO_THRESHOLD = 5
+    }
+}
+
+private fun PackageManager.getInstalledApplicationsCompat(
+    flags: Long = 0L,
+    includeArchived: Boolean = false
+): List<ApplicationInfo> {
+    val effectiveFlags = if (includeArchived && Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) {
+        flags or PackageManager.MATCH_ARCHIVED_PACKAGES
+    } else {
+        flags
+    }
+    return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        getInstalledApplications(PackageManager.ApplicationInfoFlags.of(effectiveFlags))
+    } else {
+        @Suppress("DEPRECATION")
+        getInstalledApplications(effectiveFlags.toInt())
+    }
+}
+
+private fun PackageManager.getInstalledPackagesCompat(
+    flags: Long = 0L,
+    includeArchived: Boolean = false
+): List<PackageInfo> {
+    val effectiveFlags = if (includeArchived && Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) {
+        flags or PackageManager.MATCH_ARCHIVED_PACKAGES
+    } else {
+        flags
+    }
+    return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        getInstalledPackages(PackageManager.PackageInfoFlags.of(effectiveFlags))
+    } else {
+        @Suppress("DEPRECATION")
+        getInstalledPackages(effectiveFlags.toInt())
+    }
+}
+
+private fun PackageManager.getPackageInfoCompat(
+    packageName: String,
+    flags: Long = 0L,
+    includeArchived: Boolean = false
+): PackageInfo {
+    val effectiveFlags = if (includeArchived && Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) {
+        flags or PackageManager.MATCH_ARCHIVED_PACKAGES
+    } else {
+        flags
+    }
+    return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        getPackageInfo(packageName, PackageManager.PackageInfoFlags.of(effectiveFlags))
+    } else {
+        @Suppress("DEPRECATION")
+        getPackageInfo(packageName, effectiveFlags.toInt())
+    }
+}
+
+private fun PackageManager.queryIntentActivitiesCompat(
+    intent: Intent,
+    flags: Long = 0L
+): List<ResolveInfo> {
+    return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        queryIntentActivities(intent, PackageManager.ResolveInfoFlags.of(flags))
+    } else {
+        @Suppress("DEPRECATION")
+        queryIntentActivities(intent, flags.toInt())
     }
 }
 

@@ -1,5 +1,6 @@
 package io.github.hddq.restoid.data
 
+import android.content.pm.ApplicationInfo
 import io.github.hddq.restoid.work.BackupTypeSelection
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
@@ -99,5 +100,29 @@ class NetworkPolicyCodecTest {
         val legacyJson = """{"apk":true,"data":false,"permissions":true,"specialAccess":false,"accessibility":false,"ssaid":false}"""
         val decoded = json.decodeFromString(BackupTypeSelection.serializer(), legacyJson)
         assertFalse(decoded.networkPolicy)
+    }
+
+    @Test
+    fun resolvePackageUidsFromInstalledApps_preservesOrderAndFiltersNonAppUids() {
+        fun appInfo(pkg: String, appUid: Int): ApplicationInfo = ApplicationInfo().apply {
+            packageName = pkg
+            uid = appUid
+        }
+        val installed = listOf(
+            appInfo("com.system.low", 1000),
+            appInfo("com.example.b", 10202),
+            appInfo("com.example.a", 10101),
+            appInfo("com.example.extra", 10303)
+        )
+
+        val resolved = NetworkPolicyManagerHelper.resolvePackageUidsFromInstalledApps(
+            packageNames = listOf("com.example.a", "com.missing.app", "com.system.low", "com.example.b"),
+            installedApps = installed,
+            firstApplicationUid = 10000
+        )
+
+        assertEquals(listOf("com.example.a", "com.example.b"), resolved.keys.toList())
+        assertEquals(10101, resolved["com.example.a"])
+        assertEquals(10202, resolved["com.example.b"])
     }
 }
