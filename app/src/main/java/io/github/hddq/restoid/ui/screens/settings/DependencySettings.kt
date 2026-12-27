@@ -10,10 +10,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.hddq.restoid.R
+import io.github.hddq.restoid.data.ResticState
 import io.github.hddq.restoid.ui.components.ExpressiveCardGroup
 import io.github.hddq.restoid.ui.components.ExpressiveSectionHeader
-import io.github.hddq.restoid.ui.screens.settings.components.RcloneDependencyRow
-import io.github.hddq.restoid.ui.screens.settings.components.ResticDependencyRow
+import io.github.hddq.restoid.ui.screens.settings.components.BinaryDependencyRow
 import io.github.hddq.restoid.ui.settings.SettingsViewModel
 
 @Composable
@@ -30,19 +30,23 @@ fun DependencySettings(viewModel: SettingsViewModel) {
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun DependencySettingsContent(
-    resticState: io.github.hddq.restoid.data.ResticState,
-    rcloneState: io.github.hddq.restoid.data.ResticState
+    resticState: ResticState,
+    rcloneState: ResticState
 ) {
     Column(modifier = Modifier.fillMaxWidth()) {
         ExpressiveSectionHeader(title = stringResource(R.string.dependencies_title))
         ExpressiveCardGroup {
-            ResticDependencyRow(
+            BinaryDependencyRow(
+                title = stringResource(R.string.restic_binary),
                 state = resticState,
-                shapes = ListItemDefaults.segmentedShapes(index = 0, count = 2)
+                shapes = ListItemDefaults.segmentedShapes(index = 0, count = 2),
+                formatError = { stringResource(R.string.restic_error_with_message, it) }
             )
-            RcloneDependencyRow(
+            BinaryDependencyRow(
+                title = stringResource(R.string.rclone_binary),
                 state = rcloneState,
-                shapes = ListItemDefaults.segmentedShapes(index = 1, count = 2)
+                shapes = ListItemDefaults.segmentedShapes(index = 1, count = 2),
+                installedFallback = "rclone"
             )
         }
     }

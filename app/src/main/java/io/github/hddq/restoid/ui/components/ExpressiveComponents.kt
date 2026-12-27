@@ -1,20 +1,35 @@
 package io.github.hddq.restoid.ui.components
 
+import android.content.ActivityNotFoundException
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.widget.Toast
 import androidx.annotation.StringRes
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItemColors
@@ -22,6 +37,7 @@ import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SheetState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -29,6 +45,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
@@ -267,4 +284,38 @@ fun swipeActionHint(@StringRes hintRes: Int): String {
     val startToEndDirection = stringResource(if (isRtl) R.string.direction_left else R.string.direction_right)
     val endToStartDirection = stringResource(if (isRtl) R.string.direction_right else R.string.direction_left)
     return stringResource(hintRes, startToEndDirection, endToStartDirection)
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+fun SheetState.offsetOrZero(): Float =
+    runCatching { requireOffset() }.getOrDefault(0f).coerceAtLeast(0f)
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun PinnedSheetActionBar(
+    sheetState: SheetState,
+    modifier: Modifier = Modifier,
+    containerColor: Color = MaterialTheme.colorScheme.surfaceContainerLow,
+    windowInsets: WindowInsets = WindowInsets.navigationBars.union(WindowInsets(bottom = 12.dp)),
+    content: @Composable BoxScope.() -> Unit
+) {
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .graphicsLayer { translationY = -sheetState.offsetOrZero() }
+            .background(containerColor)
+            .windowInsetsPadding(windowInsets)
+            .padding(top = 8.dp),
+        content = content
+    )
+}
+
+fun Context.openUrlOrCopy(url: String) {
+    try {
+        startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+    } catch (_: ActivityNotFoundException) {
+        val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+        clipboard?.setPrimaryClip(ClipData.newPlainText("URL", url))
+        Toast.makeText(this, getString(R.string.no_browser_available), Toast.LENGTH_SHORT).show()
+    }
 }

@@ -42,7 +42,8 @@ fun PasswordTextField(
     isError: Boolean = false,
     supportingText: (@Composable () -> Unit)? = null,
     keyboardOptions: KeyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-    keyboardActions: KeyboardActions = KeyboardActions.Default
+    keyboardActions: KeyboardActions = KeyboardActions.Default,
+    showVisibilityToggle: Boolean = true
 ) {
     var visible by remember { mutableStateOf(false) }
     val state = rememberTextFieldState(initialText = value)
@@ -76,14 +77,22 @@ fun PasswordTextField(
     OutlinedSecureTextField(
         state = state,
         label = { Text(label) },
-        textObfuscationMode = if (visible) TextObfuscationMode.Visible else TextObfuscationMode.Hidden,
-        trailingIcon = {
-            IconButton(onClick = { visible = !visible }, enabled = enabled, shapes = IconButtonDefaults.shapes()) {
-                Icon(
-                    imageVector = if (visible) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
-                    contentDescription = stringResource(if (visible) R.string.cd_hide_password else R.string.cd_show_password)
-                )
+        textObfuscationMode = if (showVisibilityToggle && visible) {
+            TextObfuscationMode.Visible
+        } else {
+            TextObfuscationMode.Hidden
+        },
+        trailingIcon = if (showVisibilityToggle) {
+            {
+                IconButton(onClick = { visible = !visible }, enabled = enabled, shapes = IconButtonDefaults.shapes()) {
+                    Icon(
+                        imageVector = if (visible) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
+                        contentDescription = stringResource(if (visible) R.string.cd_hide_password else R.string.cd_show_password)
+                    )
+                }
             }
+        } else {
+            null
         },
         isError = isError,
         supportingText = supportingText,

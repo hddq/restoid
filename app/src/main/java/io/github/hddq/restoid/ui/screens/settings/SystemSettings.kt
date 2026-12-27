@@ -3,11 +3,8 @@
 package io.github.hddq.restoid.ui.screens.settings
 
 import android.Manifest
-import android.content.Intent
-import android.net.Uri
 import android.os.Build
-import android.provider.Settings
-import androidx.compose.foundation.clickable
+import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -39,13 +36,13 @@ import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.Security
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Sms
-import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.ListItemShapes
 import androidx.compose.material3.MaterialTheme
@@ -62,7 +59,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -78,13 +74,19 @@ import io.github.hddq.restoid.ui.components.expressiveListItemColors
 import io.github.hddq.restoid.ui.settings.DeviceDataPermissionsState
 import io.github.hddq.restoid.ui.settings.SettingsViewModel
 
+private data class PermissionRowSpec(
+    val icon: ImageVector,
+    @StringRes val titleRes: Int,
+    @StringRes val subtitleRes: Int,
+    val granted: Boolean,
+    @StringRes val actionLabelRes: Int?,
+    val onAction: () -> Unit,
+    val trailingIconAction: (@Composable () -> Unit)? = null
+)
+
 @Composable
 fun SystemSettings(
     viewModel: SettingsViewModel,
-    notificationPermissionLauncher: () -> Unit,
-    localNetworkPermissionLauncher: () -> Unit,
-    onRequestDeviceDataPermissions: (Array<String>) -> Unit,
-    onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val hasRoot by viewModel.hasRoot.collectAsStateWithLifecycle()
@@ -95,7 +97,7 @@ fun SystemSettings(
     val notificationPermissionState by viewModel.notificationPermissionState.collectAsStateWithLifecycle()
     val batteryOptimizationDisabled by viewModel.isIgnoringBatteryOptimizations.collectAsStateWithLifecycle()
     val deviceDataPermissions by viewModel.deviceDataPermissions.collectAsStateWithLifecycle()
-    val context = LocalContext.current
+    val permissionActions = rememberSystemPermissionActions(viewModel)
 
     var showPermissionsSheet by rememberSaveable { mutableStateOf(false) }
 
@@ -141,34 +143,7 @@ fun SystemSettings(
             onRefreshRoot = { viewModel.refreshRootAccess() },
             onRequestShizuku = { viewModel.requestShizukuPermission() },
             onRefreshAccess = { viewModel.refreshAccess() },
-            onRequestStorage = {
-                val intent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                    Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION).apply {
-                        data = Uri.parse("package:${context.packageName}")
-                    }
-                } else {
-                    Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
-                        data = Uri.parse("package:${context.packageName}")
-                    }
-                }
-                try {
-                    context.startActivity(intent)
-                } catch (_: Exception) {
-                }
-            },
-            onRequestNotification = notificationPermissionLauncher,
-            onOpenNotificationSettings = onOpenSettings,
-            onRequestBatteryUnrestricted = {
-                val intent = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).apply {
-                    data = Uri.parse("package:${context.packageName}")
-                }
-                runCatching { context.startActivity(intent) }
-                    .onFailure {
-                        context.startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
-                    }
-            },
-            onRequestLocalNetwork = localNetworkPermissionLauncher,
-            onRequestDeviceDataPermissions = onRequestDeviceDataPermissions,
+            permissionActions = permissionActions,
             onDismissRequest = { showPermissionsSheet = false }
         )
     }
@@ -182,7 +157,6 @@ fun SystemSettings(
     )
 }
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun SystemSettingsCard(
     hasRoot: Boolean,
@@ -236,16 +210,10 @@ private fun PermissionsBottomSheet(
     onRefreshRoot: () -> Unit,
     onRequestShizuku: () -> Unit,
     onRefreshAccess: () -> Unit,
-    onRequestStorage: () -> Unit,
-    onRequestNotification: () -> Unit,
-    onOpenNotificationSettings: () -> Unit,
-    onRequestBatteryUnrestricted: () -> Unit,
-    onRequestLocalNetwork: () -> Unit,
-    onRequestDeviceDataPermissions: (Array<String>) -> Unit,
+    permissionActions: SystemPermissionActions,
     onDismissRequest: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-
     ModalBottomSheet(
         onDismissRequest = onDismissRequest,
         modifier = modifier.statusBarsPadding(),
@@ -289,18 +257,12 @@ private fun PermissionsBottomSheet(
                 showStorageRow = showStorageRow,
                 showNotificationRow = showNotificationRow,
                 showLocalNetworkRow = showLocalNetworkRow,
-                onRequestStorage = onRequestStorage,
-                onRequestNotification = onRequestNotification,
-                onOpenNotificationSettings = onOpenNotificationSettings,
-                onRequestBatteryUnrestricted = onRequestBatteryUnrestricted,
-                onRequestLocalNetwork = onRequestLocalNetwork,
-                onRequestDeviceDataPermissions = onRequestDeviceDataPermissions
+                permissionActions = permissionActions
             )
         }
     }
 }
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun PermissionsSectionsContent(
     hasRoot: Boolean,
@@ -312,62 +274,54 @@ internal fun PermissionsSectionsContent(
     showStorageRow: Boolean,
     showNotificationRow: Boolean,
     showLocalNetworkRow: Boolean,
-    onRequestStorage: () -> Unit,
-    onRequestNotification: () -> Unit,
-    onOpenNotificationSettings: () -> Unit,
-    onRequestBatteryUnrestricted: () -> Unit,
-    onRequestLocalNetwork: () -> Unit,
-    onRequestDeviceDataPermissions: (Array<String>) -> Unit,
+    permissionActions: SystemPermissionActions,
     modifier: Modifier = Modifier,
     preferRuntimeNotificationRequest: Boolean = false
 ) {
-    val systemRows = buildList<@Composable (ListItemShapes) -> Unit> {
+    val systemRows = buildList {
         if (showStorageRow) {
             val storageGranted = storagePermissionState == StoragePermissionState.Granted
             val coveredByRoot = hasRoot && !storageGranted
-            add { shapes ->
-                PermissionItemRow(
+            add(
+                PermissionRowSpec(
                     icon = Icons.Outlined.Folder,
-                    title = stringResource(R.string.permissions_storage_title),
-                    subtitle = when {
-                        storageGranted -> stringResource(R.string.permissions_status_granted)
-                        coveredByRoot -> stringResource(R.string.permissions_status_covered_by_root)
-                        else -> stringResource(R.string.storage_permission_description)
+                    titleRes = R.string.permissions_storage_title,
+                    subtitleRes = when {
+                        storageGranted -> R.string.permissions_status_granted
+                        coveredByRoot -> R.string.permissions_status_covered_by_root
+                        else -> R.string.storage_permission_description
                     },
                     granted = storageGranted || coveredByRoot,
-                    actionLabel = if (!storageGranted && !coveredByRoot) stringResource(R.string.action_grant) else null,
-                    onAction = onRequestStorage,
-                    shapes = shapes
+                    actionLabelRes = if (!storageGranted && !coveredByRoot) R.string.action_grant else null,
+                    onAction = permissionActions.requestStorage
                 )
-            }
+            )
         }
         if (showNotificationRow) {
             val granted = notificationPermissionState == NotificationPermissionState.Granted
             val isDenied = notificationPermissionState == NotificationPermissionState.Denied
-            add { shapes ->
-                PermissionItemRow(
+            add(
+                PermissionRowSpec(
                     icon = Icons.Outlined.Notifications,
-                    title = stringResource(R.string.permissions_notifications_title),
-                    subtitle = if (granted) {
-                        stringResource(R.string.notifications_enabled)
-                    } else {
-                        stringResource(R.string.permissions_notifications_description)
-                    },
+                    titleRes = R.string.permissions_notifications_title,
+                    subtitleRes = if (granted) R.string.notifications_enabled else R.string.permissions_notifications_description,
                     granted = granted,
-                    actionLabel = when {
+                    actionLabelRes = when {
                         granted -> null
-                        isDenied && !preferRuntimeNotificationRequest -> stringResource(R.string.action_settings)
-                        else -> stringResource(R.string.action_grant)
+                        isDenied && !preferRuntimeNotificationRequest -> R.string.action_settings
+                        else -> R.string.action_grant
                     },
                     onAction = if (isDenied && !preferRuntimeNotificationRequest) {
-                        onOpenNotificationSettings
+                        permissionActions.openNotificationSettings
                     } else {
-                        onRequestNotification
+                        permissionActions.requestNotification
                     },
-                    shapes = shapes,
                     trailingIconAction = if (granted) {
                         {
-                            IconButton(onClick = onOpenNotificationSettings, shapes = IconButtonDefaults.shapes()) {
+                            IconButton(
+                                onClick = permissionActions.openNotificationSettings,
+                                shapes = IconButtonDefaults.shapes()
+                            ) {
                                 Icon(
                                     imageVector = Icons.Outlined.Settings,
                                     contentDescription = stringResource(R.string.action_settings)
@@ -378,120 +332,122 @@ internal fun PermissionsSectionsContent(
                         null
                     }
                 )
-            }
-        }
-        add { shapes ->
-            PermissionItemRow(
-                icon = Icons.Outlined.BatteryChargingFull,
-                title = stringResource(R.string.permissions_battery_title),
-                subtitle = if (batteryOptimizationDisabled) {
-                    stringResource(R.string.permissions_status_granted)
-                } else {
-                    stringResource(R.string.battery_optimization_description)
-                },
-                granted = batteryOptimizationDisabled,
-                actionLabel = if (!batteryOptimizationDisabled) stringResource(R.string.action_allow) else null,
-                onAction = onRequestBatteryUnrestricted,
-                shapes = shapes
             )
         }
+        add(
+            PermissionRowSpec(
+                icon = Icons.Outlined.BatteryChargingFull,
+                titleRes = R.string.permissions_battery_title,
+                subtitleRes = if (batteryOptimizationDisabled) {
+                    R.string.permissions_status_granted
+                } else {
+                    R.string.battery_optimization_description
+                },
+                granted = batteryOptimizationDisabled,
+                actionLabelRes = if (!batteryOptimizationDisabled) R.string.action_allow else null,
+                onAction = permissionActions.requestBatteryUnrestricted
+            )
+        )
         if (showLocalNetworkRow) {
             val granted = localNetworkPermissionState == LocalNetworkPermissionState.Granted
-            add { shapes ->
-                PermissionItemRow(
+            add(
+                PermissionRowSpec(
                     icon = Icons.Outlined.Lan,
-                    title = stringResource(R.string.settings_system_permission_local_network),
-                    subtitle = if (granted) {
-                        stringResource(R.string.permissions_status_granted)
+                    titleRes = R.string.settings_system_permission_local_network,
+                    subtitleRes = if (granted) {
+                        R.string.permissions_status_granted
                     } else {
-                        stringResource(R.string.permissions_local_network_description)
+                        R.string.permissions_local_network_description
                     },
                     granted = granted,
-                    actionLabel = if (!granted) stringResource(R.string.action_grant) else null,
-                    onAction = onRequestLocalNetwork,
-                    shapes = shapes
+                    actionLabelRes = if (!granted) R.string.action_grant else null,
+                    onAction = permissionActions.requestLocalNetwork
                 )
-            }
+            )
         }
     }
 
-    Column(modifier = modifier.fillMaxWidth()) {
-        ExpressiveSectionHeader(title = stringResource(R.string.system_title))
-        ExpressiveCardGroup {
-            systemRows.forEachIndexed { index, rowContent ->
-                rowContent(ListItemDefaults.segmentedShapes(index = index, count = systemRows.size))
+    val deviceDataRows = listOf(
+        PermissionRowSpec(
+            icon = Icons.Outlined.Contacts,
+            titleRes = R.string.permissions_contacts_title,
+            subtitleRes = if (deviceDataPermissions.contactsGranted) R.string.permissions_status_granted else R.string.permissions_contacts_description,
+            granted = deviceDataPermissions.contactsGranted,
+            actionLabelRes = if (!deviceDataPermissions.contactsGranted) R.string.action_grant else null,
+            onAction = {
+                permissionActions.requestDeviceDataPermissions(
+                    arrayOf(Manifest.permission.READ_CONTACTS, Manifest.permission.WRITE_CONTACTS)
+                )
             }
-        }
+        ),
+        PermissionRowSpec(
+            icon = Icons.Outlined.Call,
+            titleRes = R.string.permissions_call_logs_title,
+            subtitleRes = if (deviceDataPermissions.callLogsGranted) R.string.permissions_status_granted else R.string.permissions_call_logs_description,
+            granted = deviceDataPermissions.callLogsGranted,
+            actionLabelRes = if (!deviceDataPermissions.callLogsGranted) R.string.action_grant else null,
+            onAction = {
+                permissionActions.requestDeviceDataPermissions(
+                    arrayOf(Manifest.permission.READ_CALL_LOG, Manifest.permission.WRITE_CALL_LOG)
+                )
+            }
+        ),
+        PermissionRowSpec(
+            icon = Icons.Outlined.Sms,
+            titleRes = R.string.permissions_sms_title,
+            subtitleRes = if (deviceDataPermissions.smsGranted) R.string.permissions_status_granted else R.string.permissions_sms_description,
+            granted = deviceDataPermissions.smsGranted,
+            actionLabelRes = if (!deviceDataPermissions.smsGranted) R.string.action_grant else null,
+            onAction = {
+                permissionActions.requestDeviceDataPermissions(arrayOf(Manifest.permission.READ_SMS))
+            }
+        ),
+        PermissionRowSpec(
+            icon = Icons.Outlined.CalendarMonth,
+            titleRes = R.string.permissions_calendar_title,
+            subtitleRes = if (deviceDataPermissions.calendarGranted) R.string.permissions_status_granted else R.string.permissions_calendar_description,
+            granted = deviceDataPermissions.calendarGranted,
+            actionLabelRes = if (!deviceDataPermissions.calendarGranted) R.string.action_grant else null,
+            onAction = {
+                permissionActions.requestDeviceDataPermissions(
+                    arrayOf(Manifest.permission.READ_CALENDAR, Manifest.permission.WRITE_CALENDAR)
+                )
+            }
+        )
+    )
+
+    Column(modifier = modifier.fillMaxWidth()) {
+        PermissionRowGroup(
+            headerRes = R.string.system_title,
+            rows = systemRows
+        )
 
         Spacer(modifier = Modifier.height(20.dp))
 
-        ExpressiveSectionHeader(title = stringResource(R.string.permissions_section_device_data))
-        ExpressiveCardGroup {
+        PermissionRowGroup(
+            headerRes = R.string.permissions_section_device_data,
+            rows = deviceDataRows
+        )
+    }
+}
+
+@Composable
+private fun PermissionRowGroup(
+    @StringRes headerRes: Int,
+    rows: List<PermissionRowSpec>
+) {
+    ExpressiveSectionHeader(title = stringResource(headerRes))
+    ExpressiveCardGroup {
+        rows.forEachIndexed { index, row ->
             PermissionItemRow(
-                icon = Icons.Outlined.Contacts,
-                title = stringResource(R.string.permissions_contacts_title),
-                subtitle = if (deviceDataPermissions.contactsGranted) {
-                    stringResource(R.string.permissions_status_granted)
-                } else {
-                    stringResource(R.string.permissions_contacts_description)
-                },
-                granted = deviceDataPermissions.contactsGranted,
-                actionLabel = if (!deviceDataPermissions.contactsGranted) stringResource(R.string.action_grant) else null,
-                onAction = {
-                    onRequestDeviceDataPermissions(
-                        arrayOf(Manifest.permission.READ_CONTACTS, Manifest.permission.WRITE_CONTACTS)
-                    )
-                },
-                shapes = ListItemDefaults.segmentedShapes(index = 0, count = 4)
-            )
-            PermissionItemRow(
-                icon = Icons.Outlined.Call,
-                title = stringResource(R.string.permissions_call_logs_title),
-                subtitle = if (deviceDataPermissions.callLogsGranted) {
-                    stringResource(R.string.permissions_status_granted)
-                } else {
-                    stringResource(R.string.permissions_call_logs_description)
-                },
-                granted = deviceDataPermissions.callLogsGranted,
-                actionLabel = if (!deviceDataPermissions.callLogsGranted) stringResource(R.string.action_grant) else null,
-                onAction = {
-                    onRequestDeviceDataPermissions(
-                        arrayOf(Manifest.permission.READ_CALL_LOG, Manifest.permission.WRITE_CALL_LOG)
-                    )
-                },
-                shapes = ListItemDefaults.segmentedShapes(index = 1, count = 4)
-            )
-            PermissionItemRow(
-                icon = Icons.Outlined.Sms,
-                title = stringResource(R.string.permissions_sms_title),
-                subtitle = if (deviceDataPermissions.smsGranted) {
-                    stringResource(R.string.permissions_status_granted)
-                } else {
-                    stringResource(R.string.permissions_sms_description)
-                },
-                granted = deviceDataPermissions.smsGranted,
-                actionLabel = if (!deviceDataPermissions.smsGranted) stringResource(R.string.action_grant) else null,
-                onAction = {
-                    onRequestDeviceDataPermissions(arrayOf(Manifest.permission.READ_SMS))
-                },
-                shapes = ListItemDefaults.segmentedShapes(index = 2, count = 4)
-            )
-            PermissionItemRow(
-                icon = Icons.Outlined.CalendarMonth,
-                title = stringResource(R.string.permissions_calendar_title),
-                subtitle = if (deviceDataPermissions.calendarGranted) {
-                    stringResource(R.string.permissions_status_granted)
-                } else {
-                    stringResource(R.string.permissions_calendar_description)
-                },
-                granted = deviceDataPermissions.calendarGranted,
-                actionLabel = if (!deviceDataPermissions.calendarGranted) stringResource(R.string.action_grant) else null,
-                onAction = {
-                    onRequestDeviceDataPermissions(
-                        arrayOf(Manifest.permission.READ_CALENDAR, Manifest.permission.WRITE_CALENDAR)
-                    )
-                },
-                shapes = ListItemDefaults.segmentedShapes(index = 3, count = 4)
+                icon = row.icon,
+                title = stringResource(row.titleRes),
+                subtitle = stringResource(row.subtitleRes),
+                granted = row.granted,
+                actionLabel = row.actionLabelRes?.let { stringResource(it) },
+                onAction = row.onAction,
+                shapes = ListItemDefaults.segmentedShapes(index = index, count = rows.size),
+                trailingIconAction = row.trailingIconAction
             )
         }
     }
@@ -615,7 +571,6 @@ internal fun AccessModeCard(
     }
 }
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun PermissionItemRow(
     icon: ImageVector,

@@ -1,14 +1,6 @@
 package io.github.hddq.restoid.ui.components
 
-import android.content.ActivityNotFoundException
-import android.content.ClipData
-import android.content.ClipboardManager
-import android.content.Context
-import android.content.Intent
-import android.net.Uri
-import android.widget.Toast
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Box
+import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Spacer
@@ -18,41 +10,164 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
+import androidx.compose.material.icons.automirrored.outlined.FactCheck
+import androidx.compose.material.icons.automirrored.outlined.Label
+import androidx.compose.material.icons.outlined.Apps
+import androidx.compose.material.icons.outlined.AutoDelete
+import androidx.compose.material.icons.outlined.CleaningServices
+import androidx.compose.material.icons.outlined.Dns
+import androidx.compose.material.icons.outlined.Folder
+import androidx.compose.material.icons.outlined.History
+import androidx.compose.material.icons.outlined.Key
+import androidx.compose.material.icons.outlined.Layers
 import androidx.compose.material.icons.outlined.Lightbulb
+import androidx.compose.material.icons.outlined.LockOpen
+import androidx.compose.material.icons.outlined.Smartphone
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.ListItemShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SegmentedListItem
-import androidx.compose.material3.SheetState
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import io.github.hddq.restoid.R
+
+private const val RESTIC_DOCS_URL = "https://restic.readthedocs.io/en/stable/"
+private const val RESTIC_FORGET_DOCS_URL = "https://restic.readthedocs.io/en/stable/060_forget.html"
+
+private data class GuideItemSpec(
+    val icon: ImageVector,
+    @StringRes val titleRes: Int,
+    @StringRes val descriptionRes: Int
+)
+
+private data class GuideSectionSpec(
+    @StringRes val headerRes: Int,
+    val items: List<GuideItemSpec>
+)
+
+private val TASKS_GUIDE_SECTIONS = listOf(
+    GuideSectionSpec(
+        headerRes = R.string.operation_backup,
+        items = listOf(
+            GuideItemSpec(Icons.Outlined.Apps, R.string.tasks_guide_apps_title, R.string.tasks_guide_apps_desc),
+            GuideItemSpec(Icons.Outlined.Key, R.string.tasks_guide_softkeystore_title, R.string.tasks_guide_softkeystore_desc),
+            GuideItemSpec(Icons.Outlined.Folder, R.string.tasks_guide_files_title, R.string.tasks_guide_files_desc),
+            GuideItemSpec(Icons.Outlined.Smartphone, R.string.tasks_guide_device_data_title, R.string.tasks_guide_device_data_desc),
+            GuideItemSpec(Icons.AutoMirrored.Outlined.Label, R.string.tasks_guide_tags_title, R.string.tasks_guide_tags_desc)
+        )
+    ),
+    GuideSectionSpec(
+        headerRes = R.string.operation_maintenance,
+        items = listOf(
+            GuideItemSpec(Icons.Outlined.LockOpen, R.string.tasks_guide_unlock_title, R.string.tasks_guide_unlock_desc),
+            GuideItemSpec(Icons.Outlined.AutoDelete, R.string.tasks_guide_forget_title, R.string.tasks_guide_forget_desc),
+            GuideItemSpec(Icons.Outlined.CleaningServices, R.string.tasks_guide_prune_title, R.string.tasks_guide_prune_desc),
+            GuideItemSpec(Icons.AutoMirrored.Outlined.FactCheck, R.string.tasks_guide_check_title, R.string.tasks_guide_check_desc)
+        )
+    )
+)
+
+private val FORGET_GUIDE_SECTIONS = listOf(
+    GuideSectionSpec(
+        headerRes = R.string.forget_guide_section_how_it_works,
+        items = listOf(
+            GuideItemSpec(Icons.Outlined.History, R.string.forget_guide_retention_title, R.string.forget_guide_retention_desc),
+            GuideItemSpec(Icons.Outlined.Dns, R.string.forget_guide_hosts_title, R.string.forget_guide_hosts_desc),
+            GuideItemSpec(Icons.AutoMirrored.Outlined.Label, R.string.forget_guide_tags_title, R.string.forget_guide_tags_desc),
+            GuideItemSpec(Icons.Outlined.Layers, R.string.forget_guide_grouping_title, R.string.forget_guide_grouping_desc)
+        )
+    )
+)
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+fun TasksGuideBottomSheet(
+    onDismissRequest: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    GuideBottomSheet(
+        title = stringResource(R.string.tasks_guide_title),
+        subtitle = stringResource(R.string.tasks_guide_subtitle),
+        docsUrl = RESTIC_DOCS_URL,
+        docsButtonText = stringResource(R.string.tasks_guide_docs_button),
+        onDismissRequest = onDismissRequest,
+        modifier = modifier
+    ) {
+        GuideSectionsContent(
+            sections = TASKS_GUIDE_SECTIONS,
+            calloutDescription = stringResource(R.string.tasks_guide_forget_vs_prune_desc)
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+fun ForgetGuideBottomSheet(
+    onDismissRequest: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    GuideBottomSheet(
+        title = stringResource(R.string.forget_guide_title),
+        subtitle = stringResource(R.string.forget_guide_subtitle),
+        docsUrl = RESTIC_FORGET_DOCS_URL,
+        docsButtonText = stringResource(R.string.forget_guide_docs_button),
+        onDismissRequest = onDismissRequest,
+        modifier = modifier
+    ) {
+        GuideSectionsContent(
+            sections = FORGET_GUIDE_SECTIONS,
+            calloutDescription = stringResource(R.string.forget_guide_forget_vs_prune_desc)
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun GuideSectionsContent(
+    sections: List<GuideSectionSpec>,
+    calloutDescription: String
+) {
+    sections.forEachIndexed { sectionIndex, section ->
+        if (sectionIndex > 0) {
+            Spacer(modifier = Modifier.height(16.dp))
+        }
+        ExpressiveSectionHeader(title = stringResource(section.headerRes))
+        ExpressiveCardGroup {
+            section.items.forEachIndexed { index, item ->
+                GuideItem(
+                    icon = item.icon,
+                    title = stringResource(item.titleRes),
+                    description = stringResource(item.descriptionRes),
+                    shapes = ListItemDefaults.segmentedShapes(index = index, count = section.items.size)
+                )
+            }
+        }
+    }
+    ForgetVsPruneCallout(description = calloutDescription)
+}
 
 /**
  * Shared scaffold for the restic guide sheets: title, subtitle, [content], and a docs button.
@@ -108,26 +223,9 @@ internal fun GuideBottomSheet(
             }
 
             val ctaHeight = ButtonDefaults.MediumContainerHeight
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .graphicsLayer { translationY = -sheetState.offsetOrZero() }
-                    .background(MaterialTheme.colorScheme.surfaceContainerLow)
-                    .windowInsetsPadding(
-                        WindowInsets.navigationBars.union(WindowInsets(bottom = 12.dp))
-                    )
-                    .padding(top = 8.dp)
-            ) {
+            PinnedSheetActionBar(sheetState = sheetState) {
                 FilledTonalButton(
-                    onClick = {
-                        try {
-                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(docsUrl)))
-                        } catch (_: ActivityNotFoundException) {
-                            val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                            clipboard?.setPrimaryClip(ClipData.newPlainText("URL", docsUrl))
-                            Toast.makeText(context, context.getString(R.string.no_browser_available), Toast.LENGTH_SHORT).show()
-                        }
-                    },
+                    onClick = { context.openUrlOrCopy(docsUrl) },
                     shapes = ButtonDefaults.shapesFor(ctaHeight),
                     contentPadding = ButtonDefaults.contentPaddingFor(ctaHeight),
                     modifier = Modifier
@@ -149,10 +247,6 @@ internal fun GuideBottomSheet(
         }
     }
 }
-
-@OptIn(ExperimentalMaterial3Api::class)
-private fun SheetState.offsetOrZero(): Float =
-    runCatching { requireOffset() }.getOrDefault(0f).coerceAtLeast(0f)
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable

@@ -8,16 +8,17 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.ButtonDefaults
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -35,12 +36,16 @@ import io.github.hddq.restoid.R
 @Composable
 fun UsernamePasswordDialog(
     title: String,
-    message: String,
+    message: String? = null,
     usernameLabel: String,
     passwordLabel: String,
     onCredentialsEntered: (String, String, Boolean) -> Unit,
     onDismiss: () -> Unit,
-    saveCredentialsLabel: String = ""
+    saveCredentialsLabel: String = "",
+    hint: String? = null,
+    confirmLabel: String = stringResource(R.string.action_ok),
+    showSaveOption: Boolean = true,
+    disableConfirmWhenEmpty: Boolean = false
 ) {
     var username by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
@@ -48,10 +53,11 @@ fun UsernamePasswordDialog(
     var isError by remember { mutableStateOf(false) }
     val keyboardController = LocalSoftwareKeyboardController.current
 
+    val isValid = username.isNotBlank() && password.isNotBlank()
     val submitCredentials = {
-        if (username.isNotBlank() && password.isNotBlank()) {
+        if (isValid) {
             onCredentialsEntered(username, password, saveCredentials)
-        } else {
+        } else if (!disableConfirmWhenEmpty) {
             isError = true
         }
     }
@@ -61,8 +67,10 @@ fun UsernamePasswordDialog(
         title = { Text(text = title) },
         text = {
             Column {
-                Text(text = message)
-                Spacer(modifier = Modifier.height(16.dp))
+                if (message != null) {
+                    Text(text = message)
+                    Spacer(modifier = Modifier.height(16.dp))
+                }
 
                 OutlinedTextField(
                     value = username,
@@ -113,34 +121,47 @@ fun UsernamePasswordDialog(
                     modifier = Modifier.fillMaxWidth()
                 )
 
-                Spacer(modifier = Modifier.height(8.dp))
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.Start,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Checkbox(
-                        checked = saveCredentials,
-                        onCheckedChange = { saveCredentials = it }
-                    )
+                if (hint != null) {
+                    Spacer(modifier = Modifier.height(12.dp))
                     Text(
-                        text = if (saveCredentialsLabel.isBlank()) {
-                            stringResource(R.string.save_credentials)
-                        } else {
-                            saveCredentialsLabel
-                        }
+                        text = hint,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
+                }
+
+                if (showSaveOption) {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.Start,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Checkbox(
+                            checked = saveCredentials,
+                            onCheckedChange = { saveCredentials = it }
+                        )
+                        Text(
+                            text = if (saveCredentialsLabel.isBlank()) {
+                                stringResource(R.string.save_credentials)
+                            } else {
+                                saveCredentialsLabel
+                            }
+                        )
+                    }
                 }
             }
         },
         confirmButton = {
-            Button(onClick = {
-                keyboardController?.hide()
-                submitCredentials()
-            },
-shapes = ButtonDefaults.shapes()) {
-                Text(stringResource(R.string.action_ok))
+            Button(
+                onClick = {
+                    keyboardController?.hide()
+                    submitCredentials()
+                },
+                enabled = !disableConfirmWhenEmpty || isValid,
+                shapes = ButtonDefaults.shapes()
+            ) {
+                Text(confirmLabel)
             }
         },
         dismissButton = {
