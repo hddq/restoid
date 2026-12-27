@@ -1,5 +1,6 @@
 package io.github.hddq.restoid.data
 
+import android.content.pm.PackageInfo
 import android.graphics.drawable.ColorDrawable
 import io.github.hddq.restoid.model.AppInfo
 import io.github.hddq.restoid.model.BackupDetail
@@ -118,5 +119,65 @@ class AppInfoRepositoryArchivedTest {
             allowDowngrade = false
         )
         assertEquals(listOf("com.example.archived"), notInstalled.map { it.appInfo.packageName })
+    }
+
+    @Test
+    fun filterGrantedDangerousPermissions_cachesLookupAcrossPackagesAndSkipsUngranted() {
+        val cache = mutableMapOf<String, Boolean>()
+        val lookupCounts = mutableMapOf<String, Int>()
+        val dangerous = setOf(
+            "android.permission.CAMERA",
+            "android.permission.READ_CONTACTS"
+        )
+        val transientErrorPerm = "com.example.TRANSIENT"
+        var failTransient = true
+
+        fun lookup(perm: String): Boolean? {
+            lookupCounts[perm] = (lookupCounts[perm] ?: 0) + 1
+            if (perm == transientErrorPerm && failTransient) return null
+            return perm in dangerous || perm == transientErrorPerm
+        }
+
+        val granted = PackageInfo.REQUESTED_PERMISSION_GRANTED
+        val app1Perms = filterGrantedDangerousPermissions(
+            requestedPermissions = arrayOf(
+                "android.permission.INTERNET",
+                "android.permission.CAMERA",
+                "android.permission.READ_CONTACTS",
+                transientErrorPerm
+            ),
+            requestedPermissionFlags = intArrayOf(granted, granted, 0, granted),
+            dangerousPermissionCache = cache,
+            lookupIsDangerous = ::lookup
+        )
+        assertEquals(listOf("android.permission.CAMERA"), app1Perms)
+        // Ungranted READ_CONTACTS must not be looked up at all
+        assertFalse("android.permission.READ_CONTACTS" in lookupCounts)
+
+        failTransient = false
+        val app2Perms = filterGrantedDangerousPermissions(
+            requestedPermissions = arrayOf(
+                "android.permission.INTERNET",
+                "android.permission.CAMERA",
+                "android.permission.READ_CONTACTS",
+                transientErrorPerm
+            ),
+            requestedPermissionFlags = intArrayOf(granted, granted, granted, granted),
+            dangerousPermissionCache = cache,
+            lookupIsDangerous = ::lookup
+        )
+        assertEquals(
+            listOf(
+                "android.permission.CAMERA",
+                "android.permission.READ_CONTACTS",
+                transientErrorPerm
+            ),
+            app2Perms
+        )
+        // INTERNET and CAMERA were cached after app1; transient error was not cached and retried on app2
+        assertEquals(1, lookupCounts["android.permission.INTERNET"])
+        assertEquals(1, lookupCounts["android.permission.CAMERA"])
+        assertEquals(1, lookupCounts["android.permission.READ_CONTACTS"])
+        assertEquals(2, lookupCounts[transientErrorPerm])
     }
 }

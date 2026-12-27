@@ -10,6 +10,7 @@ import io.github.hddq.restoid.data.AndroidSettingsBackupRepository
 import io.github.hddq.restoid.data.AppInfoRepository
 import io.github.hddq.restoid.data.CalendarBackupRepository
 import io.github.hddq.restoid.data.CallLogsBackupRepository
+import io.github.hddq.restoid.data.CommandResult
 import io.github.hddq.restoid.data.CommandRunner
 import io.github.hddq.restoid.data.ContactsBackupRepository
 import io.github.hddq.restoid.data.DefaultPrivilegedBridgeClient
@@ -52,6 +53,7 @@ import io.github.hddq.restoid.ui.shared.OperationProgress
 import io.github.hddq.restoid.util.ApkSnapshotPaths
 import io.github.hddq.restoid.util.DeviceUtils
 import io.github.hddq.restoid.util.ResticOutputParser
+import io.github.hddq.restoid.util.StorageUtils
 import io.github.hddq.restoid.util.buildResticCommand
 import io.github.hddq.restoid.util.buildResticExcludeFlags
 import io.github.hddq.restoid.util.escapeResticPattern
@@ -99,7 +101,8 @@ class BackupOperationRunner(
         val installed = if (request.selectAllApps) appInfoRepository.getInstalledUserPackageNames() else emptyList()
         val missing = request.missingAccess(access, installed)
         if (missing.isNotEmpty()) return missingAccessResult(context, missing)
-        if (hasRoot) return runEffective(request, onProgress, shouldStop, stageContext, bridge = null)
+        val installedForSelectAll = if (request.selectAllApps) installed else null
+        if (hasRoot) return runEffective(request, onProgress, shouldStop, stageContext, bridge = null, installedUserPackageNames = installedForSelectAll)
         val needsShizuku = with(request) {
             selectedAppBackupTypes(
                 selectAllApps,
@@ -115,10 +118,10 @@ class BackupOperationRunner(
         }.any { it.specialAccess || it.accessibility || it.networkPolicy }
         return if (needsShizuku) {
             withShizukuBridge(context, privilegedBridgeClient) { bridge ->
-                runEffective(request, onProgress, shouldStop, stageContext, bridge)
+                runEffective(request, onProgress, shouldStop, stageContext, bridge, installedUserPackageNames = installedForSelectAll)
             }
         } else {
-            runEffective(request, onProgress, shouldStop, stageContext, bridge = null)
+            runEffective(request, onProgress, shouldStop, stageContext, bridge = null, installedUserPackageNames = installedForSelectAll)
         }
     }
 
@@ -127,7 +130,8 @@ class BackupOperationRunner(
         onProgress: (OperationProgress) -> Unit,
         shouldStop: () -> Boolean,
         stageContext: OperationStageContext,
-        bridge: IPrivilegedBridge?
+        bridge: IPrivilegedBridge?,
+        installedUserPackageNames: List<String>? = null
     ): OperationRunResult {
         val commandRunner = bridge?.let(::bridgeCommandRunner) ?: rootCommandRunner
         fun throwIfCancelled() {
@@ -164,9 +168,18 @@ class BackupOperationRunner(
             val selectedApps = resolveBackupTargetApps(
                 request = request,
                 getInstalledUserApps = appInfoRepository::getInstalledUserApps,
-                getAppInfoForPackages = appInfoRepository::getAppInfoForPackages
+                getAppInfoForPackages = { packages ->
+                    appInfoRepository.getAppInfoForPackages(packages, includeIcons = false)
+                },
+                installedUserPackageNames = installedUserPackageNames
             )
-            val errorState = preflightChecks(request, selectedApps)
+            val shellPathResolver = StorageUtils.ShellPathResolver()
+            val resolvedExcludedCustomDirectories = request.excludedCustomDirectories.map { dirUriStr ->
+                throwIfCancelled()
+                val realPath = StorageUtils.resolveCustomDirectoryPath(dirUriStr) ?: dirUriStr
+                shellPathResolver.resolve(realPath)
+            }
+            val errorState = preflightChecks(request, selectedApps, resolvedExcludedCustomDirectories)
             if (errorState != null) {
                 return OperationRunResult(success = false, progress = errorState)
             }
@@ -224,6 +237,8 @@ class BackupOperationRunner(
                 shouldStop,
                 commandRunner,
                 bridge,
+                shellPathResolver,
+                resolvedExcludedCustomDirectories,
                 backupWarnings
             )
             // The identity gets its own staged file: restoid.json is cached on the device, the identity must not be.
@@ -603,10 +618,11 @@ class BackupOperationRunner(
         shouldStop: () -> Boolean,
         commandRunner: CommandRunner,
         bridge: IPrivilegedBridge?,
+        shellPathResolver: StorageUtils.ShellPathResolver,
+        resolvedExcludedCustomDirectories: List<String>,
         warnings: MutableList<String> = mutableListOf()
     ): Triple<MutableList<String>, List<String>, RestoidMetadata> {
         val customDirectories = request.customDirectories
-        val excludedCustomDirectories = request.excludedCustomDirectories
         val deviceData = request.deviceData
         val systemPackageSet = request.selectedSystemPackageNames.toSet()
         fun isSystemTarget(app: AppInfo): Boolean = app.isSystemApp || app.packageName in systemPackageSet
@@ -691,6 +707,14 @@ class BackupOperationRunner(
             emptyMap()
         }
 
+        val candidateAppPathsByPackage = selectedApps.associate { app ->
+            app.packageName to generateFilePathsForApp(app, effectiveTypesFor(app))
+        }
+        val probedAppPaths = probePathsBatch(
+            paths = candidateAppPathsByPackage.values.flatten(),
+            throwIfCancelled = ::throwIfCancelled
+        )
+
         selectedApps.forEach { app ->
             throwIfCancelled()
             val effectiveBackupTypes = effectiveTypesFor(app)
@@ -712,8 +736,11 @@ class BackupOperationRunner(
                 if (effectiveBackupTypes.ssaid) add("ssaid")
                 if (app.packageName in softwareKeysByPackage) add("software_keys")
             }
-            val appPaths = generateFilePathsForApp(app, effectiveBackupTypes)
-            val existingAppPaths = appPaths.filter { Shell.cmd("[ -e ${shellQuote(it)} ]").exec().isSuccess }
+            val appPaths = candidateAppPathsByPackage[app.packageName].orEmpty()
+            val existingAppPaths = appPaths.filter {
+                val state = probedAppPaths[it]
+                state != null && state != ProbedPathState.MISSING
+            }
             pathsToBackup.addAll(existingAppPaths)
 
             excludePatterns.addAll(
@@ -726,8 +753,8 @@ class BackupOperationRunner(
             )
             val resolvedAppExclusions = excludedPathsFor(app).map { excludedPath ->
                 throwIfCancelled()
-                val realPath = io.github.hddq.restoid.util.StorageUtils.resolveCustomDirectoryPath(excludedPath) ?: excludedPath
-                io.github.hddq.restoid.util.StorageUtils.resolvePathForShell(realPath)
+                val realPath = StorageUtils.resolveCustomDirectoryPath(excludedPath) ?: excludedPath
+                shellPathResolver.resolve(realPath)
             }
             filterActiveAppExclusions(resolvedAppExclusions, existingAppPaths).forEach { shellPath ->
                 excludePatterns.add(escapeResticPattern(shellPath))
@@ -792,26 +819,32 @@ class BackupOperationRunner(
             )
         }
         val customDirectoryMetadataMap = mutableMapOf<String, CustomDirectoryMetadata>()
-        customDirectories.forEach { dirUriStr ->
+        val resolvedCustomDirectories = customDirectories.map { dirUriStr ->
             throwIfCancelled()
-            val realPath = io.github.hddq.restoid.util.StorageUtils.resolveCustomDirectoryPath(dirUriStr)
+            val realPath = StorageUtils.resolveCustomDirectoryPath(dirUriStr)
                 ?: throw IllegalStateException(context.getString(R.string.custom_directories_unresolvable, dirUriStr))
             // Resolve path for shell in case it's on an external SD card or USB drive
-            val shellPath = io.github.hddq.restoid.util.StorageUtils.resolvePathForShell(realPath)
-            val existing = Shell.cmd("[ -e ${shellQuote(shellPath)} ]").exec().isSuccess
-            if (!existing) {
+            val shellPath = shellPathResolver.resolve(realPath)
+            realPath to shellPath
+        }
+        val probedCustomDirs = probePathsBatch(
+            paths = resolvedCustomDirectories.map { it.second },
+            throwIfCancelled = ::throwIfCancelled
+        )
+        resolvedCustomDirectories.forEach { (realPath, shellPath) ->
+            throwIfCancelled()
+            val state = probedCustomDirs[shellPath] ?: ProbedPathState.MISSING
+            if (state == ProbedPathState.MISSING) {
                 throw IllegalStateException(context.getString(R.string.custom_directory_not_found, realPath))
             }
             pathsToBackup.add(shellPath)
             customDirectoryMetadataMap[shellPath] = CustomDirectoryMetadata(
                 size = 0L,
-                isDirectory = Shell.cmd("[ -d ${shellQuote(shellPath)} ]").exec().isSuccess
+                isDirectory = state == ProbedPathState.DIRECTORY
             )
         }
-        excludedCustomDirectories.forEach { dirUriStr ->
+        resolvedExcludedCustomDirectories.forEach { shellPath ->
             throwIfCancelled()
-            val realPath = io.github.hddq.restoid.util.StorageUtils.resolveCustomDirectoryPath(dirUriStr) ?: dirUriStr
-            val shellPath = io.github.hddq.restoid.util.StorageUtils.resolvePathForShell(realPath)
             excludePatterns.add(escapeResticPattern(shellPath))
         }
         var deviceDataMetadata: DeviceDataMetadata? = null
@@ -959,7 +992,8 @@ class BackupOperationRunner(
 
     private fun preflightChecks(
         request: BackupWorkRequest,
-        selectedApps: List<AppInfo>
+        selectedApps: List<AppInfo>,
+        resolvedExcludedCustomDirectories: List<String>
     ): OperationProgress? {
         if (selectedApps.isEmpty() && request.customDirectories.isEmpty() && !request.deviceData.anyEnabled() && !request.softkeystoreIdentity) {
             return OperationProgress(
@@ -996,7 +1030,15 @@ class BackupOperationRunner(
             )
         }
 
-        val conflicts = findConflictingExclusions(selectedApps, request, DeviceUtils.currentUserId())
+        val resolvedExclusionsForConflictCheck = resolvedExcludedCustomDirectories
+            .map { it.trimEnd('/') }
+            .filter { it.isNotEmpty() }
+        val conflicts = findConflictingExclusions(
+            selectedApps = selectedApps,
+            request = request,
+            currentUserId = DeviceUtils.currentUserId(),
+            resolvedExclusions = resolvedExclusionsForConflictCheck
+        )
         if (conflicts.isNotEmpty()) {
             conflicts.forEach { conflict ->
                 Log.w(
@@ -1206,14 +1248,121 @@ internal fun BackupWorkRequest.effectiveBackupTypesFor(app: AppInfo): BackupType
         appBackupTypes[app.packageName] ?: backupTypes
     }
 
+internal enum class ProbedPathState {
+    MISSING,
+    EXISTS,
+    DIRECTORY
+}
+
+internal fun chunkPathsForShellProbe(
+    paths: List<String>,
+    maxPathsPerChunk: Int = 200,
+    maxCommandChars: Int = 32_768
+): List<List<String>> {
+    if (paths.isEmpty()) return emptyList()
+    val chunks = mutableListOf<List<String>>()
+    var current = mutableListOf<String>()
+    var currentChars = 0
+    for (path in paths) {
+        val quotedLen = path.length + 4
+        if (current.isNotEmpty() && (current.size >= maxPathsPerChunk || currentChars + quotedLen > maxCommandChars)) {
+            chunks.add(current)
+            current = mutableListOf()
+            currentChars = 0
+        }
+        current.add(path)
+        currentChars += quotedLen
+    }
+    if (current.isNotEmpty()) {
+        chunks.add(current)
+    }
+    return chunks
+}
+
+internal fun buildBatchPathProbeCommand(paths: List<String>): String {
+    if (paths.isEmpty()) return ""
+    val quotedArgs = paths.joinToString(" ") { shellQuote(it) }
+    // Use `echo` (shell builtin in Android mksh) rather than `printf` (external /system/bin/printf fork).
+    return "i=0; for p in $quotedArgs; do " +
+        "if [ -d \"\$p\" ]; then echo \"\$i d\"; " +
+        "elif [ -e \"\$p\" ]; then echo \"\$i e\"; " +
+        "fi; i=\$((i + 1)); done"
+}
+
+internal fun parseBatchPathProbeOutput(
+    paths: List<String>,
+    lines: List<String>
+): Map<String, ProbedPathState> {
+    val states = LinkedHashMap<String, ProbedPathState>(paths.size)
+    for (path in paths) {
+        states[path] = ProbedPathState.MISSING
+    }
+    for (rawLine in lines) {
+        val trimmed = rawLine.trim()
+        if (trimmed.isEmpty()) continue
+        val sep = trimmed.indexOf(' ')
+        if (sep <= 0 || sep == trimmed.lastIndex) continue
+        val index = trimmed.substring(0, sep).toIntOrNull() ?: continue
+        if (index !in paths.indices) continue
+        val kind = trimmed.substring(sep + 1).trim()
+        states[paths[index]] = when (kind) {
+            "d" -> ProbedPathState.DIRECTORY
+            "e" -> ProbedPathState.EXISTS
+            else -> continue
+        }
+    }
+    return states
+}
+
+internal fun probePathsBatch(
+    paths: List<String>,
+    throwIfCancelled: () -> Unit = {},
+    runShell: (String) -> CommandResult = rootCommandRunner::run
+): Map<String, ProbedPathState> {
+    val distinctPaths = paths.distinct()
+    if (distinctPaths.isEmpty()) return emptyMap()
+    val results = LinkedHashMap<String, ProbedPathState>(distinctPaths.size)
+    for (chunk in chunkPathsForShellProbe(distinctPaths)) {
+        throwIfCancelled()
+        val cmd = buildBatchPathProbeCommand(chunk)
+        val result = runShell(cmd)
+        if (result.isSuccess) {
+            results.putAll(parseBatchPathProbeOutput(chunk, result.out))
+        } else {
+            // Fall back to per-path checks if the batch shell invocation itself failed.
+            for (path in chunk) {
+                throwIfCancelled()
+                val quoted = shellQuote(path)
+                val state = when {
+                    runShell("[ -d $quoted ]").isSuccess -> ProbedPathState.DIRECTORY
+                    runShell("[ -e $quoted ]").isSuccess -> ProbedPathState.EXISTS
+                    else -> ProbedPathState.MISSING
+                }
+                results[path] = state
+            }
+        }
+    }
+    return results
+}
+
 internal suspend fun resolveBackupTargetApps(
     request: BackupWorkRequest,
     getInstalledUserApps: suspend () -> List<AppInfo>,
-    getAppInfoForPackages: suspend (List<String>) -> List<AppInfo>
+    getAppInfoForPackages: suspend (List<String>) -> List<AppInfo>,
+    installedUserPackageNames: List<String>? = null
 ): List<AppInfo> {
     val userApps = if (request.selectAllApps) {
         val excluded = request.excludedPackageNames.toSet()
-        getInstalledUserApps().filterNot { it.packageName in excluded }
+        if (installedUserPackageNames != null) {
+            val targetPackages = installedUserPackageNames.filterNot { it in excluded }
+            if (targetPackages.isEmpty()) {
+                emptyList()
+            } else {
+                getAppInfoForPackages(targetPackages).sortedBy { it.name.lowercase() }
+            }
+        } else {
+            getInstalledUserApps().filterNot { it.packageName in excluded }
+        }
     } else if (request.selectedPackageNames.isNotEmpty()) {
         getAppInfoForPackages(request.selectedPackageNames)
     } else {

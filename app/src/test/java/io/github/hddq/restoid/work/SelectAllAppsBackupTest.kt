@@ -4,6 +4,7 @@ import android.graphics.Canvas
 import android.graphics.ColorFilter
 import android.graphics.PixelFormat
 import android.graphics.drawable.Drawable
+import io.github.hddq.restoid.data.CommandResult
 import io.github.hddq.restoid.model.AppInfo
 import io.github.hddq.restoid.ui.shared.BackupTypes
 import io.github.hddq.restoid.ui.shared.TaskConfigEditorState
@@ -450,5 +451,97 @@ class SelectAllAppsBackupTest {
 
         assertEquals(listOf("com.android.hidden.service"), saved.selectedSystemPackageNames)
         assertEquals(nonLaunchableOverride, saved.systemAppBackupTypes["com.android.hidden.service"])
+    }
+
+    @Test
+    fun resolveBackupTargetApps_reusesPreloadedPackageNamesAndFiltersExcludedBeforeLoadingInfo() = runBlocking {
+        val loadedPackages = mutableListOf<String>()
+        val request = BackupWorkRequest(
+            repositoryKey = "local:/repo",
+            backupTypes = BackupTypeSelection(),
+            selectedPackageNames = emptyList(),
+            selectAllApps = true,
+            excludedPackageNames = listOf("com.big.game")
+        )
+
+        val resolved = resolveBackupTargetApps(
+            request = request,
+            getInstalledUserApps = { error("Should not re-query installed user apps when package names are preloaded") },
+            getAppInfoForPackages = { pkgs ->
+                loadedPackages.addAll(pkgs)
+                pkgs.map { pkg ->
+                    testApp(
+                        packageName = pkg,
+                        name = if (pkg == "com.zebra") "Zebra" else "Alpha"
+                    )
+                }
+            },
+            installedUserPackageNames = listOf("com.zebra", "com.big.game", "com.alpha")
+        )
+
+        assertEquals(listOf("com.zebra", "com.alpha"), loadedPackages)
+        assertEquals(listOf("com.alpha", "com.zebra"), resolved.map { it.packageName })
+    }
+
+    @Test
+    fun probePathsBatch_batchesAndParsesDirectoriesFilesMissingAndSpecialChars() {
+        val paths = listOf(
+            "/data/user/0/com.a",
+            "/storage/emulated/0/My Folder/it's a file.txt",
+            "/data/user_de/0/com.missing",
+            "/data/user/0/com.a" // duplicate should be probed once
+        )
+        val commandsRun = mutableListOf<String>()
+        val results = probePathsBatch(
+            paths = paths,
+            runShell = { cmd ->
+                commandsRun.add(cmd)
+                CommandResult(
+                    code = 0,
+                    out = listOf("0 d", "1 e"),
+                    err = emptyList()
+                )
+            }
+        )
+
+        assertEquals(1, commandsRun.size)
+        assertTrue(commandsRun[0].contains("'/storage/emulated/0/My Folder/it'\"'\"'s a file.txt'"))
+        assertEquals(ProbedPathState.DIRECTORY, results["/data/user/0/com.a"])
+        assertEquals(ProbedPathState.EXISTS, results["/storage/emulated/0/My Folder/it's a file.txt"])
+        assertEquals(ProbedPathState.MISSING, results["/data/user_de/0/com.missing"])
+    }
+
+    @Test
+    fun probePathsBatch_fallsBackToPerPathChecksWhenBatchCommandFails() {
+        val paths = listOf("/exists/dir", "/exists/file", "/missing")
+        val commandsRun = mutableListOf<String>()
+        val results = probePathsBatch(
+            paths = paths,
+            runShell = { cmd ->
+                commandsRun.add(cmd)
+                when {
+                    cmd.startsWith("i=0;") -> CommandResult(code = 1, out = emptyList(), err = listOf("error"))
+                    cmd == "[ -d '/exists/dir' ]" -> CommandResult(code = 0, out = emptyList(), err = emptyList())
+                    cmd == "[ -e '/exists/file' ]" -> CommandResult(code = 0, out = emptyList(), err = emptyList())
+                    else -> CommandResult(code = 1, out = emptyList(), err = emptyList())
+                }
+            }
+        )
+
+        assertEquals(ProbedPathState.DIRECTORY, results["/exists/dir"])
+        assertEquals(ProbedPathState.EXISTS, results["/exists/file"])
+        assertEquals(ProbedPathState.MISSING, results["/missing"])
+        assertTrue(commandsRun.size > 1)
+    }
+
+    @Test
+    fun chunkPathsForShellProbe_respectsCountAndCharLimits() {
+        val paths = (1..5).map { "/some/long/path/number/$it" }
+        val byCount = chunkPathsForShellProbe(paths, maxPathsPerChunk = 2, maxCommandChars = 10_000)
+        assertEquals(listOf(2, 2, 1), byCount.map { it.size })
+
+        val byChars = chunkPathsForShellProbe(paths, maxPathsPerChunk = 100, maxCommandChars = 60)
+        assertEquals(3, byChars.size)
+        assertEquals(paths, byChars.flatten())
     }
 }

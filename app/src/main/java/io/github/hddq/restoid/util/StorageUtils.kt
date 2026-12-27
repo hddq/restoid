@@ -333,6 +333,30 @@ object StorageUtils {
     }
 
     /**
+     * Caches `/proc/mounts` and mount-root accessibility probes across multiple
+     * [resolvePathForShell] calls within a single operation (e.g. backup preparation).
+     */
+    class ShellPathResolver(
+        private val isRootProvider: () -> Boolean = { runCatching { Shell.getShell().isRoot }.getOrDefault(false) },
+        private val currentUserIdProvider: () -> Int = { runCatching { DeviceUtils.currentUserId() }.getOrDefault(0) },
+        private val readMounts: () -> List<String> = { Shell.cmd("cat /proc/mounts").exec().out },
+        private val checkDirExists: (String) -> Boolean = { path -> Shell.cmd("[ -d ${shellQuote(path)} ]").exec().isSuccess },
+        private val checkPathExists: (String) -> Boolean = { path -> Shell.cmd("[ -e ${shellQuote(path)} ]").exec().isSuccess }
+    ) {
+        private var cachedMounts: List<String>? = null
+        private val dirExistsCache = mutableMapOf<String, Boolean>()
+
+        fun resolve(inputPath: String): String = resolvePathForShellInternal(
+            inputPath = inputPath,
+            isRoot = isRootProvider(),
+            currentUserId = currentUserIdProvider(),
+            readMounts = { cachedMounts ?: readMounts().also { cachedMounts = it } },
+            checkDirExists = { dir -> dirExistsCache.getOrPut(dir) { checkDirExists(dir) } },
+            checkPathExists = checkPathExists
+        )
+    }
+
+    /**
      * Dynamically resolves a user-space path (e.g., /storage/UUID/...) to a root-space mount path
      * (e.g., /mnt/media_rw/UUID/...) when running in a root shell.
      *
@@ -341,14 +365,22 @@ object StorageUtils {
      * In rootless mode, the shell runs in the app's user namespace where /storage/UUID is accessible
      * directly via FUSE and /mnt/media_rw is blocked by permissions.
      */
-    fun resolvePathForShell(inputPath: String): String {
+    fun resolvePathForShell(inputPath: String): String = ShellPathResolver().resolve(inputPath)
+
+    private fun resolvePathForShellInternal(
+        inputPath: String,
+        isRoot: Boolean,
+        currentUserId: Int,
+        readMounts: () -> List<String>,
+        checkDirExists: (String) -> Boolean,
+        checkPathExists: (String) -> Boolean
+    ): String {
         val emulatedUserMatch = Regex("^/storage/emulated/([0-9]+)(/.*)?$", RegexOption.DOT_MATCHES_ALL).matchEntire(inputPath)
-        if (emulatedUserMatch != null && runCatching { Shell.getShell().isRoot }.getOrDefault(false)) {
+        if (emulatedUserMatch != null && isRoot) {
             val targetUserId = emulatedUserMatch.groupValues[1].toIntOrNull()
-            val currentUserId = runCatching { DeviceUtils.currentUserId() }.getOrDefault(0)
             if (targetUserId != null && targetUserId != currentUserId) {
                 val userMountBase = "/mnt/user/$targetUserId/emulated/$targetUserId"
-                if (Shell.cmd("[ -d ${shellQuote(userMountBase)} ]").exec().isSuccess) {
+                if (checkDirExists(userMountBase)) {
                     return "$userMountBase${emulatedUserMatch.groupValues[2]}"
                 }
             }
@@ -360,21 +392,20 @@ object StorageUtils {
         if (match != null) {
             val uuid = match.groupValues[1]
             val relativePath = match.groupValues[2]
-            val isRoot = Shell.getShell().isRoot
 
             // 1. In rootless mode, prefer /storage/<UUID> if mounted (e.g. SD cards via FUSE),
             //    since /storage has full getattr permissions for untrusted_app.
             if (!isRoot) {
                 val storageBase = "/storage/$uuid"
                 val storageCandidate = "$storageBase$relativePath"
-                if (Shell.cmd("[ -e ${shellQuote(storageCandidate)} ] || [ -d ${shellQuote(storageBase)} ]").exec().isSuccess) {
+                if (checkDirExists(storageBase) || checkPathExists(storageCandidate)) {
                     return storageCandidate
                 }
             }
 
             // 2. Check /proc/mounts to find an accessible mount point for this UUID
             //    (e.g. /mnt/media_rw/<UUID> for root shells or USB OTG drives in rootless mode).
-            val mounts = Shell.cmd("cat /proc/mounts").exec().out
+            val mounts = readMounts()
             val mountPoints = mounts
                 .map { it.split("\\s+".toRegex()) }
                 .filter { it.size >= 2 }
@@ -383,7 +414,7 @@ object StorageUtils {
                 .distinct()
 
             val accessibleMount = mountPoints.firstOrNull { mountPoint ->
-                Shell.cmd("[ -e ${shellQuote("$mountPoint$relativePath")} ] || [ -d ${shellQuote(mountPoint)} ]").exec().isSuccess
+                checkDirExists(mountPoint) || checkPathExists("$mountPoint$relativePath")
             } ?: mountPoints.firstOrNull()
 
             if (accessibleMount != null) {
@@ -392,11 +423,11 @@ object StorageUtils {
 
             // 3. Fallback: Check /mnt/media_rw/<UUID> and /storage/<UUID>
             val mediaRwPath = "/mnt/media_rw/$uuid"
-            if (Shell.cmd("[ -d ${shellQuote(mediaRwPath)} ]").exec().isSuccess) {
+            if (checkDirExists(mediaRwPath)) {
                 return "$mediaRwPath$relativePath"
             }
             val storagePath = "/storage/$uuid"
-            if (Shell.cmd("[ -d ${shellQuote(storagePath)} ]").exec().isSuccess) {
+            if (checkDirExists(storagePath)) {
                 return "$storagePath$relativePath"
             }
         }

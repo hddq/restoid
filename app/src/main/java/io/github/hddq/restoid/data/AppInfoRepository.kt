@@ -9,6 +9,8 @@ import android.content.pm.PackageInstaller
 import android.content.pm.PackageManager
 import android.content.pm.PermissionInfo
 import android.content.pm.SigningInfo
+import android.graphics.Color
+import android.graphics.drawable.ColorDrawable
 import android.os.Build
 import android.util.Base64
 import io.github.hddq.restoid.model.AppArchiveMetadata
@@ -20,6 +22,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * A repository for fetching information about installed applications.
@@ -36,6 +39,7 @@ class AppInfoRepository(private val context: Context) {
     private val cacheFile = File(context.filesDir, "app_info_cache.json")
     private val cacheMutex = Mutex()
     private var isDiskCacheLoaded = false
+    private val dangerousPermissionCache = ConcurrentHashMap<String, Boolean>()
 
     private suspend fun ensureDiskCacheLoaded() = cacheMutex.withLock {
         if (isDiskCacheLoaded) return@withLock
@@ -66,17 +70,31 @@ class AppInfoRepository(private val context: Context) {
 
     /**
      * Fetches AppInfo for a list of package names, utilizing caching.
+     * When [includeIcons] is false (e.g. during backup preparation), skips loading/decoding app
+     * icons and launcher queries, returning a lightweight placeholder drawable without polluting
+     * the UI caches.
      */
     suspend fun getAppInfoForPackages(
         packageNames: List<String>,
-        launchablePackages: Set<String>? = null
+        launchablePackages: Set<String>? = null,
+        includeIcons: Boolean = true
     ): List<AppInfo> {
         return withContext(Dispatchers.IO) {
-            ensureDiskCacheLoaded()
-            val resolvedLaunchablePackages = launchablePackages ?: getLaunchablePackageNames()
+            if (includeIcons) {
+                ensureDiskCacheLoaded()
+            }
+            val resolvedLaunchablePackages = if (includeIcons) {
+                launchablePackages ?: getLaunchablePackageNames()
+            } else {
+                launchablePackages
+            }
             var diskCacheDirty = false
             val results = packageNames.mapNotNull { packageName ->
-                getAppInfo(packageName, resolvedLaunchablePackages) { diskCacheDirty = true }
+                getAppInfo(
+                    packageName = packageName,
+                    launchablePackages = resolvedLaunchablePackages,
+                    includeIcon = includeIcons
+                ) { diskCacheDirty = true }
             }
             if (diskCacheDirty) {
                 saveCacheToDisk()
@@ -190,7 +208,8 @@ class AppInfoRepository(private val context: Context) {
      */
     private suspend fun getAppInfo(
         packageName: String,
-        launchablePackages: Set<String>,
+        launchablePackages: Set<String>?,
+        includeIcon: Boolean,
         onDiskCacheModified: () -> Unit
     ): AppInfo? {
         val pm = context.packageManager
@@ -224,7 +243,7 @@ class AppInfoRepository(private val context: Context) {
         val currentSourceDir = currentAppInfo?.sourceDir?.takeIf { it.isNotEmpty() }
         val currentFirstInstallTime = currentPackageInfo.firstInstallTime
         val currentIsSystemApp = ((currentAppInfo?.flags ?: 0) and ApplicationInfo.FLAG_SYSTEM) != 0
-        val currentIsLaunchable = packageName in launchablePackages
+        val currentIsLaunchable = launchablePackages?.contains(packageName)
         val currentIsArchived = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) {
             currentAppInfo?.isArchived == true
         } else {
@@ -240,8 +259,9 @@ class AppInfoRepository(private val context: Context) {
             hotCached.isArchived == currentIsArchived &&
             matchesCachedApkState(hotCached.apkPaths, currentSourceDir)
         ) {
-            return if (hotCached.isSystemApp != currentIsSystemApp || hotCached.isLaunchable != currentIsLaunchable) {
-                val updated = hotCached.copy(isSystemApp = currentIsSystemApp, isLaunchable = currentIsLaunchable)
+            val resolvedLaunchable = currentIsLaunchable ?: hotCached.isLaunchable
+            return if (hotCached.isSystemApp != currentIsSystemApp || hotCached.isLaunchable != resolvedLaunchable) {
+                val updated = hotCached.copy(isSystemApp = currentIsSystemApp, isLaunchable = resolvedLaunchable)
                 cacheMutex.withLock { appInfoCache[packageName] = updated }
                 updated
             } else {
@@ -258,9 +278,23 @@ class AppInfoRepository(private val context: Context) {
             warmCached.isArchived == currentIsArchived &&
             matchesCachedApkState(warmCached.apkPaths, currentSourceDir)
         ) {
+            if (!includeIcon) {
+                return AppInfo(
+                    name = warmCached.name,
+                    packageName = warmCached.packageName,
+                    versionName = warmCached.versionName,
+                    versionCode = warmCached.versionCode,
+                    icon = ColorDrawable(Color.TRANSPARENT),
+                    apkPaths = warmCached.apkPaths,
+                    firstInstallTime = warmCached.firstInstallTime,
+                    isSystemApp = currentIsSystemApp,
+                    isLaunchable = currentIsLaunchable ?: warmCached.isLaunchable,
+                    isArchived = warmCached.isArchived
+                )
+            }
             val appInfo = warmCached.toAppInfo(context).copy(
                 isSystemApp = currentIsSystemApp,
-                isLaunchable = currentIsLaunchable
+                isLaunchable = currentIsLaunchable ?: warmCached.isLaunchable
             )
             return cacheMutex.withLock {
                 val finalInfo = appInfoCache[packageName]?.isSelected?.let { isSelected ->
@@ -285,22 +319,24 @@ class AppInfoRepository(private val context: Context) {
                     packageName = app.packageName,
                     versionName = currentPackageInfo.versionName ?: "N/A",
                     versionCode = currentVersionCode,
-                    icon = app.loadIcon(pm),
+                    icon = if (includeIcon) app.loadIcon(pm) else ColorDrawable(Color.TRANSPARENT),
                     apkPaths = apkPaths.distinct(),
                     // Preserve selection state if it was in the hot cache before being found stale
                     isSelected = preservedSelection,
                     firstInstallTime = currentFirstInstallTime,
                     isSystemApp = currentIsSystemApp,
-                    isLaunchable = currentIsLaunchable,
+                    isLaunchable = currentIsLaunchable ?: true,
                     isArchived = currentIsArchived
                 )
 
-                // Update caches and mark disk cache as dirty for batch save.
-                cacheMutex.withLock {
-                    appInfoCache[packageName] = info
-                    diskCache[packageName] = info.toCachedAppInfo()
+                if (includeIcon) {
+                    // Update caches and mark disk cache as dirty for batch save.
+                    cacheMutex.withLock {
+                        appInfoCache[packageName] = info
+                        diskCache[packageName] = info.toCachedAppInfo()
+                    }
+                    onDiskCacheModified()
                 }
-                onDiskCacheModified()
                 info
             }
         } catch (e: Exception) {
@@ -336,22 +372,19 @@ class AppInfoRepository(private val context: Context) {
             return@withContext emptyList()
         }
 
-        val requestedPermissions = packageInfo.requestedPermissions ?: return@withContext emptyList()
-        val requestedPermissionFlags = packageInfo.requestedPermissionsFlags ?: IntArray(0)
-
-        requestedPermissions.mapIndexedNotNull { index, permission ->
-            val flags = requestedPermissionFlags.getOrElse(index) { 0 }
-            val isGranted = (flags and PackageInfo.REQUESTED_PERMISSION_GRANTED) != 0
-            if (!isGranted) return@mapIndexedNotNull null
-
-            val permissionInfo = try {
-                pm.getPermissionInfo(permission, 0)
+        filterGrantedDangerousPermissions(
+            requestedPermissions = packageInfo.requestedPermissions,
+            requestedPermissionFlags = packageInfo.requestedPermissionsFlags,
+            dangerousPermissionCache = dangerousPermissionCache
+        ) { permission ->
+            try {
+                pm.getPermissionInfo(permission, 0).protection == PermissionInfo.PROTECTION_DANGEROUS
+            } catch (_: PackageManager.NameNotFoundException) {
+                false
             } catch (_: Exception) {
-                return@mapIndexedNotNull null
+                null
             }
-
-            if (permissionInfo.protection == PermissionInfo.PROTECTION_DANGEROUS) permission else null
-        }.distinct().sorted()
+        }
     }
 
     /**
@@ -503,3 +536,23 @@ internal fun matchesCachedApkState(cachedApkPaths: List<String>, currentSourceDi
     } else {
         cachedApkPaths.isEmpty()
     }
+
+internal fun filterGrantedDangerousPermissions(
+    requestedPermissions: Array<String>?,
+    requestedPermissionFlags: IntArray?,
+    dangerousPermissionCache: MutableMap<String, Boolean>,
+    lookupIsDangerous: (String) -> Boolean?
+): List<String> {
+    if (requestedPermissions == null) return emptyList()
+    val flagsArray = requestedPermissionFlags ?: IntArray(0)
+    return requestedPermissions.mapIndexedNotNull { index, permission ->
+        val flags = flagsArray.getOrElse(index) { 0 }
+        val isGranted = (flags and PackageInfo.REQUESTED_PERMISSION_GRANTED) != 0
+        if (!isGranted) return@mapIndexedNotNull null
+
+        val isDangerous = dangerousPermissionCache[permission] ?: lookupIsDangerous(permission)?.also {
+            dangerousPermissionCache[permission] = it
+        } ?: false
+        if (isDangerous) permission else null
+    }.distinct().sorted()
+}
