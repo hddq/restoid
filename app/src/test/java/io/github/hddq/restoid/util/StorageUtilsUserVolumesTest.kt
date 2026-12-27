@@ -2,6 +2,7 @@ package io.github.hddq.restoid.util
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -88,5 +89,51 @@ class StorageUtilsUserVolumesTest {
         assertEquals(1, mountReads)
         assertEquals(1, dirChecks["/mnt/media_rw/1234-ABCD"])
         assertEquals(1, dirChecks["/mnt/user/10/emulated/10"])
+    }
+
+    @Test
+    fun `buildMountProbeScript batches directory and child probes into one shell conditional`() {
+        val script = StorageUtils.buildMountProbeScript(
+            candidates = listOf("/mnt/media_rw/1234-ABCD", "/storage/1234-ABCD"),
+            relativePath = "/DCIM",
+            includePathFallback = true
+        )
+        assertEquals(
+            "if [ -d '/mnt/media_rw/1234-ABCD' ]; then echo D:0\n" +
+                "elif [ -e '/mnt/media_rw/1234-ABCD/DCIM' ]; then echo E:0\n" +
+                "elif [ -d '/storage/1234-ABCD' ]; then echo D:1\n" +
+                "elif [ -e '/storage/1234-ABCD/DCIM' ]; then echo E:1\n" +
+                "fi",
+            script
+        )
+
+        val dirOnlyScript = StorageUtils.buildMountProbeScript(
+            candidates = listOf("/mnt/media_rw/1234-ABCD", "/storage/1234-ABCD"),
+            relativePath = "",
+            includePathFallback = false,
+            skipDirCheck = setOf("/mnt/media_rw/1234-ABCD")
+        )
+        assertEquals("if [ -d '/storage/1234-ABCD' ]; then echo D:1\nfi", dirOnlyScript)
+    }
+
+    @Test
+    fun `parseMountProbeOutput parses directory and entry sentinel lines`() {
+        assertEquals(MountProbeHit(0, isDirectory = true), StorageUtils.parseMountProbeOutput(listOf("D:0")))
+        assertEquals(MountProbeHit(2, isDirectory = false), StorageUtils.parseMountProbeOutput(listOf("E:2")))
+        assertNull(StorageUtils.parseMountProbeOutput(emptyList()))
+        assertNull(StorageUtils.parseMountProbeOutput(listOf("unexpected")))
+    }
+
+    @Test
+    fun `StorageUtils delegates pure path normalization to StoragePathUtils`() {
+        assertEquals("/storage/emulated/0/DCIM", StoragePathUtils.normalizeDirectoryPath(" /storage/emulated/0/foo/../DCIM/ "))
+        assertEquals("/storage/emulated/0/DCIM", StorageUtils.normalizeDirectoryPath(" /storage/emulated/0/foo/../DCIM/ "))
+        assertNull(StorageUtils.normalizeDirectoryPath("relative/path"))
+        assertNull(StorageUtils.normalizeDirectoryPath("content://com.android.externalstorage.documents/tree/primary"))
+        assertEquals(
+            "/storage/emulated/10/Download",
+            StorageUtils.canonicalizeAndroidPath("/sdcard/Download", userId = 10, primaryStoragePath = "/storage/emulated/10")
+        )
+        assertEquals("/data/user/0/com.example", StoragePathUtils.canonicalizeAndroidPath("/data/data/com.example"))
     }
 }

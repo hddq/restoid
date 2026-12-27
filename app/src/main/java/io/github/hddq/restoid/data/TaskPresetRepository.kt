@@ -33,30 +33,15 @@ class TaskPresetRepository internal constructor(
         return getPresets(repoId).firstOrNull { it.id == presetId }
     }
 
-    suspend fun savePreset(repoId: String, preset: TaskPreset): TaskPreset? = mutationMutex.withLock {
-        savePresetLocked(repoId, preset)
-    }
-
-    private suspend fun savePresetLocked(repoId: String, preset: TaskPreset): TaskPreset? {
-        val presets = getPresets(repoId).toMutableList()
-        val index = presets.indexOfFirst { it.id == preset.id }
-
-        val presetToSave = if (index != -1) {
-            preset.copy(lastRunTimestamp = presets[index].lastRunTimestamp)
-        } else {
-            preset
-        }
-
-        if (index != -1) {
-            presets[index] = presetToSave
-        } else {
-            presets.add(presetToSave)
-        }
-        if (!metadataRepository.saveTaskPresets(repoId, presets)) {
-            return null
-        }
-        return presetToSave
-    }
+    suspend fun savePreset(repoId: String, preset: TaskPreset): TaskPreset? =
+        mutationMutex.upsertItemLocked(
+            load = { getPresets(repoId) },
+            save = { metadataRepository.saveTaskPresets(repoId, it) },
+            matches = { it.id == preset.id },
+            buildItem = { existing ->
+                if (existing != null) preset.copy(lastRunTimestamp = existing.lastRunTimestamp) else preset
+            }
+        )
 
     suspend fun deletePreset(repoId: String, presetId: String): Int? = mutationMutex.withLock {
         val remaining = getPresets(repoId).filterNot { it.id == presetId }
@@ -70,13 +55,13 @@ class TaskPresetRepository internal constructor(
         repoId: String,
         presetId: String,
         timestamp: Long = System.currentTimeMillis()
-    ) = mutationMutex.withLock {
-        val presets = getPresets(repoId).toMutableList()
-        val index = presets.indexOfFirst { it.id == presetId }
-        if (index != -1) {
-            presets[index] = presets[index].copy(lastRunTimestamp = timestamp)
-            metadataRepository.saveTaskPresets(repoId, presets)
-        }
+    ) {
+        mutationMutex.updateItemLocked(
+            load = { getPresets(repoId) },
+            save = { metadataRepository.saveTaskPresets(repoId, it) },
+            matches = { it.id == presetId },
+            transform = { it.copy(lastRunTimestamp = timestamp) }
+        )
     }
 
     suspend fun removeTagFromAllPresets(repoId: String, tagName: String): Int? = mutationMutex.withLock {

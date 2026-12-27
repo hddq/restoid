@@ -128,4 +128,12 @@ class NotificationRepositoryTest {
             NotificationRepository.EXTRA_OPEN_OPERATION_LOG_ID
         )
     }
+
+    @Test
+    fun parseStageProgress_extractsBracketedStagePrefixOrDefaultsToSingleStage() {
+        assertEquals(2 to 5, NotificationRepository.parseStageProgress("[2/5] Backing up apps"))
+        assertEquals(1 to 3, NotificationRepository.parseStageProgress("[1/3] Preparing"))
+        assertEquals(1 to 1, NotificationRepository.parseStageProgress("Backing up"))
+        assertEquals(1 to 1, NotificationRepository.parseStageProgress("Step [2/5]"))
+    }
 }
