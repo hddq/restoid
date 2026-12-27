@@ -114,12 +114,14 @@ object SftpRepositorySpec {
 
         // "host:port" / "[v6]:port" typed into the host field, or a bare IPv6 address.
         if (normalizedHost.startsWith("[")) {
+            val closing = normalizedHost.indexOf(']')
+            if (closing == 1) return Result.Failure(Error.MISSING_HOST)
             val split = splitHostAndPort(normalizedHost)
             if (split != null) {
                 val (innerHost, embeddedPort) = split
                 normalizedHost = "[$innerHost]"
                 if (embeddedPort.isNotEmpty() && normalizedPort.isEmpty()) normalizedPort = embeddedPort
-            } else if (normalizedHost != "[]" && normalizedHost.indexOf(']') > 1) {
+            } else if (closing > 1) {
                 return Result.Failure(Error.INVALID_PORT)
             }
         } else {

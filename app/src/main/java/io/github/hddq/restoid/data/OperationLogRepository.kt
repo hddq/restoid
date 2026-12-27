@@ -284,6 +284,7 @@ class OperationLogRepository(
     private fun persistLogsLocked(entries: List<OperationLogEntry>): Boolean {
         val persisted = if (entries.isEmpty()) {
             try {
+                File(logsFile.parentFile, "${logsFile.name}.tmp").delete()
                 !logsFile.exists() || logsFile.delete()
             } catch (_: Exception) {
                 false
@@ -338,8 +339,7 @@ class OperationLogRepository(
             if (parentDir != null && !parentDir.exists()) {
                 parentDir.mkdirs()
             }
-            val tmpPrefix = "${logsFile.name}.".let { if (it.length < 3) "${it}tmp" else it }
-            val tmp = File.createTempFile(tmpPrefix, ".tmp", parentDir)
+            val tmp = File(parentDir, "${logsFile.name}.tmp")
             try {
                 FileOutputStream(tmp).use { fos ->
                     fos.write(encoded.toByteArray(Charsets.UTF_8))
