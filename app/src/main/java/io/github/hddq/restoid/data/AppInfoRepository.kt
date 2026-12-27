@@ -400,13 +400,7 @@ class AppInfoRepository(private val context: Context) {
                     }
                     for ((pkg, updatedWarm) in warmUpdates) {
                         val staged = stagedIcons.remove(pkg) ?: continue
-                        val existing = diskCache[pkg]
-                        val isStaleUpdate = existing != null && (
-                            updatedWarm.versionCode < existing.versionCode ||
-                                (updatedWarm.versionCode == existing.versionCode &&
-                                    updatedWarm.firstInstallTime < existing.firstInstallTime)
-                            )
-                        if (isStaleUpdate) {
+                        if (diskCache[pkg] != warmSnapshot[pkg]) {
                             staged.delete()
                             continue
                         }
