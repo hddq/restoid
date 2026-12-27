@@ -455,4 +455,26 @@ class RestoreSnapshotSelectionTest {
         assertFalse(launcherRestore.softwareKeys)
         assertTrue(launcherRestore.data)
     }
+
+    @Test
+    fun `toggle all restore selection populates missing types and preserves per-app overrides`() {
+        val defaultTypes = RestoreTypes(apk = true, data = true)
+        val customTypes = RestoreTypes(apk = false, data = true, externalData = true)
+        val details = listOf(
+            sampleBackupDetail("com.app.override", isSelected = false),
+            sampleBackupDetail("com.app.withapk", isSelected = false),
+            sampleBackupDetail("com.app.noapk", isSelected = false).copy(hasApkBackup = false)
+        )
+        val state = RestoreUiState(
+            restoreTypes = defaultTypes,
+            appRestoreTypes = mapOf("com.app.override" to customTypes),
+            backupDetails = details
+        )
+
+        val updated = toggleRestoreSelectionInState(state)
+        assertTrue(updated.backupDetails.all { it.appInfo.isSelected })
+        assertEquals(customTypes, updated.appRestoreTypes["com.app.override"])
+        assertEquals(defaultTypes, updated.appRestoreTypes["com.app.withapk"])
+        assertEquals(defaultTypes.copy(apk = false), updated.appRestoreTypes["com.app.noapk"])
+    }
 }

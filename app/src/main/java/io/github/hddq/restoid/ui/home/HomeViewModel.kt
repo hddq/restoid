@@ -23,6 +23,7 @@ import io.github.hddq.restoid.model.BackupTagRules
 import io.github.hddq.restoid.model.RestoidMetadata
 import io.github.hddq.restoid.work.OperationWorkRepository
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
@@ -289,6 +290,7 @@ class HomeViewModel(
     private val refreshTrigger = MutableStateFlow(0)
     private var lastObservedRepoKey: String? = null
     private var tagReadSequence = 0L
+    private var loadAppInfoJob: Job? = null
 
     init {
         viewModelScope.launch {
@@ -383,13 +385,12 @@ class HomeViewModel(
                 )
             }
 
+            val canLoadSelectedRepo = repoPath != null && restic is ResticState.Installed
+            val triggerBackgroundRefresh = isRepoSwitch && snapshots != null && canLoadSelectedRepo && isRepoReady
+
             if (isRepoSwitch) {
                 lastObservedRepoKey = repoKey
-                val canLoadSelectedRepo = repoPath != null && restic is ResticState.Installed
-
-                if (snapshots != null) {
-                    resticRepository.clearSnapshots(repoPath)
-                }
+                loadAppInfoJob?.cancel()
 
                 if (canLoadSelectedRepo && !hasLocalAccess) {
                     _uiState.update { it.copy(repoTagsByName = emptyMap(), selectedFilterTags = emptySet()) }
@@ -420,11 +421,12 @@ class HomeViewModel(
                     )
                 }
 
-                if (canLoadSelectedRepo && snapshots == null) {
-                    loadSnapshots(repoPath, env, resticOptions, repoKey, restic)
+                if (!triggerBackgroundRefresh) {
+                    if (canLoadSelectedRepo) {
+                        loadSnapshots(repoPath, env, resticOptions, repoKey, restic)
+                    }
+                    return@combine
                 }
-
-                return@combine
             }
 
             if (repoPath == null || restic !is ResticState.Installed) {
@@ -468,7 +470,6 @@ class HomeViewModel(
 
             _uiState.update {
                 it.copy(
-                    isLoading = false,
                     error = null,
                     isMissingLocalPermissions = false,
                     authFailure = null,
@@ -485,6 +486,7 @@ class HomeViewModel(
                     it.copy(
                         snapshotsWithMetadata = emptyList(),
                         appInfoMap = emptyMap(),
+                        isLoading = false,
                         error = errorMsg,
                         authFailure = null,
                         openPrompt = null,
@@ -515,6 +517,7 @@ class HomeViewModel(
 
             _uiState.update {
                 it.copy(
+                    isLoading = false,
                     snapshotsWithMetadata = snapshotsWithMetadata,
                     repoTagsByName = if (tagSeq == tagReadSequence) repoTagsByName else it.repoTagsByName,
                     selectedFilterTags = it.selectedFilterTags.filterTo(mutableSetOf()) { tag -> tag in availableTags },
@@ -522,6 +525,9 @@ class HomeViewModel(
                 )
             }
             loadAppInfoForSnapshots(snapshotsWithMetadata)
+            if (triggerBackgroundRefresh) {
+                loadSnapshots(repoPath, env, resticOptions, repoKey, restic)
+            }
 
         }.launchIn(viewModelScope)
     }
@@ -631,6 +637,7 @@ class HomeViewModel(
                 }
                 return@launch
             }
+            val previousSnapshots = resticRepository.getSnapshotsForRepo(repoPath)
             val result = resticRepository.getSnapshots(repoPath, password, environmentVariables, resticOptions)
             if (result.isFailure) {
                 if (repositoriesRepository.selectedRepository.value != repoKey) return@launch
@@ -656,6 +663,12 @@ class HomeViewModel(
                         credentialPrompt = null
                     )
                 }
+            } else if (
+                repositoriesRepository.selectedRepository.value == repoKey &&
+                _uiState.value.isLoading &&
+                result.getOrNull() == previousSnapshots
+            ) {
+                refreshTrigger.update { it + 1 }
             }
         }
     }
@@ -865,23 +878,22 @@ class HomeViewModel(
     }
 
     private fun loadAppInfoForSnapshots(snapshotsWithMetadata: List<SnapshotWithMetadata>) {
-        viewModelScope.launch {
+        loadAppInfoJob?.cancel()
+        loadAppInfoJob = viewModelScope.launch {
             val appInfoMap = withContext(Dispatchers.Default) {
-                val distinctPackages = snapshotsWithMetadata
-                    .asSequence()
-                    .mapNotNull { it.metadata?.apps?.keys }
-                    .flatten()
-                    .distinct()
-                    .toList()
+                val distinctPackages = LinkedHashSet<String>()
+                for (item in snapshotsWithMetadata) {
+                    item.metadata?.apps?.keys?.let { distinctPackages.addAll(it) }
+                }
 
                 if (distinctPackages.isEmpty()) {
                     emptyMap()
                 } else {
                     val appInfoByPackage = appInfoRepository
-                        .getAppInfoForPackages(distinctPackages)
+                        .getAppInfoForPackages(distinctPackages.toList())
                         .associateBy { it.packageName }
 
-                    val map = mutableMapOf<String, List<AppInfo>>()
+                    val map = HashMap<String, List<AppInfo>>(snapshotsWithMetadata.size)
                     snapshotsWithMetadata.forEach { item ->
                         val appsMetadata = item.metadata?.apps
                         if (!appsMetadata.isNullOrEmpty()) {

@@ -16,11 +16,50 @@ import io.github.hddq.restoid.util.shellQuote
 import io.github.hddq.restoid.util.withDefaultAndroidSslCertDir
 import io.github.hddq.restoid.util.withDefaultTmpDir
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.util.concurrent.Executor
+
+data class ShellLine(
+    val id: Long,
+    val text: String
+)
+
+internal class ShellLineBuffer(
+    private val maxLines: Int = ShellViewModel.MAX_LINES
+) {
+    private val lock = Any()
+    private val deque = ArrayDeque<ShellLine>(minOf(maxLines, 64))
+    private var nextId = 0L
+    private var dirty = false
+
+    fun append(text: String) {
+        synchronized(lock) {
+            deque.addLast(ShellLine(id = nextId++, text = text))
+            if (deque.size > maxLines) {
+                deque.removeFirst()
+            }
+            dirty = true
+        }
+    }
+
+    fun snapshotIfDirty(): List<ShellLine>? = synchronized(lock) {
+        if (!dirty) return null
+        dirty = false
+        ArrayList(deque)
+    }
+
+    fun snapshot(): List<ShellLine> = synchronized(lock) {
+        dirty = false
+        ArrayList(deque)
+    }
+}
 
 /** Persistent shell with `restic` and `rclone` preconfigured for one repository. */
 class ShellViewModel(
@@ -30,7 +69,11 @@ class ShellViewModel(
     private val repoKey: String
 ) : ViewModel() {
 
-    private val _lines = MutableStateFlow(listOf(context.getString(R.string.shell_intro)))
+    private val lineBuffer = ShellLineBuffer(MAX_LINES).apply {
+        append(context.getString(R.string.shell_intro))
+    }
+
+    private val _lines = MutableStateFlow(lineBuffer.snapshot())
     val lines = _lines.asStateFlow()
 
     private val _isRunning = MutableStateFlow(false)
@@ -42,25 +85,37 @@ class ShellViewModel(
     fun run(command: String) {
         if (command.isBlank() || _isRunning.value) return
         _isRunning.value = true
-        append("$ $command")
+        lineBuffer.append("$ $command")
+        flushLinesIfDirty()
         viewModelScope.launch(Dispatchers.IO) {
-            // Deliver lines on this thread so they land before the exit code.
-            val output = object : CallbackList<String>(Executor { it.run() }) {
-                override fun onAddElement(line: String) = append(line)
+            val flushJob = launch {
+                while (isActive) {
+                    delay(FLUSH_INTERVAL_MS)
+                    flushLinesIfDirty()
+                }
             }
-            runCatching {
-                // Detach stdin so commands can't consume libsu's command stream.
-                activeShell().newJob().add("{\n$command\n} </dev/null 2>&1").to(output).exec()
-            }.onSuccess { result ->
-                if (result.code != 0) append(context.getString(R.string.shell_exit_code, result.code))
-            }.onFailure { append(it.message.orEmpty()) }
-            chownRcloneConfigToApp(context.filesDir)
-            _isRunning.value = false
+            try {
+                // Deliver lines on this thread so they land before the exit code.
+                val output = object : CallbackList<String>(Executor { it.run() }) {
+                    override fun onAddElement(line: String) = lineBuffer.append(line)
+                }
+                runCatching {
+                    // Detach stdin so commands can't consume libsu's command stream.
+                    activeShell().newJob().add("{\n$command\n} </dev/null 2>&1").to(output).exec()
+                }.onSuccess { result ->
+                    if (result.code != 0) lineBuffer.append(context.getString(R.string.shell_exit_code, result.code))
+                }.onFailure { lineBuffer.append(it.message.orEmpty()) }
+                chownRcloneConfigToApp(context.filesDir)
+            } finally {
+                withContext(NonCancellable) { flushJob.cancelAndJoin() }
+                flushLinesIfDirty()
+                _isRunning.value = false
+            }
         }
     }
 
-    private fun append(line: String) {
-        _lines.update { (it + line).takeLast(MAX_LINES) }
+    private fun flushLinesIfDirty() {
+        lineBuffer.snapshotIfDirty()?.let { _lines.value = it }
     }
 
     private fun activeShell(): Shell = shell?.takeIf { it.isAlive }
@@ -115,7 +170,8 @@ class ShellViewModel(
         }.start()
     }
 
-    private companion object {
+    internal companion object {
         const val MAX_LINES = 5000
+        const val FLUSH_INTERVAL_MS = 40L
     }
 }

@@ -328,29 +328,45 @@ fun BackupTagPickerSheet(
                 }
             }
 
-            val orphanedTags = (selectedTags + partialTags + extraTags)
-                .distinctBy { it.lowercase() }
-                .filter { name ->
-                    availableTags.none { it.name.equals(name, ignoreCase = true) }
+            val entries = remember(availableTags, selectedTags, partialTags, extraTags) {
+                val availableNames = availableTags.map { it.name }
+                val orphanedTags = buildList {
+                    fun addIfOrphan(name: String) {
+                        if (!availableNames.containsIgnoreCase(name) && !this.containsIgnoreCase(name)) {
+                            add(name)
+                        }
+                    }
+                    selectedTags.forEach(::addIfOrphan)
+                    partialTags.forEach(::addIfOrphan)
+                    extraTags.forEach(::addIfOrphan)
                 }
-            val entries = availableTags.map { tag ->
-                val isSelected = selectedTags.any { it.equals(tag.name, ignoreCase = true) }
-                TagPickerEntry(
-                    key = "tracked_${tag.name}",
-                    name = tag.name,
-                    tag = tag,
-                    isSelected = isSelected,
-                    isPartial = !isSelected && partialTags.any { it.equals(tag.name, ignoreCase = true) }
-                )
-            } + orphanedTags.map { tagName ->
-                val isSelected = selectedTags.any { it.equals(tagName, ignoreCase = true) }
-                TagPickerEntry(
-                    key = "orphan_$tagName",
-                    name = tagName,
-                    tag = null,
-                    isSelected = isSelected,
-                    isPartial = !isSelected && partialTags.any { it.equals(tagName, ignoreCase = true) }
-                )
+
+                buildList(availableTags.size + orphanedTags.size) {
+                    for (tag in availableTags) {
+                        val isSelected = selectedTags.containsIgnoreCase(tag.name)
+                        add(
+                            TagPickerEntry(
+                                key = "tracked_${tag.name}",
+                                name = tag.name,
+                                tag = tag,
+                                isSelected = isSelected,
+                                isPartial = !isSelected && partialTags.containsIgnoreCase(tag.name)
+                            )
+                        )
+                    }
+                    for (tagName in orphanedTags) {
+                        val isSelected = selectedTags.containsIgnoreCase(tagName)
+                        add(
+                            TagPickerEntry(
+                                key = "orphan_$tagName",
+                                name = tagName,
+                                tag = null,
+                                isSelected = isSelected,
+                                isPartial = !isSelected && partialTags.containsIgnoreCase(tagName)
+                            )
+                        )
+                    }
+                }
             }
 
             if (entries.isEmpty()) {
@@ -652,7 +668,7 @@ fun TagColorEditorDialog(
             BackupTagRules.TagValidationError.EMPTY -> stringResource(R.string.tag_error_name_empty)
             BackupTagRules.TagValidationError.CONTAINS_COMMA -> stringResource(R.string.tag_error_name_comma)
             BackupTagRules.TagValidationError.RESERVED -> stringResource(R.string.tag_error_name_reserved)
-            null -> if (existingTagNames.any { it.equals(normalizedName, ignoreCase = true) }) {
+            null -> if (existingTagNames.containsIgnoreCase(normalizedName)) {
                 stringResource(R.string.tag_error_name_duplicate)
             } else {
                 null
@@ -863,3 +879,6 @@ private fun parseRgbHex(raw: String): Int? {
     val rgb = cleaned.toIntOrNull(16) ?: return null
     return (0xFF shl 24) or rgb
 }
+
+private fun Collection<String>.containsIgnoreCase(target: String): Boolean =
+    any { it.equals(target, ignoreCase = true) }

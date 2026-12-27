@@ -30,6 +30,8 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -213,14 +215,19 @@ fun RcloneRemoteWizardScreen(
             .padding(horizontal = 16.dp)
     ) {
         Column(
-            modifier = Modifier
-                .weight(1f)
-                .verticalScroll(rememberScrollState())
-                .padding(top = 8.dp, bottom = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            state.error?.let { ErrorCard(it) }
-            state.authUrl?.let { url -> AuthWaitingCard(onOpenBrowser = { runCatching { uriHandler.openUri(url) } }) }
+            state.error?.let {
+                Box(modifier = Modifier.padding(top = 8.dp)) {
+                    ErrorCard(it)
+                }
+            }
+            state.authUrl?.let { url ->
+                Box(modifier = Modifier.padding(top = if (state.error == null) 8.dp else 0.dp)) {
+                    AuthWaitingCard(onOpenBrowser = { runCatching { uriHandler.openUri(url) } })
+                }
+            }
 
             AnimatedContent(
                 targetState = if (state.isTesting || state.testError != null) ConnectionTestPage else state.steps.lastOrNull(),
@@ -228,19 +235,36 @@ fun RcloneRemoteWizardScreen(
                     (fadeIn(motionScheme.fastEffectsSpec()) togetherWith fadeOut(motionScheme.fastEffectsSpec()))
                         .using(SizeTransform(clip = false, sizeAnimationSpec = { _, _ -> motionScheme.defaultSpatialSpec() }))
                 },
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth(),
                 label = "rcloneWizardStep"
             ) { page ->
                 val option = (page as? RcloneConfigurator.Step)?.option
                 when {
-                    page == ConnectionTestPage -> ConnectionTestContent(state)
-                    option != null -> QuestionContent(
-                        option = option,
-                        answer = state.answer,
-                        enabled = !state.isBusy,
-                        onAnswerChange = viewModel::onAnswerChange
-                    )
+                    page == ConnectionTestPage -> Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .verticalScroll(rememberScrollState())
+                            .padding(top = 8.dp, bottom = 12.dp)
+                    ) {
+                        ConnectionTestContent(state)
+                    }
+                    option != null -> Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .verticalScroll(rememberScrollState())
+                            .padding(top = 8.dp, bottom = 12.dp)
+                    ) {
+                        QuestionContent(
+                            option = option,
+                            answer = state.answer,
+                            enabled = !state.isBusy,
+                            onAnswerChange = viewModel::onAnswerChange
+                        )
+                    }
                     state.isNewRemote -> NewRemoteContent(state = state, viewModel = viewModel)
-                    else -> Spacer(Modifier.fillMaxWidth())
+                    else -> Spacer(Modifier.fillMaxSize())
                 }
             }
         }
@@ -317,11 +341,16 @@ private fun NewRemoteContent(state: RcloneWizardUiState, viewModel: RcloneWizard
                 it.name.contains(state.providerQuery, ignoreCase = true)
         }
     }
-    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        ExpressiveCardGroup {
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(top = 8.dp, bottom = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)
+    ) {
+        item(key = "remote_name", contentType = "remote_name") {
             SegmentedListItem(
                 shapes = ListItemDefaults.segmentedShapes(index = 0, count = 1),
-                colors = expressiveListItemColors()
+                colors = expressiveListItemColors(),
+                modifier = Modifier.padding(bottom = 14.dp)
             ) {
                 OutlinedTextField(
                     value = state.remoteName,
@@ -340,44 +369,50 @@ private fun NewRemoteContent(state: RcloneWizardUiState, viewModel: RcloneWizard
             }
         }
 
-        Column(modifier = Modifier.fillMaxWidth()) {
+        item(key = "storage_type_header", contentType = "header") {
             ExpressiveSectionHeader(title = stringResource(R.string.rclone_remote_storage_type))
-            ExpressiveCardGroup {
-                SegmentedListItem(
-                    shapes = ListItemDefaults.segmentedShapes(index = 0, count = providers.size + 1),
-                    colors = expressiveListItemColors()
-                ) {
-                    OutlinedTextField(
-                        value = state.providerQuery,
-                        onValueChange = viewModel::onProviderQueryChange,
-                        label = { Text(stringResource(R.string.rclone_remote_search_providers)) },
-                        leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
-                providers.forEachIndexed { index, provider ->
-                    val selected = provider.name == state.selectedProvider
-                    SegmentedListItem(
-                        onClick = { viewModel.onProviderSelected(provider.name) },
-                        enabled = !state.isBusy,
-                        shapes = ListItemDefaults.segmentedShapes(index = index + 1, count = providers.size + 1),
-                        verticalAlignment = Alignment.CenterVertically,
-                        colors = if (selected) {
-                            expressiveListItemColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)
-                        } else {
-                            expressiveListItemColors()
-                        },
-                        supportingContent = { Text(provider.name) },
-                        trailingContent = if (selected) {
-                            { Icon(Icons.Filled.Check, contentDescription = null) }
-                        } else {
-                            null
-                        },
-                        content = { Text(provider.description, maxLines = 2, overflow = TextOverflow.Ellipsis) }
-                    )
-                }
+        }
+
+        item(key = "provider_search", contentType = "search") {
+            SegmentedListItem(
+                shapes = ListItemDefaults.segmentedShapes(index = 0, count = providers.size + 1),
+                colors = expressiveListItemColors()
+            ) {
+                OutlinedTextField(
+                    value = state.providerQuery,
+                    onValueChange = viewModel::onProviderQueryChange,
+                    label = { Text(stringResource(R.string.rclone_remote_search_providers)) },
+                    leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
             }
+        }
+
+        itemsIndexed(
+            items = providers,
+            key = { _, provider -> provider.name },
+            contentType = { _, _ -> "provider_row" }
+        ) { index, provider ->
+            val selected = provider.name == state.selectedProvider
+            SegmentedListItem(
+                onClick = { viewModel.onProviderSelected(provider.name) },
+                enabled = !state.isBusy,
+                shapes = ListItemDefaults.segmentedShapes(index = index + 1, count = providers.size + 1),
+                verticalAlignment = Alignment.CenterVertically,
+                colors = if (selected) {
+                    expressiveListItemColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)
+                } else {
+                    expressiveListItemColors()
+                },
+                supportingContent = { Text(provider.name) },
+                trailingContent = if (selected) {
+                    { Icon(Icons.Filled.Check, contentDescription = null) }
+                } else {
+                    null
+                },
+                content = { Text(provider.description, maxLines = 2, overflow = TextOverflow.Ellipsis) }
+            )
         }
     }
 }

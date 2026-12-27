@@ -15,7 +15,6 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.shrinkVertically
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -120,7 +119,7 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
-import coil.compose.rememberAsyncImagePainter
+import coil.compose.AsyncImage
 import io.github.hddq.restoid.R
 import io.github.hddq.restoid.RestoidApplication
 import io.github.hddq.restoid.data.Softkeystore
@@ -560,13 +559,31 @@ fun RestoreAppsConfigScreen(
     val displayedSelectableDetails = remember(displayedDetails, uiState.allowDowngrade) {
         displayedDetails.filter { uiState.allowDowngrade || !it.isDowngrade }
     }
-    val isAllSelected = displayedSelectableDetails.isNotEmpty() && displayedSelectableDetails.all { it.appInfo.isSelected }
-    val canBulkEditRestoreTypes = !isFiltering || displayedSelectableDetails.any { it.appInfo.isSelected }
+    val context = LocalContext.current
+    val isAllSelected = remember(displayedSelectableDetails) {
+        displayedSelectableDetails.isNotEmpty() && displayedSelectableDetails.all { it.appInfo.isSelected }
+    }
+    val canBulkEditRestoreTypes = remember(isFiltering, displayedSelectableDetails) {
+        !isFiltering || displayedSelectableDetails.any { it.appInfo.isSelected }
+    }
     val activeFilterPackageNames = remember(isFiltering, displayedDetails) {
         if (isFiltering) displayedDetails.mapTo(mutableSetOf()) { it.appInfo.packageName } else null
     }
+    val showKeystoreWarning = remember(uiState.backupDetails, uiState.appRestoreTypes, uiState.restoreTypes, uiState.allowDowngrade) {
+        uiState.backupDetails.any { detail ->
+            val types = uiState.appRestoreTypes[detail.appInfo.packageName] ?: uiState.restoreTypes
+            detail.appInfo.isSelected && (uiState.allowDowngrade || !detail.isDowngrade) &&
+                detail.appInfo.keystoreWarning(types.data || types.deviceProtectedData, types.softwareKeys)
+        }
+    }
+    val selectAllSubtitle = remember(displayedSelectableDetails, uiState.appRestoreTypes, uiState.restoreTypes, context, canBulkEditRestoreTypes) {
+        if (canBulkEditRestoreTypes) {
+            buildSelectedRestoreTypesSummary(displayedSelectableDetails, uiState.appRestoreTypes, uiState.restoreTypes, context)
+        } else {
+            null
+        }
+    }
     val showSearchBar = !uiState.isLoading && uiState.backupDetails.isNotEmpty()
-    val context = LocalContext.current
 
     Column(
         modifier = modifier
@@ -647,13 +664,7 @@ fun RestoreAppsConfigScreen(
                 val totalAppRows = displayedDetails.size + indexOffset
                 if (!isSearching) {
                     item(key = "keystore_warning") {
-                        KeystoreWarningCard(
-                            visible = uiState.backupDetails.any { detail ->
-                                val types = uiState.appRestoreTypes[detail.appInfo.packageName] ?: uiState.restoreTypes
-                                detail.appInfo.isSelected && (uiState.allowDowngrade || !detail.isDowngrade) &&
-                                    detail.appInfo.keystoreWarning(types.data || types.deviceProtectedData, types.softwareKeys)
-                            }
-                        )
+                        KeystoreWarningCard(visible = showKeystoreWarning)
                     }
                     item(key = "apps_header") {
                         ExpressiveSectionHeader(title = stringResource(R.string.apps_to_restore_title))
@@ -661,11 +672,7 @@ fun RestoreAppsConfigScreen(
                     item(key = "apps_select_all") {
                         io.github.hddq.restoid.ui.shared.SelectAllListItem(
                             isChecked = isAllSelected,
-                            subtitle = if (canBulkEditRestoreTypes) {
-                                buildSelectedRestoreTypesSummary(displayedSelectableDetails, uiState.appRestoreTypes, uiState.restoreTypes, context)
-                            } else {
-                                null
-                            },
+                            subtitle = selectAllSubtitle,
                             onClick = if (canBulkEditRestoreTypes) {
                                 { showBulkRestoreTypesSheet = true }
                             } else {
@@ -747,14 +754,37 @@ fun RestoreSystemAppsConfigScreen(
     val displayedSelectableDetails = remember(displayedDetails) {
         displayedDetails.filter { it.isInstalled }
     }
-    val isAllSelected = displayedSelectableDetails.isNotEmpty() && displayedSelectableDetails.all { it.appInfo.isSelected }
-    val canBulkEditRestoreTypes = displayedSelectableDetails.isNotEmpty() &&
-        (!isFiltering || displayedSelectableDetails.any { it.appInfo.isSelected })
+    val context = LocalContext.current
+    val isAllSelected = remember(displayedSelectableDetails) {
+        displayedSelectableDetails.isNotEmpty() && displayedSelectableDetails.all { it.appInfo.isSelected }
+    }
+    val canBulkEditRestoreTypes = remember(isFiltering, displayedSelectableDetails) {
+        displayedSelectableDetails.isNotEmpty() &&
+            (!isFiltering || displayedSelectableDetails.any { it.appInfo.isSelected })
+    }
     val activeFilterPackageNames = remember(isFiltering, displayedDetails) {
         if (isFiltering) displayedDetails.mapTo(mutableSetOf()) { it.appInfo.packageName } else null
     }
+    val showKeystoreWarning = remember(uiState.systemAppBackupDetails, uiState.systemAppRestoreTypes, uiState.systemAppsRestoreTypes) {
+        uiState.systemAppBackupDetails.any { detail ->
+            val types = uiState.systemAppRestoreTypes[detail.appInfo.packageName] ?: uiState.systemAppsRestoreTypes
+            detail.appInfo.isSelected && detail.isInstalled &&
+                detail.appInfo.keystoreWarning(types.data || types.deviceProtectedData, types.softwareKeys)
+        }
+    }
+    val selectAllSubtitle = remember(displayedSelectableDetails, uiState.systemAppRestoreTypes, uiState.systemAppsRestoreTypes, context, canBulkEditRestoreTypes) {
+        if (canBulkEditRestoreTypes) {
+            buildSelectedRestoreTypesSummary(
+                displayedSelectableDetails,
+                uiState.systemAppRestoreTypes,
+                uiState.systemAppsRestoreTypes,
+                context
+            )
+        } else {
+            null
+        }
+    }
     val showSearchBar = !uiState.isLoading && uiState.systemAppBackupDetails.isNotEmpty()
-    val context = LocalContext.current
 
     Column(
         modifier = modifier
@@ -814,13 +844,7 @@ fun RestoreSystemAppsConfigScreen(
                 val totalAppRows = displayedDetails.size + indexOffset
                 if (!isSearching) {
                     item(key = "keystore_warning") {
-                        KeystoreWarningCard(
-                            visible = uiState.systemAppBackupDetails.any { detail ->
-                                val types = uiState.systemAppRestoreTypes[detail.appInfo.packageName] ?: uiState.systemAppsRestoreTypes
-                                detail.appInfo.isSelected && detail.isInstalled &&
-                                    detail.appInfo.keystoreWarning(types.data || types.deviceProtectedData, types.softwareKeys)
-                            }
-                        )
+                        KeystoreWarningCard(visible = showKeystoreWarning)
                     }
                     item(key = "apps_header") {
                         ExpressiveSectionHeader(title = stringResource(R.string.system_apps_to_restore_title))
@@ -828,16 +852,7 @@ fun RestoreSystemAppsConfigScreen(
                     item(key = "apps_select_all") {
                         io.github.hddq.restoid.ui.shared.SelectAllListItem(
                             isChecked = isAllSelected,
-                            subtitle = if (canBulkEditRestoreTypes) {
-                                buildSelectedRestoreTypesSummary(
-                                    displayedSelectableDetails,
-                                    uiState.systemAppRestoreTypes,
-                                    uiState.systemAppsRestoreTypes,
-                                    context
-                                )
-                            } else {
-                                null
-                            },
+                            subtitle = selectAllSubtitle,
                             onClick = if (canBulkEditRestoreTypes) {
                                 { showBulkRestoreTypesSheet = true }
                             } else {
@@ -896,6 +911,8 @@ fun RestoreSystemAppsConfigScreen(
     }
 }
 
+private class LastRestoreFilterRef<T>(var value: T)
+
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun ActiveRestoreFilterChipsRow(
@@ -905,20 +922,22 @@ private fun ActiveRestoreFilterChipsRow(
     onRemoveDowngradesOnly: () -> Unit
 ) {
     val motionScheme = MaterialTheme.motionScheme
-    var lastActiveFilter by remember { mutableStateOf(filter) }
+    val lastActiveFilterRef = remember { LastRestoreFilterRef(filter) }
     if (filter.isActive) {
-        lastActiveFilter = filter
+        lastActiveFilterRef.value = filter
     }
-    val displayedFilter = if (filter.isActive) filter else lastActiveFilter
+    val displayedFilter = if (filter.isActive) filter else lastActiveFilterRef.value
 
-    var lastInstallFilter by remember { mutableStateOf(displayedFilter.install) }
+    val lastInstallFilterRef = remember { LastRestoreFilterRef(displayedFilter.install) }
     if (displayedFilter.install != null) {
-        lastInstallFilter = displayedFilter.install
+        lastInstallFilterRef.value = displayedFilter.install
     }
-    var lastSelectionFilter by remember { mutableStateOf(displayedFilter.selection) }
+    val lastSelectionFilterRef = remember { LastRestoreFilterRef(displayedFilter.selection) }
     if (displayedFilter.selection != null) {
-        lastSelectionFilter = displayedFilter.selection
+        lastSelectionFilterRef.value = displayedFilter.selection
     }
+    val lastInstallFilter = lastInstallFilterRef.value
+    val lastSelectionFilter = lastSelectionFilterRef.value
 
     val chipEnter = expandHorizontally(
         animationSpec = motionScheme.fastSpatialSpec(),
@@ -1041,7 +1060,19 @@ fun RestoreCustomDirectoriesConfigScreen(
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val hasRoot by viewModel.hasRoot.collectAsStateWithLifecycle()
     val context = LocalContext.current
-    val customDirectoriesList = uiState.customDirectories.toList()
+    val customDirectoriesList = remember(uiState.customDirectories) {
+        uiState.customDirectories.toList()
+    }
+    val isAllCustomDirsSelected = remember(customDirectoriesList) {
+        customDirectoriesList.all { it.second }
+    }
+    val bulkDestinationsSubtitle = remember(customDirectoriesList, uiState.customDirectoryDestinations, context) {
+        buildSelectedCustomDestinationsSummary(
+            customDirectoriesList = customDirectoriesList,
+            destinations = uiState.customDirectoryDestinations,
+            context = context
+        )
+    }
 
     var editingDestinationPath by rememberSaveable { mutableStateOf<String?>(null) }
     var editingBulkDestination by rememberSaveable { mutableStateOf(false) }
@@ -1055,64 +1086,61 @@ fun RestoreCustomDirectoriesConfigScreen(
             bottom = 88.dp + contentPadding.calculateBottomPadding(),
             top = 8.dp
         ),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
+        verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)
     ) {
         if (customDirectoriesList.isEmpty()) {
-            item {
+            item(key = "empty") {
                 Text(
                     stringResource(R.string.run_tasks_custom_directories_subtitle_none),
                     modifier = Modifier.padding(16.dp)
                 )
             }
         } else {
-            item(key = "preserve_full_path") {
+            val totalRows = customDirectoriesList.size + 1
+            item(key = "preserve_full_path", contentType = "preserve_full_path") {
                 TaskRow(
                     title = stringResource(R.string.restore_destination_preserve_full_path),
                     subtitle = stringResource(R.string.restore_destination_preserve_full_path_desc),
                     icon = Icons.Outlined.AccountTree,
                     checked = uiState.preserveCustomDirectoryPaths,
                     onCheckedChange = viewModel::setPreserveCustomDirectoryPaths,
-                    shapes = ListItemDefaults.segmentedShapes(index = 0, count = 1)
+                    shapes = ListItemDefaults.segmentedShapes(index = 0, count = 1),
+                    modifier = Modifier.padding(bottom = 14.dp)
                 )
             }
-            item {
-                val isAllCustomDirsSelected = customDirectoriesList.all { it.second }
-                val totalRows = customDirectoriesList.size + 1
-
-                ExpressiveCardGroup {
-                    io.github.hddq.restoid.ui.shared.SelectAllListItem(
-                        isChecked = isAllCustomDirsSelected,
-                        subtitle = buildSelectedCustomDestinationsSummary(
-                            customDirectoriesList = customDirectoriesList,
-                            destinations = uiState.customDirectoryDestinations,
-                            context = context
-                        ),
-                        onClick = {
-                            editingDestinationPath = null
-                            editingBulkDestination = true
-                        },
-                        onToggle = viewModel::toggleAllCustomDirectoriesSelection,
-                        iconSize = 24.dp,
-                        iconPadding = 0.dp,
-                        shapes = ListItemDefaults.segmentedShapes(index = 0, count = totalRows)
-                    )
-                    customDirectoriesList.forEachIndexed { index, (path, isSelected) ->
-                        RestoreCustomDirListItem(
-                            path = path,
-                            savedIsDirectory = uiState.customDirectoryMetadata[path]?.isDirectory,
-                            size = uiState.customDirectoryMetadata[path]?.size,
-                            destinationParent = uiState.customDirectoryDestinations[path],
-                            preserveFullPath = uiState.preserveCustomDirectoryPaths,
-                            isSelected = isSelected,
-                            onClick = {
-                                editingBulkDestination = false
-                                editingDestinationPath = path
-                            },
-                            onToggle = { viewModel.toggleCustomDirectory(path) },
-                            shapes = ListItemDefaults.segmentedShapes(index = index + 1, count = totalRows)
-                        )
-                    }
-                }
+            item(key = "select_all_custom_dirs", contentType = "select_all") {
+                io.github.hddq.restoid.ui.shared.SelectAllListItem(
+                    isChecked = isAllCustomDirsSelected,
+                    subtitle = bulkDestinationsSubtitle,
+                    onClick = {
+                        editingDestinationPath = null
+                        editingBulkDestination = true
+                    },
+                    onToggle = viewModel::toggleAllCustomDirectoriesSelection,
+                    iconSize = 24.dp,
+                    iconPadding = 0.dp,
+                    shapes = ListItemDefaults.segmentedShapes(index = 0, count = totalRows)
+                )
+            }
+            itemsIndexed(
+                items = customDirectoriesList,
+                key = { _, (path, _) -> path },
+                contentType = { _, _ -> "custom_dir" }
+            ) { index, (path, isSelected) ->
+                RestoreCustomDirListItem(
+                    path = path,
+                    savedIsDirectory = uiState.customDirectoryMetadata[path]?.isDirectory,
+                    size = uiState.customDirectoryMetadata[path]?.size,
+                    destinationParent = uiState.customDirectoryDestinations[path],
+                    preserveFullPath = uiState.preserveCustomDirectoryPaths,
+                    isSelected = isSelected,
+                    onClick = {
+                        editingBulkDestination = false
+                        editingDestinationPath = path
+                    },
+                    onToggle = { viewModel.toggleCustomDirectory(path) },
+                    shapes = ListItemDefaults.segmentedShapes(index = index + 1, count = totalRows)
+                )
             }
         }
     }
@@ -1863,6 +1891,25 @@ private fun RestoreAppListItem(
     val app = detail.appInfo
     val isEnabled = (allowDowngrade || !detail.isDowngrade) && (!requireInstalled || detail.isInstalled)
     val context = LocalContext.current
+    val sizeText = remember(detail.detailedSizes, detail.backupSize, restoreTypes, context) {
+        val restoreSize = restoreSizeBytes(detail, restoreTypes)
+        if (restoreSize > 0L) Formatter.formatShortFileSize(context, restoreSize) else null
+    }
+    val typesSummaryText = remember(
+        detail.isSystemApp,
+        detail.hasApkBackup,
+        detail.isInstalled,
+        restoreTypes,
+        requireInstalled,
+        context
+    ) {
+        if (requireInstalled && !detail.isInstalled) {
+            context.getString(R.string.restore_system_apps_not_installed_hint)
+        } else {
+            val effectiveTypes = if (detail.isSystemApp) restoreTypes else restoreTypes.effectiveForBackupDetail(detail)
+            buildRestoreTypesSummary(effectiveTypes, context)
+        }
+    }
 
     SegmentedListItem(
         onClick = onClick,
@@ -1872,8 +1919,8 @@ private fun RestoreAppListItem(
         verticalAlignment = Alignment.CenterVertically,
         colors = expressiveListItemColors(),
         leadingContent = {
-            Image(
-                painter = rememberAsyncImagePainter(model = app.icon),
+            AsyncImage(
+                model = app.icon,
                 contentDescription = app.name,
                 alpha = if (isEnabled) 1f else 0.38f,
                 modifier = Modifier.size(48.dp)
@@ -1889,8 +1936,6 @@ private fun RestoreAppListItem(
                         stringResource(R.string.restore_version_change, app.versionName, backupVersion)
                     else -> null
                 }
-                val restoreSize = restoreSizeBytes(detail, restoreTypes)
-                val sizeText = if (restoreSize > 0L) Formatter.formatShortFileSize(context, restoreSize) else null
 
                 if (sizeText != null || versionText != null) {
                     Text(
@@ -1908,13 +1953,8 @@ private fun RestoreAppListItem(
                         overflow = TextOverflow.Ellipsis
                     )
                 }
-                val effectiveTypes = if (detail.isSystemApp) restoreTypes else restoreTypes.effectiveForBackupDetail(detail)
                 Text(
-                    text = if (requireInstalled && !detail.isInstalled) {
-                        stringResource(R.string.restore_system_apps_not_installed_hint)
-                    } else {
-                        buildRestoreTypesSummary(effectiveTypes, context)
-                    },
+                    text = typesSummaryText,
                     style = MaterialTheme.typography.bodySmall,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
@@ -1985,9 +2025,6 @@ private fun RestoreTypesBottomSheet(
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val softkeystoreAvailable by Softkeystore.available.collectAsStateWithLifecycle()
-    LaunchedEffect(hasRoot) {
-        withContext(Dispatchers.IO) { Softkeystore.refresh() }
-    }
     val access = remember(hasRoot, hasShizuku, softkeystoreAvailable) { AccessSnapshot.current(context, root = hasRoot, shizuku = hasShizuku) }
     val available = { item: AccessItem -> item.isAvailable(AccessOp.Restore, access) }
     val hasApkForMetadata = isSystemApp || isApkInstalledOnDevice || (apkAvailableInSnapshot && restoreTypes.apk)
@@ -2252,19 +2289,18 @@ private fun buildSelectedRestoreTypesSummary(
     defaultRestoreTypes: RestoreTypes,
     context: android.content.Context
 ): String {
-    val selectedTypes = details
-        .filter { it.appInfo.isSelected }
-        .map { detail ->
-            val raw = appRestoreTypes[detail.appInfo.packageName] ?: defaultRestoreTypes
-            if (detail.isSystemApp) raw else raw.effectiveForBackupDetail(detail)
+    var firstType: RestoreTypes? = null
+    for (detail in details) {
+        if (!detail.appInfo.isSelected) continue
+        val raw = appRestoreTypes[detail.appInfo.packageName] ?: defaultRestoreTypes
+        val effective = if (detail.isSystemApp) raw else raw.effectiveForBackupDetail(detail)
+        if (firstType == null) {
+            firstType = effective
+        } else if (firstType != effective) {
+            return context.getString(R.string.backup_types_mixed)
         }
-        .distinct()
-
-    return when (selectedTypes.size) {
-        0 -> buildRestoreTypesSummary(defaultRestoreTypes, context)
-        1 -> buildRestoreTypesSummary(selectedTypes.first(), context)
-        else -> context.getString(R.string.backup_types_mixed)
     }
+    return buildRestoreTypesSummary(firstType ?: defaultRestoreTypes, context)
 }
 
 private fun selectedBulkRestoreTypes(
@@ -2408,15 +2444,12 @@ private fun RestoreCustomDirListItem(
         RestoreCustomDirListItemContent(path, isDirectory, size, destinationParent, preserveFullPath, isSelected, onClick, onToggle, shapes, modifier)
         return
     }
-    val initialIsDir = io.github.hddq.restoid.util.StorageUtils.isDirectoryFast(path)
     val isDirectory by produceState(
-        initialValue = initialIsDir ?: true,
+        initialValue = true,
         key1 = path
     ) {
-        if (initialIsDir == null) {
-            value = withContext(Dispatchers.IO) {
-                io.github.hddq.restoid.util.StorageUtils.isDirectoryPath(path)
-            }
+        value = withContext(Dispatchers.IO) {
+            io.github.hddq.restoid.util.StorageUtils.isDirectoryPath(path)
         }
     }
     RestoreCustomDirListItemContent(path, isDirectory, size, destinationParent, preserveFullPath, isSelected, onClick, onToggle, shapes, modifier)

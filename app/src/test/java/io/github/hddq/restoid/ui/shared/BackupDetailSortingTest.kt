@@ -92,4 +92,41 @@ class BackupDetailSortingTest {
         assertEquals(listOf("Organic Maps"), filterBackupDetailsByQuery(details, "  organic ").map { it.appInfo.name })
         assertEquals(listOf("Signal"), filterBackupDetailsByQuery(details, "securesms").map { it.appInfo.name })
     }
+
+    @Test
+    fun sortApps_byName_isCaseInsensitiveAndBreaksTiesByPackageName() {
+        val apps = listOf(
+            app(name = "zebra", packageName = "com.z", firstInstallTime = 1L),
+            app(name = "Alpha", packageName = "com.b", firstInstallTime = 2L),
+            app(name = "alpha", packageName = "com.a", firstInstallTime = 3L),
+            app(name = "Beta", packageName = "com.c", firstInstallTime = 4L)
+        )
+
+        assertEquals(
+            listOf("com.a", "com.b", "com.c", "com.z"),
+            sortApps(apps, AppSortOrder.NAME_ASCENDING).map { it.packageName }
+        )
+        assertEquals(
+            listOf("com.z", "com.c", "com.a", "com.b"),
+            sortApps(apps, AppSortOrder.NAME_DESCENDING).map { it.packageName }
+        )
+    }
+
+    @Test
+    fun sortBackupDetails_bySize_breaksTiesCaseInsensitivelyByName() {
+        val details = listOf(
+            BackupDetail(app("zeta", "com.z", 1L), emptyList(), backupSize = 100L, isDowngrade = false, isInstalled = true),
+            BackupDetail(app("Alpha", "com.a", 2L), emptyList(), backupSize = 100L, isDowngrade = false, isInstalled = true),
+            BackupDetail(app("beta", "com.b", 3L), emptyList(), backupSize = 200L, isDowngrade = false, isInstalled = true)
+        )
+
+        assertEquals(
+            listOf("beta", "Alpha", "zeta"),
+            sortBackupDetails(details, AppSortOrder.SIZE_DESCENDING).map { it.appInfo.name }
+        )
+        assertEquals(
+            listOf("Alpha", "zeta", "beta"),
+            sortBackupDetails(details, AppSortOrder.SIZE_ASCENDING).map { it.appInfo.name }
+        )
+    }
 }

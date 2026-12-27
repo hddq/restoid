@@ -85,9 +85,14 @@ import io.github.hddq.restoid.ui.components.SwipeAction
 import io.github.hddq.restoid.ui.components.expressiveListItemColors
 import io.github.hddq.restoid.ui.operation.OperationLogFilterState
 import io.github.hddq.restoid.ui.operation.OperationLogsViewModel
-import java.text.DateFormat
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.time.format.FormatStyle
 import java.util.Calendar
-import java.util.Date
+
+private val LOG_TIME_FORMATTER: DateTimeFormatter = DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT)
+private val LOG_DATE_FORMATTER: DateTimeFormatter = DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM)
 
 @Composable
 fun OperationLogsScreen(
@@ -524,7 +529,9 @@ private fun OperationLogListRow(
     val context = LocalContext.current
     val title = remember(log) { resolveLogTitle(context, log) }
     val formattedTime = remember(log.startTimeMillis) {
-        DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(log.startTimeMillis))
+        Instant.ofEpochMilli(log.startTimeMillis)
+            .atZone(ZoneId.systemDefault())
+            .format(LOG_TIME_FORMATTER)
     }
     val formattedDuration = remember(log.durationSeconds) {
         DateUtils.formatElapsedTime(log.durationSeconds)
@@ -640,7 +647,9 @@ private fun formatDayGroupTitle(context: Context, dayStartMillis: Long): String 
     return when (dayStartMillis) {
         today.timeInMillis -> context.getString(R.string.operation_logs_day_today)
         yesterday.timeInMillis -> context.getString(R.string.operation_logs_day_yesterday)
-        else -> DateFormat.getDateInstance(DateFormat.MEDIUM).format(Date(dayStartMillis))
+        else -> Instant.ofEpochMilli(dayStartMillis)
+            .atZone(ZoneId.systemDefault())
+            .format(LOG_DATE_FORMATTER)
     }
 }
 

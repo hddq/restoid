@@ -405,8 +405,9 @@ class MainActivity : FragmentActivity() {
                     val navController = key(TOP_LEVEL_ROUTE) { rememberNavController() }
                     var selectedTabRoute by rememberSaveable { mutableStateOf(Screen.Home.route) }
                     var selectCreatedPresetInSchedule by rememberSaveable { mutableStateOf(false) }
+                    val requireAppUnlock by app.preferencesRepository.requireAppUnlock.collectAsStateWithLifecycle()
 
-                    if (!isAppUnlocked && app.preferencesRepository.loadRequireAppUnlock()) {
+                    if (!isAppUnlocked && requireAppUnlock) {
                         androidx.compose.foundation.layout.Box(
                             modifier = androidx.compose.ui.Modifier.fillMaxSize(),
                             contentAlignment = androidx.compose.ui.Alignment.Center
@@ -464,9 +465,8 @@ class MainActivity : FragmentActivity() {
                             }
                         }
                     )
-                    val homeUiState by homeViewModel.uiState.collectAsStateWithLifecycle()
 
-                    val isNavigationAllowed = isAppUnlocked || !app.preferencesRepository.loadRequireAppUnlock()
+                    val isNavigationAllowed = isAppUnlocked || !requireAppUnlock
 
                     if (openOperationLogIdOnLaunch != null && isNavigationAllowed) {
                         val targetLogId = openOperationLogIdOnLaunch
@@ -720,6 +720,7 @@ class MainActivity : FragmentActivity() {
                             ) { tab, isExiting ->
                                 when (tab) {
                                             Screen.Home -> {
+                                                val homeUiState by homeViewModel.uiState.collectAsStateWithLifecycle()
                                                 val isRepoReady = homeUiState.isRepoReady
                                                 DestinationScaffold(
                                                     titleRes = R.string.home_title,
@@ -1030,7 +1031,7 @@ class MainActivity : FragmentActivity() {
                                 taskConfigRoutes(
                                     prefix = "presets",
                                     navController = navController,
-                                    homeUiState = { homeUiState },
+                                    homeUiStateFlow = homeViewModel.uiState,
                                     onBack = { this@MainActivity.onBackPressedDispatcher.onBackPressed() }
                                 ) { backStackEntry ->
                                     val parentEntry = remember(backStackEntry) {
@@ -1157,7 +1158,7 @@ class MainActivity : FragmentActivity() {
                                 taskConfigRoutes(
                                     prefix = "run_tasks",
                                     navController = navController,
-                                    homeUiState = { homeUiState },
+                                    homeUiStateFlow = homeViewModel.uiState,
                                     onBack = { this@MainActivity.onBackPressedDispatcher.onBackPressed() }
                                 ) { backStackEntry ->
                                     val parentEntry = remember(backStackEntry) {

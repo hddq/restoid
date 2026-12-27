@@ -12,62 +12,69 @@ enum class AppSortOrder {
     FIRST_INSTALL_TIME_DESCENDING
 }
 
+private val DETAIL_BY_NAME_ASC: Comparator<BackupDetail> =
+    compareBy<BackupDetail, String>(String.CASE_INSENSITIVE_ORDER) { it.appInfo.name }
+        .thenBy { it.appInfo.packageName }
+
+private val DETAIL_BY_NAME_DESC: Comparator<BackupDetail> =
+    compareByDescending<BackupDetail, String>(String.CASE_INSENSITIVE_ORDER) { it.appInfo.name }
+        .thenBy { it.appInfo.packageName }
+
+private val DETAIL_BY_SIZE_ASC: Comparator<BackupDetail> =
+    compareBy<BackupDetail> { it.backupSize ?: 0L }
+        .thenBy(String.CASE_INSENSITIVE_ORDER) { it.appInfo.name }
+
+private val DETAIL_BY_SIZE_DESC: Comparator<BackupDetail> =
+    compareByDescending<BackupDetail> { it.backupSize ?: 0L }
+        .thenBy(String.CASE_INSENSITIVE_ORDER) { it.appInfo.name }
+
+private val DETAIL_BY_INSTALL_ASC: Comparator<BackupDetail> =
+    compareBy<BackupDetail> { it.appInfo.firstInstallTime }
+        .thenBy(String.CASE_INSENSITIVE_ORDER) { it.appInfo.name }
+
+private val DETAIL_BY_INSTALL_DESC: Comparator<BackupDetail> =
+    compareByDescending<BackupDetail> { it.appInfo.firstInstallTime }
+        .thenBy(String.CASE_INSENSITIVE_ORDER) { it.appInfo.name }
+
+private val APP_BY_NAME_ASC: Comparator<AppInfo> =
+    compareBy<AppInfo, String>(String.CASE_INSENSITIVE_ORDER) { it.name }
+        .thenBy { it.packageName }
+
+private val APP_BY_NAME_DESC: Comparator<AppInfo> =
+    compareByDescending<AppInfo, String>(String.CASE_INSENSITIVE_ORDER) { it.name }
+        .thenBy { it.packageName }
+
+private val APP_BY_INSTALL_ASC: Comparator<AppInfo> =
+    compareBy<AppInfo> { it.firstInstallTime }
+        .thenBy(String.CASE_INSENSITIVE_ORDER) { it.name }
+
+private val APP_BY_INSTALL_DESC: Comparator<AppInfo> =
+    compareByDescending<AppInfo> { it.firstInstallTime }
+        .thenBy(String.CASE_INSENSITIVE_ORDER) { it.name }
+
 fun sortBackupDetails(
     details: List<BackupDetail>,
     order: AppSortOrder
 ): List<BackupDetail> = when (order) {
-    AppSortOrder.NAME_ASCENDING -> details.sortedWith(
-        compareBy<BackupDetail> { it.appInfo.name.lowercase() }
-            .thenBy { it.appInfo.packageName }
-    )
-    AppSortOrder.NAME_DESCENDING -> details.sortedWith(
-        compareByDescending<BackupDetail> { it.appInfo.name.lowercase() }
-            .thenBy { it.appInfo.packageName }
-    )
-    AppSortOrder.SIZE_ASCENDING -> details.sortedWith(
-        compareBy<BackupDetail> { it.backupSize ?: 0L }
-            .thenBy { it.appInfo.name.lowercase() }
-    )
-    AppSortOrder.SIZE_DESCENDING -> details.sortedWith(
-        compareByDescending<BackupDetail> { it.backupSize ?: 0L }
-            .thenBy { it.appInfo.name.lowercase() }
-    )
-    AppSortOrder.FIRST_INSTALL_TIME_ASCENDING -> details.sortedWith(
-        compareBy<BackupDetail> { it.appInfo.firstInstallTime }
-            .thenBy { it.appInfo.name.lowercase() }
-    )
-    AppSortOrder.FIRST_INSTALL_TIME_DESCENDING -> details.sortedWith(
-        compareByDescending<BackupDetail> { it.appInfo.firstInstallTime }
-            .thenBy { it.appInfo.name.lowercase() }
-    )
+    AppSortOrder.NAME_ASCENDING -> details.sortedWith(DETAIL_BY_NAME_ASC)
+    AppSortOrder.NAME_DESCENDING -> details.sortedWith(DETAIL_BY_NAME_DESC)
+    AppSortOrder.SIZE_ASCENDING -> details.sortedWith(DETAIL_BY_SIZE_ASC)
+    AppSortOrder.SIZE_DESCENDING -> details.sortedWith(DETAIL_BY_SIZE_DESC)
+    AppSortOrder.FIRST_INSTALL_TIME_ASCENDING -> details.sortedWith(DETAIL_BY_INSTALL_ASC)
+    AppSortOrder.FIRST_INSTALL_TIME_DESCENDING -> details.sortedWith(DETAIL_BY_INSTALL_DESC)
 }
 
 fun sortApps(
     apps: List<AppInfo>,
     order: AppSortOrder
 ): List<AppInfo> = when (order) {
-    AppSortOrder.NAME_ASCENDING -> apps.sortedWith(
-        compareBy<AppInfo> { it.name.lowercase() }
-            .thenBy { it.packageName }
-    )
-    AppSortOrder.NAME_DESCENDING -> apps.sortedWith(
-        compareByDescending<AppInfo> { it.name.lowercase() }
-            .thenBy { it.packageName }
-    )
-    AppSortOrder.FIRST_INSTALL_TIME_ASCENDING -> apps.sortedWith(
-        compareBy<AppInfo> { it.firstInstallTime }
-            .thenBy { it.name.lowercase() }
-    )
-    AppSortOrder.FIRST_INSTALL_TIME_DESCENDING -> apps.sortedWith(
-        compareByDescending<AppInfo> { it.firstInstallTime }
-            .thenBy { it.name.lowercase() }
-    )
+    AppSortOrder.NAME_ASCENDING -> apps.sortedWith(APP_BY_NAME_ASC)
+    AppSortOrder.NAME_DESCENDING -> apps.sortedWith(APP_BY_NAME_DESC)
+    AppSortOrder.FIRST_INSTALL_TIME_ASCENDING -> apps.sortedWith(APP_BY_INSTALL_ASC)
+    AppSortOrder.FIRST_INSTALL_TIME_DESCENDING -> apps.sortedWith(APP_BY_INSTALL_DESC)
     // Backup configuration has no size data, so keep a deterministic fallback.
     AppSortOrder.SIZE_ASCENDING,
-    AppSortOrder.SIZE_DESCENDING -> apps.sortedWith(
-        compareBy<AppInfo> { it.name.lowercase() }
-            .thenBy { it.packageName }
-    )
+    AppSortOrder.SIZE_DESCENDING -> apps.sortedWith(APP_BY_NAME_ASC)
 }
 
 fun filterAppsByQuery(
