@@ -60,6 +60,7 @@ import androidx.compose.ui.unit.dp
 import io.github.hddq.restoid.R
 import io.github.hddq.restoid.ui.theme.RestoidTheme
 import java.text.NumberFormat
+import java.util.Locale
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.delay
 import kotlinx.serialization.Serializable
@@ -112,7 +113,6 @@ fun ProgressScreenContent(
     onStop: (() -> Unit)? = null,
     contentPadding: PaddingValues = PaddingValues(0.dp)
 ) {
-    val context = LocalContext.current
     val operationComplete = stringResource(R.string.progress_operation_complete, operationType)
     val operationFailed = stringResource(R.string.progress_operation_failed, operationType)
     val stageTitle = progress.stageTitle.ifBlank { stringResource(R.string.progress_initializing) }
@@ -133,338 +133,367 @@ fun ProgressScreenContent(
             }
         ) { isFinished ->
             if (isFinished) {
-                var startAnimation by remember { mutableStateOf(false) }
+                OperationFinishedContent(
+                    progress = progress,
+                    title = if (progress.error == null) operationComplete else operationFailed,
+                    onDone = onDone,
+                    contentPadding = contentPadding
+                )
+            } else {
+                OperationRunningContent(
+                    progress = progress,
+                    stageTitle = stageTitle,
+                    onStop = onStop,
+                    contentPadding = contentPadding
+                )
+            }
+        }
+    }
+}
 
-                LaunchedEffect(Unit) {
-                    delay(200)
-                    startAnimation = true
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun OperationFinishedContent(
+    progress: OperationProgress,
+    title: String,
+    onDone: () -> Unit,
+    modifier: Modifier = Modifier,
+    contentPadding: PaddingValues = PaddingValues(0.dp)
+) {
+    var startAnimation by remember { mutableStateOf(false) }
+
+    LaunchedEffect(Unit) {
+        delay(200)
+        startAnimation = true
+    }
+
+    val icon = if (progress.error == null) Icons.Default.CheckCircle else Icons.Default.Error
+    val iconColor = if (progress.error == null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error
+
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+        modifier = modifier
+            .fillMaxWidth()
+            .verticalScroll(rememberScrollState())
+            .padding(
+                top = 16.dp,
+                bottom = 16.dp + contentPadding.calculateBottomPadding()
+            )
+    ) {
+        AnimatedVisibility(
+            visible = startAnimation,
+            enter = scaleIn(animationSpec = spring(dampingRatio = 0.5f, stiffness = 100f))
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                modifier = Modifier.size(100.dp),
+                tint = iconColor
+            )
+        }
+        Spacer(Modifier.height(24.dp))
+        Text(
+            text = title,
+            style = MaterialTheme.typography.headlineMediumEmphasized,
+            textAlign = TextAlign.Center
+        )
+        Spacer(Modifier.height(12.dp))
+        Card(
+            shape = MaterialTheme.shapes.large,
+            colors = CardDefaults.cardColors(
+                containerColor = MaterialTheme.colorScheme.surfaceContainer
+            )
+        ) {
+            Text(
+                text = progress.finalSummary,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(16.dp),
+                textAlign = TextAlign.Center
+            )
+        }
+        Spacer(Modifier.height(32.dp))
+        val doneButtonHeight = ButtonDefaults.MediumContainerHeight
+        Button(
+            onClick = onDone,
+            shapes = ButtonDefaults.shapesFor(doneButtonHeight),
+            contentPadding = ButtonDefaults.contentPaddingFor(doneButtonHeight),
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = doneButtonHeight)
+        ) {
+            Text(
+                text = stringResource(R.string.action_done),
+                style = ButtonDefaults.textStyleFor(doneButtonHeight)
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun OperationRunningContent(
+    progress: OperationProgress,
+    stageTitle: String,
+    modifier: Modifier = Modifier,
+    onStop: (() -> Unit)? = null,
+    contentPadding: PaddingValues = PaddingValues(0.dp)
+) {
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+        modifier = modifier
+            .fillMaxWidth()
+            .verticalScroll(rememberScrollState())
+            .padding(
+                top = 16.dp,
+                bottom = 16.dp + contentPadding.calculateBottomPadding()
+            )
+    ) {
+        Text(
+            text = stageTitle,
+            style = MaterialTheme.typography.titleLargeEmphasized,
+            textAlign = TextAlign.Center,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 8.dp)
+        )
+        Spacer(Modifier.height(24.dp))
+
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            shape = MaterialTheme.shapes.large,
+            colors = CardDefaults.cardColors(
+                containerColor = MaterialTheme.colorScheme.surfaceContainer
+            )
+        ) {
+            Column(Modifier.padding(16.dp)) {
+                LabeledProgressBar(
+                    label = stringResource(R.string.progress_overall),
+                    progress = progress.overallPercentage,
+                    isIndeterminate = progress.isOverallIndeterminate
+                )
+                Spacer(Modifier.height(16.dp))
+                LabeledProgressBar(
+                    label = stringResource(R.string.progress_stage),
+                    progress = progress.stagePercentage,
+                    isIndeterminate = progress.isStageIndeterminate
+                )
+                Spacer(Modifier.height(20.dp))
+
+                ProgressStatsGrid(progress = progress)
+
+                val activeItem = progress.currentFile.ifBlank { progress.currentActivity }
+                if (activeItem.isNotBlank()) {
+                    Spacer(Modifier.height(12.dp))
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = MaterialTheme.shapes.small,
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.5f)
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                        ) {
+                            Text(
+                                text = stringResource(R.string.progress_processing).trimEnd(' ', ':'),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Spacer(Modifier.height(2.dp))
+                            AnimatedContent(
+                                targetState = activeItem,
+                                label = "CurrentActivityAnimation",
+                                transitionSpec = {
+                                    slideInVertically { height -> height } togetherWith
+                                        slideOutVertically { height -> -height }
+                                }
+                            ) { targetText ->
+                                Text(
+                                    text = targetText.ifEmpty { stringResource(R.string.progress_placeholder) },
+                                    style = MaterialTheme.typography.bodySmall,
+                                    fontFamily = FontFamily.Monospace,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                            }
+                        }
+                    }
                 }
+            }
+        }
 
-                val icon = if (progress.error == null) Icons.Default.CheckCircle else Icons.Default.Error
-                val iconColor = if (progress.error == null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error
+        if (onStop != null) {
+            Spacer(Modifier.height(24.dp))
+            val stopButtonHeight = ButtonDefaults.MediumContainerHeight
+            Button(
+                onClick = onStop,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = MaterialTheme.colorScheme.error,
+                    contentColor = MaterialTheme.colorScheme.onError
+                ),
+                shapes = ButtonDefaults.shapesFor(stopButtonHeight),
+                contentPadding = ButtonDefaults.contentPaddingFor(stopButtonHeight),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = stopButtonHeight)
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.Stop,
+                    contentDescription = null,
+                    modifier = Modifier.size(ButtonDefaults.iconSizeFor(stopButtonHeight))
+                )
+                Spacer(Modifier.width(ButtonDefaults.iconSpacingFor(stopButtonHeight)))
+                Text(
+                    text = stringResource(R.string.action_stop),
+                    style = ButtonDefaults.textStyleFor(stopButtonHeight)
+                )
+            }
+        }
+    }
+}
 
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center,
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun LabeledProgressBar(
+    label: String,
+    progress: Float,
+    isIndeterminate: Boolean,
+    modifier: Modifier = Modifier
+) {
+    val percent = (progress.coerceIn(0f, 1f) * 100).toInt()
+    Column(modifier = modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.weight(1f)
+            )
+            Spacer(Modifier.width(8.dp))
+            Text(
+                text = if (isIndeterminate) {
+                    stringResource(R.string.progress_in_progress)
+                } else {
+                    "$percent%"
+                },
+                style = MaterialTheme.typography.labelMediumEmphasized,
+                color = MaterialTheme.colorScheme.primary,
+                maxLines = 1,
+                softWrap = false
+            )
+        }
+        Spacer(Modifier.height(8.dp))
+        if (isIndeterminate) {
+            LinearWavyProgressIndicator(
+                modifier = Modifier.fillMaxWidth()
+            )
+        } else {
+            LinearWavyProgressIndicator(
+                progress = { progress },
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+    }
+}
+
+@Composable
+private fun ProgressStatsGrid(
+    progress: OperationProgress,
+    modifier: Modifier = Modifier
+) {
+    val context = LocalContext.current
+    val numberFormat = remember { NumberFormat.getIntegerInstance() }
+    val formattedProcessed = numberFormat.format(progress.filesProcessed)
+    val formattedTotal = numberFormat.format(progress.totalFiles)
+    val itemsValue = "$formattedProcessed / $formattedTotal"
+    val hasItems = progress.totalFiles > 0
+    val hasBytes = progress.totalBytes > 0
+    val sizeValue = if (hasBytes) {
+        "${Formatter.formatFileSize(context, progress.bytesProcessed)} / ${
+            Formatter.formatFileSize(
+                context,
+                progress.totalBytes
+            )
+        }"
+    } else ""
+    val elapsedValue = formatElapsedTime(progress.elapsedTime)
+
+    BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
+        if (!hasItems && !hasBytes) {
+            ProgressStatCard(
+                label = stringResource(R.string.progress_elapsed),
+                value = elapsedValue,
+                modifier = Modifier.fillMaxWidth()
+            )
+        } else {
+            val isWide = maxWidth >= 440.dp && hasBytes
+            if (isWide) {
+                Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .verticalScroll(rememberScrollState())
-                        .padding(
-                            top = 16.dp,
-                            bottom = 16.dp + contentPadding.calculateBottomPadding()
-                        )
+                        .height(IntrinsicSize.Min),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    AnimatedVisibility(
-                        visible = startAnimation,
-                        enter = scaleIn(animationSpec = spring(dampingRatio = 0.5f, stiffness = 100f))
-                    ) {
-                        Icon(
-                            imageVector = icon,
-                            contentDescription = null,
-                            modifier = Modifier.size(100.dp),
-                            tint = iconColor
-                        )
-                    }
-                    Spacer(Modifier.height(24.dp))
-                    Text(
-                        text = if (progress.error == null) operationComplete else operationFailed,
-                        style = MaterialTheme.typography.headlineMediumEmphasized,
-                        textAlign = TextAlign.Center
-                    )
-                    Spacer(Modifier.height(12.dp))
-                    Card(
-                        shape = MaterialTheme.shapes.large,
-                        colors = CardDefaults.cardColors(
-                            containerColor = MaterialTheme.colorScheme.surfaceContainer
-                        )
-                    ) {
-                        Text(
-                            text = progress.finalSummary,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(16.dp),
-                            textAlign = TextAlign.Center
-                        )
-                    }
-                    Spacer(Modifier.height(32.dp))
-                    val doneButtonHeight = ButtonDefaults.MediumContainerHeight
-                    Button(
-                        onClick = onDone,
-                        shapes = ButtonDefaults.shapesFor(doneButtonHeight),
-                        contentPadding = ButtonDefaults.contentPaddingFor(doneButtonHeight),
+                    ProgressStatCard(
+                        label = stringResource(R.string.progress_elapsed),
+                        value = elapsedValue,
                         modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = doneButtonHeight)
-                    ) {
-                        Text(
-                            text = stringResource(R.string.action_done),
-                            style = ButtonDefaults.textStyleFor(doneButtonHeight)
-                        )
-                    }
+                            .weight(1f)
+                            .fillMaxHeight()
+                    )
+                    ProgressStatCard(
+                        label = stringResource(R.string.progress_items),
+                        value = itemsValue,
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                    )
+                    ProgressStatCard(
+                        label = stringResource(R.string.progress_size),
+                        value = sizeValue,
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                    )
                 }
             } else {
                 Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .verticalScroll(rememberScrollState())
-                        .padding(
-                            top = 16.dp,
-                            bottom = 16.dp + contentPadding.calculateBottomPadding()
-                        )
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Text(
-                        text = stageTitle,
-                        style = MaterialTheme.typography.titleLargeEmphasized,
-                        textAlign = TextAlign.Center,
+                    Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 8.dp)
-                    )
-                    Spacer(Modifier.height(24.dp))
-
-                    Card(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = MaterialTheme.shapes.large,
-                        colors = CardDefaults.cardColors(
-                            containerColor = MaterialTheme.colorScheme.surfaceContainer
-                        )
+                            .height(IntrinsicSize.Min),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Column(Modifier.padding(16.dp)) {
-                            val overallPercent = (progress.overallPercentage.coerceIn(0f, 1f) * 100).toInt()
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(
-                                    text = stringResource(R.string.progress_overall),
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.weight(1f)
-                                )
-                                Spacer(Modifier.width(8.dp))
-                                Text(
-                                    text = if (progress.isOverallIndeterminate) {
-                                        stringResource(R.string.progress_in_progress)
-                                    } else {
-                                        "$overallPercent%"
-                                    },
-                                    style = MaterialTheme.typography.labelMediumEmphasized,
-                                    color = MaterialTheme.colorScheme.primary,
-                                    maxLines = 1,
-                                    softWrap = false
-                                )
-                            }
-                            Spacer(Modifier.height(8.dp))
-                            if (progress.isOverallIndeterminate) {
-                                LinearWavyProgressIndicator(
-                                    modifier = Modifier.fillMaxWidth()
-                                )
-                            } else {
-                                LinearWavyProgressIndicator(
-                                    progress = { progress.overallPercentage },
-                                    modifier = Modifier.fillMaxWidth()
-                                )
-                            }
-                            Spacer(Modifier.height(16.dp))
-
-                            val stagePercent = (progress.stagePercentage.coerceIn(0f, 1f) * 100).toInt()
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(
-                                    text = stringResource(R.string.progress_stage),
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.weight(1f)
-                                )
-                                Spacer(Modifier.width(8.dp))
-                                Text(
-                                    text = if (progress.isStageIndeterminate) {
-                                        stringResource(R.string.progress_in_progress)
-                                    } else {
-                                        "$stagePercent%"
-                                    },
-                                    style = MaterialTheme.typography.labelMediumEmphasized,
-                                    color = MaterialTheme.colorScheme.primary,
-                                    maxLines = 1,
-                                    softWrap = false
-                                )
-                            }
-                            Spacer(Modifier.height(8.dp))
-                            if (progress.isStageIndeterminate) {
-                                LinearWavyProgressIndicator(
-                                    modifier = Modifier.fillMaxWidth()
-                                )
-                            } else {
-                                LinearWavyProgressIndicator(
-                                    progress = { progress.stagePercentage },
-                                    modifier = Modifier.fillMaxWidth()
-                                )
-                            }
-                            Spacer(Modifier.height(20.dp))
-
-                            val numberFormat = remember { NumberFormat.getIntegerInstance() }
-                            val formattedProcessed = numberFormat.format(progress.filesProcessed)
-                            val formattedTotal = numberFormat.format(progress.totalFiles)
-                            val itemsValue = "$formattedProcessed / $formattedTotal"
-                            val hasItems = progress.totalFiles > 0
-                            val hasBytes = progress.totalBytes > 0
-                            val sizeValue = if (hasBytes) {
-                                "${Formatter.formatFileSize(context, progress.bytesProcessed)} / ${
-                                    Formatter.formatFileSize(
-                                        context,
-                                        progress.totalBytes
-                                    )
-                                }"
-                            } else ""
-
-                            BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-                                if (!hasItems && !hasBytes) {
-                                    ProgressStatCard(
-                                        label = stringResource(R.string.progress_elapsed),
-                                        value = formatElapsedTime(progress.elapsedTime),
-                                        modifier = Modifier.fillMaxWidth()
-                                    )
-                                } else {
-                                    val isWide = maxWidth >= 440.dp && hasBytes
-                                    if (isWide) {
-                                        Row(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .height(IntrinsicSize.Min),
-                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                        ) {
-                                            ProgressStatCard(
-                                                label = stringResource(R.string.progress_elapsed),
-                                                value = formatElapsedTime(progress.elapsedTime),
-                                                modifier = Modifier
-                                                    .weight(1f)
-                                                    .fillMaxHeight()
-                                            )
-                                            ProgressStatCard(
-                                                label = stringResource(R.string.progress_items),
-                                                value = itemsValue,
-                                                modifier = Modifier
-                                                    .weight(1f)
-                                                    .fillMaxHeight()
-                                            )
-                                            ProgressStatCard(
-                                                label = stringResource(R.string.progress_size),
-                                                value = sizeValue,
-                                                modifier = Modifier
-                                                    .weight(1f)
-                                                    .fillMaxHeight()
-                                            )
-                                        }
-                                    } else {
-                                        Column(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            verticalArrangement = Arrangement.spacedBy(8.dp)
-                                        ) {
-                                            Row(
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    .height(IntrinsicSize.Min),
-                                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                            ) {
-                                                ProgressStatCard(
-                                                    label = stringResource(R.string.progress_elapsed),
-                                                    value = formatElapsedTime(progress.elapsedTime),
-                                                    modifier = Modifier
-                                                        .weight(1f)
-                                                        .fillMaxHeight()
-                                                )
-                                                ProgressStatCard(
-                                                    label = stringResource(R.string.progress_items),
-                                                    value = itemsValue,
-                                                    modifier = Modifier
-                                                        .weight(1f)
-                                                        .fillMaxHeight()
-                                                )
-                                            }
-                                            if (hasBytes) {
-                                                ProgressStatCard(
-                                                    label = stringResource(R.string.progress_size),
-                                                    value = sizeValue,
-                                                    modifier = Modifier.fillMaxWidth()
-                                                )
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-
-                            val activeItem = progress.currentFile.ifBlank { progress.currentActivity }
-                            if (activeItem.isNotBlank()) {
-                                Spacer(Modifier.height(12.dp))
-                                Surface(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    shape = MaterialTheme.shapes.small,
-                                    color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.5f)
-                                ) {
-                                    Column(
-                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
-                                    ) {
-                                        Text(
-                                            text = stringResource(R.string.progress_processing).trimEnd(' ', ':'),
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                        Spacer(Modifier.height(2.dp))
-                                        AnimatedContent(
-                                            targetState = activeItem,
-                                            label = "CurrentActivityAnimation",
-                                            transitionSpec = {
-                                                slideInVertically { height -> height } togetherWith
-                                                    slideOutVertically { height -> -height }
-                                            }
-                                        ) { targetText ->
-                                            Text(
-                                                text = targetText.ifEmpty { stringResource(R.string.progress_placeholder) },
-                                                style = MaterialTheme.typography.bodySmall,
-                                                fontFamily = FontFamily.Monospace,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis,
-                                                modifier = Modifier.fillMaxWidth()
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    if (onStop != null) {
-                        Spacer(Modifier.height(24.dp))
-                        val stopButtonHeight = ButtonDefaults.MediumContainerHeight
-                        Button(
-                            onClick = onStop,
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = MaterialTheme.colorScheme.error,
-                                contentColor = MaterialTheme.colorScheme.onError
-                            ),
-                            shapes = ButtonDefaults.shapesFor(stopButtonHeight),
-                            contentPadding = ButtonDefaults.contentPaddingFor(stopButtonHeight),
+                        ProgressStatCard(
+                            label = stringResource(R.string.progress_elapsed),
+                            value = elapsedValue,
                             modifier = Modifier
-                                .fillMaxWidth()
-                                .heightIn(min = stopButtonHeight)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Outlined.Stop,
-                                contentDescription = null,
-                                modifier = Modifier.size(ButtonDefaults.iconSizeFor(stopButtonHeight))
-                            )
-                            Spacer(Modifier.width(ButtonDefaults.iconSpacingFor(stopButtonHeight)))
-                            Text(
-                                text = stringResource(R.string.action_stop),
-                                style = ButtonDefaults.textStyleFor(stopButtonHeight)
-                            )
-                        }
+                                .weight(1f)
+                                .fillMaxHeight()
+                        )
+                        ProgressStatCard(
+                            label = stringResource(R.string.progress_items),
+                            value = itemsValue,
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxHeight()
+                        )
+                    }
+                    if (hasBytes) {
+                        ProgressStatCard(
+                            label = stringResource(R.string.progress_size),
+                            value = sizeValue,
+                            modifier = Modifier.fillMaxWidth()
+                        )
                     }
                 }
             }
@@ -513,9 +542,9 @@ private fun formatElapsedTime(seconds: Long): String {
     val minutes = TimeUnit.SECONDS.toMinutes(seconds) % 60
     val secs = seconds % 60
     return if (hours > 0) {
-        String.format("%02d:%02d:%02d", hours, minutes, secs)
+        String.format(Locale.US, "%02d:%02d:%02d", hours, minutes, secs)
     } else {
-        String.format("%02d:%02d", minutes, secs)
+        String.format(Locale.US, "%02d:%02d", minutes, secs)
     }
 }
 
