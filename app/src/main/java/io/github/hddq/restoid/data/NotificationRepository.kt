@@ -44,6 +44,15 @@ class NotificationRepository(private val context: Context) {
         const val ERROR_NOTIFICATION_ID = 3
         const val DEFAULT_SMS_WARNING_NOTIFICATION_ID = 4
 
+        private val STAGE_PREFIX_REGEX = Regex("^\\[(\\d+)/(\\d+)\\]")
+
+        internal fun parseStageProgress(stageTitle: String): Pair<Int, Int> {
+            val match = STAGE_PREFIX_REGEX.find(stageTitle)
+            val currentStage = match?.groupValues?.get(1)?.toIntOrNull() ?: 1
+            val totalStages = match?.groupValues?.get(2)?.toIntOrNull() ?: 1
+            return currentStage to totalStages
+        }
+
         fun finishedNotificationChannelId(success: Boolean): String =
             if (success) SUCCESS_CHANNEL_ID else ERROR_CHANNEL_ID
 
@@ -182,35 +191,6 @@ class NotificationRepository(private val context: Context) {
             "${progress.stageTitle} ($stagePercent%)"
         }
 
-        val match = Regex("^\\[(\\d+)/(\\d+)\\]").find(progress.stageTitle)
-        val currentStage = match?.groupValues?.get(1)?.toIntOrNull() ?: 1
-        val totalStages = match?.groupValues?.get(2)?.toIntOrNull() ?: 1
-
-        val progressStyle = NotificationCompat.ProgressStyle()
-        if (totalStages > 1 && !isOverallIndeterminate) {
-            val segments = mutableListOf<NotificationCompat.ProgressStyle.Segment>()
-            val points = mutableListOf<NotificationCompat.ProgressStyle.Point>()
-            val weight = 100 / totalStages
-            for (i in 0 until totalStages) {
-                val segmentColor = if (i < currentStage - 1) android.graphics.Color.DKGRAY
-                else if (i == currentStage - 1) android.graphics.Color.BLUE
-                else android.graphics.Color.LTGRAY
-                segments.add(NotificationCompat.ProgressStyle.Segment(weight).setColor(segmentColor))
-                
-                if (i < totalStages - 1) {
-                    val pointPos = weight * (i + 1)
-                    val pointColor = if (i < currentStage - 1) android.graphics.Color.GREEN else android.graphics.Color.GRAY
-                    points.add(NotificationCompat.ProgressStyle.Point(pointPos).setColor(pointColor))
-                }
-            }
-            progressStyle.setProgressSegments(segments)
-            progressStyle.setProgressPoints(points)
-        }
-        
-        if (!isOverallIndeterminate) {
-            progressStyle.setProgress(overallPercent)
-        }
-
         val tickerText = if (isOverallIndeterminate) {
             context.getString(R.string.progress_in_progress)
         } else {
@@ -233,10 +213,41 @@ class NotificationRepository(private val context: Context) {
             .setContentIntent(createPendingIntent())
 
         if (!isOverallIndeterminate) {
-            builder.setStyle(progressStyle)
+            builder.setStyle(buildProgressStyle(progress.stageTitle, overallPercent))
         }
 
         return builder.build()
+    }
+
+    private fun buildProgressStyle(
+        stageTitle: String,
+        overallPercent: Int
+    ): NotificationCompat.ProgressStyle {
+        val (currentStage, totalStages) = parseStageProgress(stageTitle)
+        val progressStyle = NotificationCompat.ProgressStyle()
+        if (totalStages > 1) {
+            val segments = mutableListOf<NotificationCompat.ProgressStyle.Segment>()
+            val points = mutableListOf<NotificationCompat.ProgressStyle.Point>()
+            val weight = 100 / totalStages
+            for (i in 0 until totalStages) {
+                val segmentColor = when {
+                    i < currentStage - 1 -> android.graphics.Color.DKGRAY
+                    i == currentStage - 1 -> android.graphics.Color.BLUE
+                    else -> android.graphics.Color.LTGRAY
+                }
+                segments.add(NotificationCompat.ProgressStyle.Segment(weight).setColor(segmentColor))
+
+                if (i < totalStages - 1) {
+                    val pointPos = weight * (i + 1)
+                    val pointColor = if (i < currentStage - 1) android.graphics.Color.GREEN else android.graphics.Color.GRAY
+                    points.add(NotificationCompat.ProgressStyle.Point(pointPos).setColor(pointColor))
+                }
+            }
+            progressStyle.setProgressSegments(segments)
+            progressStyle.setProgressPoints(points)
+        }
+        progressStyle.setProgress(overallPercent)
+        return progressStyle
     }
 
     fun buildOperationFinishedNotification(

@@ -13,6 +13,10 @@ import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import java.io.File
+import java.io.FileOutputStream
+import java.nio.file.AtomicMoveNotSupportedException
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 import java.util.UUID
 
 class OperationLogRepository(
@@ -118,22 +122,22 @@ class OperationLogRepository(
             persistLogsLocked(updated)
         }
         activeLogId = id
-        val entry = OperationLogEntry(
+        val entry = sanitizeEntry(
             id = id,
             operationType = operationType,
             trigger = trigger,
             status = status,
-            actions = actions.distinct(),
-            scheduleName = scheduleName?.take(MAX_FIELD_LENGTH),
-            presetName = presetName?.take(MAX_FIELD_LENGTH),
-            repositoryName = repositoryName?.take(MAX_FIELD_LENGTH),
-            repositoryKey = repositoryKey?.take(MAX_FIELD_LENGTH),
+            actions = actions,
+            scheduleName = scheduleName,
+            presetName = presetName,
+            repositoryName = repositoryName,
+            repositoryKey = repositoryKey,
             startTimeMillis = startTimeMillis,
             endTimeMillis = endTimeMillis,
             durationSeconds = durationSeconds,
-            stageTitle = stageTitle.take(MAX_FIELD_LENGTH),
-            summary = summary.take(MAX_FIELD_LENGTH),
-            error = error?.take(MAX_FIELD_LENGTH)
+            stageTitle = stageTitle,
+            summary = summary,
+            error = error
         )
         val encoded = runCatching { LenientJson.encodeToString(entry) }.getOrNull()
         if (encoded != null) {
@@ -167,22 +171,22 @@ class OperationLogRepository(
         error: String? = null
     ): OperationLogEntry = synchronized(lock) {
         ensureLoadedLocked()
-        val entry = OperationLogEntry(
+        val entry = sanitizeEntry(
             id = id,
             operationType = operationType,
             trigger = trigger,
             status = status,
-            actions = actions.distinct(),
-            scheduleName = scheduleName?.take(MAX_FIELD_LENGTH),
-            presetName = presetName?.take(MAX_FIELD_LENGTH),
-            repositoryName = repositoryName?.take(MAX_FIELD_LENGTH),
-            repositoryKey = repositoryKey?.take(MAX_FIELD_LENGTH),
+            actions = actions,
+            scheduleName = scheduleName,
+            presetName = presetName,
+            repositoryName = repositoryName,
+            repositoryKey = repositoryKey,
             startTimeMillis = startTimeMillis,
             endTimeMillis = endTimeMillis,
             durationSeconds = durationSeconds,
-            stageTitle = stageTitle.take(MAX_FIELD_LENGTH),
-            summary = summary.take(MAX_FIELD_LENGTH),
-            error = error?.take(MAX_FIELD_LENGTH)
+            stageTitle = stageTitle,
+            summary = summary,
+            error = error
         )
         val current = _logs.value
         val existingIndex = current.indexOfFirst { it.id == id }
@@ -280,7 +284,9 @@ class OperationLogRepository(
     private fun persistLogsLocked(entries: List<OperationLogEntry>): Boolean {
         val persisted = if (entries.isEmpty()) {
             try {
-                !logsFile.exists() || logsFile.delete()
+                val tmp = File(logsFile.parentFile, "${logsFile.name}.tmp")
+                val tmpCleared = !tmp.exists() || tmp.delete()
+                tmpCleared && (!logsFile.exists() || logsFile.delete())
             } catch (_: Exception) {
                 false
             }
@@ -293,13 +299,73 @@ class OperationLogRepository(
         return persisted
     }
 
+    private fun sanitizeEntry(
+        id: String,
+        operationType: OperationType,
+        trigger: OperationTrigger,
+        status: OperationStatus,
+        actions: List<OperationAction>,
+        scheduleName: String?,
+        presetName: String?,
+        repositoryName: String?,
+        repositoryKey: String?,
+        startTimeMillis: Long,
+        endTimeMillis: Long,
+        durationSeconds: Long,
+        stageTitle: String,
+        summary: String,
+        error: String?
+    ): OperationLogEntry = OperationLogEntry(
+        id = id,
+        operationType = operationType,
+        trigger = trigger,
+        status = status,
+        actions = actions.distinct(),
+        scheduleName = scheduleName?.take(MAX_FIELD_LENGTH),
+        presetName = presetName?.take(MAX_FIELD_LENGTH),
+        repositoryName = repositoryName?.take(MAX_FIELD_LENGTH),
+        repositoryKey = repositoryKey?.take(MAX_FIELD_LENGTH),
+        startTimeMillis = startTimeMillis,
+        endTimeMillis = endTimeMillis,
+        durationSeconds = durationSeconds,
+        stageTitle = stageTitle.take(MAX_FIELD_LENGTH),
+        summary = summary.take(MAX_FIELD_LENGTH),
+        error = error?.take(MAX_FIELD_LENGTH)
+    )
+
     private fun writeLogsFileLocked(entries: List<OperationLogEntry>): Boolean {
         val encoded = runCatching { LenientJson.encodeToString(entries) }.getOrNull() ?: return false
         return runCatching {
-            logsFile.parentFile?.mkdirs()
-            val tmp = File(logsFile.parentFile, "${logsFile.name}.tmp")
-            tmp.writeText(encoded)
-            tmp.renameTo(logsFile).also { renamed -> if (!renamed) tmp.delete() }
+            val parentDir = logsFile.parentFile
+            if (parentDir != null && !parentDir.exists()) {
+                parentDir.mkdirs()
+            }
+            val tmp = File(parentDir, "${logsFile.name}.tmp")
+            try {
+                FileOutputStream(tmp).use { fos ->
+                    fos.write(encoded.toByteArray(Charsets.UTF_8))
+                    fos.flush()
+                    fos.fd.sync()
+                }
+                try {
+                    Files.move(
+                        tmp.toPath(),
+                        logsFile.toPath(),
+                        StandardCopyOption.REPLACE_EXISTING,
+                        StandardCopyOption.ATOMIC_MOVE
+                    )
+                } catch (_: AtomicMoveNotSupportedException) {
+                    Files.move(
+                        tmp.toPath(),
+                        logsFile.toPath(),
+                        StandardCopyOption.REPLACE_EXISTING
+                    )
+                }
+                true
+            } catch (e: Exception) {
+                tmp.delete()
+                throw e
+            }
         }.getOrDefault(false)
     }
 
