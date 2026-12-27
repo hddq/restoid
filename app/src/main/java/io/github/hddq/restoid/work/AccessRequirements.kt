@@ -82,7 +82,8 @@ class Need(val reasonRes: Int, val isMet: (AccessSnapshot) -> Boolean)
 
 private val Root = Need(R.string.device_data_health_connect_root_required) { it.root }
 private val RootOrShizuku = Need(R.string.device_data_privileged_access_required) { it.root || it.shizuku }
-private val RootOrObbAccess = Need(R.string.obb_install_access_required) { it.root || it.obbAccess }
+private val RootOrObbAccess = Need(R.string.obb_install_access_required) { it.root || it.sdk < Build.VERSION_CODES.R || it.obbAccess }
+private val RootOrObbLegacyStorage = Need(R.string.permission_reason_all_files_access) { it.root || it.sdk >= Build.VERSION_CODES.R || it.allFilesAccess }
 private val RootOrAllFiles = Need(R.string.permission_reason_all_files_access) { it.root || it.allFilesAccess }
 private val SmsWrite = Need(R.string.reason_default_sms_app_required) { it.root || it.shizuku || it.defaultSmsApp }
 private val PrimaryUser = Need(R.string.device_data_health_connect_primary_user_required) { it.primaryUser }
@@ -97,7 +98,7 @@ fun AccessItem.needs(op: AccessOp): List<Need> {
         AccessItem.Apk, AccessItem.Permissions -> if (backup) emptyList() else listOf(RootOrShizuku)
         AccessItem.Data, AccessItem.DeviceProtectedData, AccessItem.ExternalData, AccessItem.Media, AccessItem.Ssaid -> listOf(Root)
         AccessItem.SoftwareKeys, AccessItem.SoftkeystoreIdentity -> listOf(SoftkeystoreModule)
-        AccessItem.Obb -> listOf(RootOrObbAccess)
+        AccessItem.Obb -> listOf(RootOrObbAccess, RootOrObbLegacyStorage)
         AccessItem.SpecialAccess, AccessItem.Accessibility, AccessItem.NetworkPolicy, AccessItem.WifiNetworks -> listOf(RootOrShizuku)
         AccessItem.CustomFolders -> listOf(RootOrAllFiles)
         AccessItem.Contacts -> listOf(

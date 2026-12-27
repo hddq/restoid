@@ -714,6 +714,20 @@ internal fun ObbTypeToggle(
     shapes: ListItemShapes,
     onCheckedChange: (Boolean) -> Unit
 ) {
+    if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.R) {
+        BackupTypeToggle(
+            label = stringResource(R.string.backup_type_obb_data),
+            description = stringResource(
+                if (available) R.string.backup_type_obb_data_desc else R.string.permission_reason_all_files_access
+            ),
+            enabled = available,
+            icon = Icons.Outlined.Inventory2,
+            checked = checked,
+            shapes = shapes,
+            onCheckedChange = onCheckedChange
+        )
+        return
+    }
     val context = LocalContext.current
     val needsAccess = !available
     var canInstall by remember { mutableStateOf(context.packageManager.canRequestPackageInstalls()) }
