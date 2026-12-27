@@ -9,7 +9,7 @@
     <string name="screen_schedules">Zeitpläne</string>
     <string name="screen_operation_progress">Fortschritt</string>
     <string name="topbar_tasks">Aufgaben</string>
-    <string name="topbar_forget_config">Aufbewahrungsrichtlinie</string>
+    <string name="topbar_forget_config">Aufbewahrungsregeln</string>
     <string name="topbar_check_config">Integritätsprüfung</string>
     <string name="topbar_schedules">Zeitpläne</string>
     <string name="topbar_add_schedule">Neuer Zeitplan</string>
@@ -24,11 +24,11 @@
     <string name="cd_forget_snapshot">Snapshot vergessen</string>
     <string name="action_run_now">Jetzt ausführen</string>
     <string name="fab_run_tasks">Aufgaben ausführen</string>
-    <string name="fab_add_schedule">Zeitplan hinzufügen</string>
+    <string name="fab_add_schedule">Neuer Zeitplan</string>
     <string name="fab_restore">Wiederherstellen</string>
     <string name="fab_start_restore">Wiederherstellung starten</string>
     <string name="operation_backup">Backup</string>
-    <string name="operation_run_tasks">Aufgaben ausführen</string>
+    <string name="operation_run_tasks">Aufgaben</string>
     <string name="operation_schedule_name">Zeitplan %1$s</string>
     <string name="operation_restore">Wiederherstellen</string>
     <string name="operation_maintenance">Wartung</string>
@@ -315,7 +315,7 @@
     <string name="run_tasks_backup_subtitle_all_apps">%1$s - %2$s</string>
     <string name="run_tasks_forget_snapshots">Snapshots vergessen</string>
     <string name="run_tasks_forget_subtitle">Behalten: die letzten %1$d, täglich %2$d, wöchentlich %3$d, monatlich %4$d, jährlich %5$d</string>
-    <string name="forget_section_retention_policy">Aufbewahrungsrichtlinie</string>
+    <string name="forget_section_retention_policy">Aufbewahrungsregeln</string>
     <string name="forget_section_hosts">Hosts</string>
     <string name="forget_section_grouping">Gruppierung</string>
     <string name="forget_group_by_host_title">Nach Host gruppieren</string>
@@ -929,7 +929,7 @@
     <string name="operation_interrupted">Vorgang wurde unterbrochen.</string>
     <string name="dialog_stop_operation_title">Vorgang stoppen?</string>
     <string name="dialog_stop_operation_message">Möchtest du den aktuellen Vorgang stoppen? Alle unfertigen Arbeiten werden abgebrochen.</string>
-    <string name="home_operation_running_title">%1$s wird ausgeführt</string>
+    <string name="home_operation_running_title">%1$s werden ausgeführt</string>
     <string name="home_operation_running_default_title">Vorgang wird ausgeführt</string>
     <string name="home_operation_running_tap_hint">Tippen, um den Fortschritt anzuzeigen</string>
     <string name="action_force_stop">Zwangsweise beenden</string>
@@ -1017,8 +1017,8 @@
     <string name="condition_charging">Gerät lädt</string>
     <string name="condition_unmetered_network">Netzwerk ist ungetaktet (WLAN)</string>
     <string name="condition_status_format">%1$s · %2$s</string>
-    <string name="condition_status_met">Erfüllt</string>
-    <string name="condition_status_not_met">Nicht erfüllt</string>
+    <string name="condition_status_met">Bedingung erfüllt</string>
+    <string name="condition_status_not_met">Bedingung nicht erfüllt</string>
     <string name="condition_status_unavailable">Status nicht verfügbar</string>
     <string name="condition_battery_level">%d%%</string>
     <string name="condition_battery_level_low">%d%% (niedrig)</string>
@@ -1048,7 +1048,7 @@
     <string name="schedule_interval_range_hint">1–720 h</string>
     <string name="preset_hours">%d h</string>
     <string name="preset_1_week">1 Wo.</string>
-    <string name="preset_1_month">1m</string>
+    <string name="preset_1_month">1M</string>
     <string name="license_unknown_author">Unbekannt</string>
     <string name="license_unknown_name">Unbekannte Lizenz</string>
     <string name="license_url_label">Lizenz-URL: %1$s</string>
