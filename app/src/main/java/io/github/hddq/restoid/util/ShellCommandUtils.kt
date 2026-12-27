@@ -101,6 +101,21 @@ fun withDefaultAndroidSslCertDir(
 }
 
 /**
+ * Default temp directory for Go binaries (`restic`, `rclone`) on Android.
+ * Go's `os.TempDir()` falls back to `/data/local/tmp` when `TMPDIR` is unset,
+ * which is `shell:shell` (0771) and not writable in non-root app shells.
+ */
+fun withDefaultTmpDir(
+    environmentVariables: Map<String, String>,
+    tmpDir: String?
+): Map<String, String> {
+    if (tmpDir.isNullOrBlank() || !environmentVariables["TMPDIR"].isNullOrBlank()) {
+        return environmentVariables
+    }
+    return environmentVariables + ("TMPDIR" to tmpDir)
+}
+
+/**
  * Builds a full restic invocation. [subcommand] is appended verbatim, so callers must
  * shell-quote any values inside it.
  */
@@ -115,7 +130,13 @@ fun buildResticCommand(
     retryLock: Boolean = true,
     timeoutSeconds: Int? = null
 ): String = buildString {
-    val envPrefix = buildShellEnvironmentPrefix(withDefaultAndroidSslCertDir(environmentVariables))
+    // resticCacheDir(context.cacheDir) places the restic cache directly inside context.cacheDir,
+    // which Android guarantees exists and is writable by both the app UID and root.
+    val envWithDefaults = withDefaultTmpDir(
+        withDefaultAndroidSslCertDir(environmentVariables),
+        tmpDir = File(cacheDir).parent
+    )
+    val envPrefix = buildShellEnvironmentPrefix(envWithDefaults)
     if (envPrefix.isNotEmpty()) append(envPrefix).append(' ')
     // Clear user-set password sources; restic prefers them over RESTIC_PASSWORD.
     // Trim like restic did when it read the password from a file.

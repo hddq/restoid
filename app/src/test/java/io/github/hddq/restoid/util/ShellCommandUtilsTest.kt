@@ -19,7 +19,7 @@ class ShellCommandUtilsTest {
             subcommand = "snapshots --json"
         )
         assertEquals(
-            "SSL_CERT_DIR='${androidSslCertDir()}' " +
+            "SSL_CERT_DIR='${androidSslCertDir()}' TMPDIR='/cache' " +
                 "RESTIC_PASSWORD_FILE= RESTIC_PASSWORD_COMMAND= RESTIC_PASSWORD='pa'\"'\"'ss' RESTIC_CACHE_DIR='/cache/restic' '/data/restic' --retry-lock 5s -r '/sdcard/repo' snapshots --json",
             command
         )
@@ -39,11 +39,26 @@ class ShellCommandUtilsTest {
             timeoutSeconds = 5
         )
         assertEquals(
-            "AWS_SECRET_ACCESS_KEY='a'\"'\"'b' HOME='/cache' SSL_CERT_DIR='${androidSslCertDir()}' " +
+            "AWS_SECRET_ACCESS_KEY='a'\"'\"'b' HOME='/cache' SSL_CERT_DIR='${androidSslCertDir()}' TMPDIR='/cache' " +
                 "RESTIC_PASSWORD_FILE= RESTIC_PASSWORD_COMMAND= RESTIC_PASSWORD='pa'\"'\"'ss' RESTIC_CACHE_DIR='/cache/restic-user' " +
                 "timeout 5s '/data/res tic' -o 'sftp.args=-i key' -r 's3:host/bucket'\"'\"'s' init",
             command
         )
+    }
+
+    @Test
+    fun withDefaultTmpDir_setsFallbackAndRespectsUserOverride() {
+        val defaults = withDefaultTmpDir(emptyMap(), tmpDir = "/cache")
+        assertEquals(mapOf("TMPDIR" to "/cache"), defaults)
+
+        val custom = withDefaultTmpDir(mapOf("TMPDIR" to "/custom/tmp"), tmpDir = "/cache")
+        assertEquals(mapOf("TMPDIR" to "/custom/tmp"), custom)
+
+        val blankOverride = withDefaultTmpDir(mapOf("TMPDIR" to "  "), tmpDir = "/cache")
+        assertEquals(mapOf("TMPDIR" to "/cache"), blankOverride)
+
+        val noTmpDir = withDefaultTmpDir(emptyMap(), tmpDir = null)
+        assertEquals(emptyMap<String, String>(), noTmpDir)
     }
 
     @Test
