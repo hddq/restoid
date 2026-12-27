@@ -272,4 +272,48 @@ class BackupAppFilterTest {
         assertEquals(defaultTypes, updatedUnfiltered.appBackupTypes["com.filtered.unselected"])
         assertEquals(updatedTypes, updatedUnfiltered.appBackupTypes["com.hidden.selected"])
     }
+
+    @Test
+    fun `toggle all populates missing backup types while preserving custom overrides`() {
+        val defaultTypes = BackupTypes()
+        val customTypes = defaultTypes.copy(obb = true)
+        val apps = List(50) { i -> sampleApp("com.example.app$i", isSelected = false) }
+        val state = TaskConfigEditorState(
+            backupTypes = defaultTypes,
+            apps = apps,
+            appBackupTypes = mapOf("com.example.app5" to customTypes)
+        )
+
+        val updated = toggleBackupAppsSelectionInState(state)
+        assertEquals(50, updated.appBackupTypes.size)
+        assertEquals(customTypes, updated.appBackupTypes["com.example.app5"])
+        assertEquals(defaultTypes, updated.appBackupTypes["com.example.app0"])
+        assertTrue(updated.apps.all { it.isSelected })
+    }
+
+    @Test
+    fun `hasTaskConfigChanges handles same ref, reordered identical apps, and selection changes`() {
+        val apps = listOf(
+            sampleApp("com.a", isSelected = true),
+            sampleApp("com.b", isSelected = false),
+            sampleApp("com.c", isSelected = true)
+        )
+        val initial = TaskConfigEditorState(apps = apps)
+
+        assertFalse(hasTaskConfigChanges(initial, initial))
+        assertFalse(hasTaskConfigChanges(initial.copy(), initial))
+        assertFalse(hasTaskConfigChanges(initial.copy(apps = apps.reversed()), initial))
+        assertTrue(
+            hasTaskConfigChanges(
+                initial.copy(apps = apps.map { if (it.packageName == "com.b") it.copy(isSelected = true) else it }),
+                initial
+            )
+        )
+        assertTrue(
+            hasTaskConfigChanges(
+                initial.copy(apps = apps.reversed().map { if (it.packageName == "com.a") it.copy(isSelected = false) else it }),
+                initial
+            )
+        )
+    }
 }

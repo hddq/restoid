@@ -15,10 +15,19 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import io.github.hddq.restoid.R
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.ByteArrayOutputStream
+
+private const val MAX_PRIVATE_KEY_BYTES = 128 * 1024
 
 @Composable
 fun SshPrivateKeyField(
@@ -33,18 +42,26 @@ fun SshPrivateKeyField(
     supportingText: (@Composable (() -> Unit))? = null
 ) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val currentOnValueChange by rememberUpdatedState(onValueChange)
+    val currentOnImportError by rememberUpdatedState(onImportError)
     val launcher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument(),
         onResult = { uri ->
             if (uri == null) return@rememberLauncherForActivityResult
 
-            readPrivateKeyText(context, uri)
-                .onSuccess(onValueChange)
-                .onFailure { error ->
-                    onImportError(
-                        error.message ?: context.getString(R.string.error_sftp_key_import_failed)
-                    )
+            scope.launch {
+                val result = withContext(Dispatchers.IO) {
+                    readPrivateKeyText(context, uri)
                 }
+                result
+                    .onSuccess(currentOnValueChange)
+                    .onFailure { error ->
+                        currentOnImportError(
+                            error.message ?: context.getString(R.string.error_sftp_key_import_failed)
+                        )
+                    }
+            }
         }
     )
 
@@ -80,10 +97,23 @@ fun SshPrivateKeyField(
 
 private fun readPrivateKeyText(context: Context, uri: Uri): Result<String> {
     return runCatching {
-        val imported = context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { reader ->
-            reader.readText()
+        val bytes = context.contentResolver.openInputStream(uri)?.use { input ->
+            val output = ByteArrayOutputStream()
+            val buffer = ByteArray(8 * 1024)
+            var total = 0
+            while (true) {
+                val read = input.read(buffer)
+                if (read == -1) break
+                total += read
+                if (total > MAX_PRIVATE_KEY_BYTES) {
+                    throw IllegalStateException(context.getString(R.string.error_sftp_key_import_failed))
+                }
+                output.write(buffer, 0, read)
+            }
+            output.toByteArray()
         } ?: throw IllegalStateException(context.getString(R.string.error_sftp_key_import_failed))
 
+        val imported = bytes.toString(Charsets.UTF_8)
         imported.trimEnd().ifBlank {
             throw IllegalStateException(context.getString(R.string.error_sftp_key_file_empty))
         } + "\n"

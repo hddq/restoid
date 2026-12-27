@@ -43,7 +43,7 @@ interface TaskConfigEditorOwner {
 internal fun NavGraphBuilder.taskConfigRoutes(
     prefix: String,
     navController: NavController,
-    homeUiState: () -> HomeUiState,
+    homeUiStateFlow: StateFlow<HomeUiState>,
     onBack: () -> Unit,
     owner: @Composable (NavBackStackEntry) -> TaskConfigEditorOwner
 ) {
@@ -264,7 +264,7 @@ internal fun NavGraphBuilder.taskConfigRoutes(
                 vm.editorController.runForgetDryRun()
             }
         }
-        val home = homeUiState()
+        val home by homeUiStateFlow.collectAsStateWithLifecycle()
         ForgetDryRunScreen(
             isRunning = editor.isRunningForgetDryRun,
             result = editor.forgetDryRunResult,

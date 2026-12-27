@@ -81,7 +81,7 @@ fun ShellScreen(
         onDispose { appBarActions.value = null }
     }
 
-    LaunchedEffect(lines.size) {
+    LaunchedEffect(lines.lastOrNull()?.id) {
         if (lines.isNotEmpty()) listState.scrollToItem(lines.lastIndex)
     }
 
@@ -110,9 +110,9 @@ fun ShellScreen(
                         .then(if (wordWrap) Modifier else Modifier.horizontalScroll(rememberScrollState()))
                         .widthIn(min = viewportWidth)
                 ) {
-                    items(lines) { line ->
+                    items(lines, key = { it.id }) { line ->
                         Text(
-                            text = line,
+                            text = line.text,
                             style = MaterialTheme.typography.bodySmall,
                             fontFamily = FontFamily.Monospace,
                             softWrap = wordWrap

@@ -328,29 +328,55 @@ fun BackupTagPickerSheet(
                 }
             }
 
-            val orphanedTags = (selectedTags + partialTags + extraTags)
-                .distinctBy { it.lowercase() }
-                .filter { name ->
-                    availableTags.none { it.name.equals(name, ignoreCase = true) }
+            val entries = remember(availableTags, selectedTags, partialTags, extraTags) {
+                val availableLower = availableTags.mapTo(HashSet(availableTags.size)) { it.name.lowercase() }
+                val selectedLower = selectedTags.mapTo(HashSet(selectedTags.size)) { it.lowercase() }
+                val partialLower = partialTags.mapTo(HashSet(partialTags.size)) { it.lowercase() }
+
+                val seenOrphans = HashSet<String>()
+                val orphanedTags = buildList {
+                    for (name in selectedTags) {
+                        val lower = name.lowercase()
+                        if (lower !in availableLower && seenOrphans.add(lower)) add(name)
+                    }
+                    for (name in partialTags) {
+                        val lower = name.lowercase()
+                        if (lower !in availableLower && seenOrphans.add(lower)) add(name)
+                    }
+                    for (name in extraTags) {
+                        val lower = name.lowercase()
+                        if (lower !in availableLower && seenOrphans.add(lower)) add(name)
+                    }
                 }
-            val entries = availableTags.map { tag ->
-                val isSelected = selectedTags.any { it.equals(tag.name, ignoreCase = true) }
-                TagPickerEntry(
-                    key = "tracked_${tag.name}",
-                    name = tag.name,
-                    tag = tag,
-                    isSelected = isSelected,
-                    isPartial = !isSelected && partialTags.any { it.equals(tag.name, ignoreCase = true) }
-                )
-            } + orphanedTags.map { tagName ->
-                val isSelected = selectedTags.any { it.equals(tagName, ignoreCase = true) }
-                TagPickerEntry(
-                    key = "orphan_$tagName",
-                    name = tagName,
-                    tag = null,
-                    isSelected = isSelected,
-                    isPartial = !isSelected && partialTags.any { it.equals(tagName, ignoreCase = true) }
-                )
+
+                buildList(availableTags.size + orphanedTags.size) {
+                    for (tag in availableTags) {
+                        val lower = tag.name.lowercase()
+                        val isSelected = lower in selectedLower
+                        add(
+                            TagPickerEntry(
+                                key = "tracked_${tag.name}",
+                                name = tag.name,
+                                tag = tag,
+                                isSelected = isSelected,
+                                isPartial = !isSelected && lower in partialLower
+                            )
+                        )
+                    }
+                    for (tagName in orphanedTags) {
+                        val lower = tagName.lowercase()
+                        val isSelected = lower in selectedLower
+                        add(
+                            TagPickerEntry(
+                                key = "orphan_$tagName",
+                                name = tagName,
+                                tag = null,
+                                isSelected = isSelected,
+                                isPartial = !isSelected && lower in partialLower
+                            )
+                        )
+                    }
+                }
             }
 
             if (entries.isEmpty()) {
@@ -644,6 +670,9 @@ fun TagColorEditorDialog(
         hexText = formatRgbHex(newArgb)
     }
 
+    val existingLower = remember(existingTagNames) {
+        existingTagNames.mapTo(HashSet(existingTagNames.size)) { it.lowercase() }
+    }
     val normalizedName = BackupTagRules.normalizeTagName(name)
     val validationError = if (isEditMode) {
         null
@@ -652,7 +681,7 @@ fun TagColorEditorDialog(
             BackupTagRules.TagValidationError.EMPTY -> stringResource(R.string.tag_error_name_empty)
             BackupTagRules.TagValidationError.CONTAINS_COMMA -> stringResource(R.string.tag_error_name_comma)
             BackupTagRules.TagValidationError.RESERVED -> stringResource(R.string.tag_error_name_reserved)
-            null -> if (existingTagNames.any { it.equals(normalizedName, ignoreCase = true) }) {
+            null -> if (normalizedName.lowercase() in existingLower) {
                 stringResource(R.string.tag_error_name_duplicate)
             } else {
                 null

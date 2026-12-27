@@ -4,9 +4,6 @@ import android.content.ClipData
 import android.text.format.Formatter
 import android.widget.Toast
 import androidx.compose.animation.animateContentSize
-import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
@@ -82,14 +79,12 @@ import kotlinx.coroutines.withContext
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
@@ -153,18 +148,19 @@ fun SnapshotDetailsScreen(
         }
     )
 
-    val snapshot by viewModel.snapshot.collectAsStateWithLifecycle()
-    val metadata by viewModel.metadata.collectAsStateWithLifecycle()
-    val backupDetails by viewModel.backupDetails.collectAsStateWithLifecycle()
-    val availableTags by viewModel.availableTags.collectAsStateWithLifecycle()
-    val sortOrder by viewModel.sortOrder.collectAsStateWithLifecycle()
-    val isLoading by viewModel.isLoading.collectAsStateWithLifecycle()
-    val error by viewModel.error.collectAsStateWithLifecycle()
-    val showConfirmDialog by viewModel.showConfirmForgetDialog.collectAsStateWithLifecycle()
-    val isForgetting by viewModel.isForgetting.collectAsStateWithLifecycle()
-    val forgetResult by viewModel.forgetResult.collectAsStateWithLifecycle()
-    val isUpdatingTags by viewModel.isUpdatingTags.collectAsStateWithLifecycle()
-    val updateTagsError by viewModel.updateTagsError.collectAsStateWithLifecycle()
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val snapshot = uiState.snapshot
+    val metadata = uiState.metadata
+    val backupDetails = uiState.backupDetails
+    val availableTags = uiState.availableTags
+    val sortOrder = uiState.sortOrder
+    val isLoading = uiState.isLoading
+    val error = uiState.error
+    val showConfirmDialog = uiState.showConfirmForgetDialog
+    val isForgetting = uiState.isForgetting
+    val forgetResult = uiState.forgetResult
+    val isUpdatingTags = uiState.isUpdatingTags
+    val updateTagsError = uiState.updateTagsError
 
     var showTagPickerSheet by remember { mutableStateOf(false) }
     var draftTags by remember { mutableStateOf<List<String>>(emptyList()) }
@@ -983,15 +979,12 @@ fun BackedUpCustomDirItem(
         BackedUpCustomDirItemContent(path, metadata, isDirectory, context, shapes, modifier)
         return
     }
-    val initialIsDir = io.github.hddq.restoid.util.StorageUtils.isDirectoryFast(path)
     val isDirectory by produceState(
-        initialValue = initialIsDir ?: true,
+        initialValue = true,
         key1 = path
     ) {
-        if (initialIsDir == null) {
-            value = withContext(Dispatchers.IO) {
-                io.github.hddq.restoid.util.StorageUtils.isDirectoryPath(path)
-            }
+        value = withContext(Dispatchers.IO) {
+            io.github.hddq.restoid.util.StorageUtils.isDirectoryPath(path)
         }
     }
     BackedUpCustomDirItemContent(path, metadata, isDirectory, context, shapes, modifier)
@@ -1066,40 +1059,22 @@ private fun BackedUpCustomDirItemContent(
         )
     }
 
-    if (canExpand || isExpanded) {
-        SegmentedListItem(
-            onClick = { isExpanded = !isExpanded },
-            onLongClick = copyPath,
-            shapes = shapes,
-            modifier = modifier.animateContentSize(),
-            colors = expressiveListItemColors(),
-            verticalAlignment = if (isExpanded) Alignment.Top else Alignment.CenterVertically,
-            leadingContent = leadingSlot,
-            supportingContent = supportingSlot,
-            trailingContent = trailingSlot,
-            content = contentSlot
-        )
-    } else {
-        SegmentedListItem(
-            shapes = shapes,
-            modifier = modifier
-                .semantics {
-                    onLongClick {
-                        copyPath()
-                        true
-                    }
-                }
-                .pointerInput(path, copiedText) {
-                    detectTapGestures(onLongPress = { copyPath() })
-                }
-                .animateContentSize(),
-            verticalAlignment = Alignment.CenterVertically,
-            colors = expressiveListItemColors(),
-            leadingContent = leadingSlot,
-            supportingContent = supportingSlot,
-            content = contentSlot
-        )
-    }
+    SegmentedListItem(
+        onClick = {
+            if (canExpand || isExpanded) {
+                isExpanded = !isExpanded
+            }
+        },
+        onLongClick = copyPath,
+        shapes = shapes,
+        modifier = modifier.animateContentSize(),
+        colors = expressiveListItemColors(),
+        verticalAlignment = if (isExpanded) Alignment.Top else Alignment.CenterVertically,
+        leadingContent = leadingSlot,
+        supportingContent = supportingSlot,
+        trailingContent = trailingSlot,
+        content = contentSlot
+    )
 }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)

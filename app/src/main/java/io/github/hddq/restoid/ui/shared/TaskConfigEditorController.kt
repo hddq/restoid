@@ -116,8 +116,11 @@ internal fun toggleBackupAppsSelectionInState(
     return state.copy(
         apps = updatedApps,
         excludedPackageNames = updatedExcluded,
-        appBackupTypes = targetApps.fold(state.appBackupTypes) { acc, app ->
-            if (acc.containsKey(app.packageName)) acc else acc + (app.packageName to state.backupTypes)
+        appBackupTypes = buildMap(state.appBackupTypes.size + targetApps.size) {
+            putAll(state.appBackupTypes)
+            for (app in targetApps) {
+                putIfAbsent(app.packageName, state.backupTypes)
+            }
         }
     )
 }
@@ -342,9 +345,10 @@ fun TaskConfigEditorState.toRunTasksConfig(): RunTasksConfig {
     } else {
         emptyMap()
     }
+    val selectedSystemPackageSet = selectedSystemPackages.toSet()
     val selectedSystemAppExcludedPaths = if (actualSystemAppsEnabled) {
         systemAppExcludedPaths
-            .filterKeys { it in selectedSystemPackages }
+            .filterKeys { it in selectedSystemPackageSet }
             .mapValues { (_, entries) -> entries.filter { it.isSelected }.map { it.uri } }
             .filterValues { it.isNotEmpty() }
     } else {
@@ -537,22 +541,58 @@ fun TaskConfigEditorState.withAppliedRunTasksConfig(
     )
 }
 
+private fun hasAppSelectionChanges(
+    currentApps: List<AppInfo>,
+    initialApps: List<AppInfo>
+): Boolean {
+    if (currentApps === initialApps) return false
+    if (currentApps.size != initialApps.size) return true
+    var sameOrder = true
+    for (i in currentApps.indices) {
+        val currentApp = currentApps[i]
+        val initialApp = initialApps[i]
+        if (currentApp.packageName != initialApp.packageName) {
+            sameOrder = false
+            break
+        }
+        if (currentApp.isSelected != initialApp.isSelected) return true
+    }
+    if (sameOrder) return false
+    return currentApps.associate { it.packageName to it.isSelected } !=
+        initialApps.associate { it.packageName to it.isSelected }
+}
+
+private fun hasSystemAppSelectionChanges(
+    current: TaskConfigEditorState,
+    initial: TaskConfigEditorState
+): Boolean {
+    if (
+        current.hasLoadedSystemApps == initial.hasLoadedSystemApps &&
+        current.systemApps === initial.systemApps &&
+        current.pendingSelectedSystemPackages === initial.pendingSelectedSystemPackages
+    ) {
+        return false
+    }
+    return current.effectiveSelectedSystemPackageNames() != initial.effectiveSelectedSystemPackageNames()
+}
+
 fun hasTaskConfigChanges(
     current: TaskConfigEditorState,
     initial: TaskConfigEditorState
 ): Boolean {
+    if (current === initial) return false
     return current.backupEnabled != initial.backupEnabled ||
         current.selectAllApps != initial.selectAllApps ||
         current.excludedPackageNames != initial.excludedPackageNames ||
         current.backupTypes != initial.backupTypes ||
         current.appBackupTypes != initial.appBackupTypes ||
         current.appExcludedPaths != initial.appExcludedPaths ||
-        current.apps.associate { it.packageName to it.isSelected } != initial.apps.associate { it.packageName to it.isSelected } ||
+        hasAppSelectionChanges(current.apps, initial.apps) ||
         current.systemAppsBackupEnabled != initial.systemAppsBackupEnabled ||
         current.systemAppsBackupTypes != initial.systemAppsBackupTypes ||
         current.systemAppBackupTypes != initial.systemAppBackupTypes ||
         current.systemAppExcludedPaths != initial.systemAppExcludedPaths ||
-        current.effectiveSelectedSystemPackageNames() != initial.effectiveSelectedSystemPackageNames() ||
+        hasSystemAppSelectionChanges(current, initial) ||
         current.maintenance != initial.maintenance ||
         current.customDirectoriesBackupEnabled != initial.customDirectoriesBackupEnabled ||
         current.softkeystoreIdentityBackupEnabled != initial.softkeystoreIdentityBackupEnabled ||
@@ -899,10 +939,11 @@ class TaskConfigEditorController(
                 stateSnapshot.backupTypes
             }
             val effectiveExcluded = excludedPackageNames ?: stateSnapshot.excludedPackageNames
+            val selectedPackageSet = selectedPackageNames?.toSet()
 
             val mappedApps = installedApps.map { app ->
                 val selected = when {
-                    selectedPackageNames != null -> selectedPackageNames.contains(app.packageName)
+                    selectedPackageSet != null -> app.packageName in selectedPackageSet
                     selectAllDefault != null -> selectAllDefault && app.packageName !in effectiveExcluded
                     stateSnapshot.selectAllApps -> app.packageName !in effectiveExcluded
                     stateSnapshot.apps.isNotEmpty() -> currentSelection[app.packageName] ?: false
@@ -1511,8 +1552,11 @@ class TaskConfigEditorController(
             state.copy(
                 systemApps = updatedApps,
                 pendingSelectedSystemPackages = updatedPending,
-                systemAppBackupTypes = targetApps.fold(state.systemAppBackupTypes) { acc, app ->
-                    if (acc.containsKey(app.packageName)) acc else acc + (app.packageName to defaultTypes)
+                systemAppBackupTypes = buildMap(state.systemAppBackupTypes.size + targetApps.size) {
+                    putAll(state.systemAppBackupTypes)
+                    for (app in targetApps) {
+                        putIfAbsent(app.packageName, defaultTypes)
+                    }
                 }
             )
         }

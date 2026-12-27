@@ -123,31 +123,24 @@ fun FolderPickerSheet(
 
     var storageVolumes by remember { mutableStateOf<List<StorageVolumeItem>>(emptyList()) }
     var hasLoadedVolumes by remember { mutableStateOf(false) }
-    val normalizedInitial = remember(initialPath) {
-        initialPath
-            ?.let { StorageUtils.resolveCustomDirectoryPath(it) }
-            ?.let { path ->
-                when {
-                    File(path).isDirectory -> path
-                    File(path).isFile -> File(path).parent?.takeIf { File(it).isDirectory }
-                    else -> null
-                }
-            }
+    var isInitialized by remember { mutableStateOf(false) }
+    val resolvedInitialCandidate = remember(initialPath) {
+        initialPath?.let { StorageUtils.resolveCustomDirectoryPath(it) }
     }
 
-    var targetPath by remember { mutableStateOf(normalizedInitial ?: "/storage/emulated/0") }
-    var targetAtRoots by remember { mutableStateOf(normalizedInitial == null) }
+    var targetPath by remember { mutableStateOf(resolvedInitialCandidate ?: "/storage/emulated/0") }
+    var targetAtRoots by remember { mutableStateOf(resolvedInitialCandidate == null) }
     var showHidden by remember { mutableStateOf(false) }
     var refreshTrigger by remember { mutableIntStateOf(0) }
 
     var viewState by remember {
         mutableStateOf(
             FolderBrowserViewState(
-                atRoots = normalizedInitial == null,
-                path = normalizedInitial ?: "/storage/emulated/0",
+                atRoots = resolvedInitialCandidate == null,
+                path = resolvedInitialCandidate ?: "/storage/emulated/0",
                 entries = emptyList(),
                 isLoading = true,
-                depth = if (normalizedInitial == null) 0 else normalizedInitial.count { it == '/' }
+                depth = if (resolvedInitialCandidate == null) 0 else resolvedInitialCandidate.count { it == '/' }
             )
         )
     }
@@ -165,58 +158,55 @@ fun FolderPickerSheet(
     val notFoundTemplate = stringResource(R.string.custom_directories_typed_path_not_found)
     val createFailedMsg = stringResource(R.string.folder_browser_create_failed)
 
-    LaunchedEffect(customRoots) {
-        val isRoot = withContext(Dispatchers.IO) {
-            runCatching { Shell.getShell().isRoot }.getOrDefault(false)
-        }
-        val loadedVolumes = withContext(Dispatchers.IO) {
-            if (customRoots != null) {
+    LaunchedEffect(customRoots, initialPath) {
+        val (loadedVolumes, resolvedInitialDir) = withContext(Dispatchers.IO) {
+            val isRoot = runCatching { Shell.getShell().isRoot }.getOrDefault(false)
+            val volumes = if (customRoots != null) {
                 customRoots.filter { StorageUtils.isDirectoryPath(it.path) }
             } else {
-                StorageUtils.listStorageVolumes().let { volumes ->
+                StorageUtils.listStorageVolumes().let { discovered ->
                     if (allowSystemPaths && isRoot) {
-                        listOf(StorageVolumeItem(path = "/", name = "", isPrimary = false)) + volumes
+                        listOf(StorageVolumeItem(path = "/", name = "", isPrimary = false)) + discovered
                     } else {
-                        volumes
+                        discovered
                     }
                 }
             }
+
+            val resolvedInitial = resolvedInitialCandidate?.let { path ->
+                val fast = StorageUtils.isDirectoryFast(path)
+                when {
+                    fast == true -> path
+                    fast == false -> File(path).parent?.takeIf { StorageUtils.isDirectoryPath(it) }
+                    isRoot && StorageUtils.isDirectoryPath(path) -> path
+                    isRoot -> File(path).parent?.takeIf { StorageUtils.isDirectoryPath(it) }
+                    else -> null
+                }
+            }
+            volumes to resolvedInitial
         }
+
         storageVolumes = loadedVolumes
         hasLoadedVolumes = true
 
-        val resolvedRootInitial = if (normalizedInitial == null && initialPath != null && isRoot) {
-            withContext(Dispatchers.IO) {
-                StorageUtils.resolveCustomDirectoryPath(initialPath)?.let { path ->
-                    if (StorageUtils.isDirectoryPath(path)) {
-                        path
-                    } else {
-                        File(path).parent?.takeIf { StorageUtils.isDirectoryPath(it) }
-                    }
-                }
-            }
-        } else {
-            normalizedInitial
-        }
-
-        if (resolvedRootInitial != null) {
-            targetPath = resolvedRootInitial
+        if (resolvedInitialDir != null) {
+            targetPath = resolvedInitialDir
             targetAtRoots = false
-            manualPathInput = resolvedRootInitial
-        } else if (normalizedInitial == null) {
-            if (loadedVolumes.size == 1) {
-                targetPath = loadedVolumes.first().path
-                targetAtRoots = false
-            } else if (loadedVolumes.isNotEmpty()) {
-                targetPath = loadedVolumes.first().path
-                targetAtRoots = true
-            } else if (customRoots != null) {
-                targetAtRoots = true
-            }
+            manualPathInput = resolvedInitialDir
+        } else if (loadedVolumes.size == 1) {
+            targetPath = loadedVolumes.first().path
+            targetAtRoots = false
+        } else if (loadedVolumes.isNotEmpty()) {
+            targetPath = loadedVolumes.first().path
+            targetAtRoots = true
+        } else if (customRoots != null) {
+            targetAtRoots = true
         }
+        isInitialized = true
     }
 
-    LaunchedEffect(targetPath, showHidden, targetAtRoots, refreshTrigger, storageVolumes, hasLoadedVolumes) {
+    LaunchedEffect(isInitialized, targetPath, targetAtRoots, refreshTrigger) {
+        if (!isInitialized) return@LaunchedEffect
         if (targetAtRoots) {
             viewState = FolderBrowserViewState(
                 atRoots = true,
@@ -240,7 +230,7 @@ fun FolderPickerSheet(
         }
 
         val loadedEntries = withContext(Dispatchers.IO) {
-            StorageUtils.listChildEntries(targetPath, showHidden, allowFiles)
+            StorageUtils.listChildEntries(targetPath, showHidden = true, includeFiles = allowFiles)
         }
         loadingJob.cancel()
 
@@ -515,7 +505,10 @@ fun FolderPickerSheet(
                     }
 
                     else -> {
-                        val entries = state.entries.orEmpty()
+                        val entries = remember(state.entries, showHidden) {
+                            val all = state.entries ?: return@remember emptyList()
+                            if (showHidden) all else all.filter { !it.name.startsWith(".") }
+                        }
                         LazyColumn(
                             modifier = Modifier.fillMaxSize(),
                             contentPadding = listContentPadding,

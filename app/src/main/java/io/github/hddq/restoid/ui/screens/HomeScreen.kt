@@ -91,8 +91,8 @@ import android.net.Uri
 import android.os.Build
 import android.provider.Settings
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
@@ -236,12 +236,10 @@ fun HomeScreen(
     val lifecycleOwner = LocalLifecycleOwner.current
     val currentOnCheckStoragePermission by rememberUpdatedState(onCheckStoragePermission)
     val currentOnRefreshRepoTags by rememberUpdatedState(onRefreshRepoTags)
-    var nowEpochMinute by remember { mutableLongStateOf(System.currentTimeMillis() / 60_000L) }
 
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
-                nowEpochMinute = System.currentTimeMillis() / 60_000L
                 currentOnCheckStoragePermission()
                 currentOnRefreshRepoTags()
             }
@@ -249,16 +247,6 @@ fun HomeScreen(
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose {
             lifecycleOwner.lifecycle.removeObserver(observer)
-        }
-    }
-
-    LaunchedEffect(lifecycleOwner) {
-        lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
-            while (true) {
-                nowEpochMinute = System.currentTimeMillis() / 60_000L
-                val millisIntoMinute = System.currentTimeMillis() % 60_000L
-                delay((60_000L - millisIntoMinute).coerceAtLeast(1_000L))
-            }
         }
     }
     val activeOp = uiState.activeOperation
@@ -538,7 +526,6 @@ fun HomeScreen(
                                 snapshotWithMetadata = item,
                                 apps = uiState.appInfoMap[item.snapshotInfo.id],
                                 tagColors = userTagColors,
-                                nowEpochMinute = nowEpochMinute,
                                 maxIconsPossible = maxIconsPossible,
                                 shapes = ListItemDefaults.segmentedShapes(
                                     index = index,
@@ -946,38 +933,39 @@ private fun ActiveOperationBanner(
     }
 }
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-internal fun SnapshotItem(
-    snapshotWithMetadata: SnapshotWithMetadata,
-    apps: List<AppInfo>?,
-    tagColors: List<Int> = emptyList(),
-    nowEpochMinute: Long = System.currentTimeMillis() / 60_000L,
-    maxIconsPossible: Int,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    shapes: ListItemShapes = ListItemDefaults.segmentedShapes(index = 0, count = 1),
-    colors: ListItemColors = expressiveListItemColors(),
-    selected: Boolean = false,
-    selectionMode: Boolean = false,
-    onLongClick: (() -> Unit)? = null,
-    onRestoreClick: (() -> Unit)? = null,
-    onForgetClick: (() -> Unit)? = null,
-    showMetadataStatusWhenMissing: Boolean = true,
-    secondaryContentColor: Color = MaterialTheme.colorScheme.onSurfaceVariant,
-    statusContent: (@Composable () -> Unit)? = null
+private fun RelativeSnapshotTimeText(
+    rawTime: String,
+    color: Color
 ) {
-    val snapshot = snapshotWithMetadata.snapshotInfo
-    val context = androidx.compose.ui.platform.LocalContext.current
-
-    val timeText = remember(snapshot.time, nowEpochMinute, context) {
-        try {
-            val instant = java.time.Instant.parse(snapshot.time)
+    val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val parsedInstant = remember(rawTime) {
+        runCatching { java.time.Instant.parse(rawTime) }.getOrNull()
+    }
+    val nowEpochMinute by produceState(
+        initialValue = System.currentTimeMillis() / 60_000L,
+        key1 = parsedInstant,
+        key2 = lifecycleOwner
+    ) {
+        if (parsedInstant == null) return@produceState
+        lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while (true) {
+                val nowMs = System.currentTimeMillis()
+                value = nowMs / 60_000L
+                val millisIntoMinute = nowMs % 60_000L
+                delay((60_000L - millisIntoMinute).coerceAtLeast(1_000L))
+            }
+        }
+    }
+    val timeText = remember(parsedInstant, rawTime, nowEpochMinute, context) {
+        if (parsedInstant == null) {
+            rawTime.take(10)
+        } else {
             val now = java.time.Instant.now()
-            val duration = java.time.Duration.between(instant, now)
-
-            val relativeTime = when {
-                duration.isNegative -> snapshot.time.take(10)
+            val duration = java.time.Duration.between(parsedInstant, now)
+            when {
+                duration.isNegative -> rawTime.take(10)
                 duration.toMinutes() < 1 -> context.getString(R.string.time_just_now)
                 duration.toHours() < 1 -> {
                     val mins = duration.toMinutes().toInt()
@@ -1000,11 +988,37 @@ internal fun SnapshotItem(
                     context.resources.getQuantityString(R.plurals.time_years_ago, years, years)
                 }
             }
-            relativeTime
-        } catch (e: Exception) {
-            snapshot.time.take(10)
         }
     }
+    Text(
+        text = timeText,
+        style = MaterialTheme.typography.bodyMedium,
+        color = color
+    )
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+internal fun SnapshotItem(
+    snapshotWithMetadata: SnapshotWithMetadata,
+    apps: List<AppInfo>?,
+    tagColors: List<Int> = emptyList(),
+    maxIconsPossible: Int,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    shapes: ListItemShapes = ListItemDefaults.segmentedShapes(index = 0, count = 1),
+    colors: ListItemColors = expressiveListItemColors(),
+    selected: Boolean = false,
+    selectionMode: Boolean = false,
+    onLongClick: (() -> Unit)? = null,
+    onRestoreClick: (() -> Unit)? = null,
+    onForgetClick: (() -> Unit)? = null,
+    showMetadataStatusWhenMissing: Boolean = true,
+    secondaryContentColor: Color = MaterialTheme.colorScheme.onSurfaceVariant,
+    statusContent: (@Composable () -> Unit)? = null
+) {
+    val snapshot = snapshotWithMetadata.snapshotInfo
+    val resolvedSecondaryColor = if (selected) MaterialTheme.colorScheme.onSecondaryContainer else secondaryContentColor
 
     Box(modifier = modifier.fillMaxWidth()) {
         ExpressiveSwipeActionRow(
@@ -1048,12 +1062,17 @@ internal fun SnapshotItem(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-            SnapshotHeader(
+            SnapshotHeaderLayout(
                 snapshotId = snapshot.id,
                 hostname = snapshot.hostname,
-                timeText = timeText,
+                timeContent = {
+                    RelativeSnapshotTimeText(
+                        rawTime = snapshot.time,
+                        color = resolvedSecondaryColor
+                    )
+                },
                 tagColors = tagColors,
-                secondaryContentColor = if (selected) MaterialTheme.colorScheme.onSecondaryContainer else secondaryContentColor,
+                secondaryContentColor = resolvedSecondaryColor,
                 selectionMode = selectionMode,
                 selected = selected
             )
@@ -1312,6 +1331,35 @@ internal fun SnapshotHeader(
     selectionMode: Boolean = false,
     selected: Boolean = false
 ) {
+    SnapshotHeaderLayout(
+        snapshotId = snapshotId,
+        hostname = hostname,
+        timeContent = {
+            Text(
+                text = timeText,
+                style = MaterialTheme.typography.bodyMedium,
+                color = secondaryContentColor
+            )
+        },
+        tagColors = tagColors,
+        modifier = modifier,
+        secondaryContentColor = secondaryContentColor,
+        selectionMode = selectionMode,
+        selected = selected
+    )
+}
+
+@Composable
+private fun SnapshotHeaderLayout(
+    snapshotId: String,
+    hostname: String?,
+    timeContent: @Composable () -> Unit,
+    tagColors: List<Int> = emptyList(),
+    modifier: Modifier = Modifier,
+    secondaryContentColor: Color = MaterialTheme.colorScheme.onSurfaceVariant,
+    selectionMode: Boolean = false,
+    selected: Boolean = false
+) {
     val density = LocalDensity.current
     val minHorizontalGapPx = with(density) { 8.dp.roundToPx() }
     val chevronGapPx = with(density) { 4.dp.roundToPx() }
@@ -1359,11 +1407,7 @@ internal fun SnapshotHeader(
                     }
                 }
             }
-            Text(
-                text = timeText,
-                style = MaterialTheme.typography.bodyMedium,
-                color = secondaryContentColor
-            )
+            timeContent()
             if (selectionMode) {
                 Icon(
                     imageVector = if (selected) Icons.Filled.CheckCircle else Icons.Outlined.RadioButtonUnchecked,

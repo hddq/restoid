@@ -12,6 +12,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -53,6 +54,28 @@ data class OperationLogsUiState(
     val maxLogEntries: Int = OperationLogRepository.DEFAULT_MAX_LOG_ENTRIES
 )
 
+internal data class LogsWithFacets(
+    val allLogs: List<OperationLogEntry>,
+    val availableSources: List<String>,
+    val availableRepositories: List<String>
+)
+
+internal fun computeLogsWithFacets(allLogs: List<OperationLogEntry>): LogsWithFacets {
+    val sources = allLogs
+        .flatMap { listOfNotNull(it.scheduleName?.takeIf(String::isNotBlank), it.presetName?.takeIf(String::isNotBlank)) }
+        .distinct()
+        .sorted()
+    val repositories = allLogs
+        .mapNotNull { it.repositoryName?.takeIf(String::isNotBlank) }
+        .distinct()
+        .sorted()
+    return LogsWithFacets(
+        allLogs = allLogs,
+        availableSources = sources,
+        availableRepositories = repositories
+    )
+}
+
 class OperationLogsViewModel(
     private val operationLogRepository: OperationLogRepository,
     private val nowMillisProvider: () -> Long = { System.currentTimeMillis() }
@@ -60,26 +83,19 @@ class OperationLogsViewModel(
 
     private val _filterState = MutableStateFlow(OperationLogFilterState())
 
+    private val logsWithFacets = operationLogRepository.logs.map(::computeLogsWithFacets)
+
     val uiState: StateFlow<OperationLogsUiState> = combine(
-        operationLogRepository.logs,
+        logsWithFacets,
         _filterState,
         operationLogRepository.maxLogEntries
-    ) { allLogs, filterState, maxLogEntries ->
-        val sources = allLogs
-            .flatMap { listOfNotNull(it.scheduleName?.takeIf(String::isNotBlank), it.presetName?.takeIf(String::isNotBlank)) }
-            .distinct()
-            .sorted()
-        val repositories = allLogs
-            .mapNotNull { it.repositoryName?.takeIf(String::isNotBlank) }
-            .distinct()
-            .sorted()
-
+    ) { facets, filterState, maxLogEntries ->
         OperationLogsUiState(
-            allLogs = allLogs,
-            filteredLogs = filterOperationLogs(allLogs, filterState, nowMillisProvider()),
+            allLogs = facets.allLogs,
+            filteredLogs = filterOperationLogs(facets.allLogs, filterState, nowMillisProvider()),
             filterState = filterState,
-            availableSources = sources,
-            availableRepositories = repositories,
+            availableSources = facets.availableSources,
+            availableRepositories = facets.availableRepositories,
             maxLogEntries = maxLogEntries
         )
     }.stateIn(

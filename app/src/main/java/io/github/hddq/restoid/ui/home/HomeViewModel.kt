@@ -23,6 +23,7 @@ import io.github.hddq.restoid.model.BackupTagRules
 import io.github.hddq.restoid.model.RestoidMetadata
 import io.github.hddq.restoid.work.OperationWorkRepository
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
@@ -289,6 +290,9 @@ class HomeViewModel(
     private val refreshTrigger = MutableStateFlow(0)
     private var lastObservedRepoKey: String? = null
     private var tagReadSequence = 0L
+    private var loadAppInfoJob: Job? = null
+    private var lastLoadedPackageSet: Set<String> = emptySet()
+    private var cachedAppInfoByPackage: Map<String, AppInfo> = emptyMap()
 
     init {
         viewModelScope.launch {
@@ -387,44 +391,65 @@ class HomeViewModel(
                 lastObservedRepoKey = repoKey
                 val canLoadSelectedRepo = repoPath != null && restic is ResticState.Installed
 
-                if (snapshots != null) {
-                    resticRepository.clearSnapshots(repoPath)
-                }
-
                 if (canLoadSelectedRepo && !hasLocalAccess) {
                     _uiState.update { it.copy(repoTagsByName = emptyMap(), selectedFilterTags = emptySet()) }
                     showMissingLocalPermissionsError()
                     return@combine
                 }
 
-                _uiState.update {
-                    it.copy(
-                        snapshotsWithMetadata = emptyList(),
-                        appInfoMap = emptyMap(),
-                        isLoading = canLoadSelectedRepo,
-                        isRefreshing = false,
-                        error = null,
-                        isMissingLocalPermissions = false,
-                        authFailure = null,
-                        openPrompt = null,
-                        credentialPrompt = null,
-                        snapshotsPendingForget = emptyList(),
-                        selectedSnapshotIds = emptySet(),
-                        isForgettingSnapshot = false,
-                        forgetSnapshotError = null,
-                        isUpdatingTags = false,
-                        updateTagsError = null,
-                        bulkTagDraft = null,
-                        repoTagsByName = emptyMap(),
-                        selectedFilterTags = emptySet()
-                    )
-                }
-
-                if (canLoadSelectedRepo && snapshots == null) {
+                if (snapshots != null && canLoadSelectedRepo) {
+                    // Stale-while-revalidate: keep target repo's cached snapshots visible immediately
+                    // while refreshing silently in the background.
+                    _uiState.update {
+                        it.copy(
+                            isLoading = false,
+                            isRefreshing = false,
+                            error = null,
+                            isMissingLocalPermissions = false,
+                            authFailure = null,
+                            openPrompt = null,
+                            credentialPrompt = null,
+                            snapshotsPendingForget = emptyList(),
+                            selectedSnapshotIds = emptySet(),
+                            isForgettingSnapshot = false,
+                            forgetSnapshotError = null,
+                            isUpdatingTags = false,
+                            updateTagsError = null,
+                            bulkTagDraft = null,
+                            selectedFilterTags = emptySet()
+                        )
+                    }
                     loadSnapshots(repoPath, env, resticOptions, repoKey, restic)
-                }
+                } else {
+                    _uiState.update {
+                        it.copy(
+                            snapshotsWithMetadata = emptyList(),
+                            appInfoMap = emptyMap(),
+                            isLoading = canLoadSelectedRepo,
+                            isRefreshing = false,
+                            error = null,
+                            isMissingLocalPermissions = false,
+                            authFailure = null,
+                            openPrompt = null,
+                            credentialPrompt = null,
+                            snapshotsPendingForget = emptyList(),
+                            selectedSnapshotIds = emptySet(),
+                            isForgettingSnapshot = false,
+                            forgetSnapshotError = null,
+                            isUpdatingTags = false,
+                            updateTagsError = null,
+                            bulkTagDraft = null,
+                            repoTagsByName = emptyMap(),
+                            selectedFilterTags = emptySet()
+                        )
+                    }
 
-                return@combine
+                    if (canLoadSelectedRepo) {
+                        loadSnapshots(repoPath, env, resticOptions, repoKey, restic)
+                    }
+
+                    return@combine
+                }
             }
 
             if (repoPath == null || restic !is ResticState.Installed) {
@@ -865,23 +890,32 @@ class HomeViewModel(
     }
 
     private fun loadAppInfoForSnapshots(snapshotsWithMetadata: List<SnapshotWithMetadata>) {
-        viewModelScope.launch {
+        loadAppInfoJob?.cancel()
+        loadAppInfoJob = viewModelScope.launch {
             val appInfoMap = withContext(Dispatchers.Default) {
-                val distinctPackages = snapshotsWithMetadata
-                    .asSequence()
-                    .mapNotNull { it.metadata?.apps?.keys }
-                    .flatten()
-                    .distinct()
-                    .toList()
+                val distinctPackages = LinkedHashSet<String>()
+                for (item in snapshotsWithMetadata) {
+                    item.metadata?.apps?.keys?.let { distinctPackages.addAll(it) }
+                }
 
                 if (distinctPackages.isEmpty()) {
+                    lastLoadedPackageSet = emptySet()
+                    cachedAppInfoByPackage = emptyMap()
                     emptyMap()
                 } else {
-                    val appInfoByPackage = appInfoRepository
-                        .getAppInfoForPackages(distinctPackages)
-                        .associateBy { it.packageName }
+                    val appInfoByPackage = if (distinctPackages == lastLoadedPackageSet && cachedAppInfoByPackage.isNotEmpty()) {
+                        cachedAppInfoByPackage
+                    } else {
+                        appInfoRepository
+                            .getAppInfoForPackages(distinctPackages.toList())
+                            .associateBy { it.packageName }
+                            .also { loaded ->
+                                lastLoadedPackageSet = distinctPackages
+                                cachedAppInfoByPackage = loaded
+                            }
+                    }
 
-                    val map = mutableMapOf<String, List<AppInfo>>()
+                    val map = HashMap<String, List<AppInfo>>(snapshotsWithMetadata.size)
                     snapshotsWithMetadata.forEach { item ->
                         val appsMetadata = item.metadata?.apps
                         if (!appsMetadata.isNullOrEmpty()) {

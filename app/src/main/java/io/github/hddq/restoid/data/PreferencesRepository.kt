@@ -18,6 +18,8 @@ class PreferencesRepository(private val context: Context) {
     private val defaultMaintenance = defaultEditorState.maintenance
     private val _allowExternalIntents = MutableStateFlow(loadAllowExternalIntents())
     val allowExternalIntents: StateFlow<Boolean> = _allowExternalIntents.asStateFlow()
+    private val _requireAppUnlock = MutableStateFlow(loadRequireAppUnlock())
+    val requireAppUnlock: StateFlow<Boolean> = _requireAppUnlock.asStateFlow()
 
     private companion object {
         const val KEY_REQUIRE_APP_UNLOCK = "require_app_unlock"
@@ -35,30 +37,34 @@ class PreferencesRepository(private val context: Context) {
 
     // Maintenance Preferences
     fun saveMaintenanceState(state: MaintenanceConfig) {
-        with(prefs.edit()) {
-            putBoolean("maintenance_checkRepo", state.checkRepo)
-            putBoolean("maintenance_pruneRepo", state.pruneRepo)
-            putBoolean("maintenance_unlockRepo", state.unlockRepo)
-            putBoolean("maintenance_readData", state.readData)
-            putBoolean("maintenance_forgetSnapshots", state.forgetSnapshots)
-            putInt("maintenance_keepLast", state.keepLast)
-            putInt("maintenance_keepDaily", state.keepDaily)
-            putInt("maintenance_keepWeekly", state.keepWeekly)
-            putInt("maintenance_keepMonthly", state.keepMonthly)
-            putInt("maintenance_keepYearly", state.keepYearly)
-            putBoolean("maintenance_forgetAllHosts", state.forgetAllHosts)
-            putStringSet(
-                "maintenance_forgetHosts",
-                state.forgetHosts.map { it.trim() }.filter { it.isNotEmpty() }.toSet()
-            )
-            putString(
-                "maintenance_forgetTags",
-                io.github.hddq.restoid.model.BackupTagRules.sanitizeBackupTags(state.forgetTags).joinToString(",")
-            )
-            putBoolean("maintenance_forgetGroupByHost", state.forgetGroupByHost)
-            putBoolean("maintenance_forgetGroupByTags", state.forgetGroupByTags)
-            apply()
-        }
+        prefs.edit().putMaintenanceState(state).apply()
+    }
+
+    private fun android.content.SharedPreferences.Editor.putMaintenanceState(
+        state: MaintenanceConfig
+    ): android.content.SharedPreferences.Editor {
+        putBoolean("maintenance_checkRepo", state.checkRepo)
+        putBoolean("maintenance_pruneRepo", state.pruneRepo)
+        putBoolean("maintenance_unlockRepo", state.unlockRepo)
+        putBoolean("maintenance_readData", state.readData)
+        putBoolean("maintenance_forgetSnapshots", state.forgetSnapshots)
+        putInt("maintenance_keepLast", state.keepLast)
+        putInt("maintenance_keepDaily", state.keepDaily)
+        putInt("maintenance_keepWeekly", state.keepWeekly)
+        putInt("maintenance_keepMonthly", state.keepMonthly)
+        putInt("maintenance_keepYearly", state.keepYearly)
+        putBoolean("maintenance_forgetAllHosts", state.forgetAllHosts)
+        putStringSet(
+            "maintenance_forgetHosts",
+            state.forgetHosts.map { it.trim() }.filter { it.isNotEmpty() }.toSet()
+        )
+        putString(
+            "maintenance_forgetTags",
+            io.github.hddq.restoid.model.BackupTagRules.sanitizeBackupTags(state.forgetTags).joinToString(",")
+        )
+        putBoolean("maintenance_forgetGroupByHost", state.forgetGroupByHost)
+        putBoolean("maintenance_forgetGroupByTags", state.forgetGroupByTags)
+        return this
     }
 
     fun loadMaintenanceState(): MaintenanceConfig {
@@ -419,22 +425,87 @@ class PreferencesRepository(private val context: Context) {
 
     // Backup Preferences
     fun saveBackupTypes(types: BackupTypes) {
+        prefs.edit().putBackupTypes(types).apply()
+    }
+
+    private fun android.content.SharedPreferences.Editor.putBackupTypes(
+        types: BackupTypes
+    ): android.content.SharedPreferences.Editor {
+        putBoolean("backup_apk", types.apk)
+        putBoolean("backup_data", types.data)
+        putBoolean("backup_deviceProtectedData", types.deviceProtectedData)
+        putBoolean("backup_noBackupData", types.noBackupData)
+        putBoolean("backup_externalData", types.externalData)
+        putBoolean("backup_obb", types.obb)
+        putBoolean("backup_media", types.media)
+        putBoolean("backup_permissions", types.permissions)
+        putBoolean("backup_specialAccess", types.specialAccess)
+        putBoolean("backup_accessibility", types.accessibility)
+        putBoolean("backup_networkPolicy", types.networkPolicy)
+        putBoolean("backup_ssaid", types.ssaid)
+        if (types.softwareKeys || Softkeystore.available.value) {
+            putBoolean("backup_softwareKeys", types.softwareKeys)
+        }
+        return this
+    }
+
+    /** Persists all Run Tasks custom editor preferences in one atomic SharedPreferences transaction. */
+    fun saveRunTasksCustomEditor(
+        editor: TaskConfigEditorState,
+        selectedSystemPackages: Set<String>,
+        selectedUserPackages: Set<String>,
+        excludedUserPackages: Set<String>,
+        saveAppBackupTypes: Boolean,
+        allCustomDirs: Set<String>,
+        selectedCustomDirs: Set<String>,
+        allExcludedDirs: Set<String>,
+        selectedExcludedDirs: Set<String>
+    ) {
+        val cleanedAppExclusions = editor.appExcludedPaths.filterValues { it.isNotEmpty() }
+        val cleanedSystemExclusions = editor.systemAppExcludedPaths.filterValues { it.isNotEmpty() }
+        val sanitizedSystemAppTypes = editor.systemAppBackupTypes.mapValues { it.value.forSystemApp() }
+        val sanitizedTags = io.github.hddq.restoid.model.BackupTagRules.sanitizeBackupTags(editor.backupTags)
+
         with(prefs.edit()) {
-            putBoolean("backup_apk", types.apk)
-            putBoolean("backup_data", types.data)
-            putBoolean("backup_deviceProtectedData", types.deviceProtectedData)
-            putBoolean("backup_noBackupData", types.noBackupData)
-            putBoolean("backup_externalData", types.externalData)
-            putBoolean("backup_obb", types.obb)
-            putBoolean("backup_media", types.media)
-            putBoolean("backup_permissions", types.permissions)
-            putBoolean("backup_specialAccess", types.specialAccess)
-            putBoolean("backup_accessibility", types.accessibility)
-            putBoolean("backup_networkPolicy", types.networkPolicy)
-            putBoolean("backup_ssaid", types.ssaid)
-            if (types.softwareKeys || Softkeystore.available.value) {
-                putBoolean("backup_softwareKeys", types.softwareKeys)
+            putBackupTypes(editor.backupTypes)
+            putMaintenanceState(editor.maintenance)
+            putBoolean("runtasks_backup_enabled", editor.backupEnabled)
+            putString("runtasks_app_excluded_paths", LenientJson.encodeToString(cleanedAppExclusions))
+            putBoolean("runtasks_system_apps_enabled", editor.systemAppsBackupEnabled)
+            putString("runtasks_system_apps_backup_types", LenientJson.encodeToString(editor.systemAppsBackupTypes.forSystemApp()))
+            putString("runtasks_system_app_backup_types", LenientJson.encodeToString(sanitizedSystemAppTypes))
+            putString("runtasks_system_app_excluded_paths", LenientJson.encodeToString(cleanedSystemExclusions))
+            putStringSet("runtasks_system_selected_packages", selectedSystemPackages)
+
+            if (saveAppBackupTypes) {
+                putString("runtasks_app_backup_types", LenientJson.encodeToString(editor.appBackupTypes))
             }
+            putBoolean("runtasks_select_all_apps", editor.selectAllApps)
+            putStringSet("runtasks_selected_packages", selectedUserPackages)
+            putStringSet("runtasks_excluded_packages", excludedUserPackages)
+
+            putBoolean("runtasks_custom_directories_enabled", editor.customDirectoriesBackupEnabled)
+            putBoolean("runtasks_softkeystore_identity_enabled", editor.softkeystoreIdentityBackupEnabled)
+            putBoolean("runtasks_device_data_enabled", editor.deviceDataBackupEnabled)
+            putBoolean("runtasks_device_data_contacts_enabled", editor.contactsBackupEnabled)
+            putBoolean("runtasks_device_data_select_all_contact_accounts", editor.selectAllContactAccounts)
+            putStringSet("runtasks_device_data_selected_contact_account_keys", editor.selectedContactAccountKeys.toSet())
+            putBoolean("runtasks_device_data_call_logs_enabled", editor.callLogsBackupEnabled)
+            putBoolean("runtasks_device_data_messages_enabled", editor.messagesBackupEnabled)
+            putBoolean("runtasks_device_data_messages_include_mms", editor.messagesIncludeMms)
+            putBoolean("runtasks_device_data_calendar_enabled", editor.calendarBackupEnabled)
+            putBoolean("runtasks_device_data_select_all_calendars", editor.selectAllCalendars)
+            putStringSet("runtasks_device_data_selected_calendar_keys", editor.selectedCalendarKeys.toSet())
+            putBoolean("runtasks_device_data_health_connect_enabled", editor.healthConnectBackupEnabled)
+            putBoolean("runtasks_device_data_android_settings_enabled", editor.androidSettingsBackupEnabled)
+            putBoolean("runtasks_device_data_wifi_networks_enabled", editor.wifiNetworksBackupEnabled)
+            putBoolean("runtasks_device_data_wallpaper_enabled", editor.wallpaperBackupEnabled)
+
+            putStringSet("runtasks_custom_directories_all", allCustomDirs)
+            putStringSet("runtasks_custom_directories_selected", selectedCustomDirs)
+            putStringSet("runtasks_excluded_custom_directories_all", allExcludedDirs)
+            putStringSet("runtasks_excluded_custom_directories_selected", selectedExcludedDirs)
+            putString("runtasks_backup_tags", sanitizedTags.joinToString(","))
             apply()
         }
     }
@@ -519,6 +590,7 @@ class PreferencesRepository(private val context: Context) {
 
     fun saveRequireAppUnlock(required: Boolean) {
         prefs.edit().putBoolean(KEY_REQUIRE_APP_UNLOCK, required).apply()
+        _requireAppUnlock.value = required
     }
 
     fun loadRequireAppUnlock(): Boolean {

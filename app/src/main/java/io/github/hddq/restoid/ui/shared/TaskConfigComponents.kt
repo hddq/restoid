@@ -814,9 +814,6 @@ fun BackupTypesBottomSheet(
 ) {
     val context = LocalContext.current
     val softkeystoreAvailable by Softkeystore.available.collectAsStateWithLifecycle()
-    LaunchedEffect(hasRoot) {
-        withContext(Dispatchers.IO) { Softkeystore.refresh() }
-    }
     val access = remember(hasRoot, hasShizuku, softkeystoreAvailable) { AccessSnapshot.current(context, root = hasRoot, shizuku = hasShizuku) }
     val available = { item: AccessItem -> item.isAvailable(AccessOp.Backup, access) }
     val toggleCount = if (isSystemApp) 10 else 13
@@ -1183,7 +1180,16 @@ fun BackupConfigScreen(
     val isAllSelected = remember(displayedApps) {
         displayedApps.isNotEmpty() && displayedApps.all { it.isSelected }
     }
-    val canBulkEditBackupTypes = !isFiltering || displayedApps.any { it.isSelected }
+    val canBulkEditBackupTypes = remember(isFiltering, displayedApps) {
+        !isFiltering || displayedApps.any { it.isSelected }
+    }
+    val showKeystoreWarning = remember(apps, appBackupTypes, backupTypes) {
+        apps.any {
+            it.isSelected && (appBackupTypes[it.packageName] ?: backupTypes).let { types ->
+                it.keystoreWarning(types.includesKeystoreData(), types.softwareKeys)
+            }
+        }
+    }
     val activeFilterPackageNames = remember(isFiltering, displayedApps) {
         if (isFiltering) displayedApps.mapTo(mutableSetOf()) { it.packageName } else null
     }
@@ -1263,13 +1269,7 @@ fun BackupConfigScreen(
                         }
                     }
                     item(key = "keystore_warning", contentType = "keystore_warning") {
-                        KeystoreWarningCard(
-                            visible = apps.any {
-                                it.isSelected && (appBackupTypes[it.packageName] ?: backupTypes).let { types ->
-                                    it.keystoreWarning(types.includesKeystoreData(), types.softwareKeys)
-                                }
-                            }
-                        )
+                        KeystoreWarningCard(visible = showKeystoreWarning)
                     }
                     if (!isSystemAppsMode) {
                         item(key = "include_new_apps", contentType = "include_new_apps") {
@@ -1400,6 +1400,8 @@ fun BackupConfigScreen(
     }
 }
 
+private class LastBackupFilterRef<T>(var value: T)
+
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun ActiveBackupFilterChipsRow(
@@ -1411,16 +1413,17 @@ private fun ActiveBackupFilterChipsRow(
 ) {
     val motionScheme = MaterialTheme.motionScheme
     val isAnyActive = filter.isActive || showAllSystemPackages
-    var lastActiveFilter by remember { mutableStateOf(filter) }
+    val lastActiveFilterRef = remember { LastBackupFilterRef(filter) }
     if (filter.isActive) {
-        lastActiveFilter = filter
+        lastActiveFilterRef.value = filter
     }
-    val displayedFilter = if (filter.isActive) filter else lastActiveFilter
+    val displayedFilter = if (filter.isActive) filter else lastActiveFilterRef.value
 
-    var lastSelectionFilter by remember { mutableStateOf(displayedFilter.selection) }
+    val lastSelectionFilterRef = remember { LastBackupFilterRef(displayedFilter.selection) }
     if (displayedFilter.selection != null) {
-        lastSelectionFilter = displayedFilter.selection
+        lastSelectionFilterRef.value = displayedFilter.selection
     }
+    val lastSelectionFilter = lastSelectionFilterRef.value
 
     val chipEnter = expandHorizontally(
         animationSpec = motionScheme.fastSpatialSpec(),
@@ -1964,7 +1967,16 @@ fun ForgetDryRunScreen(
     val snapshotsByShortId = remember(snapshotsWithMetadata) {
         snapshotsWithMetadata.associateBy { it.snapshotInfo.id.take(8) }
     }
-    val nowEpochMinute = remember(result) { System.currentTimeMillis() / 60_000L }
+    val preparedGroups = remember(result) {
+        result?.groups.orEmpty().map { group ->
+            val userTags = BackupTagRules.filterUserTags(group.tags)
+            val orderedRows = buildList(group.remove.size + group.keep.size) {
+                group.remove.forEach { add(Triple(it, true, parseSnapshotTimeInstant(it.time) ?: java.time.Instant.MIN)) }
+                group.keep.forEach { add(Triple(it, false, parseSnapshotTimeInstant(it.time) ?: java.time.Instant.MIN)) }
+            }.sortedByDescending { it.third }.map { it.first to it.second }
+            Triple(group, userTags, orderedRows)
+        }
+    }
     val fallbackColorArgb = MaterialTheme.colorScheme.outline.toArgb()
 
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
@@ -2073,11 +2085,7 @@ fun ForgetDryRunScreen(
                             )
                         }
 
-                        result.groups.forEachIndexed { groupIdx, group ->
-                            val userTags = BackupTagRules.filterUserTags(group.tags)
-                            val orderedRows = (group.remove.map { it to true } + group.keep.map { it to false })
-                                .sortedByDescending { parseSnapshotTimeInstant(it.first.time) ?: java.time.Instant.MIN }
-
+                        preparedGroups.forEachIndexed { groupIdx, (group, userTags, orderedRows) ->
                             item(key = "group_header_$groupIdx", contentType = "dry_run_header") {
                                 val groupTitle = when {
                                     group.host.isNotBlank() && userTags.isNotEmpty() ->
@@ -2140,7 +2148,6 @@ fun ForgetDryRunScreen(
                                     snapshotWithMetadata = effectiveSnapshotWithMetadata,
                                     apps = matched?.let { appInfoMap[it.snapshotInfo.id] },
                                     tagColors = userTagColors,
-                                    nowEpochMinute = nowEpochMinute,
                                     maxIconsPossible = maxIconsPossible,
                                     onClick = { onSnapshotClick(matched?.snapshotInfo?.id ?: snapshot.id) },
                                     shapes = ListItemDefaults.segmentedShapes(index = idx, count = orderedRows.size),
@@ -2653,13 +2660,21 @@ fun buildSystemAppsBackupSubtitle(
 ): String {
     val selectedPackages = editor.effectiveSelectedSystemPackageNames()
     val defaultTypes = editor.systemAppsBackupTypes.forSystemApp()
-    val selectedTypes = selectedPackages
-        .map { pkg -> (editor.systemAppBackupTypes[pkg] ?: defaultTypes).forSystemApp() }
-        .distinct()
-    val typesSummary = when (selectedTypes.size) {
-        0 -> buildBackupTypesSummary(defaultTypes, context)
-        1 -> buildBackupTypesSummary(selectedTypes.first(), context)
-        else -> context.getString(R.string.backup_types_mixed)
+    var firstType: BackupTypes? = null
+    var isMixed = false
+    for (pkg in selectedPackages) {
+        val type = (editor.systemAppBackupTypes[pkg] ?: defaultTypes).forSystemApp()
+        if (firstType == null) {
+            firstType = type
+        } else if (firstType != type) {
+            isMixed = true
+            break
+        }
+    }
+    val typesSummary = if (isMixed) {
+        context.getString(R.string.backup_types_mixed)
+    } else {
+        buildBackupTypesSummary(firstType ?: defaultTypes, context)
     }
     return context.getString(
         R.string.run_tasks_backup_subtitle,
@@ -2725,16 +2740,17 @@ fun buildSelectedBackupTypesSummary(
     defaultBackupTypes: BackupTypes,
     context: android.content.Context
 ): String {
-    val selectedTypes = apps
-        .filter { it.isSelected }
-        .map { appBackupTypes[it.packageName] ?: defaultBackupTypes }
-        .distinct()
-
-    return when (selectedTypes.size) {
-        0 -> buildBackupTypesSummary(defaultBackupTypes, context)
-        1 -> buildBackupTypesSummary(selectedTypes.first(), context)
-        else -> context.getString(R.string.backup_types_mixed)
+    var firstType: BackupTypes? = null
+    for (app in apps) {
+        if (!app.isSelected) continue
+        val type = appBackupTypes[app.packageName] ?: defaultBackupTypes
+        if (firstType == null) {
+            firstType = type
+        } else if (firstType != type) {
+            return context.getString(R.string.backup_types_mixed)
+        }
     }
+    return buildBackupTypesSummary(firstType ?: defaultBackupTypes, context)
 }
 
 fun selectedBulkBackupTypes(
@@ -2880,20 +2896,21 @@ fun CustomDirectoriesConfigScreen(
                     ExpressiveCardGroup {
                         customDirectories.forEachIndexed { index, customDir ->
                             key(customDir.uri) {
-                                val resolvedPath = io.github.hddq.restoid.util.StorageUtils.resolveCustomDirectoryPath(customDir.uri)
-                                val displayPath = resolvedPath ?: runCatching {
-                                    android.net.Uri.parse(customDir.uri).lastPathSegment
-                                }.getOrNull() ?: customDir.uri
+                                val resolvedPath = remember(customDir.uri) {
+                                    io.github.hddq.restoid.util.StorageUtils.resolveCustomDirectoryPath(customDir.uri)
+                                }
+                                val displayPath = remember(customDir.uri, resolvedPath) {
+                                    resolvedPath ?: runCatching {
+                                        android.net.Uri.parse(customDir.uri).lastPathSegment
+                                    }.getOrNull() ?: customDir.uri
+                                }
 
-                                val initialIsDir = io.github.hddq.restoid.util.StorageUtils.isDirectoryFast(customDir.uri)
                                 val isDirectory by produceState(
-                                    initialValue = initialIsDir ?: true,
+                                    initialValue = true,
                                     key1 = customDir.uri
                                 ) {
-                                    if (initialIsDir == null) {
-                                        value = withContext(Dispatchers.IO) {
-                                            io.github.hddq.restoid.util.StorageUtils.isDirectoryPath(customDir.uri)
-                                        }
+                                    value = withContext(Dispatchers.IO) {
+                                        io.github.hddq.restoid.util.StorageUtils.isDirectoryPath(customDir.uri)
                                     }
                                 }
 
@@ -3017,20 +3034,21 @@ fun CustomDirectoriesConfigScreen(
                     ExpressiveCardGroup {
                         excludedDirectories.forEachIndexed { index, excludedDir ->
                             key(excludedDir.uri) {
-                                val resolvedPath = io.github.hddq.restoid.util.StorageUtils.resolveCustomDirectoryPath(excludedDir.uri)
-                                val displayPath = resolvedPath ?: runCatching {
-                                    android.net.Uri.parse(excludedDir.uri).lastPathSegment
-                                }.getOrNull() ?: excludedDir.uri
+                                val resolvedPath = remember(excludedDir.uri) {
+                                    io.github.hddq.restoid.util.StorageUtils.resolveCustomDirectoryPath(excludedDir.uri)
+                                }
+                                val displayPath = remember(excludedDir.uri, resolvedPath) {
+                                    resolvedPath ?: runCatching {
+                                        android.net.Uri.parse(excludedDir.uri).lastPathSegment
+                                    }.getOrNull() ?: excludedDir.uri
+                                }
 
-                                val initialIsDir = io.github.hddq.restoid.util.StorageUtils.isDirectoryFast(excludedDir.uri)
                                 val isDirectory by produceState(
-                                    initialValue = initialIsDir ?: true,
+                                    initialValue = true,
                                     key1 = excludedDir.uri
                                 ) {
-                                    if (initialIsDir == null) {
-                                        value = withContext(Dispatchers.IO) {
-                                            io.github.hddq.restoid.util.StorageUtils.isDirectoryPath(excludedDir.uri)
-                                        }
+                                    value = withContext(Dispatchers.IO) {
+                                        io.github.hddq.restoid.util.StorageUtils.isDirectoryPath(excludedDir.uri)
                                     }
                                 }
 

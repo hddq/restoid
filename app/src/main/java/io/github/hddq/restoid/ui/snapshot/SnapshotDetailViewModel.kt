@@ -17,8 +17,13 @@ import io.github.hddq.restoid.model.RestoidMetadata
 import io.github.hddq.restoid.ui.shared.AppSortOrder
 import io.github.hddq.restoid.ui.shared.SnapshotBackedUpItemsResolver
 import io.github.hddq.restoid.ui.shared.sortBackupDetails
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
@@ -31,14 +36,19 @@ sealed class ForgetResult {
     data class Error(val message: String) : ForgetResult()
 }
 
-// Data class to hold the state of restore types
-data class RestoreTypes(
-    val apk: Boolean = true,
-    val data: Boolean = true,
-    val deviceProtectedData: Boolean = true,
-    val externalData: Boolean = false,
-    val obb: Boolean = false,
-    val media: Boolean = false
+data class SnapshotDetailsUiState(
+    val snapshot: SnapshotInfo? = null,
+    val metadata: RestoidMetadata? = null,
+    val backupDetails: List<BackupDetail> = emptyList(),
+    val availableTags: List<BackupTag> = emptyList(),
+    val sortOrder: AppSortOrder = AppSortOrder.SIZE_DESCENDING,
+    val isLoading: Boolean = false,
+    val error: String? = null,
+    val showConfirmForgetDialog: Boolean = false,
+    val isForgetting: Boolean = false,
+    val forgetResult: ForgetResult = ForgetResult.Idle,
+    val isUpdatingTags: Boolean = false,
+    val updateTagsError: String? = null
 )
 
 class SnapshotDetailsViewModel(
@@ -50,53 +60,24 @@ class SnapshotDetailsViewModel(
     private val tagRepository: TagRepository
 ) : ViewModel() {
 
-    private val _snapshot = MutableStateFlow<SnapshotInfo?>(null)
-    val snapshot = _snapshot.asStateFlow()
+    private val _uiState = MutableStateFlow(SnapshotDetailsUiState())
+    val uiState: StateFlow<SnapshotDetailsUiState> = _uiState.asStateFlow()
 
-    private val _metadata = MutableStateFlow<RestoidMetadata?>(null)
-    val metadata = _metadata.asStateFlow()
-
-    private val _backupDetails = MutableStateFlow<List<BackupDetail>>(emptyList())
-    val backupDetails = _backupDetails.asStateFlow()
-
-    private val _availableTags = MutableStateFlow<List<BackupTag>>(emptyList())
-    val availableTags = _availableTags.asStateFlow()
-
-    private val _sortOrder = MutableStateFlow(AppSortOrder.SIZE_DESCENDING)
-    val sortOrder = _sortOrder.asStateFlow()
-
-    private val _isLoading = MutableStateFlow(false)
-    val isLoading = _isLoading.asStateFlow()
-
-    private val _error = MutableStateFlow<String?>(null)
-    val error = _error.asStateFlow()
-
-    private val _showConfirmForgetDialog = MutableStateFlow(false)
-    val showConfirmForgetDialog = _showConfirmForgetDialog.asStateFlow()
-
-    private val _isForgetting = MutableStateFlow(false)
-    val isForgetting = _isForgetting.asStateFlow()
-
-    private val _forgetResult = MutableStateFlow<ForgetResult>(ForgetResult.Idle)
-    val forgetResult = _forgetResult.asStateFlow()
-
-    private val _isUpdatingTags = MutableStateFlow(false)
-    val isUpdatingTags = _isUpdatingTags.asStateFlow()
-
-    private val _updateTagsError = MutableStateFlow<String?>(null)
-    val updateTagsError = _updateTagsError.asStateFlow()
-
-    private val _restoreTypes = MutableStateFlow(RestoreTypes())
-    val restoreTypes = _restoreTypes.asStateFlow()
-
+    private var loadJob: Job? = null
 
     fun loadSnapshotDetails(snapshotId: String) {
-        if (_snapshot.value?.id == snapshotId && !_isLoading.value && _error.value == null) return
-        viewModelScope.launch {
-            _isLoading.value = true
-            _error.value = null
-            _backupDetails.value = emptyList() // Clear previous details
-            _availableTags.value = emptyList()
+        val current = _uiState.value
+        if (current.snapshot?.id == snapshotId && !current.isLoading && current.error == null) return
+        loadJob?.cancel()
+        loadJob = viewModelScope.launch {
+            _uiState.update {
+                it.copy(
+                    isLoading = true,
+                    error = null,
+                    backupDetails = emptyList(),
+                    availableTags = emptyList()
+                )
+            }
             try {
                 val selectedRepoKey = repositoriesRepository.selectedRepository.first()
                 val repo = selectedRepoKey?.let { repositoriesRepository.getRepositoryByKey(it) }
@@ -104,91 +85,148 @@ class SnapshotDetailsViewModel(
                 val password = selectedRepoKey?.let { repositoriesRepository.getRepositoryPassword(it) }
                 val repoId = repo?.id
 
-
-                if (repoPath != null && password != null && repoId != null) {
-                    _availableTags.value = metadataRepository.getTags(repoId)
-                    val initialMetadata = metadataRepository.getMetadataForSnapshot(repoId, snapshotId)
-                    var loadedMetadata = initialMetadata
-                    
-                    val executionEnvironment = repositoriesRepository.getExecutionEnvironmentVariables(selectedRepoKey)
-                    val resticOptions = repositoriesRepository.getExecutionResticOptions(selectedRepoKey)
-
-                    if (initialMetadata == null) {
-                        // Attempt to recover metadata from the repository and calculate sizes in one pass
-                        val recoverResult = resticRepository.recoverMetadataFromSnapshot(
-                            repoPath = repoPath,
-                            password = password,
-                            snapshotId = snapshotId,
-                            environmentVariables = executionEnvironment,
-                            resticOptions = resticOptions
+                if (repoPath == null || password == null || repoId == null) {
+                    _uiState.update {
+                        it.copy(
+                            isLoading = false,
+                            error = application.getString(R.string.error_repository_password_or_id_not_found)
                         )
-                        recoverResult.onSuccess { recoveredMetadata ->
-                            metadataRepository.saveMetadataForSnapshot(repoId, snapshotId, recoveredMetadata)
-                            loadedMetadata = recoveredMetadata
-                        }.onFailure {
-                            android.util.Log.e("SnapshotDetailsVM", "Failed to recover metadata: ${it.message}")
-                        }
-                    } else if (
-                        initialMetadata.apps.values.any {
-                            it.size == 0L && it.detailedSizes.isEmpty() && it.types.any { type ->
-                                type !in io.github.hddq.restoid.model.AppMetadata.METADATA_ONLY_BACKUP_TYPES
-                            }
-                        } || initialMetadata.customDirectories.values.any { it.size == 0L }
-                    ) {
-                        val populatedResult = resticRepository.populateMetadataSizes(
-                            repoPath = repoPath,
-                            password = password,
-                            snapshotId = snapshotId,
-                            metadata = initialMetadata,
-                            environmentVariables = executionEnvironment,
-                            resticOptions = resticOptions
-                        )
-                        populatedResult.onSuccess { updatedMetadata ->
-                            metadataRepository.saveMetadataForSnapshot(repoId, snapshotId, updatedMetadata)
-                            loadedMetadata = updatedMetadata
-                        }
                     }
-
-                    _metadata.value = loadedMetadata
-
-                    val cachedSnapshot = resticRepository.getSnapshotsForRepo(repoPath)
-                        ?.find { it.id.startsWith(snapshotId) }
-                    if (cachedSnapshot != null) {
-                        _snapshot.value = cachedSnapshot
-                        processSnapshot(cachedSnapshot, loadedMetadata)
-                    } else {
-                        val result = resticRepository.getSnapshots(repoPath, password, executionEnvironment, resticOptions)
-                        result.onSuccess { snapshots ->
-                            val foundSnapshot = snapshots.find { it.id.startsWith(snapshotId) }
-                            _snapshot.value = foundSnapshot
-                            foundSnapshot?.let { processSnapshot(it, loadedMetadata) }
-                        }.onFailure {
-                            _error.value = it.message
-                        }
-                    }
-                } else {
-                    _error.value = application.getString(R.string.error_repository_password_or_id_not_found)
+                    return@launch
                 }
+
+                val executionEnvironment = repositoriesRepository.getExecutionEnvironmentVariables(selectedRepoKey)
+                val resticOptions = repositoriesRepository.getExecutionResticOptions(selectedRepoKey)
+
+                val (tags, loadedMetadata, snapshotResult) = coroutineScope {
+                    val tagsDeferred = async(Dispatchers.IO) {
+                        metadataRepository.getTags(repoId)
+                    }
+                    val metadataDeferred = async(Dispatchers.IO) {
+                        loadOrRecoverMetadata(
+                            repoId = repoId,
+                            repoPath = repoPath,
+                            password = password,
+                            snapshotId = snapshotId,
+                            executionEnvironment = executionEnvironment,
+                            resticOptions = resticOptions
+                        )
+                    }
+                    val snapshotDeferred = async(Dispatchers.IO) {
+                        val cached = resticRepository.getSnapshotsForRepo(repoPath)
+                            ?.find { it.id.startsWith(snapshotId) }
+                        if (cached != null) {
+                            Result.success(cached)
+                        } else {
+                            resticRepository.getSnapshots(
+                                repoPath,
+                                password,
+                                executionEnvironment,
+                                resticOptions
+                            ).map { snapshots ->
+                                snapshots.find { it.id.startsWith(snapshotId) }
+                            }
+                        }
+                    }
+                    Triple(tagsDeferred.await(), metadataDeferred.await(), snapshotDeferred.await())
+                }
+
+                snapshotResult.fold(
+                    onSuccess = { foundSnapshot ->
+                        val details = if (foundSnapshot != null) {
+                            buildBackupDetails(foundSnapshot, loadedMetadata, _uiState.value.sortOrder)
+                        } else {
+                            emptyList()
+                        }
+                        _uiState.update {
+                            it.copy(
+                                snapshot = foundSnapshot,
+                                metadata = loadedMetadata,
+                                backupDetails = details,
+                                availableTags = tags,
+                                isLoading = false,
+                                error = null
+                            )
+                        }
+                    },
+                    onFailure = { failure ->
+                        _uiState.update {
+                            it.copy(
+                                metadata = loadedMetadata,
+                                availableTags = tags,
+                                isLoading = false,
+                                error = failure.message
+                            )
+                        }
+                    }
+                )
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
-                _error.value = e.message
-            } finally {
-                _isLoading.value = false
+                _uiState.update { it.copy(isLoading = false, error = e.message) }
             }
         }
     }
 
-    private suspend fun processSnapshot(snapshot: SnapshotInfo, metadata: RestoidMetadata?) {
+    private suspend fun loadOrRecoverMetadata(
+        repoId: String,
+        repoPath: String,
+        password: String,
+        snapshotId: String,
+        executionEnvironment: Map<String, String>,
+        resticOptions: Map<String, String>
+    ): RestoidMetadata? {
+        val initialMetadata = metadataRepository.getMetadataForSnapshot(repoId, snapshotId)
+        var loadedMetadata = initialMetadata
+
+        if (initialMetadata == null) {
+            val recoverResult = resticRepository.recoverMetadataFromSnapshot(
+                repoPath = repoPath,
+                password = password,
+                snapshotId = snapshotId,
+                environmentVariables = executionEnvironment,
+                resticOptions = resticOptions
+            )
+            recoverResult.onSuccess { recoveredMetadata ->
+                metadataRepository.saveMetadataForSnapshot(repoId, snapshotId, recoveredMetadata)
+                loadedMetadata = recoveredMetadata
+            }.onFailure {
+                android.util.Log.e("SnapshotDetailsVM", "Failed to recover metadata: ${it.message}")
+            }
+        } else if (
+            initialMetadata.apps.values.any {
+                it.size == 0L && it.detailedSizes.isEmpty() && it.types.any { type ->
+                    type !in io.github.hddq.restoid.model.AppMetadata.METADATA_ONLY_BACKUP_TYPES
+                }
+            } || initialMetadata.customDirectories.values.any { it.size == 0L }
+        ) {
+            val populatedResult = resticRepository.populateMetadataSizes(
+                repoPath = repoPath,
+                password = password,
+                snapshotId = snapshotId,
+                metadata = initialMetadata,
+                environmentVariables = executionEnvironment,
+                resticOptions = resticOptions
+            )
+            populatedResult.onSuccess { updatedMetadata ->
+                metadataRepository.saveMetadataForSnapshot(repoId, snapshotId, updatedMetadata)
+                loadedMetadata = updatedMetadata
+            }
+        }
+        return loadedMetadata
+    }
+
+    private suspend fun buildBackupDetails(
+        snapshot: SnapshotInfo,
+        metadata: RestoidMetadata?,
+        sortOrder: AppSortOrder
+    ): List<BackupDetail> {
         val appMetadataMap = metadata?.apps ?: emptyMap()
         val packageNames = appMetadataMap.keys.toList()
-
-        if (packageNames.isEmpty()) {
-            _backupDetails.value = emptyList()
-            return
-        }
+        if (packageNames.isEmpty()) return emptyList()
 
         val appInfos = appInfoRepository.getAppInfoForPackages(packageNames)
-        val sortOrder = _sortOrder.value
-        val sortedDetails = withContext(Dispatchers.Default) {
+        return withContext(Dispatchers.Default) {
             val appInfoMap = appInfos.associateBy { it.packageName }
             val itemsResolver = SnapshotBackedUpItemsResolver(application, snapshot.paths)
 
@@ -225,100 +263,82 @@ class SnapshotDetailsViewModel(
 
             sortBackupDetails(details, sortOrder)
         }
-
-        _backupDetails.value = sortedDetails
     }
 
     fun setSortOrder(order: AppSortOrder) {
-        if (_sortOrder.value == order) return
-
-        _sortOrder.value = order
-        _backupDetails.update { details -> sortBackupDetails(details, order) }
-    }
-
-
-    fun toggleRestoreAppSelection(packageName: String) {
-        _backupDetails.update { currentDetails ->
-            currentDetails.map { detail ->
-                if (detail.appInfo.packageName == packageName) {
-                    detail.copy(appInfo = detail.appInfo.copy(isSelected = !detail.appInfo.isSelected))
-                } else {
-                    detail
-                }
-            }
-        }
-    }
-
-    fun toggleAllRestoreSelection() {
-        _backupDetails.update { currentDetails ->
-            // If any app is not selected, select all. Otherwise, deselect all.
-            val shouldSelectAll = currentDetails.any { !it.appInfo.isSelected }
-            currentDetails.map { detail ->
-                detail.copy(appInfo = detail.appInfo.copy(isSelected = shouldSelectAll))
-            }
+        _uiState.update { state ->
+            if (state.sortOrder == order) state
+            else state.copy(sortOrder = order, backupDetails = sortBackupDetails(state.backupDetails, order))
         }
     }
 
     fun onForgetSnapshot() {
-        if (_isForgetting.value) return
-        _forgetResult.value = ForgetResult.Idle
-        _showConfirmForgetDialog.value = true
+        _uiState.update { state ->
+            if (state.isForgetting) state
+            else state.copy(forgetResult = ForgetResult.Idle, showConfirmForgetDialog = true)
+        }
     }
 
     fun confirmForgetSnapshot() {
-        if (_isForgetting.value) return
-        val snapshotToForget = _snapshot.value ?: run {
-            _showConfirmForgetDialog.value = false
+        val current = _uiState.value
+        if (current.isForgetting) return
+        val snapshotToForget = current.snapshot ?: run {
+            _uiState.update { it.copy(showConfirmForgetDialog = false) }
             return
         }
 
         viewModelScope.launch {
-            _isForgetting.value = true
-            _forgetResult.value = ForgetResult.Idle
+            _uiState.update { it.copy(isForgetting = true, forgetResult = ForgetResult.Idle) }
             try {
                 val result = repositoriesRepository.forgetSnapshot(
                     snapshotId = snapshotToForget.id,
                     resticRepository = resticRepository,
                     metadataRepository = metadataRepository
                 )
-                result.fold(
-                    onSuccess = {
-                        _forgetResult.value = ForgetResult.Success
-                    },
-                    onFailure = {
-                        _forgetResult.value = ForgetResult.Error(it.message ?: application.getString(R.string.error_unknown))
-                    }
+                val forgetOutcome = result.fold(
+                    onSuccess = { ForgetResult.Success },
+                    onFailure = { ForgetResult.Error(it.message ?: application.getString(R.string.error_unknown)) }
                 )
+                _uiState.update {
+                    it.copy(
+                        isForgetting = false,
+                        showConfirmForgetDialog = false,
+                        forgetResult = forgetOutcome
+                    )
+                }
             } catch (e: Exception) {
-                _forgetResult.value = ForgetResult.Error(e.message ?: application.getString(R.string.error_unknown))
-            } finally {
-                _isForgetting.value = false
-                _showConfirmForgetDialog.value = false
+                _uiState.update {
+                    it.copy(
+                        isForgetting = false,
+                        showConfirmForgetDialog = false,
+                        forgetResult = ForgetResult.Error(e.message ?: application.getString(R.string.error_unknown))
+                    )
+                }
             }
         }
     }
 
     fun cancelForgetSnapshot() {
-        if (!_isForgetting.value) {
-            _showConfirmForgetDialog.value = false
+        _uiState.update { state ->
+            if (state.isForgetting) state else state.copy(showConfirmForgetDialog = false)
         }
     }
 
     fun dismissForgetError() {
-        _forgetResult.value = ForgetResult.Idle
+        _uiState.update { it.copy(forgetResult = ForgetResult.Idle) }
     }
 
     fun clearUpdateTagsError() {
-        _updateTagsError.value = null
+        _uiState.update { it.copy(updateTagsError = null) }
     }
 
     fun updateSnapshotTags(desiredUserTags: List<String>, onSuccess: () -> Unit) {
-        if (_isUpdatingTags.value || _isForgetting.value) return
-        val currentSnapshot = _snapshot.value ?: return
+        val current = _uiState.value
+        if (current.isUpdatingTags || current.isForgetting) return
+        val currentSnapshot = current.snapshot ?: return
 
         viewModelScope.launch {
-            _isUpdatingTags.value = true
-            _updateTagsError.value = null
+            _uiState.update { it.copy(isUpdatingTags = true, updateTagsError = null) }
             try {
                 val result = repositoriesRepository.updateSnapshotTags(
                     snapshotId = currentSnapshot.id,
@@ -328,19 +348,30 @@ class SnapshotDetailsViewModel(
                 )
                 result.fold(
                     onSuccess = { updatedSnapshot ->
-                        if (updatedSnapshot != null) {
-                            _snapshot.value = updatedSnapshot
+                        _uiState.update {
+                            it.copy(
+                                snapshot = updatedSnapshot ?: it.snapshot,
+                                isUpdatingTags = false
+                            )
                         }
                         onSuccess()
                     },
                     onFailure = { error ->
-                        _updateTagsError.value = error.message ?: application.getString(R.string.error_unknown)
+                        _uiState.update {
+                            it.copy(
+                                isUpdatingTags = false,
+                                updateTagsError = error.message ?: application.getString(R.string.error_unknown)
+                            )
+                        }
                     }
                 )
             } catch (e: Exception) {
-                _updateTagsError.value = e.message ?: application.getString(R.string.error_unknown)
-            } finally {
-                _isUpdatingTags.value = false
+                _uiState.update {
+                    it.copy(
+                        isUpdatingTags = false,
+                        updateTagsError = e.message ?: application.getString(R.string.error_unknown)
+                    )
+                }
             }
         }
     }
@@ -350,7 +381,8 @@ class SnapshotDetailsViewModel(
             ?: return Result.failure(IllegalStateException(application.getString(R.string.error_repository_password_or_id_not_found)))
         val result = tagRepository.createTag(repoId, name, colorArgb)
         if (result.isSuccess) {
-            _availableTags.value = tagRepository.getTags(repoId)
+            val tags = tagRepository.getTags(repoId)
+            _uiState.update { it.copy(availableTags = tags) }
         }
         return result
     }
@@ -360,7 +392,8 @@ class SnapshotDetailsViewModel(
             ?: return Result.failure(IllegalStateException(application.getString(R.string.error_repository_password_or_id_not_found)))
         val result = tagRepository.updateTagColor(repoId, name, colorArgb)
         if (result.isSuccess) {
-            _availableTags.value = tagRepository.getTags(repoId)
+            val tags = tagRepository.getTags(repoId)
+            _uiState.update { it.copy(availableTags = tags) }
         }
         return result
     }
@@ -373,6 +406,7 @@ class SnapshotDetailsViewModel(
         val repoId = repo.id
             ?: return Result.failure(IllegalStateException(application.getString(R.string.error_repository_password_or_id_not_found)))
 
+        var updatedSnapshot: SnapshotInfo? = null
         if (removeFromSnapshots) {
             val removeResult = repositoriesRepository.removeTagFromAllSnapshots(
                 tagName = name,
@@ -386,20 +420,25 @@ class SnapshotDetailsViewModel(
                 )
             }
             val idMap = removeResult.getOrDefault(emptyMap())
-            val currentSnapshotId = _snapshot.value?.id
+            val currentSnapshotId = _uiState.value.snapshot?.id
             val updatedId = currentSnapshotId?.let { idMap[it] }
             if (updatedId != null) {
-                val updatedSnapshot = resticRepository.getSnapshotsForRepo(repo.path)
+                updatedSnapshot = resticRepository.getSnapshotsForRepo(repo.path)
                     ?.find { it.id == updatedId }
-                if (updatedSnapshot != null) {
-                    _snapshot.value = updatedSnapshot
-                }
             }
         }
 
         val result = tagRepository.deleteTag(repoId, name)
         if (result.isSuccess) {
-            _availableTags.value = tagRepository.getTags(repoId)
+            val tags = tagRepository.getTags(repoId)
+            _uiState.update {
+                it.copy(
+                    snapshot = updatedSnapshot ?: it.snapshot,
+                    availableTags = tags
+                )
+            }
+        } else if (updatedSnapshot != null) {
+            _uiState.update { it.copy(snapshot = updatedSnapshot) }
         }
         return result
     }
@@ -408,12 +447,4 @@ class SnapshotDetailsViewModel(
         val repoKey = repositoriesRepository.selectedRepository.value ?: return null
         return repositoriesRepository.getRepositoryByKey(repoKey)?.id
     }
-
-    // --- Restore Type Toggles ---
-    fun setRestoreApk(value: Boolean) = _restoreTypes.update { it.copy(apk = value) }
-    fun setRestoreData(value: Boolean) = _restoreTypes.update { it.copy(data = value) }
-    fun setRestoreDeviceProtectedData(value: Boolean) = _restoreTypes.update { it.copy(deviceProtectedData = value) }
-    fun setRestoreExternalData(value: Boolean) = _restoreTypes.update { it.copy(externalData = value) }
-    fun setRestoreObb(value: Boolean) = _restoreTypes.update { it.copy(obb = value) }
-    fun setRestoreMedia(value: Boolean) = _restoreTypes.update { it.copy(media = value) }
 }

@@ -238,7 +238,8 @@ internal fun RestoreUiState.toRestoreRequest(repositoryKey: String, snapshotId: 
     val systemAppTypes = systemApps.associate {
         it.appInfo.packageName to (systemAppRestoreTypes[it.appInfo.packageName] ?: systemAppsRestoreTypes).forSystemApp().toSelection()
     }
-    val folders = if (restoreCustomDirectoriesEnabled) customDirectories.filter { it.value }.keys.toList() else emptyList()
+    val folderSet = if (restoreCustomDirectoriesEnabled) customDirectories.filterValues { it }.keys else emptySet()
+    val folders = folderSet.toList()
     val device = restoreDeviceDataEnabled
     return RestoreWorkRequest(
         repositoryKey = repositoryKey,
@@ -249,7 +250,7 @@ internal fun RestoreUiState.toRestoreRequest(repositoryKey: String, snapshotId: 
         selectedApps = apps.map { RestoreAppSelection(packageName = it.appInfo.packageName, appName = it.appInfo.name) },
         appRestoreTypes = userAppTypes + systemAppTypes,
         selectedCustomDirectories = folders,
-        customDirectoryDestinations = customDirectoryDestinations.filterKeys { it in folders },
+        customDirectoryDestinations = customDirectoryDestinations.filterKeys { it in folderSet },
         preserveCustomDirectoryPaths = preserveCustomDirectoryPaths,
         softkeystoreIdentity = restoreSoftkeystoreIdentityEnabled && hasSoftkeystoreIdentityInSnapshot,
         deviceData = DeviceDataRestoreSelection(
@@ -348,8 +349,14 @@ internal fun toggleRestoreSelectionInState(
     val shouldSelectAll = selectableDetails.any { !it.appInfo.isSelected }
     val targetSelectablePackages = selectableDetails.mapTo(mutableSetOf()) { it.appInfo.packageName }
     return state.copy(
-        appRestoreTypes = selectableDetails.fold(state.appRestoreTypes) { acc, detail ->
-            if (acc.containsKey(detail.appInfo.packageName)) acc else acc + (detail.appInfo.packageName to state.restoreTypes.forBackupDetail(detail))
+        appRestoreTypes = buildMap(state.appRestoreTypes.size + selectableDetails.size) {
+            putAll(state.appRestoreTypes)
+            for (detail in selectableDetails) {
+                val pkg = detail.appInfo.packageName
+                if (!containsKey(pkg)) {
+                    put(pkg, state.restoreTypes.forBackupDetail(detail))
+                }
+            }
         },
         backupDetails = state.backupDetails.map { detail ->
             if (detail.appInfo.packageName in targetSelectablePackages) {
@@ -707,8 +714,11 @@ class RestoreViewModel(
         val targetPackages = selectableDetails.mapTo(mutableSetOf()) { it.appInfo.packageName }
         val defaultTypes = state.systemAppsRestoreTypes.forSystemApp()
         state.copy(
-            systemAppRestoreTypes = selectableDetails.fold(state.systemAppRestoreTypes) { acc, detail ->
-                if (acc.containsKey(detail.appInfo.packageName)) acc else acc + (detail.appInfo.packageName to defaultTypes)
+            systemAppRestoreTypes = buildMap(state.systemAppRestoreTypes.size + selectableDetails.size) {
+                putAll(state.systemAppRestoreTypes)
+                for (detail in selectableDetails) {
+                    putIfAbsent(detail.appInfo.packageName, defaultTypes)
+                }
             },
             systemAppBackupDetails = state.systemAppBackupDetails.map { detail ->
                 if (detail.appInfo.packageName in targetPackages) {
@@ -1169,9 +1179,12 @@ class RestoreViewModel(
 
     fun setSelectedCustomDirectoriesDestination(destinationParent: String?) = _uiState.update { state ->
         val selectedPaths = state.customDirectories.filterValues { it }.keys
-        val updated = selectedPaths.fold(state.customDirectoryDestinations) { acc, path ->
-            val normalized = normalizeDestinationForSource(path, destinationParent, state.preserveCustomDirectoryPaths)
-            if (normalized == null) acc - path else acc + (path to normalized)
+        val updated = buildMap(state.customDirectoryDestinations.size + selectedPaths.size) {
+            putAll(state.customDirectoryDestinations)
+            for (path in selectedPaths) {
+                val normalized = normalizeDestinationForSource(path, destinationParent, state.preserveCustomDirectoryPaths)
+                if (normalized == null) remove(path) else put(path, normalized)
+            }
         }
         state.copy(customDirectoryDestinations = updated)
     }

@@ -32,8 +32,10 @@ import io.github.hddq.restoid.ui.shared.toRunTasksConfig
 import io.github.hddq.restoid.work.OperationWorkRepository
 import io.github.hddq.restoid.work.RunTasksConfig
 import io.github.hddq.restoid.work.toWorkRequest
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -336,78 +338,54 @@ class RunTasksViewModel(
     override fun onCleared() {
         if (persistCustomJob?.isActive == true && _uiState.value.selectedPresetId == null) {
             persistCustomJob?.cancel()
-            persistCustomEditorToPreferences(_uiState.value.editor)
+            val editorSnapshot = _uiState.value.editor
+            CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
+                persistCustomEditorToPreferences(editorSnapshot)
+            }
         }
         super.onCleared()
     }
 
     private fun persistCustomEditorToPreferences(editor: TaskConfigEditorState) {
-        preferencesRepository.saveBackupTypes(editor.backupTypes)
-        preferencesRepository.saveMaintenanceState(editor.maintenance)
-        preferencesRepository.saveRunTasksBackupEnabled(editor.backupEnabled)
-        preferencesRepository.saveRunTasksAppExcludedPaths(editor.appExcludedPaths)
-        preferencesRepository.saveRunTasksSystemAppsBackupEnabled(editor.systemAppsBackupEnabled)
-        preferencesRepository.saveRunTasksSystemAppsBackupTypes(editor.systemAppsBackupTypes)
-        preferencesRepository.saveRunTasksSystemAppBackupTypes(editor.systemAppBackupTypes)
-        preferencesRepository.saveRunTasksSystemAppExcludedPaths(editor.systemAppExcludedPaths)
-        preferencesRepository.saveRunTasksSystemSelectedPackages(editor.effectiveSelectedSystemPackageNames())
-
+        val selectedUserPackages: Set<String>
+        val excludedUserPackages: Set<String>
+        val saveAppBackupTypes: Boolean
         if (editor.apps.isNotEmpty()) {
-            preferencesRepository.saveRunTasksAppBackupTypes(editor.appBackupTypes)
-            val selectedPackages = if (editor.selectAllApps) {
+            saveAppBackupTypes = true
+            selectedUserPackages = if (editor.selectAllApps) {
                 emptySet()
             } else {
-                editor.apps.filter { it.isSelected }.map { it.packageName }.toSet()
+                editor.apps.filter { it.isSelected }.mapTo(mutableSetOf()) { it.packageName }
             }
-            val excludedPackages = if (editor.selectAllApps) {
+            excludedUserPackages = if (editor.selectAllApps) {
                 val installedPackages = editor.apps.mapTo(mutableSetOf()) { it.packageName }
                 val preservedUninstalled = editor.excludedPackageNames.filterNot { it in installedPackages }
-                editor.apps.filterNot { it.isSelected }.map { it.packageName }.toSet() + preservedUninstalled
+                editor.apps.filterNot { it.isSelected }.mapTo(mutableSetOf()) { it.packageName } + preservedUninstalled
             } else {
                 emptySet()
             }
-            preferencesRepository.saveRunTasksSelectedApps(
-                selectAll = editor.selectAllApps,
-                packageNames = selectedPackages,
-                excludedPackageNames = excludedPackages
-            )
         } else {
-            preferencesRepository.saveRunTasksSelectedApps(
-                selectAll = editor.selectAllApps,
-                packageNames = if (editor.selectAllApps) emptySet() else preferencesRepository.loadRunTasksSelectedPackages(),
-                excludedPackageNames = if (editor.selectAllApps) editor.excludedPackageNames else emptySet()
-            )
+            saveAppBackupTypes = false
+            selectedUserPackages = if (editor.selectAllApps) emptySet() else preferencesRepository.loadRunTasksSelectedPackages()
+            excludedUserPackages = if (editor.selectAllApps) editor.excludedPackageNames else emptySet()
         }
 
-        preferencesRepository.saveCustomDirectoriesBackupEnabled(editor.customDirectoriesBackupEnabled)
-        preferencesRepository.saveSoftkeystoreIdentityBackupEnabled(editor.softkeystoreIdentityBackupEnabled)
-        preferencesRepository.saveDeviceDataBackupEnabled(editor.deviceDataBackupEnabled)
-        preferencesRepository.saveDeviceDataContactsEnabled(editor.contactsBackupEnabled)
-        preferencesRepository.saveDeviceDataContactAccountSelection(
-            editor.selectAllContactAccounts,
-            editor.selectedContactAccountKeys
-        )
-        preferencesRepository.saveDeviceDataCallLogsEnabled(editor.callLogsBackupEnabled)
-        preferencesRepository.saveDeviceDataMessagesEnabled(editor.messagesBackupEnabled)
-        preferencesRepository.saveDeviceDataMessagesIncludeMms(editor.messagesIncludeMms)
-        preferencesRepository.saveDeviceDataCalendarEnabled(editor.calendarBackupEnabled)
-        preferencesRepository.saveDeviceDataCalendarSelection(
-            editor.selectAllCalendars,
-            editor.selectedCalendarKeys
-        )
-        preferencesRepository.saveDeviceDataHealthConnectEnabled(editor.healthConnectBackupEnabled)
-        preferencesRepository.saveDeviceDataAndroidSettingsEnabled(editor.androidSettingsBackupEnabled)
-        preferencesRepository.saveDeviceDataWifiNetworksEnabled(editor.wifiNetworksBackupEnabled)
-        preferencesRepository.saveDeviceDataWallpaperEnabled(editor.wallpaperBackupEnabled)
+        val allCustomDirs = editor.customDirectories.mapTo(mutableSetOf()) { it.uri }
+        val selectedCustomDirs = editor.customDirectories.filter { it.isSelected }.mapTo(mutableSetOf()) { it.uri }
+        val allExcludedDirs = editor.excludedCustomDirectories.mapTo(mutableSetOf()) { it.uri }
+        val selectedExcludedDirs = editor.excludedCustomDirectories.filter { it.isSelected }.mapTo(mutableSetOf()) { it.uri }
 
-        val allCustomDirs = editor.customDirectories.map { it.uri }.toSet()
-        val selectedCustomDirs = editor.customDirectories.filter { it.isSelected }.map { it.uri }.toSet()
-        preferencesRepository.saveCustomDirectories(allCustomDirs, selectedCustomDirs)
-
-        val allExcludedDirs = editor.excludedCustomDirectories.map { it.uri }.toSet()
-        val selectedExcludedDirs = editor.excludedCustomDirectories.filter { it.isSelected }.map { it.uri }.toSet()
-        preferencesRepository.saveExcludedCustomDirectories(allExcludedDirs, selectedExcludedDirs)
-        preferencesRepository.saveRunTasksBackupTags(editor.backupTags)
+        preferencesRepository.saveRunTasksCustomEditor(
+            editor = editor,
+            selectedSystemPackages = editor.effectiveSelectedSystemPackageNames(),
+            selectedUserPackages = selectedUserPackages,
+            excludedUserPackages = excludedUserPackages,
+            saveAppBackupTypes = saveAppBackupTypes,
+            allCustomDirs = allCustomDirs,
+            selectedCustomDirs = selectedCustomDirs,
+            allExcludedDirs = allExcludedDirs,
+            selectedExcludedDirs = selectedExcludedDirs
+        )
     }
 
     private fun observeOperationState() {
@@ -429,7 +407,10 @@ class RunTasksViewModel(
 
         if (state.selectedPresetId == null) {
             persistCustomJob?.cancel()
-            persistCustomEditorToPreferences(state.editor)
+            val editorSnapshot = state.editor
+            persistCustomJob = viewModelScope.launch(Dispatchers.IO) {
+                persistCustomEditorToPreferences(editorSnapshot)
+            }
         }
 
         val hasShizuku = shizukuAccessState.value == ShizukuAccessState.Granted
