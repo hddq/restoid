@@ -42,10 +42,8 @@ import io.github.hddq.restoid.util.ApkSnapshotPaths
 import io.github.hddq.restoid.util.DeviceUtils
 import io.github.hddq.restoid.util.LenientJson
 import io.github.hddq.restoid.util.ResticOutputParser
-import io.github.hddq.restoid.util.buildCustomDirectoryRestoreCommand
-import io.github.hddq.restoid.util.buildCustomFileRestoreCommand
-import io.github.hddq.restoid.util.buildCustomSelinuxRestoreCommand
 import io.github.hddq.restoid.util.buildResticCommand
+import io.github.hddq.restoid.util.escapeResticPattern
 import io.github.hddq.restoid.util.isExternalStoragePath
 import io.github.hddq.restoid.util.isSelinuxXattrError
 import io.github.hddq.restoid.util.chownRcloneConfigToApp
@@ -54,6 +52,9 @@ import io.github.hddq.restoid.util.resticCacheDir
 import io.github.hddq.restoid.util.shellQuote
 import java.io.File
 import java.util.Locale
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonPrimitive
 import org.json.JSONObject
 
 class RestoreOperationRunner(
@@ -139,11 +140,16 @@ class RestoreOperationRunner(
         val totalRestoreItems = selectedAppPackages.size + request.selectedCustomDirectories.size + deviceDataItemCount +
             (if (request.softkeystoreIdentity) 1 else 0)
 
-        val stageList = mutableListOf(context.getString(R.string.restore_stage_restore_files))
+        val hasStagedAppWork = apkRestoreSelected || anyDataRestoreSelected
+        val hasStagedWork = hasStagedAppWork || request.deviceData.anyEnabled()
+
+        val stageList = mutableListOf<String>()
+        if (hasStagedWork) stageList.add(context.getString(R.string.restore_stage_restore_files))
         if (apkRestoreSelected || anyDataRestoreSelected || metadataRestoreSelected) stageList.add(context.getString(R.string.restore_stage_processing_apps))
         if (request.selectedCustomDirectories.isNotEmpty()) stageList.add(context.getString(R.string.restore_stage_processing_custom_directories))
         if (request.deviceData.anyEnabled()) stageList.add(context.getString(R.string.restore_stage_processing_device_data))
-        stageList.add(context.getString(R.string.restore_stage_cleanup))
+        if (hasStagedWork) stageList.add(context.getString(R.string.restore_stage_cleanup))
+        if (stageList.isEmpty()) stageList.add(context.getString(R.string.restore_stage_restore_files))
         val totalStages = stageList.size
         var currentStageNum = 1
 
@@ -200,9 +206,6 @@ class RestoreOperationRunner(
             val password = repositoriesRepository.getRepositoryPassword(request.repositoryKey)
                 ?: throw IllegalStateException(context.getString(R.string.restore_error_password_not_found))
 
-            val stagingBaseDir = prepareCleanStagingBaseDir(context)
-            tempRestoreDir = File(stagingBaseDir, "restic-restore-${System.currentTimeMillis()}").also { it.mkdirs() }
-
             val isRoot = Shell.getShell().isRoot
             val customTargetPaths = request.selectedCustomDirectories.associateWith { path ->
                 val resolvedTarget = resolveCustomDirectoryRestoreTarget(
@@ -212,17 +215,13 @@ class RestoreOperationRunner(
                 )
                 io.github.hddq.restoid.util.StorageUtils.resolvePathForShell(resolvedTarget)
             }
-            val selinuxCustomPaths = if (isRoot) {
-                request.selectedCustomDirectories.filter { path ->
-                    !isExternalStoragePath(customTargetPaths.getValue(path))
-                }
-            } else {
-                emptyList()
-            }
-            val selinuxCustomPathSet = selinuxCustomPaths.toSet()
+            val customRestoreGroups = planDirectCustomRestores(
+                selectedPaths = request.selectedCustomDirectories,
+                targetPaths = customTargetPaths,
+                isRoot = isRoot
+            )
 
-            val standardPathsToRestore = generatePathsToRestore(selectedAppPackages, currentSnapshot, request.restoreTypes, request.appRestoreTypes).toMutableList()
-            standardPathsToRestore.addAll(request.selectedCustomDirectories.filterNot { it in selinuxCustomPathSet })
+            val stagedPathsToRestore = generatePathsToRestore(selectedAppPackages, currentSnapshot, request.restoreTypes, request.appRestoreTypes).toMutableList()
             val metadata = selectedRepository.id?.let { repoId ->
                 metadataRepository.getMetadataForSnapshot(repoId, currentSnapshot.id)
             }
@@ -249,9 +248,9 @@ class RestoreOperationRunner(
             deviceDataBackupPaths.forEach { (type, path) ->
                 if (path != null) {
                     if (type == DeviceDataType.MESSAGES && !request.deviceData.includeMms) {
-                        standardPathsToRestore.add("${path.trimEnd('/')}/${MessagesBackupRepository.MESSAGES_FILE_NAME}")
+                        stagedPathsToRestore.add("${path.trimEnd('/')}/${MessagesBackupRepository.MESSAGES_FILE_NAME}")
                     } else {
-                        standardPathsToRestore.add(path)
+                        stagedPathsToRestore.add(path)
                     }
                 }
             }
@@ -300,156 +299,149 @@ class RestoreOperationRunner(
                 successes++
             }
 
-            val pathsToRestore = standardPathsToRestore + selinuxCustomPaths
-            if (pathsToRestore.isEmpty() && !metadataRestoreSelected && !request.softkeystoreIdentity) {
+            if (stagedPathsToRestore.isEmpty() && customRestoreGroups.isEmpty() && !metadataRestoreSelected && !request.softkeystoreIdentity) {
                 throw IllegalStateException(context.getString(R.string.restore_error_no_files_found))
             }
 
-            val stagingDefaultContext = if (selinuxCustomPaths.isNotEmpty()) {
-                val contextResult = Shell.cmd("stat -c '%C' ${shellQuote(tempRestoreDir.absolutePath)}").exec()
-                contextResult.out.firstOrNull()?.trim()?.takeIf { contextResult.isSuccess && it.isNotEmpty() && it != "?" }
+            val stagingBaseDir = if (stagedPathsToRestore.isNotEmpty()) {
+                prepareCleanStagingBaseDir(context).also { base ->
+                    tempRestoreDir = File(base, "restic-restore-${System.currentTimeMillis()}").also { it.mkdirs() }
+                }
             } else {
                 null
             }
-            var selinuxXattrsRestored = selinuxCustomPaths.isNotEmpty()
 
-            val restoreStageTitle = "[${currentStageNum}/${totalStages}] ${stageList[0]}"
-            if (pathsToRestore.isNotEmpty()) {
-                val commandEnvironment = linkedMapOf(
-                    "HOME" to context.filesDir.absolutePath,
-                    "TMPDIR" to stagingBaseDir.absolutePath
-                ).apply {
-                    putAll(repositoriesRepository.getExecutionEnvironmentVariables(request.repositoryKey))
-                }
-                val resticOptions = repositoriesRepository.getExecutionResticOptions(request.repositoryKey)
+            val commandEnvironment = linkedMapOf(
+                "HOME" to context.filesDir.absolutePath,
+                "TMPDIR" to (stagingBaseDir?.absolutePath ?: context.cacheDir.absolutePath)
+            ).apply {
+                putAll(repositoriesRepository.getExecutionEnvironmentVariables(request.repositoryKey))
+            }
+            val resticOptions = repositoriesRepository.getExecutionResticOptions(request.repositoryKey)
 
-                fun runResticRestorePass(
-                    paths: List<String>,
-                    excludeSelinuxXattr: Boolean,
-                    passIndex: Int,
-                    passCount: Int
-                ): Pair<Boolean, List<String>> {
-                    val includes = paths.joinToString(" ") { "--include ${shellQuote(it)}" }
-                    val xattrFlag = if (excludeSelinuxXattr) " --exclude-xattr 'security.selinux'" else ""
-                    val command = buildResticCommand(
-                        resticPath = resticPath,
-                        repoPath = selectedRepoPath,
-                        password = password,
-                        cacheDir = resticCacheDir(context.cacheDir),
-                        subcommand = "restore ${shellQuote(currentSnapshot.id)} --target ${shellQuote(tempRestoreDir.absolutePath)}" +
-                            "$xattrFlag $includes --json",
-                        environmentVariables = commandEnvironment,
-                        resticOptions = resticOptions
-                    )
-
-                    val jsonErrors = mutableListOf<String>()
-                    val stdoutCallback = object : CallbackList<String>() {
-                        override fun onAddElement(line: String) {
-                            try {
-                                val json = org.json.JSONObject(line)
-                                if (json.optString("message_type") == "error") {
-                                    val item = json.optString("item")
-                                    val message = json.optJSONObject("error")?.optString("message").orEmpty()
-                                    if (message.isNotEmpty()) {
-                                        jsonErrors.add(if (item.isNotEmpty()) "$item: $message" else message)
-                                    }
-                                }
-                            } catch (_: Exception) {
-                            }
-                            ResticOutputParser.parse(line, context)?.let { progressUpdate ->
-                                val elapsedTime = (SystemClock.elapsedRealtime() - startTime) / 1000
-                                val rawStagePct = if (progressUpdate.isFinished) 1f else progressUpdate.stagePercentage
-                                val scaledStagePct = (passIndex + rawStagePct) / passCount.toFloat()
-                                val newProgress = if (progressUpdate.isFinished) {
-                                    progressState.copy(
-                                        isFinished = false,
-                                        stageTitle = restoreStageTitle,
-                                        stagePercentage = scaledStagePct,
-                                        overallPercentage = ((currentStageNum - 1) + scaledStagePct) / totalStages.toFloat(),
-                                        isStageIndeterminate = false,
-                                        isOverallIndeterminate = false,
-                                        elapsedTime = elapsedTime,
-                                        finalSummary = ""
-                                    )
-                                } else {
-                                    progressUpdate.copy(
-                                        stageTitle = restoreStageTitle,
-                                        stagePercentage = scaledStagePct,
-                                        overallPercentage = ((currentStageNum - 1) + scaledStagePct) / totalStages.toFloat(),
-                                        elapsedTime = elapsedTime,
-                                        isFinished = false
-                                    )
-                                }
-                                progressState = newProgress
-                                onProgress(newProgress)
-                            }
-                        }
-                    }
-                    val stderr = mutableListOf<String>()
-                    val restoreResult = Shell.cmd(command).to(stdoutCallback, stderr).exec()
-                    throwIfCancelled()
-                    val allErrors = buildList {
-                        addAll(stderr.filter { it.isNotBlank() })
-                        addAll(jsonErrors)
-                    }
-                    return restoreResult.isSuccess to allErrors
-                }
-
-                val passCount = (if (standardPathsToRestore.isNotEmpty()) 1 else 0) +
-                    (if (selinuxCustomPaths.isNotEmpty()) 1 else 0)
-                var passIndex = 0
-
-                if (standardPathsToRestore.isNotEmpty()) {
-                    val (success, errors) = runResticRestorePass(
-                        paths = standardPathsToRestore,
-                        excludeSelinuxXattr = true,
-                        passIndex = passIndex++,
-                        passCount = passCount
-                    )
-                    if (!success) {
-                        val errorOutput = errors.joinToString("\n")
-                        throw IllegalStateException(if (errorOutput.isEmpty()) context.getString(R.string.restore_error_command_failed) else errorOutput)
-                    }
-                }
-
-                if (selinuxCustomPaths.isNotEmpty()) {
-                    val (success, errors) = runResticRestorePass(
-                        paths = selinuxCustomPaths,
-                        excludeSelinuxXattr = false,
-                        passIndex = passIndex,
-                        passCount = passCount
-                    )
-                    if (!success) {
-                        if (isSelinuxXattrError(errors)) {
-                            Log.w("RestoreOperationRunner", "Failed to restore SELinux xattrs for custom directories; falling back to restorecon")
-                            selinuxXattrsRestored = false
-                            val (fallbackSuccess, fallbackErrors) = runResticRestorePass(
-                                paths = selinuxCustomPaths,
-                                excludeSelinuxXattr = true,
-                                passIndex = passIndex,
-                                passCount = passCount
-                            )
-                            if (!fallbackSuccess) {
-                                val errorOutput = fallbackErrors.joinToString("\n")
-                                throw IllegalStateException(if (errorOutput.isEmpty()) context.getString(R.string.restore_error_command_failed) else errorOutput)
-                            }
-                        } else {
-                            val errorOutput = errors.joinToString("\n")
-                            throw IllegalStateException(if (errorOutput.isEmpty()) context.getString(R.string.restore_error_command_failed) else errorOutput)
-                        }
-                    }
-                }
-            } else {
-                progressState = progressState.copy(
-                    stageTitle = restoreStageTitle,
-                    stagePercentage = 1f,
-                    overallPercentage = currentStageNum.toFloat() / totalStages.toFloat(),
-                    isStageIndeterminate = false,
-                    isOverallIndeterminate = false,
-                    elapsedTime = (SystemClock.elapsedRealtime() - startTime) / 1000,
-                    isFinished = false
+            fun runResticRestore(
+                snapshotTarget: String,
+                targetDir: String,
+                includePatterns: List<String>,
+                excludeSelinuxXattr: Boolean,
+                stageIndex: Int,
+                stageTitle: String,
+                passIndex: Int,
+                passCount: Int,
+                currentFileLabel: String = ""
+            ): ResticRestoreExecutionResult {
+                val includes = includePatterns.joinToString(" ") { "--include ${shellQuote(it)}" }
+                val xattrFlag = if (excludeSelinuxXattr) " --exclude-xattr 'security.selinux'" else ""
+                val includeClause = if (includes.isNotEmpty()) " $includes" else ""
+                val command = buildResticCommand(
+                    resticPath = resticPath,
+                    repoPath = selectedRepoPath,
+                    password = password,
+                    cacheDir = resticCacheDir(context.cacheDir),
+                    subcommand = "restore ${shellQuote(snapshotTarget)} --target ${shellQuote(targetDir)}" +
+                        "$xattrFlag$includeClause --json",
+                    environmentVariables = commandEnvironment,
+                    resticOptions = resticOptions
                 )
-                onProgress(progressState)
+
+                val stdoutErrorLines = mutableListOf<String>()
+                var summaryTotalFiles = 0L
+                var summaryFilesRestored = 0L
+                var summaryFilesSkipped = 0L
+
+                val stdoutCallback = object : CallbackList<String>(Runnable::run) {
+                    override fun onAddElement(line: String) {
+                        try {
+                            val json = org.json.JSONObject(line)
+                            when (json.optString("message_type")) {
+                                "error", "exit_error" -> stdoutErrorLines.add(line)
+                                "summary" -> {
+                                    summaryTotalFiles = json.optLong("total_files", 0L)
+                                    summaryFilesRestored = json.optLong("files_restored", 0L)
+                                    summaryFilesSkipped = json.optLong("files_skipped", 0L)
+                                }
+                            }
+                        } catch (_: Exception) {
+                        }
+                        ResticOutputParser.parse(line, context, isRestore = true)?.let { progressUpdate ->
+                            val elapsedTime = (SystemClock.elapsedRealtime() - startTime) / 1000
+                            val rawStagePct = if (progressUpdate.isFinished) 1f else progressUpdate.stagePercentage
+                            val scaledStagePct = (passIndex + rawStagePct) / passCount.coerceAtLeast(1).toFloat()
+                            val overallPct = (stageIndex + scaledStagePct) / totalStages.toFloat()
+                            val newProgress = if (progressUpdate.isFinished) {
+                                progressState.copy(
+                                    isFinished = false,
+                                    stageTitle = stageTitle,
+                                    stagePercentage = scaledStagePct,
+                                    overallPercentage = overallPct,
+                                    isStageIndeterminate = false,
+                                    isOverallIndeterminate = false,
+                                    currentFile = currentFileLabel.ifEmpty { progressState.currentFile },
+                                    elapsedTime = elapsedTime,
+                                    finalSummary = ""
+                                )
+                            } else {
+                                progressUpdate.copy(
+                                    stageTitle = stageTitle,
+                                    stagePercentage = scaledStagePct,
+                                    overallPercentage = overallPct,
+                                    currentFile = currentFileLabel.ifEmpty { progressUpdate.currentFile },
+                                    elapsedTime = elapsedTime,
+                                    isFinished = false
+                                )
+                            }
+                            progressState = newProgress
+                            onProgress(newProgress)
+                        }
+                    }
+                }
+                val stderr = mutableListOf<String>()
+                val restoreResult = Shell.cmd(command).to(stdoutCallback, stderr).exec()
+                throwIfCancelled()
+                val parsedErrors = parseResticRestoreErrors(stderr + stdoutErrorLines)
+                return ResticRestoreExecutionResult(
+                    isSuccess = restoreResult.isSuccess,
+                    errors = parsedErrors,
+                    totalFiles = summaryTotalFiles,
+                    filesRestored = summaryFilesRestored,
+                    filesSkipped = summaryFilesSkipped
+                )
+            }
+
+            val restoreFilesStageIndex = stageList.indexOf(context.getString(R.string.restore_stage_restore_files))
+            if (restoreFilesStageIndex != -1) {
+                currentStageNum = restoreFilesStageIndex + 1
+                val restoreStageTitle = "[${currentStageNum}/${totalStages}] ${stageList[restoreFilesStageIndex]}"
+                val activeStagingDir = tempRestoreDir
+                if (stagedPathsToRestore.isNotEmpty() && activeStagingDir != null) {
+                    val result = runResticRestore(
+                        snapshotTarget = currentSnapshot.id,
+                        targetDir = activeStagingDir.absolutePath,
+                        includePatterns = stagedPathsToRestore.map(::escapeResticPattern),
+                        excludeSelinuxXattr = true,
+                        stageIndex = restoreFilesStageIndex,
+                        stageTitle = restoreStageTitle,
+                        passIndex = 0,
+                        passCount = 1
+                    )
+                    if (!result.isSuccess) {
+                        val errorOutput = formatResticRestoreErrors(result.errors)
+                        throw IllegalStateException(
+                            errorOutput.ifEmpty { context.getString(R.string.restore_error_command_failed) }
+                        )
+                    }
+                } else {
+                    progressState = progressState.copy(
+                        stageTitle = restoreStageTitle,
+                        stagePercentage = 1f,
+                        overallPercentage = currentStageNum.toFloat() / totalStages.toFloat(),
+                        isStageIndeterminate = false,
+                        isOverallIndeterminate = false,
+                        elapsedTime = (SystemClock.elapsedRealtime() - startTime) / 1000,
+                        isFinished = false
+                    )
+                    onProgress(progressState)
+                }
             }
 
             val pendingSsaidRestores = linkedMapOf<String, String>()
@@ -503,10 +495,10 @@ class RestoreOperationRunner(
 
                     if (appRestoreTypes.apk) {
                         throwIfCancelled()
-                        val originalApkPath = pathsToRestore.find {
+                        val originalApkPath = stagedPathsToRestore.find {
                             ApkSnapshotPaths.isApkSnapshotPath(it, packageName)
                         }
-                        val restoredContentDir = originalApkPath?.let { File(tempRestoreDir, it.drop(1)) }
+                        val restoredContentDir = originalApkPath?.let { path -> tempRestoreDir?.let { File(it, path.drop(1)) } }
                         val apkFiles = restoredContentDir?.let(::findRestoredApkFiles) ?: emptyList()
 
                         if (apkFiles.isNotEmpty()) {
@@ -613,7 +605,8 @@ class RestoreOperationRunner(
                     // Data without its keys can't be read: keep the app's current data instead of replacing it.
                     if (softwareKeysFailed) appProcessSuccess = false
                     if (appProcessSuccess && with(appRestoreTypes) { data || deviceProtectedData || externalData || obb || media }) {
-                        if (!moveRestoredDataAndFixPerms(packageName, tempRestoreDir, appRestoreTypes)) {
+                        val stagingDir = tempRestoreDir
+                        if (stagingDir == null || !moveRestoredDataAndFixPerms(packageName, stagingDir, appRestoreTypes)) {
                             appProcessSuccess = false
                             failureDetails.add(context.getString(R.string.restore_failure_data_restore, appName))
                         }
@@ -785,85 +778,275 @@ class RestoreOperationRunner(
             if (customDirsStageIndex != -1) {
                 currentStageNum = customDirsStageIndex + 1
                 val processingStageTitle = context.getString(R.string.restore_stage_processing_template_custom_directories, currentStageNum, totalStages)
-                
-                for ((index, path) in request.selectedCustomDirectories.withIndex()) {
-                    throwIfCancelled()
-                    var processSuccess = true
-                    val processProgress = (index + 1).toFloat() / request.selectedCustomDirectories.size.toFloat()
 
+                val normalizedSnapshotRoots = currentSnapshot.paths
+                    .map { it.trimEnd('/').ifEmpty { "/" } }
+                    .toSet()
+
+                val groupCount = customRestoreGroups.size.coerceAtLeast(1)
+                for ((groupIndex, group) in customRestoreGroups.withIndex()) {
+                    throwIfCancelled()
+                    val groupLabel = if (group.items.size == 1) {
+                        group.items.first().sourcePath.substringAfterLast("/").ifEmpty { group.items.first().sourcePath }
+                    } else {
+                        group.targetDir.substringAfterLast("/").ifEmpty { group.targetDir }
+                    }
+                    val startStagePct = groupIndex.toFloat() / groupCount.toFloat()
                     progressState = progressState.copy(
                         stageTitle = processingStageTitle,
-                        stagePercentage = processProgress,
-                        overallPercentage = (customDirsStageIndex + processProgress) / totalStages.toFloat(),
+                        stagePercentage = startStagePct,
+                        overallPercentage = (customDirsStageIndex + startStagePct) / totalStages.toFloat(),
                         isStageIndeterminate = false,
                         isOverallIndeterminate = false,
-                        currentFile = path.substringAfterLast("/").ifEmpty { path },
+                        currentFile = groupLabel,
                         filesProcessed = successes + 1,
                         totalFiles = totalRestoreItems,
                         isFinished = false,
                         elapsedTime = (SystemClock.elapsedRealtime() - startTime) / 1000
                     )
                     onProgress(progressState)
-                    
-                    // sourcePath is tempRestoreDir + path (since path is absolute e.g. /sdcard/X3, it will be tempRestoreDir/sdcard/X3)
-                    val sourcePath = File(tempRestoreDir, path.drop(1)).absolutePath
-                    val targetPath = customTargetPaths.getValue(path)
-                    val targetFile = File(targetPath)
-                    val parent = targetFile.parentFile
-                    
-                    if (parent != null) {
-                        Shell.cmd("mkdir -p ${shellQuote(parent.absolutePath)}").exec()
-                    }
-                    
-                    if (Shell.cmd("[ -e ${shellQuote(sourcePath)} ] || [ -L ${shellQuote(sourcePath)} ]").exec().isSuccess) {
-                        val isDirectory = Shell.cmd("[ -d ${shellQuote(sourcePath)} ] && [ ! -L ${shellQuote(sourcePath)} ]").exec().isSuccess
-                        val restoreCommand = if (isDirectory) {
-                            buildCustomDirectoryRestoreCommand(sourcePath, targetPath)
-                        } else {
-                            buildCustomFileRestoreCommand(sourcePath, targetPath)
+
+                    val mkdirResult = Shell.cmd(
+                        "mkdir -p ${shellQuote(group.targetDir)} && [ -d ${shellQuote(group.targetDir)} ]"
+                    ).exec()
+                    if (!mkdirResult.isSuccess) {
+                        val errorDetail = (mkdirResult.err + mkdirResult.out).joinToString(" ").trim()
+                        Log.w(
+                            "RestoreOperationRunner",
+                            "Failed to prepare target directory ${group.targetDir}: $errorDetail"
+                        )
+                        for (item in group.items) {
+                            failures++
+                            failureDetails.add(context.getString(R.string.restore_failure_custom_directory, item.sourcePath))
                         }
-                        val copyResult = Shell.cmd(restoreCommand).exec()
-                        if (!copyResult.isSuccess) {
-                            processSuccess = false
-                            val errorDetail = (copyResult.err + copyResult.out).joinToString(" ").trim()
-                            Log.w(
-                                "RestoreOperationRunner",
-                                "Failed to restore custom path $targetPath (exit=${copyResult.code}): $errorDetail"
-                            )
-                            failureDetails.add(context.getString(R.string.restore_failure_custom_directory, path))
-                        } else {
-                            if (isRoot && (targetPath.startsWith("/storage/") || targetPath.startsWith("/sdcard/"))) {
-                                val ownerResult = Shell.cmd("stat -c '%u:%g' ${shellQuote(parent?.absolutePath ?: "/sdcard")}").exec()
-                                val owner = ownerResult.out.firstOrNull()?.trim()
-                                if (owner != null && owner.isNotEmpty()) {
-                                    Shell.cmd("chown -R $owner ${shellQuote(targetPath)}").exec()
+                        continue
+                    }
+
+                    // Resolve symlinks on the parent target directory before invoking restic:
+                    // restic's ensureDir uses Lstat and unlinks a symlinked --target directory
+                    // (e.g. /sdcard or /data/user/0), replacing it with an empty 0700 directory.
+                    val resolveResult = Shell.cmd(
+                        "(cd -P -- ${shellQuote(group.targetDir)} && pwd -P)"
+                    ).exec()
+                    val resolvedTargetDir = extractCanonicalTargetDir(
+                        isSuccess = resolveResult.isSuccess,
+                        outputLines = resolveResult.out
+                    )
+                    if (resolvedTargetDir == null) {
+                        val errorDetail = (resolveResult.err + resolveResult.out).joinToString(" ").trim()
+                        Log.w(
+                            "RestoreOperationRunner",
+                            "Failed to resolve canonical target directory ${group.targetDir}: $errorDetail"
+                        )
+                        for (item in group.items) {
+                            failures++
+                            failureDetails.add(context.getString(R.string.restore_failure_custom_directory, item.sourcePath))
+                        }
+                        continue
+                    }
+
+                    // For multi-item groups, verify any item not listed in snapshot root paths against
+                    // the snapshot tree so missing items cannot falsely succeed when an old local file exists.
+                    val missingInSnapshotPaths = mutableSetOf<String>()
+                    val itemsToRestore = if (group.items.size > 1) {
+                        val needsTreeCheck = group.items.any { item ->
+                            item.sourcePath.trimEnd('/').ifEmpty { "/" } !in normalizedSnapshotRoots
+                        }
+                        if (needsTreeCheck) {
+                            val snapshotTreePaths = getSnapshotPaths()
+                                ?.map { it.trimEnd('/').ifEmpty { "/" } }
+                                ?.toSet()
+                            if (snapshotTreePaths != null) {
+                                group.items.filter { item ->
+                                    val cleanSource = item.sourcePath.trimEnd('/').ifEmpty { "/" }
+                                    val present = cleanSource in snapshotTreePaths
+                                    if (!present) missingInSnapshotPaths.add(item.sourcePath)
+                                    present
                                 }
-                            } else if (isRoot && !isExternalStoragePath(targetPath)) {
-                                val relabelCommand = buildCustomSelinuxRestoreCommand(
-                                    sourcePath = sourcePath,
-                                    targetPath = targetPath,
-                                    isDirectory = isDirectory,
-                                    stagingDefaultContext = stagingDefaultContext,
-                                    useSnapshotContexts = selinuxXattrsRestored
+                            } else {
+                                Log.w(
+                                    "RestoreOperationRunner",
+                                    "Unable to list snapshot paths to verify custom restore group for ${group.sourceSubfolder}"
                                 )
-                                val relabelResult = Shell.cmd(relabelCommand).exec()
-                                if (!relabelResult.isSuccess) {
-                                    processSuccess = false
-                                    val errorDetail = (relabelResult.err + relabelResult.out).joinToString(" ").trim()
-                                    failureDetails.add(context.getString(R.string.restore_failure_custom_directory_selinux, path))
-                                    Log.w(
-                                        "RestoreOperationRunner",
-                                        "Failed to restore SELinux labels for custom path $targetPath (exit=${relabelResult.code}): $errorDetail"
-                                    )
-                                }
+                                missingInSnapshotPaths.addAll(group.items.map { it.sourcePath })
+                                emptyList()
                             }
+                        } else {
+                            group.items
                         }
                     } else {
-                        processSuccess = false
-                        failureDetails.add(context.getString(R.string.restore_failure_custom_directory, path))
+                        group.items
                     }
-                    
-                    if (processSuccess) successes++ else failures++
+
+                    if (itemsToRestore.isEmpty()) {
+                        for (item in group.items) {
+                            failures++
+                            failureDetails.add(context.getString(R.string.restore_failure_custom_directory, item.sourcePath))
+                        }
+                        continue
+                    }
+
+                    val snapshotTarget = if (group.sourceSubfolder == "/") {
+                        currentSnapshot.id
+                    } else {
+                        "${currentSnapshot.id}:${group.sourceSubfolder}"
+                    }
+                    val includePatterns = itemsToRestore.mapNotNull { it.includePattern }
+                    val resolvedAllowedTargets = itemsToRestore.map { item ->
+                        if (item.itemName != null) {
+                            if (resolvedTargetDir == "/") "/${item.itemName}" else "${resolvedTargetDir.trimEnd('/')}/${item.itemName}"
+                        } else {
+                            resolvedTargetDir
+                        }
+                    }
+
+                    fun executeGroupRestore(excludeSelinuxXattr: Boolean): ResticRestoreExecutionResult {
+                        return runResticRestore(
+                            snapshotTarget = snapshotTarget,
+                            targetDir = resolvedTargetDir,
+                            includePatterns = includePatterns,
+                            excludeSelinuxXattr = excludeSelinuxXattr,
+                            stageIndex = customDirsStageIndex,
+                            stageTitle = processingStageTitle,
+                            passIndex = groupIndex,
+                            passCount = groupCount,
+                            currentFileLabel = groupLabel
+                        )
+                    }
+
+                    val effectivePreserveSelinux = group.preserveSelinuxXattr && !isExternalStoragePath(resolvedTargetDir)
+                    var excludeSelinux = !effectivePreserveSelinux
+                    var needsRestorecon = false
+                    var result = executeGroupRestore(excludeSelinuxXattr = excludeSelinux)
+
+                    // Without --delete (custom restore merges), restic cannot replace an existing
+                    // non-empty directory with a file/symlink from the snapshot. Clear only the
+                    // exact conflicting directories reported by restic and retry once.
+                    if (!result.isSuccess) {
+                        val conflictingDirs = extractConflictingDirectoryTargets(
+                            errors = result.errors,
+                            targetDir = resolvedTargetDir,
+                            allowedTargets = resolvedAllowedTargets
+                        )
+                        if (conflictingDirs.isNotEmpty()) {
+                            var clearedAny = false
+                            for (conflictPath in conflictingDirs) {
+                                val quotedConflict = shellQuote(conflictPath)
+                                val clearResult = Shell.cmd(
+                                    "if [ -d $quotedConflict ] && [ ! -L $quotedConflict ]; then rm -rf $quotedConflict; fi"
+                                ).exec()
+                                if (clearResult.isSuccess) {
+                                    clearedAny = true
+                                }
+                            }
+                            if (clearedAny) {
+                                result = executeGroupRestore(excludeSelinuxXattr = excludeSelinux)
+                            }
+                        }
+                    }
+
+                    if (!result.isSuccess && effectivePreserveSelinux && !excludeSelinux &&
+                        isSelinuxXattrError(result.errors.map { it.message })
+                    ) {
+                        Log.w(
+                            "RestoreOperationRunner",
+                            "Failed to restore SELinux xattrs for $resolvedTargetDir; falling back to restorecon"
+                        )
+                        excludeSelinux = true
+                        needsRestorecon = true
+                        result = executeGroupRestore(excludeSelinuxXattr = true)
+                    }
+
+                    val effectiveSuccess = result.isSuccess ||
+                        isFatExternalMetadataOnlyErrors(resolvedTargetDir, result.errors).also { ignored ->
+                            if (ignored) {
+                                Log.w(
+                                    "RestoreOperationRunner",
+                                    "Ignoring non-fatal ownership/mode EPERM errors on $resolvedTargetDir"
+                                )
+                            }
+                        }
+
+                    val effectiveGroup = group.copy(items = itemsToRestore)
+                    val failedItemPaths = buildSet {
+                        addAll(missingInSnapshotPaths)
+                        if (!effectiveSuccess) {
+                            val errorDetail = formatResticRestoreErrors(result.errors)
+                            Log.w(
+                                "RestoreOperationRunner",
+                                "Failed direct custom restore for ${group.sourceSubfolder} -> $resolvedTargetDir: $errorDetail"
+                            )
+                            addAll(attributeGroupFailureItems(effectiveGroup, result.errors))
+                        } else if (includePatterns.isNotEmpty() &&
+                            result.totalFiles == 0L && result.filesRestored == 0L && result.filesSkipped == 0L
+                        ) {
+                            Log.w(
+                                "RestoreOperationRunner",
+                                "Custom restore matched no entries in snapshot for ${group.sourceSubfolder} (${includePatterns.joinToString()})"
+                            )
+                            addAll(itemsToRestore.map { it.sourcePath })
+                        }
+                    }
+
+                    for (item in group.items) {
+                        throwIfCancelled()
+                        if (item.sourcePath in failedItemPaths) {
+                            failures++
+                            failureDetails.add(context.getString(R.string.restore_failure_custom_directory, item.sourcePath))
+                            continue
+                        }
+
+                        val targetPath = if (item.itemName != null) {
+                            if (resolvedTargetDir == "/") "/${item.itemName}" else "${resolvedTargetDir.trimEnd('/')}/${item.itemName}"
+                        } else {
+                            resolvedTargetDir
+                        }
+                        val quotedTarget = shellQuote(targetPath)
+                        val existsOnDisk = Shell.cmd("[ -e $quotedTarget ] || [ -L $quotedTarget ]").exec().isSuccess
+                        if (!existsOnDisk) {
+                            failures++
+                            failureDetails.add(context.getString(R.string.restore_failure_custom_directory, item.sourcePath))
+                            continue
+                        }
+
+                        var itemSuccess = true
+                        if (isRoot && isExternalStoragePath(targetPath) &&
+                            targetPath != "/mnt/media_rw" && !targetPath.startsWith("/mnt/media_rw/") &&
+                            !isAndroidAppExternalRootChild(targetPath)
+                        ) {
+                            val isFuse = Shell.cmd("stat -c '%C' $quotedTarget").exec()
+                                .out.firstOrNull()?.trim()?.split(':')?.getOrNull(2) == "fuse"
+                            if (!isFuse) {
+                                val parentPath = File(targetPath).parentFile?.absolutePath ?: "/sdcard"
+                                val ownerResult = Shell.cmd("stat -c '%u:%g' ${shellQuote(parentPath)}").exec()
+                                val owner = ownerResult.out.firstOrNull()?.trim()
+                                if (!owner.isNullOrEmpty()) {
+                                    Shell.cmd("chown -R $owner $quotedTarget").exec()
+                                }
+                            }
+                        } else if (isRoot && !isExternalStoragePath(targetPath) &&
+                            (needsRestorecon || item.includePattern == null)
+                        ) {
+                            val isDirectory = Shell.cmd("[ -d $quotedTarget ] && [ ! -L $quotedTarget ]").exec().isSuccess
+                            val relabelCommand = if (needsRestorecon && isDirectory) {
+                                "restorecon -RF $quotedTarget"
+                            } else {
+                                "restorecon -F $quotedTarget"
+                            }
+                            val relabelResult = Shell.cmd(relabelCommand).exec()
+                            if (!relabelResult.isSuccess) {
+                                itemSuccess = false
+                                val errorDetail = (relabelResult.err + relabelResult.out).joinToString(" ").trim()
+                                failureDetails.add(context.getString(R.string.restore_failure_custom_directory_selinux, item.sourcePath))
+                                Log.w(
+                                    "RestoreOperationRunner",
+                                    "Failed to restore SELinux labels for custom path $targetPath (exit=${relabelResult.code}): $errorDetail"
+                                )
+                            }
+                        }
+
+                        if (itemSuccess) successes++ else failures++
+                    }
                 }
             }
 
@@ -877,8 +1060,9 @@ class RestoreOperationRunner(
                 )
                 throwIfCancelled()
 
-                if (Shell.getShell().isRoot) {
-                    Shell.cmd("chmod -R a+rX ${shellQuote(tempRestoreDir.absolutePath)}").exec()
+                val activeStagingDir = tempRestoreDir
+                if (Shell.getShell().isRoot && activeStagingDir != null) {
+                    Shell.cmd("chmod -R a+rX ${shellQuote(activeStagingDir.absolutePath)}").exec()
                 }
 
                 val totalDeviceDataItems = deviceDataItemCount.coerceAtLeast(1)
@@ -903,12 +1087,14 @@ class RestoreOperationRunner(
 
                 for (type in deviceDataTypes) {
                     throwIfCancelled()
-                    val sourceDir = deviceDataBackupPaths[type]
-                        ?.let { File(tempRestoreDir, it.trimStart('/')) }
-                        ?.takeIf { File(it, type.fileName).exists() }
-                        ?: tempRestoreDir.takeIf { type.searchSnapshotForFile }?.walkTopDown()?.firstOrNull {
-                            it.isFile && it.name == type.fileName
-                        }?.parentFile
+                    val sourceDir = activeStagingDir?.let { staging ->
+                        deviceDataBackupPaths[type]
+                            ?.let { File(staging, it.trimStart('/')) }
+                            ?.takeIf { File(it, type.fileName).exists() }
+                            ?: staging.takeIf { type.searchSnapshotForFile }?.walkTopDown()?.firstOrNull {
+                                it.isFile && it.name == type.fileName
+                            }?.parentFile
+                    }
                     if (sourceDir == null) {
                         failures++
                         failureDetails.add(context.getString(type.restoreMissingRes))
@@ -1028,21 +1214,25 @@ class RestoreOperationRunner(
                 }
             }
 
-            currentStageNum = totalStages
-            val cleanupStageTitle = "[${currentStageNum}/${totalStages}] ${context.getString(R.string.restore_stage_cleanup)}"
-            progressState = progressState.copy(
-                stageTitle = cleanupStageTitle,
-                stagePercentage = 0f,
-                overallPercentage = (totalStages - 1).toFloat() / totalStages.toFloat(),
-                isFinished = false,
-                elapsedTime = (SystemClock.elapsedRealtime() - startTime) / 1000
-            )
-            onProgress(progressState)
+            val cleanupStageIndex = stageList.indexOf(context.getString(R.string.restore_stage_cleanup))
+            val stagingDirToClean = tempRestoreDir
+            if (cleanupStageIndex != -1 && stagingDirToClean != null) {
+                currentStageNum = cleanupStageIndex + 1
+                val cleanupStageTitle = "[${currentStageNum}/${totalStages}] ${context.getString(R.string.restore_stage_cleanup)}"
+                progressState = progressState.copy(
+                    stageTitle = cleanupStageTitle,
+                    stagePercentage = 0f,
+                    overallPercentage = cleanupStageIndex.toFloat() / totalStages.toFloat(),
+                    isFinished = false,
+                    elapsedTime = (SystemClock.elapsedRealtime() - startTime) / 1000
+                )
+                onProgress(progressState)
 
-            removeStagingDir(tempRestoreDir)
-            progressState = progressState.copy(stagePercentage = 1f, overallPercentage = 1f)
-            onProgress(progressState)
-            throwIfCancelled()
+                removeStagingDir(stagingDirToClean)
+                progressState = progressState.copy(stagePercentage = 1f, overallPercentage = 1f)
+                onProgress(progressState)
+                throwIfCancelled()
+            }
 
             val finalElapsedTime = (SystemClock.elapsedRealtime() - startTime) / 1000
             val summary = buildString {
@@ -1784,4 +1974,261 @@ internal fun findConflictingCustomDirectoryRestoreTarget(
         }
     }
     return null
+}
+
+internal data class CustomRestoreItem(
+    val sourcePath: String,
+    val targetPath: String,
+    val includePattern: String?,
+    val itemName: String?
+)
+
+internal data class CustomRestoreGroup(
+    val sourceSubfolder: String,
+    val targetDir: String,
+    val preserveSelinuxXattr: Boolean,
+    val items: List<CustomRestoreItem>
+)
+
+internal data class ResticRestoreError(
+    val item: String?,
+    val message: String
+)
+
+internal data class ResticRestoreExecutionResult(
+    val isSuccess: Boolean,
+    val errors: List<ResticRestoreError>,
+    val totalFiles: Long,
+    val filesRestored: Long,
+    val filesSkipped: Long
+)
+
+internal fun planDirectCustomRestores(
+    selectedPaths: List<String>,
+    targetPaths: Map<String, String>,
+    isRoot: Boolean
+): List<CustomRestoreGroup> {
+    data class GroupKey(
+        val sourceSubfolder: String,
+        val targetDir: String,
+        val preserveSelinuxXattr: Boolean
+    )
+
+    val groups = mutableListOf<CustomRestoreGroup>()
+    val groupedByKey = LinkedHashMap<GroupKey, MutableList<CustomRestoreItem>>()
+
+    for (sourcePath in selectedPaths) {
+        val cleanSource = sourcePath.trimEnd('/').ifEmpty { "/" }
+        val cleanTarget = targetPaths.getValue(sourcePath).trimEnd('/').ifEmpty { "/" }
+        val preserveSelinux = isRoot && !isExternalStoragePath(cleanTarget)
+
+        if (cleanSource == "/") {
+            groups.add(
+                CustomRestoreGroup(
+                    sourceSubfolder = "/",
+                    targetDir = cleanTarget,
+                    preserveSelinuxXattr = preserveSelinux,
+                    items = listOf(
+                        CustomRestoreItem(
+                            sourcePath = sourcePath,
+                            targetPath = cleanTarget,
+                            includePattern = null,
+                            itemName = null
+                        )
+                    )
+                )
+            )
+            continue
+        }
+
+        val srcSlash = cleanSource.lastIndexOf('/')
+        val srcParent = if (srcSlash <= 0) "/" else cleanSource.substring(0, srcSlash)
+        val srcName = cleanSource.substring(srcSlash + 1)
+        val dstSlash = cleanTarget.lastIndexOf('/')
+        val dstParent = if (dstSlash <= 0) "/" else cleanTarget.substring(0, dstSlash)
+        val dstName = cleanTarget.substring(dstSlash + 1)
+
+        if (dstName != srcName) {
+            groups.add(
+                CustomRestoreGroup(
+                    sourceSubfolder = cleanSource,
+                    targetDir = cleanTarget,
+                    preserveSelinuxXattr = preserveSelinux,
+                    items = listOf(
+                        CustomRestoreItem(
+                            sourcePath = sourcePath,
+                            targetPath = cleanTarget,
+                            includePattern = null,
+                            itemName = null
+                        )
+                    )
+                )
+            )
+        } else {
+            val key = GroupKey(
+                sourceSubfolder = srcParent,
+                targetDir = dstParent,
+                preserveSelinuxXattr = preserveSelinux
+            )
+            val list = groupedByKey.getOrPut(key) { mutableListOf() }
+            list.add(
+                CustomRestoreItem(
+                    sourcePath = sourcePath,
+                    targetPath = cleanTarget,
+                    includePattern = "/${escapeResticPattern(srcName)}",
+                    itemName = srcName
+                )
+            )
+        }
+    }
+
+    val result = mutableListOf<CustomRestoreGroup>()
+    for ((key, items) in groupedByKey) {
+        result.add(
+            CustomRestoreGroup(
+                sourceSubfolder = key.sourceSubfolder,
+                targetDir = key.targetDir,
+                preserveSelinuxXattr = key.preserveSelinuxXattr,
+                items = items
+            )
+        )
+    }
+    result.addAll(groups)
+    return result
+}
+
+internal fun parseResticRestoreErrors(lines: List<String>): List<ResticRestoreError> {
+    val jsonErrors = mutableListOf<ResticRestoreError>()
+    val plainErrors = mutableListOf<ResticRestoreError>()
+    val exitErrors = mutableListOf<ResticRestoreError>()
+
+    for (rawLine in lines) {
+        val line = rawLine.trim()
+        if (line.isEmpty()) continue
+        if (line.startsWith("{")) {
+            val parsed = runCatching { LenientJson.parseToJsonElement(line) as? JsonObject }.getOrNull()
+            if (parsed != null) {
+                when (parsed["message_type"]?.jsonPrimitive?.contentOrNull) {
+                    "error" -> {
+                        val item = parsed["item"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotEmpty() }
+                        val message = (parsed["error"] as? JsonObject)
+                            ?.get("message")?.jsonPrimitive?.contentOrNull
+                            .orEmpty()
+                            .ifBlank { line }
+                        jsonErrors.add(ResticRestoreError(item = item, message = message))
+                        continue
+                    }
+                    "exit_error" -> {
+                        val message = parsed["message"]?.jsonPrimitive?.contentOrNull
+                            .orEmpty()
+                            .ifBlank { line }
+                        exitErrors.add(ResticRestoreError(item = null, message = message))
+                        continue
+                    }
+                }
+            }
+        }
+        plainErrors.add(ResticRestoreError(item = null, message = line))
+    }
+
+    return when {
+        jsonErrors.isNotEmpty() -> jsonErrors
+        plainErrors.isNotEmpty() -> plainErrors
+        else -> exitErrors
+    }
+}
+
+internal fun extractCanonicalTargetDir(
+    isSuccess: Boolean,
+    outputLines: List<String>
+): String? {
+    if (!isSuccess) return null
+    return outputLines.singleOrNull()?.takeIf { it.startsWith("/") }
+}
+
+private val FAT_METADATA_EPERM_REGEX =
+    Regex(
+        "^(?:lchown|chmod)\\s.+:\\s*operation not permitted$",
+        setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL)
+    )
+
+internal fun isFatExternalMetadataOnlyErrors(
+    targetDir: String,
+    errors: List<ResticRestoreError>
+): Boolean {
+    val cleanTarget = targetDir.trimEnd('/')
+    if (cleanTarget != "/mnt/media_rw" && !cleanTarget.startsWith("/mnt/media_rw/")) return false
+    if (errors.isEmpty()) return false
+    return errors.all { error -> FAT_METADATA_EPERM_REGEX.matches(error.message.trim()) }
+}
+
+private val ANDROID_APP_EXTERNAL_CHILD_REGEX =
+    Regex("^/(?:sdcard|storage/emulated/[0-9]+|mnt/user/[0-9]+/emulated/[0-9]+)/Android/(?:data|obb)/[^/]+(?:/.*)?$")
+
+internal fun isAndroidAppExternalRootChild(path: String): Boolean {
+    val normalized = path.trimEnd('/')
+    return ANDROID_APP_EXTERNAL_CHILD_REGEX.matches(normalized)
+}
+
+internal fun formatResticRestoreErrors(errors: List<ResticRestoreError>): String {
+    return errors.joinToString("\n") { error ->
+        if (!error.item.isNullOrEmpty()) "${error.item}: ${error.message}" else error.message
+    }
+}
+
+internal fun extractConflictingDirectoryTargets(
+    errors: List<ResticRestoreError>,
+    targetDir: String,
+    allowedTargets: List<String>
+): List<String> {
+    val cleanBase = targetDir.trimEnd('/').ifEmpty { "/" }
+    val cleanAllowed = allowedTargets.map { it.trimEnd('/').ifEmpty { "/" } }
+    val results = LinkedHashSet<String>()
+
+    for (error in errors) {
+        if (!error.message.contains("directory not empty", ignoreCase = true)) continue
+        val rawItem = error.item?.takeIf { it.startsWith("/") } ?: continue
+        val segments = rawItem.split('/').filter { it.isNotEmpty() }
+        if (segments.isEmpty() || segments.any { it == "." || it == ".." }) continue
+        val relPath = segments.joinToString("/")
+        val candidate = if (cleanBase == "/") "/$relPath" else "$cleanBase/$relPath"
+        val isWithinAllowed = cleanAllowed.any { allowed ->
+            allowed == "/" || candidate == allowed || candidate.startsWith("$allowed/")
+        }
+        if (isWithinAllowed) {
+            results.add(candidate)
+        }
+    }
+
+    return results.toList()
+}
+
+internal fun attributeGroupFailureItems(
+    group: CustomRestoreGroup,
+    errors: List<ResticRestoreError>
+): Set<String> {
+    if (group.items.size <= 1 || errors.isEmpty()) {
+        return group.items.map { it.sourcePath }.toSet()
+    }
+
+    val itemScopedErrors = errors.filter { !it.item.isNullOrEmpty() }
+    if (itemScopedErrors.isEmpty()) {
+        return group.items.map { it.sourcePath }.toSet()
+    }
+
+    val attributed = LinkedHashSet<String>()
+    for (error in itemScopedErrors) {
+        val rawItem = error.item!!
+        if (!rawItem.startsWith("/")) {
+            return group.items.map { it.sourcePath }.toSet()
+        }
+        val firstSegment = rawItem.removePrefix("/").substringBefore('/')
+        val matching = group.items.filter { it.itemName == firstSegment }
+        if (matching.isEmpty()) {
+            return group.items.map { it.sourcePath }.toSet()
+        }
+        matching.forEach { attributed.add(it.sourcePath) }
+    }
+
+    return attributed.ifEmpty { group.items.map { it.sourcePath }.toSet() }
 }

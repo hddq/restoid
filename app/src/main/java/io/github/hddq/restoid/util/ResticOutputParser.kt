@@ -8,11 +8,11 @@ import java.util.concurrent.TimeUnit
 
 object ResticOutputParser {
 
-    fun parse(jsonLine: String, context: Context): OperationProgress? {
+    fun parse(jsonLine: String, context: Context, isRestore: Boolean? = null): OperationProgress? {
         return try {
             val json = JSONObject(jsonLine)
             when (json.optString("message_type")) {
-                "status" -> parseStatus(json, context)
+                "status" -> parseStatus(json, context, isRestore)
                 "summary" -> parseSummary(json, context)
                 else -> null
             }
@@ -21,18 +21,26 @@ object ResticOutputParser {
         }
     }
 
-    private fun parseStatus(json: JSONObject, context: Context): OperationProgress {
-        // Restore status has "bytes_restored", backup has "bytes_done"
-        val isRestore = json.has("bytes_restored")
+    private fun parseStatus(json: JSONObject, context: Context, isRestoreHint: Boolean?): OperationProgress {
+        // Restore status has restore-specific fields (which may be omitted individually when 0),
+        // whereas backup status has "files_done" / "bytes_done".
+        val isRestore = isRestoreHint ?: (
+            json.has("bytes_restored") ||
+                json.has("files_restored") ||
+                json.has("files_skipped") ||
+                json.has("bytes_skipped")
+            )
         val percentDone = json.optDouble("percent_done", 0.0).toFloat()
 
         return if (isRestore) {
+            val filesSkipped = json.optInt("files_skipped", 0)
+            val bytesSkipped = json.optLong("bytes_skipped", 0)
             OperationProgress(
                 stagePercentage = percentDone,
-                totalFiles = json.optInt("total_files", 0),
-                filesProcessed = json.optInt("files_restored", 0),
-                totalBytes = json.optLong("total_bytes", 0),
-                bytesProcessed = json.optLong("bytes_restored", 0),
+                totalFiles = json.optInt("total_files", 0) + filesSkipped,
+                filesProcessed = json.optInt("files_restored", 0) + filesSkipped,
+                totalBytes = json.optLong("total_bytes", 0) + bytesSkipped,
+                bytesProcessed = json.optLong("bytes_restored", 0) + bytesSkipped,
                 currentFile = "", // Not available in restore status
                 stageTitle = context.getString(R.string.restic_stage_restoring_files)
             )
