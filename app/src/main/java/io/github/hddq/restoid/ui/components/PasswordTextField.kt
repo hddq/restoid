@@ -6,6 +6,7 @@ import androidx.compose.foundation.text.KeyboardActionScope
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.KeyboardActionHandler
+import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.TextObfuscationMode
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
@@ -63,6 +64,33 @@ fun PasswordTextField(
             state.setTextAndPlaceCursorAtEnd(value)
         }
     }
+
+    PasswordTextField(
+        state = state,
+        label = label,
+        modifier = modifier,
+        enabled = enabled,
+        isError = isError,
+        supportingText = supportingText,
+        keyboardOptions = keyboardOptions,
+        keyboardActions = keyboardActions,
+        showVisibilityToggle = showVisibilityToggle
+    )
+}
+
+@Composable
+fun PasswordTextField(
+    state: TextFieldState,
+    label: String,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    isError: Boolean = false,
+    supportingText: (@Composable () -> Unit)? = null,
+    keyboardOptions: KeyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+    keyboardActions: KeyboardActions = KeyboardActions.Default,
+    showVisibilityToggle: Boolean = true
+) {
+    var visible by remember { mutableStateOf(false) }
 
     val keyboardAction = when (keyboardOptions.imeAction) {
         ImeAction.Done -> keyboardActions.onDone

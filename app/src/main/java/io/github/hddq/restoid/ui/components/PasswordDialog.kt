@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -18,10 +19,12 @@ import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -30,6 +33,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import io.github.hddq.restoid.R
+import kotlinx.coroutines.flow.drop
 
 @Composable
 fun PasswordDialog(
@@ -43,15 +47,27 @@ fun PasswordDialog(
     showVisibilityToggle: Boolean = false,
     disableConfirmWhenEmpty: Boolean = false
 ) {
-    var password by remember { mutableStateOf("") }
+    val passwordState = rememberTextFieldState()
     var savePassword by remember { mutableStateOf(false) }
     var isError by remember { mutableStateOf(false) }
     val keyboardController = LocalSoftwareKeyboardController.current
 
-    val isValid = if (disableConfirmWhenEmpty) password.isNotEmpty() else password.isNotBlank()
+    LaunchedEffect(passwordState) {
+        snapshotFlow { passwordState.text.toString() }
+            .drop(1)
+            .collect { isError = false }
+    }
+
+    val isValid = if (disableConfirmWhenEmpty) {
+        passwordState.text.isNotEmpty()
+    } else {
+        passwordState.text.isNotBlank()
+    }
     val submitPassword = {
-        if (isValid) {
-            onPasswordEntered(password, savePassword)
+        val currentPassword = passwordState.text.toString()
+        val validNow = if (disableConfirmWhenEmpty) currentPassword.isNotEmpty() else currentPassword.isNotBlank()
+        if (validNow) {
+            onPasswordEntered(currentPassword, savePassword)
         } else if (!disableConfirmWhenEmpty) {
             isError = true
         }
@@ -67,11 +83,7 @@ fun PasswordDialog(
                     Spacer(modifier = Modifier.height(16.dp))
                 }
                 PasswordTextField(
-                    value = password,
-                    onValueChange = {
-                        password = it
-                        isError = false
-                    },
+                    state = passwordState,
                     label = passwordLabel,
                     keyboardOptions = KeyboardOptions(
                         keyboardType = KeyboardType.Password,
