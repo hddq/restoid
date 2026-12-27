@@ -181,6 +181,15 @@ android {
         // android.util.Log (used for abort diagnostics) returns defaults
         // instead of throwing in plain JVM unit tests.
         unitTests.isReturnDefaultValues = true
+        unitTests.all { test ->
+            val benchmarksEnabled = providers.gradleProperty("restoid.benchmarks").orNull
+                ?: System.getProperty("restoid.benchmarks")
+                ?: "false"
+            test.systemProperty("restoid.benchmarks", benchmarksEnabled)
+            if (benchmarksEnabled.equals("true", ignoreCase = true)) {
+                test.testLogging.showStandardStreams = true
+            }
+        }
     }
     dependenciesInfo {
         includeInApk = false
