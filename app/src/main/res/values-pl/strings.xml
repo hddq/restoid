@@ -50,6 +50,7 @@
     <string name="settings_system_permission_local_network">Dostęp do sieci lokalnej</string>
     <string name="backup_type_permissions">Uprawnienia</string>
     <string name="backup_type_permissions_desc">Przyznane uprawnienia</string>
+    <string name="restore_type_requires_apk_desc">Wymaga przywrócenia plików APK lub zainstalowania aplikacji</string>
     <string name="backup_type_special_access">Specjalny dostęp</string>
     <string name="backup_type_special_access_desc">Dostęp do wszystkich plików, nakładki, administrator urządzenia, dostęp do powiadomień, nieograniczona bateria itp.</string>
     <string name="backup_type_accessibility">Dostępność</string>
@@ -459,6 +460,10 @@
     <string name="no_backup_info_for_snapshot">Brak informacji o kopii zapasowej dla tej migawki.</string>
     <string name="metadata_missing_or_corrupted">Metadane są niedostępne lub uszkodzone.</string>
     <string name="metadata_restore_success">Metadane zostały pomyślnie przywrócone.</string>
+    <string name="restore_metadata_sheet_title">Przywróć snapshot metadanych</string>
+    <string name="restore_metadata_load_failed_title">Nie udało się wczytać snapshotów metadanych</string>
+    <string name="restore_metadata_empty_title">Brak snapshotów metadanych</string>
+    <string name="restore_metadata_empty_subtitle">To repozytorium nie zawiera jeszcze żadnych snapshotów metadanych Restoid.</string>
     <string name="time_just_now">teraz</string>
     <plurals name="time_mins_ago">
         <item quantity="one">%d minutę temu</item>
@@ -881,6 +886,9 @@
     <string name="restore_failure_write_apk_splits">%1$s: Nie udało się zapisać podziałów APK.</string>
     <string name="restore_failure_create_install_session">%1$s: Nie udało się utworzyć sesji instalacji.</string>
     <string name="restore_failure_no_apk_files">%1$s: Brak plików APK w przywróconych danych.</string>
+    <string name="restore_failure_archive_missing_metadata">%1$s: Nie można przywrócić jako zarchiwizowane, ponieważ ten snapshot nie zawiera metadanych archiwum aplikacji.</string>
+    <string name="restore_failure_archive_missing_installer">%1$s: Nie można przywrócić jako zarchiwizowane, ponieważ nie zarejestrowano pakietu instalatora.</string>
+    <string name="restore_failure_archive_install">%1$s: Nie udało się zainstalować jako zarchiwizowane: %2$s</string>
     <string name="restore_failure_data_restore">%1$s: Przywracanie danych nie powiodło się lub jest niekompletne.</string>
     <string name="restore_failure_permissions_app_not_installed">%1$s: Nie udało się przywrócić uprawnień, bo aplikacja nie jest zainstalowana.</string>
     <string name="restore_failure_permissions_partial">%1$s: Nie udało się przywrócić niektórych uprawnień: %2$s</string>
