@@ -1,0 +1,5 @@
+* Back up archived apps on Android 15+ and restore missing apps as archived when APK restore is disabled
+* Pick which metadata snapshot to restore schedules and presets from in Settings
+* Restore custom files and folders directly without extra temporary copies
+* Faster Contacts, Calendar, Call Logs, Messages, and Health Connect backups & restores
+* Lower restore and memory overhead, faster SFTP disconnect, bug fixes, and updated translations
