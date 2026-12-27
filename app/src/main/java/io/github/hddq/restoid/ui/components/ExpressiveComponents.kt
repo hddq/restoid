@@ -287,7 +287,7 @@ fun swipeActionHint(@StringRes hintRes: Int): String {
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
-fun SheetState.offsetOrZero(): Float =
+fun SheetState.sheetOffsetOrZero(): Float =
     runCatching { requireOffset() }.getOrDefault(0f).coerceAtLeast(0f)
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -302,7 +302,7 @@ fun PinnedSheetActionBar(
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .graphicsLayer { translationY = -sheetState.offsetOrZero() }
+            .graphicsLayer { translationY = -sheetState.sheetOffsetOrZero() }
             .background(containerColor)
             .windowInsetsPadding(windowInsets)
             .padding(top = 8.dp),
