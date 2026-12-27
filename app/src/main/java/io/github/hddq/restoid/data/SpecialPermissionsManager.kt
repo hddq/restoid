@@ -604,24 +604,26 @@ class SpecialPermissionsManager(
             return failuresByPackage
         }
 
-        val readCommand = buildString {
-            if (sdkInt >= Build.VERSION_CODES.TIRAMISU) {
-                // Unblock sideloaded accessibility services on Android 13+ when supported by the ROM.
-                for (pkg in validPackages) {
-                    append("cmd appops set --user ")
-                    append(userId)
-                    append(' ')
-                    append(shellQuote(pkg))
-                    append(" ACCESS_RESTRICTED_SETTINGS allow >/dev/null 2>&1; ")
+        if (sdkInt >= Build.VERSION_CODES.TIRAMISU) {
+            // Unblock sideloaded accessibility services on Android 13+ in bounded chunks so a slow
+            // or timed-out AppOps batch never shares a deadline with the settings read below.
+            for (chunk in validPackages.toList().chunked(ACCESSIBILITY_APPOPS_CHUNK_SIZE)) {
+                val unblockChunkCmd = chunk.joinToString("; ") { pkg ->
+                    "cmd appops set --user $userId ${shellQuote(pkg)} ACCESS_RESTRICTED_SETTINGS allow >/dev/null 2>&1"
+                } + "; true"
+                if (!commandRunner.run(unblockChunkCmd).isSuccess) {
+                    for (pkg in chunk) {
+                        commandRunner.run(
+                            "cmd appops set --user $userId ${shellQuote(pkg)} ACCESS_RESTRICTED_SETTINGS allow >/dev/null 2>&1"
+                        )
+                    }
                 }
             }
-            append("settings get --user ")
-            append(userId)
-            append(" secure ")
-            append(SETTING_ACCESSIBILITY_SERVICES)
         }
 
-        val currentResult = commandRunner.run(readCommand)
+        val currentResult = commandRunner.run(
+            "settings get --user $userId secure $SETTING_ACCESSIBILITY_SERVICES"
+        )
         if (!currentResult.isSuccess) {
             val output = (currentResult.err + currentResult.out).joinToString(" ").trim()
             val error = if (output.isBlank()) SETTING_ACCESSIBILITY_SERVICES else "$SETTING_ACCESSIBILITY_SERVICES ($output)"
@@ -773,6 +775,7 @@ class SpecialPermissionsManager(
         const val SETTING_NOTIFICATION_LISTENERS = "enabled_notification_listeners"
         const val SETTING_NOTIFICATION_POLICY_ACCESS = "enabled_notification_policy_access_packages"
         const val SETTING_ACCESSIBILITY_SERVICES = "enabled_accessibility_services"
+        const val ACCESSIBILITY_APPOPS_CHUNK_SIZE = 10
     }
 }
 

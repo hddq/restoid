@@ -593,16 +593,52 @@ class SpecialPermissionsParserTest {
             sdkInt = 35
         )
 
-        assertEquals(2, executedCommands.size)
+        assertEquals(3, executedCommands.size)
         assertTrue(executedCommands[0].contains("com.app.one"))
         assertTrue(executedCommands[0].contains("com.app.two"))
         assertTrue(executedCommands[0].contains("ACCESS_RESTRICTED_SETTINGS"))
-        assertTrue(executedCommands[1].contains("com.existing/.Svc:com.app.one/.AccOne:com.app.two/.AccTwo"))
-        assertTrue(executedCommands[1].contains("accessibility_enabled 1"))
+        assertTrue(executedCommands[1].startsWith("settings get --user 0 secure "))
+        assertTrue(executedCommands[2].contains("com.existing/.Svc:com.app.one/.AccOne:com.app.two/.AccTwo"))
+        assertTrue(executedCommands[2].contains("accessibility_enabled 1"))
         assertEquals(
             mapOf("com.app.one" to listOf("com.bad/.Wrong (package mismatch)")),
             failures
         )
+    }
+
+    @Test
+    fun restoreAccessibilityServicesBatch_fallsBackPerPackageWhenAppOpsChunkFailsAndStillWritesSettings() {
+        val executedCommands = mutableListOf<String>()
+        val runner = CommandRunner { cmd ->
+            executedCommands.add(cmd)
+            when {
+                cmd.contains("ACCESS_RESTRICTED_SETTINGS") && cmd.contains("; true") ->
+                    CommandResult(code = 124, out = emptyList(), err = listOf("timed out"))
+                cmd.contains("settings get") ->
+                    CommandResult(code = 0, out = listOf("com.existing/.Svc"), err = emptyList())
+                cmd.contains(BATCH_DONE_MARKER) ->
+                    CommandResult(code = 0, out = listOf(BATCH_DONE_MARKER), err = emptyList())
+                else -> CommandResult(code = 0, out = emptyList(), err = emptyList())
+            }
+        }
+
+        val manager = SpecialPermissionsManager(context = DummyContext, commandRunner = runner)
+        val failures = manager.restoreAccessibilityServicesBatch(
+            userId = 0,
+            servicesByPackage = linkedMapOf(
+                "com.app.one" to listOf("com.app.one/.AccOne"),
+                "com.app.two" to listOf("com.app.two/.AccTwo")
+            ),
+            sdkInt = 35
+        )
+
+        assertTrue(failures.isEmpty())
+        // 1 failed chunk + 2 per-package fallbacks + 1 settings get + 1 write batch
+        assertEquals(5, executedCommands.size)
+        assertTrue(executedCommands[1].contains("com.app.one"))
+        assertTrue(executedCommands[2].contains("com.app.two"))
+        assertTrue(executedCommands[3].startsWith("settings get --user 0 secure "))
+        assertTrue(executedCommands[4].contains("com.existing/.Svc:com.app.one/.AccOne:com.app.two/.AccTwo"))
     }
 
     @Test

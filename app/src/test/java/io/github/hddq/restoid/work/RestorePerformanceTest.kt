@@ -232,6 +232,48 @@ class RestorePerformanceTest {
         assertFalse(script.contains("printf"))
     }
 
+    @Test
+    fun buildScopedDeviceDataChmodCommand_rejectsParentTraversalOutsideStagingRoot() {
+        val tempRoot = java.nio.file.Files.createTempDirectory("restoid_stage_test_").toFile()
+        try {
+            val validDir = File(tempRoot, "data/user/0/io.github.hddq.restoid/cache/contacts_backup")
+            val escapedDir = File(tempRoot, "../../../../data/user/0/com.victim")
+            val cmd = buildScopedDeviceDataChmodCommand(tempRoot, listOf(validDir, escapedDir))
+            assertTrue(cmd != null)
+            assertTrue(cmd!!.contains("contacts_backup"))
+            assertFalse(cmd.contains("com.victim"))
+
+            val onlyEscaped = buildScopedDeviceDataChmodCommand(tempRoot, listOf(escapedDir))
+            assertEquals(null, onlyEscaped)
+        } finally {
+            tempRoot.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun buildIndexStagedAppDirsCommand_propagatesFailureWhenEarlierFindFails() {
+        val tempRoot = java.nio.file.Files.createTempDirectory("restoid_idx_test_").toFile()
+        try {
+            File(tempRoot, "data/data/com.a").mkdirs()
+            File(tempRoot, "data/user/0/com.b").mkdirs()
+            val script = buildIndexStagedAppDirsCommand(tempRoot)
+            val stubbed = """
+                find() {
+                  case "${'$'}1" in
+                    */data/data) return 1 ;;
+                    *) command find "${'$'}@" ;;
+                  esac
+                }
+                $script
+            """.trimIndent()
+            val proc = ProcessBuilder("/bin/sh", "-c", stubbed).start()
+            val exitCode = proc.waitFor()
+            assertFalse("Expected non-zero exit when an earlier find fails", exitCode == 0)
+        } finally {
+            tempRoot.deleteRecursively()
+        }
+    }
+
     private fun stripSingleQuotedShellStrings(script: String): String {
         val sb = StringBuilder(script.length)
         var inSingleQuote = false

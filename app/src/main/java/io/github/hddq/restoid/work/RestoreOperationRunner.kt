@@ -2177,11 +2177,12 @@ internal data class StagedAppDirsIndex(
 internal fun buildIndexStagedAppDirsCommand(tempRestoreDir: File): String {
     val base = shellQuote(tempRestoreDir.absolutePath.trimEnd('/'))
     return buildString {
-        append("base=").append(base).append('\n')
-        append("if [ -d \"\$base/data/data\" ]; then find \"\$base/data/data\" -mindepth 1 -maxdepth 1; fi\n")
-        append("if [ -d \"\$base/data/user\" ]; then find \"\$base/data/user\" -mindepth 2 -maxdepth 2 -type d; fi\n")
-        append("if [ -d \"\$base/data/user_de\" ]; then find \"\$base/data/user_de\" -mindepth 2 -maxdepth 2 -type d; fi\n")
-        append("if [ -d \"\$base/storage/emulated\" ]; then find \"\$base/storage/emulated\" -mindepth 4 -maxdepth 4 -type d \\( -path '*/Android/data/*' -o -path '*/Android/obb/*' -o -path '*/Android/media/*' \\); fi")
+        append("base=").append(base).append("; _rc=0\n")
+        append("if [ -d \"\$base/data/data\" ]; then find \"\$base/data/data\" -mindepth 1 -maxdepth 1 || _rc=1; fi\n")
+        append("if [ -d \"\$base/data/user\" ]; then find \"\$base/data/user\" -mindepth 2 -maxdepth 2 -type d || _rc=1; fi\n")
+        append("if [ -d \"\$base/data/user_de\" ]; then find \"\$base/data/user_de\" -mindepth 2 -maxdepth 2 -type d || _rc=1; fi\n")
+        append("if [ -d \"\$base/storage/emulated\" ]; then find \"\$base/storage/emulated\" -mindepth 4 -maxdepth 4 -type d \\( -path '*/Android/data/*' -o -path '*/Android/obb/*' -o -path '*/Android/media/*' \\) || _rc=1; fi\n")
+        append("[ \"\$_rc\" -eq 0 ]")
     }
 }
 
@@ -2298,20 +2299,20 @@ internal fun buildScopedDeviceDataChmodCommand(
     stagingRoot: File,
     deviceDataDirs: List<File>
 ): String? {
-    val rootPath = stagingRoot.absolutePath.trimEnd('/')
+    val rootPath = runCatching { stagingRoot.canonicalPath.trimEnd('/') }.getOrNull() ?: return null
     val distinctDirs = deviceDataDirs
-        .map { it.absolutePath.trimEnd('/') }
+        .mapNotNull { runCatching { it.canonicalPath.trimEnd('/') }.getOrNull() }
         .filter { it == rootPath || it.startsWith("$rootPath/") }
         .distinct()
     if (distinctDirs.isEmpty()) return null
 
     val ancestorDirs = LinkedHashSet<String>()
     for (dir in distinctDirs) {
-        var parent = File(dir).parentFile?.absolutePath?.trimEnd('/')
+        var parent = File(dir).parentFile?.path?.trimEnd('/')
         val chain = mutableListOf<String>()
         while (parent != null && parent.length > rootPath.length && parent.startsWith("$rootPath/")) {
             chain.add(parent)
-            parent = File(parent).parentFile?.absolutePath?.trimEnd('/')
+            parent = File(parent).parentFile?.path?.trimEnd('/')
         }
         chain.asReversed().forEach { ancestorDirs.add(it) }
     }
