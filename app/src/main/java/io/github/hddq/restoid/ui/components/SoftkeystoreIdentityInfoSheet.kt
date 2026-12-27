@@ -1,12 +1,5 @@
 package io.github.hddq.restoid.ui.components
 
-import android.content.ActivityNotFoundException
-import android.content.ClipData
-import android.content.ClipboardManager
-import android.content.Context
-import android.content.Intent
-import android.net.Uri
-import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -114,15 +107,7 @@ fun SoftkeystoreIdentityInfoSheet(
 
             val ctaHeight = ButtonDefaults.MediumContainerHeight
             Button(
-                onClick = {
-                    try {
-                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(SOFTKEYSTORE_GITHUB_URL)))
-                    } catch (_: ActivityNotFoundException) {
-                        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                        clipboard?.setPrimaryClip(ClipData.newPlainText("URL", SOFTKEYSTORE_GITHUB_URL))
-                        Toast.makeText(context, context.getString(R.string.no_browser_available), Toast.LENGTH_SHORT).show()
-                    }
-                },
+                onClick = { context.openUrlOrCopy(SOFTKEYSTORE_GITHUB_URL) },
                 shapes = ButtonDefaults.shapesFor(ctaHeight),
                 contentPadding = ButtonDefaults.contentPaddingFor(ctaHeight),
                 modifier = Modifier

@@ -6,7 +6,6 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -19,13 +18,10 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.union
-import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
@@ -42,7 +38,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.SegmentedListItem
-import androidx.compose.material3.SheetState
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberBottomSheetState
@@ -52,7 +47,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
@@ -60,6 +54,7 @@ import androidx.compose.ui.unit.dp
 import io.github.hddq.restoid.R
 import io.github.hddq.restoid.ui.components.ExpressiveEmptyState
 import io.github.hddq.restoid.ui.components.ExpressiveLabel
+import io.github.hddq.restoid.ui.components.PinnedSheetActionBar
 import io.github.hddq.restoid.ui.components.expressiveListItemColors
 import io.github.hddq.restoid.ui.settings.MetadataRestoreSheetState
 import java.time.Instant
@@ -270,43 +265,38 @@ fun RestoreMetadataSheet(
 
             if (state.snapshots.isNotEmpty()) {
                 val ctaHeight = ButtonDefaults.MediumContainerHeight
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .graphicsLayer { translationY = -sheetState.offsetOrZero() }
-                        .background(MaterialTheme.colorScheme.surfaceContainerLow)
-                        .windowInsetsPadding(
-                            WindowInsets.navigationBars.union(WindowInsets(bottom = 12.dp))
-                        )
-                        .padding(top = 8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    state.error?.let { errorMessage ->
-                        Text(
-                            text = errorMessage,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.error
-                        )
-                    }
-                    Button(
-                        onClick = onConfirmRestore,
-                        enabled = state.selectedSnapshotId != null && !state.isRestoring,
-                        shapes = ButtonDefaults.shapesFor(ctaHeight),
-                        contentPadding = ButtonDefaults.contentPaddingFor(ctaHeight),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = ctaHeight)
+                PinnedSheetActionBar(sheetState = sheetState) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        if (state.isRestoring) {
-                            LoadingIndicator(
-                                modifier = Modifier.size(24.dp),
-                                color = MaterialTheme.colorScheme.primary
-                            )
-                        } else {
+                        state.error?.let { errorMessage ->
                             Text(
-                                text = stringResource(R.string.action_restore_metadata),
-                                style = ButtonDefaults.textStyleFor(ctaHeight)
+                                text = errorMessage,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.error
                             )
+                        }
+                        Button(
+                            onClick = onConfirmRestore,
+                            enabled = state.selectedSnapshotId != null && !state.isRestoring,
+                            shapes = ButtonDefaults.shapesFor(ctaHeight),
+                            contentPadding = ButtonDefaults.contentPaddingFor(ctaHeight),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = ctaHeight)
+                        ) {
+                            if (state.isRestoring) {
+                                LoadingIndicator(
+                                    modifier = Modifier.size(24.dp),
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                            } else {
+                                Text(
+                                    text = stringResource(R.string.action_restore_metadata),
+                                    style = ButtonDefaults.textStyleFor(ctaHeight)
+                                )
+                            }
                         }
                     }
                 }
@@ -314,9 +304,6 @@ fun RestoreMetadataSheet(
         }
     }
 }
-
-private fun SheetState.offsetOrZero(): Float =
-    runCatching { requireOffset() }.getOrDefault(0f).coerceAtLeast(0f)
 
 private fun formatMetadataSnapshotTime(rawTime: String): String {
     return try {
