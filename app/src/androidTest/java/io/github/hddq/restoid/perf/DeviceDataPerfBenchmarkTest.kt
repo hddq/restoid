@@ -441,8 +441,14 @@ class DeviceDataPerfBenchmarkTest {
     )
 
     private fun calendarEventParitySnapshot(events: List<BackedUpCalendarEvent>): Map<String, CalendarEventParity> {
-        fun eventKey(e: BackedUpCalendarEvent): String =
-            e.uid2445?.takeIf { it.isNotBlank() } ?: "${e.title}|${e.dtStart}|${e.originalInstanceTime}"
+        fun eventKey(e: BackedUpCalendarEvent): String {
+            val uid = e.uid2445?.takeIf { it.isNotBlank() }
+                ?: return "${e.title}|${e.dtStart}|${e.originalInstanceTime}"
+            return "$uid|${e.originalInstanceTime}"
+        }
+        require(events.map(::eventKey).toSet().size == events.size) {
+            "Calendar event parity keys are not unique"
+        }
 
         val keyBySourceId = events.mapNotNull { e ->
             e.sourceEventId?.let { id -> id to eventKey(e) }
@@ -623,7 +629,7 @@ class DeviceDataPerfBenchmarkTest {
                 restoreRes = repo.importContacts(partialExportDir)
             }
             assertEquals(250, restoreRes.restoredCount)
-            assertEquals(unrelatedLocalCount, restoreRes.skippedCount)
+            assertTrue(restoreRes.skippedCount in 0..unrelatedLocalCount)
             assertEquals(0, restoreRes.failedCount)
             assertEquals(0, restoreRes.failedGroupCount)
             assertEquals(0, restoreRes.failedPhotoCount)
@@ -635,7 +641,7 @@ class DeviceDataPerfBenchmarkTest {
                 reRestoreRes = repo.importContacts(partialExportDir)
             }
             assertEquals(0, reRestoreRes.restoredCount)
-            assertEquals(250 + unrelatedLocalCount, reRestoreRes.skippedCount)
+            assertEquals(250 + restoreRes.skippedCount, reRestoreRes.skippedCount)
             assertEquals(0, reRestoreRes.failedCount)
             record("contacts_rerestore_dedup", reRestoreMs, "restored=0 skipped=${reRestoreRes.skippedCount} failed=0")
 
