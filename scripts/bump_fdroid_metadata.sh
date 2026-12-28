@@ -3,6 +3,7 @@ set -euo pipefail
 
 APP_ID="io.github.hddq.restoid"
 UPSTREAM_URL="https://gitlab.com/fdroid/fdroiddata.git"
+UPSTREAM_RAW_URL="https://gitlab.com/fdroid/fdroiddata/-/raw/master"
 UPSTREAM_PROJECT_ID="140226"
 METADATA_REL_PATH="metadata/${APP_ID}.yml"
 
@@ -59,11 +60,9 @@ REPO_ROOT="$(git rev-parse --show-toplevel)"
 
 if [[ -n "$TAG" ]]; then
   GRADLE_TEXT="$(git -C "$REPO_ROOT" show "${TAG}:app/build.gradle.kts")"
-  GO_VERSION="$(git -C "$REPO_ROOT" show "${TAG}:.go-version" 2>/dev/null | tr -d '[:space:]' || true)"
   COMMIT="${COMMIT_OVERRIDE:-$(git -C "$REPO_ROOT" rev-parse "${TAG}^{commit}")}"
 else
   GRADLE_TEXT="$(cat "$REPO_ROOT/app/build.gradle.kts")"
-  GO_VERSION="$(tr -d '[:space:]' < "$REPO_ROOT/.go-version" 2>/dev/null || true)"
 fi
 
 VERSION_NAME="$(printf '%s\n' "$GRADLE_TEXT" | sed -nE 's/^[[:space:]]*versionName[[:space:]]*=[[:space:]]*"([^"]+)".*/\1/p' | head -n1)"
@@ -89,6 +88,11 @@ ARM64_CODE=$((BASE_CODE * 10 + 1))
 X86_64_CODE=$((BASE_CODE * 10 + 2))
 BRANCH="${BRANCH:-restoid-${VERSION_NAME}}"
 
+if [[ "$BRANCH" == "master" ]]; then
+  echo "Error: release branch cannot be 'master'." >&2
+  exit 1
+fi
+
 case "$UPDATE_CURRENT_MODE" in
   yes) UPDATE_CURRENT=1 ;;
   no) UPDATE_CURRENT=0 ;;
@@ -112,34 +116,46 @@ fi
 
 echo "Preparing ${APP_ID} ${VERSION_NAME} (codes ${ARM64_CODE}/${X86_64_CODE}, commit ${COMMIT:0:12}, update_current=${UPDATE_CURRENT}) in ${FORK_PATH}..."
 
-if [[ ! -d "${WORK_DIR}/.git" ]]; then
-  echo "Error: fdroiddata repo not found at ${WORK_DIR}. Clone your fork there or pass --work-dir." >&2
-  exit 1
-fi
-
-if [[ "$DRY_RUN" -eq 0 && -n "$(git -C "$WORK_DIR" status --porcelain)" ]]; then
-  echo "Error: ${WORK_DIR} has uncommitted changes. Commit or stash them first." >&2
-  exit 1
-fi
-
-if git -C "$WORK_DIR" remote get-url upstream >/dev/null 2>&1; then
-  git -C "$WORK_DIR" remote set-url upstream "$UPSTREAM_URL"
-else
-  git -C "$WORK_DIR" remote add upstream "$UPSTREAM_URL"
-fi
-
-git -C "$WORK_DIR" fetch upstream master
-
 TMP_IN="$(mktemp)"
 TMP_FILE="$(mktemp)"
 trap 'rm -f "$TMP_IN" "$TMP_FILE"' EXIT
 
 if [[ "$DRY_RUN" -eq 1 ]]; then
-  git -C "$WORK_DIR" show "upstream/master:${METADATA_REL_PATH}" > "$TMP_IN"
+  command -v curl >/dev/null 2>&1 || { echo "Error: 'curl' is required for --dry-run." >&2; exit 1; }
+  curl -fsSL "${UPSTREAM_RAW_URL}/${METADATA_REL_PATH}" > "$TMP_IN"
 else
-  git -C "$WORK_DIR" checkout -B master upstream/master
+  if [[ ! -d "${WORK_DIR}/.git" ]]; then
+    echo "Error: fdroiddata repo not found at ${WORK_DIR}. Clone your fork there or pass --work-dir." >&2
+    exit 1
+  fi
+
+  if [[ -n "$(git -C "$WORK_DIR" status --porcelain)" ]]; then
+    echo "Error: ${WORK_DIR} has uncommitted changes. Commit or stash them first." >&2
+    exit 1
+  fi
+
+  ORIGIN_URL="$(git -C "$WORK_DIR" remote get-url --push origin)"
+  ORIGIN_PATH="$(printf '%s\n' "$ORIGIN_URL" | sed -nE 's#^(https?://[^/]+/|ssh://[^/]+/|git@[^:]+:)##p' | sed 's/\.git$//')"
+  if [[ "$ORIGIN_PATH" != "$FORK_PATH" ]]; then
+    echo "Error: origin in ${WORK_DIR} points to '${ORIGIN_URL}' (expected fork '${FORK_PATH}')." >&2
+    exit 1
+  fi
+
+  if git -C "$WORK_DIR" remote get-url upstream >/dev/null 2>&1; then
+    git -C "$WORK_DIR" remote set-url upstream "$UPSTREAM_URL"
+  else
+    git -C "$WORK_DIR" remote add upstream "$UPSTREAM_URL"
+  fi
+
+  git -C "$WORK_DIR" fetch upstream master
+  if git -C "$WORK_DIR" show-ref --verify --quiet refs/heads/master; then
+    git -C "$WORK_DIR" checkout master
+    git -C "$WORK_DIR" merge --ff-only upstream/master
+  else
+    git -C "$WORK_DIR" checkout -b master upstream/master
+  fi
   git -C "$WORK_DIR" push origin master
-  git -C "$WORK_DIR" checkout -B "$BRANCH" upstream/master
+  git -C "$WORK_DIR" checkout -b "$BRANCH" upstream/master
   cp "${WORK_DIR}/${METADATA_REL_PATH}" "$TMP_IN"
 fi
 
@@ -153,18 +169,13 @@ awk \
   -v arm64_code="$ARM64_CODE" \
   -v x86_64_code="$X86_64_CODE" \
   -v commit="$COMMIT" \
-  -v go_ver="${GO_VERSION#go}" \
   -v update_current="$UPDATE_CURRENT" '
 function rewrite_block(blk, code,    out) {
   out = blk
   sub(/\n+$/, "", out)
-  sub(/(^|\n)  - versionName: [^\n]*/, "&", out)
   sub(/  - versionName: [^\n]*/, "  - versionName: " ver, out)
   sub(/    versionCode: [0-9]+/, "    versionCode: " code, out)
   sub(/    commit: [0-9a-fA-F]+/, "    commit: " commit, out)
-  if (go_ver != "") {
-    sub(/      - go@go[^ \n]+/, "      - go@go" go_ver, out)
-  }
   return out
 }
 
