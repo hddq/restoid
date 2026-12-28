@@ -135,9 +135,9 @@ else
   fi
 
   ORIGIN_URL="$(git -C "$WORK_DIR" remote get-url --push origin)"
-  ORIGIN_PATH="$(printf '%s\n' "$ORIGIN_URL" | sed -nE 's#^(https?://[^/]+/|ssh://[^/]+/|git@[^:]+:)##p' | sed 's/\.git$//')"
+  ORIGIN_PATH="$(printf '%s\n' "$ORIGIN_URL" | sed -nE 's#^(https?://([^/@]+@)?gitlab\.com/|ssh://([^/@]+@)?gitlab\.com/|git@gitlab\.com:)##p' | sed 's/\.git$//')"
   if [[ "$ORIGIN_PATH" != "$FORK_PATH" ]]; then
-    echo "Error: origin in ${WORK_DIR} points to '${ORIGIN_URL}' (expected fork '${FORK_PATH}')." >&2
+    echo "Error: origin in ${WORK_DIR} points to '${ORIGIN_URL}' (expected gitlab.com/${FORK_PATH})." >&2
     exit 1
   fi
 
@@ -151,6 +151,10 @@ else
   if git -C "$WORK_DIR" show-ref --verify --quiet refs/heads/master; then
     git -C "$WORK_DIR" checkout master
     git -C "$WORK_DIR" merge --ff-only upstream/master
+    if [[ "$(git -C "$WORK_DIR" rev-parse master)" != "$(git -C "$WORK_DIR" rev-parse upstream/master)" ]]; then
+      echo "Error: local master in ${WORK_DIR} is ahead of upstream/master; refusing to push." >&2
+      exit 1
+    fi
   else
     git -C "$WORK_DIR" checkout -b master upstream/master
   fi
