@@ -3,15 +3,19 @@ package io.github.hddq.restoid.ui.shell
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.exclude
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -55,8 +59,7 @@ import io.github.hddq.restoid.ui.components.expressiveListItemColors
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun ShellScreen(
-    viewModel: ShellViewModel,
-    contentPadding: PaddingValues = PaddingValues(0.dp)
+    viewModel: ShellViewModel
 ) {
     val lines by viewModel.lines.collectAsStateWithLifecycle()
     val isRunning by viewModel.isRunning.collectAsStateWithLifecycle()
@@ -95,8 +98,6 @@ fun ShellScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(contentPadding)
-            .consumeWindowInsets(contentPadding)
             .imePadding()
             .padding(horizontal = 16.dp)
     ) {
@@ -125,7 +126,11 @@ fun ShellScreen(
             shapes = ListItemDefaults.segmentedShapes(index = 0, count = 1),
             colors = expressiveListItemColors(),
             verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.padding(vertical = 12.dp),
+            modifier = Modifier
+                .windowInsetsPadding(
+                    WindowInsets.navigationBars.exclude(WindowInsets.ime).union(WindowInsets(bottom = 12.dp))
+                )
+                .padding(top = 12.dp),
             trailingContent = {
                 if (isRunning) {
                     LoadingIndicator(modifier = Modifier.size(24.dp))

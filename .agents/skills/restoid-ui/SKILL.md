@@ -57,6 +57,7 @@ Column(modifier = Modifier.fillMaxWidth()) {
 
 - Render screen/hero `Icon`s directly—never wrap them in decorative rounded-square `*Container` boxes.
 - Use `titleLargeEmphasized` for sheet titles and `titleSmallEmphasized` for card/section titles.
+- **Pinned bottom CTA / bottom bar on screens (avoid doubled bottom margins):** Never stack `navigationBarsPadding()`, `WindowInsets.navigationBars`, or `DestinationScaffold`'s bottom `contentPadding` with extra `.padding(bottom = ...)`. Apply `.windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets(bottom = 12.dp)))` — or `.exclude(WindowInsets.ime).union(WindowInsets(bottom = 12.dp))` on keyboard-aware screens (with `.imePadding()` on the outer `Column`) — plus top padding only (`padding(top = 8.dp)` or `padding(start = 16.dp, top = 16.dp, end = 16.dp)`), with **no extra bottom padding**.
 
 ## 2. Screen vs. Bottom Sheet
 
