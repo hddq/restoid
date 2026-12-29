@@ -12,8 +12,10 @@ import io.github.hddq.restoid.data.*
 import io.github.hddq.restoid.R
 import io.github.hddq.restoid.util.SftpRepositorySpec
 import io.github.hddq.restoid.util.isValidEnvironmentVariableName
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import java.time.Instant
 import java.time.OffsetDateTime
@@ -187,6 +189,7 @@ class SettingsViewModel(
     val configTransferMessage = _configTransferMessage.asStateFlow()
 
     private var metadataLoadJob: Job? = null
+    private var inspectImportJob: Job? = null
 
     fun consumeConfigTransferMessage() {
         _configTransferMessage.value = null
@@ -260,7 +263,8 @@ class SettingsViewModel(
 
     fun inspectConfigImportUri(uri: Uri) {
         val manager = configBackupManager ?: return
-        viewModelScope.launch {
+        inspectImportJob?.cancel()
+        inspectImportJob = viewModelScope.launch {
             val result = withContext(Dispatchers.IO) {
                 runCatching {
                     val rawBytes = context.contentResolver.openInputStream(uri)?.use { input ->
@@ -289,6 +293,7 @@ class SettingsViewModel(
                     }
                 }
             }
+            ensureActive()
             result.onSuccess { nextState ->
                 if (nextState is ImportConfigSheetState.Ready &&
                     nextState.preview.repositoryCount == 0 &&
@@ -301,6 +306,7 @@ class SettingsViewModel(
                     _importConfigSheetState.value = nextState
                 }
             }.onFailure { error ->
+                if (error is CancellationException) throw error
                 _importConfigSheetState.value = null
                 _configTransferMessage.value = when (error) {
                     is InvalidBackupFileException -> context.getString(R.string.config_import_invalid_file)
@@ -369,7 +375,7 @@ class SettingsViewModel(
             val result = withContext(Dispatchers.IO) {
                 runCatching {
                     val summary = manager.applyImport(current.preview.payload, selection)
-                    val failedMetadataRepos = if (selection.importRepositories) {
+                    val (failedMetadataRepos, removedScheduleIds) = if (selection.importRepositories) {
                         val importedRepos = current.preview.payload.repositories.orEmpty()
                         importedRepos.forEach { entry ->
                             resticRepository.clearSnapshots(repositoriesRepository.repositoryKey(entry.repository))
@@ -377,21 +383,21 @@ class SettingsViewModel(
                         if (current.restoreMetadata) {
                             restoreMetadataForImportedRepositories(importedRepos)
                         } else {
-                            emptyList()
+                            emptyList<String>() to emptySet<String>()
                         }
                     } else {
-                        emptyList()
+                        emptyList<String>() to emptySet<String>()
                     }
                     refreshRcloneStateSync()
-                    summary to failedMetadataRepos
+                    Triple(summary, failedMetadataRepos, removedScheduleIds)
                 }
             }
             if (result.isSuccess) {
-                val (_, failedMetadataRepos) = result.getOrThrow()
+                val (_, failedMetadataRepos, removedScheduleIds) = result.getOrThrow()
                 _requireAppUnlock.value = preferencesRepository.loadRequireAppUnlock()
                 _allowExternalIntents.value = preferencesRepository.loadAllowExternalIntents()
                 refreshDeviceHostnameState()
-                scheduleRepository.reconcileAllSchedules()
+                scheduleRepository.reconcileAllSchedules(removedScheduleIds)
                 _importConfigSheetState.value = null
                 _configTransferMessage.value = context.getString(R.string.config_import_success)
                 if (failedMetadataRepos.isNotEmpty()) {
@@ -414,9 +420,10 @@ class SettingsViewModel(
 
     private suspend fun restoreMetadataForImportedRepositories(
         entries: List<ExportedRepository>
-    ): List<String> {
-        if (entries.isEmpty()) return emptyList()
+    ): Pair<List<String>, Set<String>> {
+        if (entries.isEmpty()) return emptyList<String>() to emptySet()
         val failedNames = mutableListOf<String>()
+        val removedScheduleIds = mutableSetOf<String>()
         for (entry in entries) {
             val key = repositoriesRepository.repositoryKey(entry.repository)
             val repo = repositoriesRepository.getRepositoryByKey(key) ?: continue
@@ -440,6 +447,7 @@ class SettingsViewModel(
                 continue
             }
 
+            val previousScheduleIds = scheduleRepository.getSchedules(repoId).mapTo(mutableSetOf()) { it.id }
             val restoreResult = repositoriesRepository.restoreMetadataForRepo(
                 repoId = repoId,
                 repoPath = repo.path,
@@ -450,9 +458,12 @@ class SettingsViewModel(
             )
             if (restoreResult.isFailure) {
                 failedNames += repo.name
+            } else {
+                val restoredScheduleIds = scheduleRepository.getSchedules(repoId).mapTo(mutableSetOf()) { it.id }
+                removedScheduleIds += (previousScheduleIds - restoredScheduleIds)
             }
         }
-        return failedNames
+        return failedNames to removedScheduleIds
     }
 
     fun dismissImportConfigSheet() {

@@ -499,6 +499,9 @@ class RepositoriesRepository(
         preferredSelectedKey: String?
     ) {
         if (entries.isEmpty()) return
+        for (entry in entries) {
+            ConfigBackupCodec.validateRepositoryPath(repositoryKey(entry.repository))
+        }
         val byKey = linkedMapOf<String, LocalRepository>()
         for (existing in readStoredRepositories()) {
             byKey[repositoryKey(existing)] = existing

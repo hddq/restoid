@@ -208,13 +208,16 @@ object ConfigBackupCodec {
         } else {
             val payload = envelope.payload
                 ?: throw InvalidBackupFileException("Missing backup payload")
+            validatePayload(payload)
             ParsedBackupFile.Plaintext(payload)
         }
     }
 
     fun decrypt(envelope: ConfigBackupEnvelope, passphrase: String): ConfigBackupPayload {
         if (!envelope.encrypted) {
-            return envelope.payload ?: throw InvalidBackupFileException("Missing backup payload")
+            val payload = envelope.payload ?: throw InvalidBackupFileException("Missing backup payload")
+            validatePayload(payload)
+            return payload
         }
         val crypto = envelope.crypto ?: throw InvalidBackupFileException("Missing encryption metadata")
         validateCryptoHeader(crypto)
@@ -244,10 +247,27 @@ object ConfigBackupCodec {
             decryptedBytes
         }
 
-        return try {
+        val payload = try {
             LenientJson.decodeFromString<ConfigBackupPayload>(String(jsonBytes, Charsets.UTF_8))
         } catch (e: Exception) {
             throw InvalidBackupFileException("Decrypted backup payload is invalid", e)
+        }
+        validatePayload(payload)
+        return payload
+    }
+
+    internal fun validateRepositoryPath(path: String) {
+        if (path.isBlank() || hasReservedSecretPrefix(path)) {
+            throw InvalidBackupFileException("Invalid repository path in backup")
+        }
+    }
+
+    internal fun hasReservedSecretPrefix(path: String): Boolean =
+        Secret.entries.any { it.prefix.isNotEmpty() && path.startsWith(it.prefix) }
+
+    private fun validatePayload(payload: ConfigBackupPayload) {
+        payload.repositories?.forEach { entry ->
+            validateRepositoryPath(entry.repository.path)
         }
     }
 
@@ -336,6 +356,11 @@ class ConfigBackupManager(
         val exportedRepos = if (selection.includeRepositories) {
             repositoriesRepository.readAllStoredRepositories().map { repo ->
                 val key = repositoriesRepository.repositoryKey(repo)
+                val sanitizedRepo = if (selection.includeSecrets) {
+                    repo
+                } else {
+                    repo.copy(environmentVariables = emptyMap())
+                }
                 val secrets = if (selection.includeSecrets) {
                     ExportedRepositorySecrets(
                         repositoryPassword = repositoriesRepository.getRepositoryPassword(key),
@@ -350,7 +375,7 @@ class ConfigBackupManager(
                 } else {
                     null
                 }
-                ExportedRepository(repository = repo, secrets = secrets)
+                ExportedRepository(repository = sanitizedRepo, secrets = secrets)
             }
         } else {
             null
@@ -363,7 +388,7 @@ class ConfigBackupManager(
         }
 
         val rcloneConfig = if (selection.includeRcloneConfig) {
-            repositoriesRepository.getRcloneConfigContent()?.takeIf { it.isNotBlank() }
+            repositoriesRepository.readRcloneConfigContent().getOrThrow()?.takeIf { it.isNotBlank() }
         } else {
             null
         }
@@ -433,7 +458,7 @@ class ConfigBackupManager(
             }
             val knownHosts = payload.knownHosts.orEmpty()
             if (knownHosts.isNotEmpty()) {
-                repositoriesRepository.trustSftpServer(knownHosts)
+                repositoriesRepository.trustSftpServer(knownHosts).getOrThrow()
             }
         }
 
@@ -441,8 +466,9 @@ class ConfigBackupManager(
         if (selection.importRcloneConfig) {
             val incomingRclone = payload.rcloneConfig?.takeIf { it.isNotBlank() }
             if (incomingRclone != null) {
+                val existingRclone = repositoriesRepository.readRcloneConfigContent().getOrThrow()
                 val merged = mergeRcloneConfigs(
-                    existing = repositoriesRepository.getRcloneConfigContent(),
+                    existing = existingRclone,
                     incoming = incomingRclone
                 )
                 repositoriesRepository.saveRcloneConfig(merged).getOrThrow()

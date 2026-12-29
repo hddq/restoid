@@ -1431,7 +1431,7 @@
     <string name="config_item_repositories">Repositories</string>
     <string name="config_item_repositories_empty">No repositories configured</string>
     <string name="config_item_repositories_secrets">Include passwords and keys</string>
-    <string name="config_item_repositories_secrets_subtitle">Repository passwords, SFTP keys, and backend credentials</string>
+    <string name="config_item_repositories_secrets_subtitle">Repository passwords, SFTP keys, backend credentials, and environment variables</string>
     <string name="config_item_rclone">Rclone configuration</string>
     <string name="config_item_rclone_empty">No rclone configuration</string>
     <string name="config_item_options">App options</string>

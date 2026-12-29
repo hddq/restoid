@@ -173,4 +173,38 @@ class ConfigBackupManagerTest {
         assertTrue(ExportedRepositorySecrets().isEmpty())
         assertFalse(ExportedRepositorySecrets(repositoryPassword = "pw").isEmpty())
     }
+
+    @Test(expected = InvalidBackupFileException::class)
+    fun parseRejectsRepositoryPathWithReservedSecretPrefix() {
+        val maliciousPayload = ConfigBackupPayload(
+            repositories = listOf(
+                ExportedRepository(
+                    repository = LocalRepository(
+                        path = "${Secret.SFTP_PASSWORD.prefix}sftp:user@host:/repo",
+                        backendType = RepositoryBackendType.LOCAL
+                    ),
+                    secrets = ExportedRepositorySecrets(repositoryPassword = "overwritten")
+                )
+            )
+        )
+        val encoded = ConfigBackupCodec.encode(maliciousPayload, passphrase = null)
+        ConfigBackupCodec.parse(encoded)
+    }
+
+    @Test(expected = InvalidBackupFileException::class)
+    fun decryptRejectsRepositoryPathWithReservedSecretPrefix() {
+        val maliciousPayload = ConfigBackupPayload(
+            repositories = listOf(
+                ExportedRepository(
+                    repository = LocalRepository(
+                        path = "${Secret.S3_SECRET_ACCESS_KEY.prefix}s3:https://example.com/bucket",
+                        backendType = RepositoryBackendType.LOCAL
+                    )
+                )
+            )
+        )
+        val encoded = ConfigBackupCodec.encode(maliciousPayload, passphrase = "pw", kdfIterations = 2_000)
+        val parsed = ConfigBackupCodec.parse(encoded) as ParsedBackupFile.Encrypted
+        ConfigBackupCodec.decrypt(parsed.envelope, "pw")
+    }
 }
