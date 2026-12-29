@@ -36,6 +36,8 @@ class RestoreScreenTest {
     fun missingSnapshotSectionsAreDisabledAndCannotNavigateOrToggle() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val appsTitle = context.getString(R.string.run_tasks_applications)
+        val softkeystoreIdentityTitle = context.getString(R.string.run_tasks_softkeystore_identity)
+        val softkeystoreInfoTitle = context.getString(R.string.softkeystore_info_what_title)
         val customDirsTitle = context.getString(R.string.run_tasks_custom_directories)
         val deviceDataTitle = context.getString(R.string.run_tasks_device_data)
 
@@ -43,6 +45,7 @@ class RestoreScreenTest {
         var customDirsNavigated = false
         var deviceDataNavigated = false
         var appsToggled = false
+        var softkeystoreIdentityToggled = false
         var customDirsToggled = false
         var deviceDataToggled = false
 
@@ -56,7 +59,7 @@ class RestoreScreenTest {
                     hasCallLogsPermissions = true,
                     hasCalendarPermissions = true,
                     onRestoreAppsEnabledChange = { appsToggled = true },
-                    onRestoreSoftkeystoreIdentityEnabledChange = {},
+                    onRestoreSoftkeystoreIdentityEnabledChange = { softkeystoreIdentityToggled = true },
                     onRestoreCustomDirectoriesEnabledChange = { customDirsToggled = true },
                     onRestoreDeviceDataEnabledChange = { deviceDataToggled = true },
                     onNavigateToAppsConfig = { appsNavigated = true },
@@ -67,6 +70,7 @@ class RestoreScreenTest {
         }
 
         composeTestRule.onNodeWithText(appsTitle).assertIsNotEnabled().performClick()
+        composeTestRule.onNodeWithText(softkeystoreIdentityTitle).assertIsNotEnabled().performClick()
         composeTestRule.onNodeWithText(customDirsTitle).assertIsNotEnabled().performClick()
         composeTestRule.onNodeWithText(deviceDataTitle).assertIsNotEnabled().performClick()
         composeTestRule.waitForIdle()
@@ -75,8 +79,10 @@ class RestoreScreenTest {
         assertFalse(customDirsNavigated)
         assertFalse(deviceDataNavigated)
         assertFalse(appsToggled)
+        assertFalse(softkeystoreIdentityToggled)
         assertFalse(customDirsToggled)
         assertFalse(deviceDataToggled)
+        composeTestRule.onNodeWithText(softkeystoreInfoTitle).assertDoesNotExist()
     }
 
     @Test
