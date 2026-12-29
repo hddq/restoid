@@ -222,7 +222,8 @@ class MainActivity : FragmentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val app = applicationContext as RestoidApplication
-        isAppUnlocked = savedInstanceState?.getBoolean(STATE_APP_UNLOCKED) ?: false
+        isAppUnlocked = savedInstanceState?.getBoolean(STATE_APP_UNLOCKED)
+            ?: !app.preferencesRepository.loadRequireAppUnlock()
         openOperationProgressOnLaunch = savedInstanceState?.getBoolean(STATE_OPEN_OPERATION_PROGRESS)
             ?: consumeOpenOperationProgressFlag(intent)
         openOperationLogIdOnLaunch = savedInstanceState?.getString(STATE_OPEN_OPERATION_LOG_ID)
@@ -2107,7 +2108,8 @@ private fun RestoidApplication.settingsViewModelFactory() = viewModelFactory {
             preferencesRepository,
             storagePermissionRepository,
             localNetworkPermissionRepository,
-            operationLogRepository
+            operationLogRepository,
+            configBackupManager
         )
     }
 }

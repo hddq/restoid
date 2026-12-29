@@ -1,0 +1,210 @@
+package io.github.hddq.restoid.data
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class ConfigBackupManagerTest {
+
+    private fun samplePayload(): ConfigBackupPayload = ConfigBackupPayload(
+        repositories = listOf(
+            ExportedRepository(
+                repository = LocalRepository(
+                    path = "sftp:backup@nas.local:/backups/phone",
+                    backendType = RepositoryBackendType.SFTP,
+                    name = "phone",
+                    id = "abcdef123456",
+                    sftpKeyAuthRequired = true,
+                    sftpKeyPassphraseRequired = true,
+                    environmentVariables = mapOf("RESTIC_COMPRESSION" to "max"),
+                    resticOptions = mapOf("sftp.connections" to "4")
+                ),
+                secrets = ExportedRepositorySecrets(
+                    repositoryPassword = "repo-secret-password",
+                    sftpKey = "-----BEGIN OPENSSH PRIVATE KEY-----\nTESTKEY\n-----END OPENSSH PRIVATE KEY-----",
+                    sftpKeyPassphrase = "ssh-key-passphrase"
+                )
+            ),
+            ExportedRepository(
+                repository = LocalRepository(
+                    path = "rclone:gdrive:restoid",
+                    backendType = RepositoryBackendType.RCLONE,
+                    name = "restoid"
+                ),
+                secrets = ExportedRepositorySecrets(
+                    repositoryPassword = "rclone-repo-password"
+                )
+            )
+        ),
+        selectedRepositoryKey = "sftp:backup@nas.local:/backups/phone",
+        knownHosts = listOf("nas.local ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAITestKey"),
+        rcloneConfig = """
+            [gdrive]
+            type = drive
+            token = {"access_token":"super-secret-token"}
+        """.trimIndent(),
+        options = ExportedOptions(
+            requireAppUnlock = true,
+            allowExternalIntents = true,
+            customDeviceHostname = "pixel-test",
+            autoCheckUpdates = true,
+            includePrereleaseUpdates = false
+        )
+    )
+
+    @Test
+    fun plaintextRoundTripPreservesPayload() {
+        val original = samplePayload()
+        val encoded = ConfigBackupCodec.encode(original, passphrase = null)
+
+        val parsed = ConfigBackupCodec.parse(encoded)
+        assertTrue(parsed is ParsedBackupFile.Plaintext)
+        assertEquals(original, (parsed as ParsedBackupFile.Plaintext).payload)
+    }
+
+    @Test
+    fun encryptedRoundTripProtectsSecretsAndDecryptsWithPassphrase() {
+        val original = samplePayload()
+        val encoded1 = ConfigBackupCodec.encode(original, passphrase = "correct horse battery staple", kdfIterations = 2_000)
+        val encoded2 = ConfigBackupCodec.encode(original, passphrase = "correct horse battery staple", kdfIterations = 2_000)
+
+        assertFalse(encoded1.contains("repo-secret-password"))
+        assertFalse(encoded1.contains("super-secret-token"))
+        assertFalse(encoded1.contains("TESTKEY"))
+        assertNotEquals(encoded1, encoded2)
+
+        val parsed = ConfigBackupCodec.parse(encoded1)
+        assertTrue(parsed is ParsedBackupFile.Encrypted)
+        val decrypted = ConfigBackupCodec.decrypt((parsed as ParsedBackupFile.Encrypted).envelope, "correct horse battery staple")
+        assertEquals(original, decrypted)
+    }
+
+    @Test(expected = WrongBackupPassphraseException::class)
+    fun decryptWithWrongPassphraseThrowsWrongBackupPassphraseException() {
+        val encoded = ConfigBackupCodec.encode(samplePayload(), passphrase = "right-password", kdfIterations = 2_000)
+        val parsed = ConfigBackupCodec.parse(encoded) as ParsedBackupFile.Encrypted
+        ConfigBackupCodec.decrypt(parsed.envelope, "wrong-password")
+    }
+
+    @Test(expected = InvalidBackupFileException::class)
+    fun parseRejectsMalformedJson() {
+        ConfigBackupCodec.parse("not valid json")
+    }
+
+    @Test(expected = InvalidBackupFileException::class)
+    fun parseRejectsUnsupportedSchemaVersion() {
+        ConfigBackupCodec.parse("""{"version":99,"encrypted":false,"payload":{}}""")
+    }
+
+    @Test(expected = InvalidBackupFileException::class)
+    fun parseRejectsEncryptedEnvelopeMissingCryptoHeader() {
+        ConfigBackupCodec.parse("""{"version":1,"encrypted":true}""")
+    }
+
+    @Test(expected = InvalidBackupFileException::class)
+    fun parseRejectsOutOfRangeKdfIterations() {
+        ConfigBackupCodec.parse(
+            """
+            {
+              "version": 1,
+              "encrypted": true,
+              "crypto": {
+                "kdf": "PBKDF2-HMAC-SHA256",
+                "iterations": 10,
+                "salt": "AAAAAAAAAAAAAAAAAAAAAA==",
+                "cipher": "AES-256-GCM",
+                "iv": "AAAAAAAAAAAAAAAA",
+                "ciphertext": "AAAAAAAAAAAAAAAAAAAAAA==",
+                "compression": "gzip"
+              }
+            }
+            """.trimIndent()
+        )
+    }
+
+    @Test
+    fun mergeRcloneConfigsCreatesNewWhenExistingIsEmpty() {
+        val incoming = """
+            [b2]
+            type = b2
+            account = 123
+        """.trimIndent()
+
+        val merged = mergeRcloneConfigs(existing = null, incoming = incoming)
+        assertEquals(incoming + "\n", merged)
+    }
+
+    @Test
+    fun mergeRcloneConfigsPreservesUnrelatedAndReplacesMatchingSections() {
+        val existing = """
+            # Existing comment
+            [local_keep]
+            type = local
+
+            [gdrive]
+            type = drive
+            token = old-token
+        """.trimIndent()
+        val incoming = """
+            [gdrive]
+            type = drive
+            token = new-token
+
+            [s3remote]
+            type = s3
+            provider = Minio
+        """.trimIndent()
+
+        val merged = mergeRcloneConfigs(existing = existing, incoming = incoming)
+        val parsed = parseRcloneRemotesWithTypes(merged)
+        assertEquals(listOf("local_keep", "gdrive", "s3remote"), parsed.keys.toList())
+        assertEquals("local", parsed["local_keep"])
+        assertEquals("drive", parsed["gdrive"])
+        assertEquals("s3", parsed["s3remote"])
+        assertTrue(merged.contains("token = new-token"))
+        assertFalse(merged.contains("token = old-token"))
+        assertTrue(merged.contains("# Existing comment"))
+    }
+
+    @Test
+    fun exportedRepositorySecretsIsEmptyReflectsFields() {
+        assertTrue(ExportedRepositorySecrets().isEmpty())
+        assertFalse(ExportedRepositorySecrets(repositoryPassword = "pw").isEmpty())
+    }
+
+    @Test(expected = InvalidBackupFileException::class)
+    fun parseRejectsRepositoryPathWithReservedSecretPrefix() {
+        val maliciousPayload = ConfigBackupPayload(
+            repositories = listOf(
+                ExportedRepository(
+                    repository = LocalRepository(
+                        path = "${Secret.SFTP_PASSWORD.prefix}sftp:user@host:/repo",
+                        backendType = RepositoryBackendType.LOCAL
+                    ),
+                    secrets = ExportedRepositorySecrets(repositoryPassword = "overwritten")
+                )
+            )
+        )
+        val encoded = ConfigBackupCodec.encode(maliciousPayload, passphrase = null)
+        ConfigBackupCodec.parse(encoded)
+    }
+
+    @Test(expected = InvalidBackupFileException::class)
+    fun decryptRejectsRepositoryPathWithReservedSecretPrefix() {
+        val maliciousPayload = ConfigBackupPayload(
+            repositories = listOf(
+                ExportedRepository(
+                    repository = LocalRepository(
+                        path = "${Secret.S3_SECRET_ACCESS_KEY.prefix}s3:https://example.com/bucket",
+                        backendType = RepositoryBackendType.LOCAL
+                    )
+                )
+            )
+        )
+        val encoded = ConfigBackupCodec.encode(maliciousPayload, passphrase = "pw", kdfIterations = 2_000)
+        val parsed = ConfigBackupCodec.parse(encoded) as ParsedBackupFile.Encrypted
+        ConfigBackupCodec.decrypt(parsed.envelope, "pw")
+    }
+}

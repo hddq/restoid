@@ -2,6 +2,7 @@ package io.github.hddq.restoid.ui.settings
 
 import android.Manifest
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.PowerManager
 import android.util.Log
 import androidx.core.content.ContextCompat
@@ -11,8 +12,10 @@ import io.github.hddq.restoid.data.*
 import io.github.hddq.restoid.R
 import io.github.hddq.restoid.util.SftpRepositorySpec
 import io.github.hddq.restoid.util.isValidEnvironmentVariableName
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import java.time.Instant
 import java.time.OffsetDateTime
@@ -76,6 +79,33 @@ data class DeviceDataPermissionsState(
     val calendarGranted: Boolean = false
 )
 
+data class ExportConfigSheetState(
+    val includeRepositories: Boolean = true,
+    val includeSecrets: Boolean = true,
+    val includeRcloneConfig: Boolean = true,
+    val includeOptions: Boolean = true,
+    val encrypt: Boolean = true,
+    val isExporting: Boolean = false,
+    val error: String? = null
+)
+
+sealed interface ImportConfigSheetState {
+    data class NeedsPassphrase(
+        val envelope: ConfigBackupEnvelope,
+        val isDecrypting: Boolean = false,
+        val error: String? = null
+    ) : ImportConfigSheetState
+    data class Ready(
+        val preview: ConfigImportPreview,
+        val importRepositories: Boolean,
+        val restoreMetadata: Boolean,
+        val importRcloneConfig: Boolean,
+        val importOptions: Boolean,
+        val isImporting: Boolean = false,
+        val error: String? = null
+    ) : ImportConfigSheetState
+}
+
 private data class AddRepositoryInput(
     val editingRepositoryKey: String? = null,
     val path: String,
@@ -111,7 +141,8 @@ class SettingsViewModel(
     private val preferencesRepository: PreferencesRepository,
     private val storagePermissionRepository: StoragePermissionRepository,
     private val localNetworkPermissionRepository: LocalNetworkPermissionRepository,
-    private val operationLogRepository: OperationLogRepository? = null
+    private val operationLogRepository: OperationLogRepository? = null,
+    private val configBackupManager: ConfigBackupManager? = null
 ) : ViewModel() {
 
     val hasRoot = rootRepository.hasRoot
@@ -148,7 +179,320 @@ class SettingsViewModel(
     private val _metadataRestoreSheetState = MutableStateFlow<MetadataRestoreSheetState?>(null)
     val metadataRestoreSheetState = _metadataRestoreSheetState.asStateFlow()
 
+    private val _exportConfigSheetState = MutableStateFlow<ExportConfigSheetState?>(null)
+    val exportConfigSheetState = _exportConfigSheetState.asStateFlow()
+
+    private val _importConfigSheetState = MutableStateFlow<ImportConfigSheetState?>(null)
+    val importConfigSheetState = _importConfigSheetState.asStateFlow()
+
+    private val _configTransferMessage = MutableStateFlow<String?>(null)
+    val configTransferMessage = _configTransferMessage.asStateFlow()
+
     private var metadataLoadJob: Job? = null
+    private var inspectImportJob: Job? = null
+
+    fun consumeConfigTransferMessage() {
+        _configTransferMessage.value = null
+    }
+
+    fun openExportConfigSheet() {
+        if (_exportConfigSheetState.value != null) return
+        val hasRepos = repositories.value.isNotEmpty()
+        val hasRclone = hasRcloneConfig.value
+        _exportConfigSheetState.value = ExportConfigSheetState(
+            includeRepositories = hasRepos,
+            includeSecrets = true,
+            includeRcloneConfig = hasRclone,
+            includeOptions = true,
+            encrypt = true
+        )
+    }
+
+    fun dismissExportConfigSheet() {
+        if (_exportConfigSheetState.value?.isExporting == true) return
+        _exportConfigSheetState.value = null
+    }
+
+    fun updateExportConfigSheet(transform: (ExportConfigSheetState) -> ExportConfigSheetState) {
+        _exportConfigSheetState.update { current ->
+            if (current == null || current.isExporting) current else transform(current).copy(error = null)
+        }
+    }
+
+    fun exportConfigToUri(uri: Uri, passphrase: String?) {
+        val manager = configBackupManager ?: return
+        val current = _exportConfigSheetState.value ?: return
+        if (current.isExporting) return
+
+        val selection = ConfigExportSelection(
+            includeRepositories = current.includeRepositories,
+            includeSecrets = current.includeRepositories && current.includeSecrets,
+            includeRcloneConfig = current.includeRcloneConfig,
+            includeOptions = current.includeOptions
+        )
+        if (!selection.hasAnySelection) return
+
+        _exportConfigSheetState.value = current.copy(isExporting = true, error = null)
+        viewModelScope.launch {
+            val result = withContext(Dispatchers.IO) {
+                runCatching {
+                    val json = manager.buildExportJson(
+                        selection = selection,
+                        passphrase = if (current.encrypt) passphrase else null
+                    )
+                    context.contentResolver.openOutputStream(uri, "wt")?.use { out ->
+                        out.write(json.toByteArray(Charsets.UTF_8))
+                        out.flush()
+                    } ?: throw IllegalStateException("Unable to open destination file")
+                }
+            }
+            if (result.isSuccess) {
+                _exportConfigSheetState.value = null
+                _configTransferMessage.value = context.getString(R.string.config_export_success)
+            } else {
+                val message = result.exceptionOrNull()?.localizedMessage.orEmpty()
+                _exportConfigSheetState.update { state ->
+                    state?.copy(
+                        isExporting = false,
+                        error = context.getString(R.string.config_export_failed, message)
+                    )
+                }
+            }
+        }
+    }
+
+    fun inspectConfigImportUri(uri: Uri) {
+        val manager = configBackupManager ?: return
+        inspectImportJob?.cancel()
+        inspectImportJob = viewModelScope.launch {
+            val result = withContext(Dispatchers.IO) {
+                runCatching {
+                    val rawBytes = context.contentResolver.openInputStream(uri)?.use { input ->
+                        val maxBytes = 16 * 1024 * 1024
+                        val out = java.io.ByteArrayOutputStream()
+                        val buf = ByteArray(8192)
+                        var total = 0
+                        while (true) {
+                            val read = input.read(buf)
+                            if (read == -1) break
+                            total += read
+                            if (total > maxBytes) {
+                                throw InvalidBackupFileException("File is too large")
+                            }
+                            out.write(buf, 0, read)
+                        }
+                        out.toByteArray()
+                    } ?: throw IllegalStateException("Unable to read file")
+                    val rawText = String(rawBytes, Charsets.UTF_8)
+                    when (val parsed = ConfigBackupCodec.parse(rawText)) {
+                        is ParsedBackupFile.Encrypted -> ImportConfigSheetState.NeedsPassphrase(parsed.envelope)
+                        is ParsedBackupFile.Plaintext -> {
+                            val preview = manager.inspectPreview(parsed.payload)
+                            buildReadyImportState(preview)
+                        }
+                    }
+                }
+            }
+            ensureActive()
+            result.onSuccess { nextState ->
+                if (nextState is ImportConfigSheetState.Ready &&
+                    nextState.preview.repositoryCount == 0 &&
+                    !nextState.preview.hasRcloneConfig &&
+                    !nextState.preview.hasOptions
+                ) {
+                    _importConfigSheetState.value = null
+                    _configTransferMessage.value = context.getString(R.string.config_import_empty_file)
+                } else {
+                    _importConfigSheetState.value = nextState
+                }
+            }.onFailure { error ->
+                if (error is CancellationException) throw error
+                _importConfigSheetState.value = null
+                _configTransferMessage.value = when (error) {
+                    is InvalidBackupFileException -> context.getString(R.string.config_import_invalid_file)
+                    else -> context.getString(R.string.config_import_read_failed)
+                }
+            }
+        }
+    }
+
+    fun decryptPendingConfigImport(passphrase: String) {
+        val manager = configBackupManager ?: return
+        val current = _importConfigSheetState.value as? ImportConfigSheetState.NeedsPassphrase ?: return
+        if (current.isDecrypting) return
+
+        _importConfigSheetState.value = current.copy(isDecrypting = true, error = null)
+        viewModelScope.launch {
+            val result = withContext(Dispatchers.IO) {
+                runCatching {
+                    val payload = ConfigBackupCodec.decrypt(current.envelope, passphrase)
+                    manager.inspectPreview(payload)
+                }
+            }
+            result.onSuccess { preview ->
+                if (preview.repositoryCount == 0 && !preview.hasRcloneConfig && !preview.hasOptions) {
+                    _importConfigSheetState.value = null
+                    _configTransferMessage.value = context.getString(R.string.config_import_empty_file)
+                } else {
+                    _importConfigSheetState.value = buildReadyImportState(preview)
+                }
+            }.onFailure { error ->
+                val message = when (error) {
+                    is WrongBackupPassphraseException -> context.getString(R.string.config_import_wrong_passphrase)
+                    else -> context.getString(R.string.config_import_invalid_file)
+                }
+                _importConfigSheetState.update { state ->
+                    (state as? ImportConfigSheetState.NeedsPassphrase)?.copy(
+                        isDecrypting = false,
+                        error = message
+                    ) ?: state
+                }
+            }
+        }
+    }
+
+    fun updateImportConfigSelection(transform: (ImportConfigSheetState.Ready) -> ImportConfigSheetState.Ready) {
+        _importConfigSheetState.update { current ->
+            val ready = current as? ImportConfigSheetState.Ready ?: return@update current
+            if (ready.isImporting) ready else transform(ready).copy(error = null)
+        }
+    }
+
+    fun confirmConfigImport() {
+        val manager = configBackupManager ?: return
+        val current = _importConfigSheetState.value as? ImportConfigSheetState.Ready ?: return
+        if (current.isImporting) return
+
+        val selection = ConfigImportSelection(
+            importRepositories = current.importRepositories && current.preview.repositoryCount > 0,
+            importRcloneConfig = current.importRcloneConfig && current.preview.hasRcloneConfig,
+            importOptions = current.importOptions && current.preview.hasOptions
+        )
+        if (!selection.hasAnySelection) return
+
+        _importConfigSheetState.value = current.copy(isImporting = true, error = null)
+        viewModelScope.launch {
+            val result = withContext(Dispatchers.IO) {
+                runCatching {
+                    val summary = manager.applyImport(current.preview.payload, selection)
+                    val (failedMetadataRepos, removedScheduleIds) = if (selection.importRepositories) {
+                        val importedRepos = current.preview.payload.repositories.orEmpty()
+                        importedRepos.forEach { entry ->
+                            resticRepository.clearSnapshots(repositoriesRepository.repositoryKey(entry.repository))
+                        }
+                        if (current.restoreMetadata) {
+                            restoreMetadataForImportedRepositories(importedRepos)
+                        } else {
+                            emptyList<String>() to emptySet<String>()
+                        }
+                    } else {
+                        emptyList<String>() to emptySet<String>()
+                    }
+                    refreshRcloneStateSync()
+                    Triple(summary, failedMetadataRepos, removedScheduleIds)
+                }
+            }
+            if (result.isSuccess) {
+                val (_, failedMetadataRepos, removedScheduleIds) = result.getOrThrow()
+                _requireAppUnlock.value = preferencesRepository.loadRequireAppUnlock()
+                _allowExternalIntents.value = preferencesRepository.loadAllowExternalIntents()
+                refreshDeviceHostnameState()
+                scheduleRepository.reconcileAllSchedules(removedScheduleIds)
+                _importConfigSheetState.value = null
+                _configTransferMessage.value = context.getString(R.string.config_import_success)
+                if (failedMetadataRepos.isNotEmpty()) {
+                    _showMetadataWarning.value = context.getString(
+                        R.string.config_import_metadata_warning,
+                        failedMetadataRepos.joinToString(", ")
+                    )
+                }
+            } else {
+                val message = result.exceptionOrNull()?.localizedMessage.orEmpty()
+                _importConfigSheetState.update { state ->
+                    (state as? ImportConfigSheetState.Ready)?.copy(
+                        isImporting = false,
+                        error = context.getString(R.string.config_import_failed, message)
+                    ) ?: state
+                }
+            }
+        }
+    }
+
+    private suspend fun restoreMetadataForImportedRepositories(
+        entries: List<ExportedRepository>
+    ): Pair<List<String>, Set<String>> {
+        if (entries.isEmpty()) return emptyList<String>() to emptySet()
+        val failedNames = mutableListOf<String>()
+        val removedScheduleIds = mutableSetOf<String>()
+        for (entry in entries) {
+            val key = repositoriesRepository.repositoryKey(entry.repository)
+            val repo = repositoriesRepository.getRepositoryByKey(key) ?: continue
+            if (repositoriesRepository.missingCredential(key, repo) != null) {
+                failedNames += repo.name
+                continue
+            }
+            val password = repositoriesRepository.getRepositoryPassword(key)
+            if (password == null) {
+                failedNames += repo.name
+                continue
+            }
+
+            if (!resticBinaryManager.isInstalled) {
+                failedNames += repo.name
+                continue
+            }
+
+            val env = repositoriesRepository.getExecutionEnvironmentVariables(key)
+            val opts = repositoriesRepository.getExecutionResticOptions(key)
+            val repoId = resticRepository.getConfig(repo.path, password, env, opts).getOrNull()?.id?.also { liveId ->
+                if (liveId != repo.id) {
+                    repositoriesRepository.updateRepositoryId(key, liveId)
+                }
+            }
+            if (repoId.isNullOrBlank()) {
+                failedNames += repo.name
+                continue
+            }
+
+            val previousScheduleIds = scheduleRepository.getSchedules(repoId).mapTo(mutableSetOf()) { it.id }
+            val restoreResult = repositoriesRepository.restoreMetadataForRepo(
+                repoId = repoId,
+                repoPath = repo.path,
+                password = password,
+                resticRepository = resticRepository,
+                environmentVariables = env,
+                resticOptions = opts
+            )
+            if (restoreResult.isFailure) {
+                failedNames += repo.name
+            } else {
+                val restoredScheduleIds = scheduleRepository.getSchedules(repoId).mapTo(mutableSetOf()) { it.id }
+                removedScheduleIds += (previousScheduleIds - restoredScheduleIds)
+            }
+        }
+        return failedNames to removedScheduleIds
+    }
+
+    fun dismissImportConfigSheet() {
+        val current = _importConfigSheetState.value
+        val isBusy = when (current) {
+            is ImportConfigSheetState.NeedsPassphrase -> current.isDecrypting
+            is ImportConfigSheetState.Ready -> current.isImporting
+            null -> false
+        }
+        if (isBusy) return
+        _importConfigSheetState.value = null
+    }
+
+    private fun buildReadyImportState(preview: ConfigImportPreview): ImportConfigSheetState.Ready {
+        return ImportConfigSheetState.Ready(
+            preview = preview,
+            importRepositories = preview.repositoryCount > 0,
+            restoreMetadata = preview.repositoryCount > 0 && preview.secretRepositoryCount > 0,
+            importRcloneConfig = preview.hasRcloneConfig,
+            importOptions = preview.hasOptions
+        )
+    }
 
     fun dismissMetadataWarning() {
         _showMetadataWarning.value = null

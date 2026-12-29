@@ -485,6 +485,97 @@ class RepositoriesRepository(
         return normalizedEntries.all { it in existingEntries }
     }
 
+    fun readKnownHostEntries(): Result<List<String>> {
+        val knownHostsFile = File(File(context.filesDir, "ssh"), "known_hosts")
+        if (!knownHostsFile.exists()) return Result.success(emptyList())
+        return runCatching {
+            knownHostsFile.readLines()
+                .map { it.trim() }
+                .filter { it.isNotBlank() && !it.startsWith("#") }
+        }
+    }
+
+    fun readSecretForExport(secret: Secret, key: String): String? {
+        val value = passwordManager.get(secret, key)
+        if (value == null && passwordManager.hasStoredEntry(secret, key)) {
+            throw IllegalStateException("Unable to read saved credentials for $key")
+        }
+        return value
+    }
+
+    fun readAllStoredRepositories(): List<LocalRepository> = readStoredRepositories()
+
+    fun getSelectedRepositoryKey(): String? = prefs.getString(SELECTED_REPO_KEY, null)
+
+    fun importRepositories(
+        entries: List<ExportedRepository>,
+        preferredSelectedKey: String?
+    ) {
+        if (entries.isEmpty()) return
+        for (entry in entries) {
+            ConfigBackupCodec.validateRepositoryPath(repositoryKey(entry.repository))
+        }
+        val byKey = linkedMapOf<String, LocalRepository>()
+        for (existing in readStoredRepositories()) {
+            byKey[repositoryKey(existing)] = existing
+        }
+
+        for (entry in entries) {
+            val repo = entry.repository
+            val key = repositoryKey(repo)
+            byKey[key] = repo
+
+            val secrets = entry.secrets
+            if (secrets != null) {
+                secrets.repositoryPassword?.takeIf { it.isNotBlank() }?.let {
+                    passwordManager.save(Secret.REPOSITORY_PASSWORD, key, it, persist = true)
+                }
+                secrets.sftpPassword?.takeIf { it.isNotBlank() }?.let {
+                    passwordManager.save(Secret.SFTP_PASSWORD, key, it, persist = true)
+                }
+                secrets.sftpKey?.takeIf { it.isNotBlank() }?.let {
+                    deleteSftpKeyFile(key)
+                    passwordManager.save(Secret.SFTP_KEY, key, it, persist = true)
+                }
+                secrets.sftpKeyPassphrase?.takeIf { it.isNotBlank() }?.let {
+                    passwordManager.save(Secret.SFTP_KEY_PASSPHRASE, key, it, persist = true)
+                }
+                secrets.restUsername?.takeIf { it.isNotBlank() }?.let {
+                    passwordManager.save(Secret.REST_USERNAME, key, it, persist = true)
+                }
+                secrets.restPassword?.takeIf { it.isNotBlank() }?.let {
+                    passwordManager.save(Secret.REST_PASSWORD, key, it, persist = true)
+                }
+                secrets.s3AccessKeyId?.takeIf { it.isNotBlank() }?.let {
+                    passwordManager.save(Secret.S3_ACCESS_KEY_ID, key, it, persist = true)
+                }
+                secrets.s3SecretAccessKey?.takeIf { it.isNotBlank() }?.let {
+                    passwordManager.save(Secret.S3_SECRET_ACCESS_KEY, key, it, persist = true)
+                }
+            }
+        }
+
+        val encodedSet = byKey.values.mapTo(mutableSetOf()) { LenientJson.encodeToString(it) }
+        val editor = prefs.edit().putStringSet(REPOS_KEY, encodedSet)
+        val currentSelected = prefs.getString(SELECTED_REPO_KEY, null)
+        if (currentSelected == null || currentSelected !in byKey) {
+            val nextSelected = preferredSelectedKey?.takeIf { it in byKey }
+                ?: entries.firstOrNull()?.let { repositoryKey(it.repository) }
+            if (nextSelected != null) {
+                editor.putString(SELECTED_REPO_KEY, nextSelected)
+            }
+        }
+        editor.apply()
+        loadRepositories()
+    }
+
+    fun updateRepositoryId(key: String, repoId: String) {
+        val existing = getRepositoryByKey(key) ?: return
+        if (existing.id == repoId) return
+        replaceRepository(key, existing.copy(id = repoId))
+        loadRepositories()
+    }
+
     suspend fun addRepository(
         path: String,
         backendType: RepositoryBackendType,

@@ -1421,4 +1421,56 @@
     <string name="dialog_restore_system_apps_title">Restore system app data?</string>
     <string name="dialog_restore_system_apps_message">Restoring system app data across different ROMs, Android versions, or devices can cause crashes or bootloops.\n\nOnly continue if you are rolling back on the same device and ROM.</string>
     <string name="action_restore_anyway">Restore anyway</string>
+
+    <!-- Configuration import/export -->
+    <string name="settings_export_config_title">Export configuration</string>
+    <string name="settings_export_config_subtitle">Repositories, rclone remotes, and options</string>
+    <string name="settings_import_config_title">Import configuration</string>
+    <string name="settings_import_config_subtitle">Restore from a configuration export file</string>
+    <string name="config_export_sheet_title">Export configuration</string>
+    <string name="config_import_sheet_title">Import configuration</string>
+    <string name="config_section_include">Include in export</string>
+    <string name="config_item_repositories">Repositories</string>
+    <string name="config_item_repositories_empty">No repositories configured</string>
+    <string name="config_item_repositories_secrets">Include passwords and keys</string>
+    <string name="config_item_repositories_secrets_subtitle">Repository passwords, SFTP keys, backend credentials, and environment variables</string>
+    <string name="config_item_rclone">Rclone configuration</string>
+    <string name="config_item_rclone_empty">No rclone configuration</string>
+    <string name="config_item_options">App options</string>
+    <string name="config_item_options_subtitle">App unlock, external intents, hostname, and update settings</string>
+    <string name="config_section_encryption">Encryption</string>
+    <string name="config_encrypt_export">Encrypt export</string>
+    <string name="config_encrypt_export_subtitle">Protect passwords and rclone tokens with a passphrase</string>
+    <string name="config_passphrase_label">Passphrase</string>
+    <string name="config_confirm_passphrase_label">Confirm passphrase</string>
+    <string name="config_unencrypted_warning">This export will contain secrets in plain text. Store it only in a trusted location.</string>
+    <string name="action_export">Export</string>
+    <string name="action_import">Import</string>
+    <string name="action_unlock">Unlock</string>
+    <string name="config_export_success">Configuration exported</string>
+    <string name="config_export_failed">Failed to export configuration: %1$s</string>
+    <string name="config_import_encrypted_subtitle">This export is encrypted. Enter the passphrase to preview and import it.</string>
+    <string name="config_import_wrong_passphrase">Incorrect passphrase. Please try again.</string>
+    <string name="config_import_invalid_file">Invalid or unsupported configuration file.</string>
+    <string name="config_import_read_failed">Failed to read configuration file.</string>
+    <string name="config_import_empty_file">This file does not contain any configuration to import.</string>
+    <string name="config_import_section_contents">Contents</string>
+    <string name="config_import_restore_metadata">Restore presets and schedules</string>
+    <string name="config_import_restore_metadata_subtitle">Download saved metadata snapshots from imported repositories</string>
+    <string name="config_import_metadata_warning">Configuration was imported, but metadata could not be restored for: %1$s. You can restore it later from each repository\'s menu.</string>
+    <string name="config_import_conflict_note">Matching repositories and rclone remotes will be overwritten. Other existing entries are kept.</string>
+    <string name="config_import_success">Configuration imported</string>
+    <string name="config_import_failed">Failed to import configuration: %1$s</string>
+    <plurals name="config_repo_count">
+        <item quantity="one">%d repository</item>
+        <item quantity="other">%d repositories</item>
+    </plurals>
+    <plurals name="config_repo_with_secrets_count">
+        <item quantity="one">%1$d repository (%2$d with saved credentials)</item>
+        <item quantity="other">%1$d repositories (%2$d with saved credentials)</item>
+    </plurals>
+    <plurals name="config_rclone_remote_count">
+        <item quantity="one">%d remote</item>
+        <item quantity="other">%d remotes</item>
+    </plurals>
 </resources>
