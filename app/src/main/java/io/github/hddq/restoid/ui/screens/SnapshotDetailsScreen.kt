@@ -373,6 +373,8 @@ internal fun SnapshotDetailsContent(
                         SnapshotDetailsHeader(
                             snapshot = snapshot,
                             availableTags = availableTags,
+                            // Snapshots made before restoid.json recorded the version.
+                            restoidVersion = metadata?.let { it.restoidVersion ?: "<1.5.0" },
                             modifier = Modifier.padding(bottom = 14.dp)
                         )
                     }
@@ -545,6 +547,7 @@ internal fun SnapshotDetailsContent(
 fun SnapshotDetailsHeader(
     snapshot: SnapshotInfo,
     availableTags: List<BackupTag> = emptyList(),
+    restoidVersion: String? = null,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -610,9 +613,15 @@ fun SnapshotDetailsHeader(
                         text = parsedTime.localDateTime,
                         style = MaterialTheme.typography.headlineSmallEmphasized
                     )
-                    relativeTime?.let { relative ->
+                    val subtitle = when {
+                        relativeTime != null && restoidVersion != null ->
+                            stringResource(R.string.snapshot_relative_time_on_restoid_version, relativeTime, restoidVersion)
+                        restoidVersion != null -> stringResource(R.string.snapshot_restoid_version, restoidVersion)
+                        else -> relativeTime
+                    }
+                    subtitle?.let {
                         Text(
-                            text = relative,
+                            text = it,
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f)
                         )

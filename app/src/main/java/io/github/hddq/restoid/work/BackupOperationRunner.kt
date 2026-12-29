@@ -5,6 +5,7 @@ import android.os.SystemClock
 import android.util.Log
 import com.topjohnwu.superuser.CallbackList
 import com.topjohnwu.superuser.Shell
+import io.github.hddq.restoid.BuildConfig
 import io.github.hddq.restoid.R
 import io.github.hddq.restoid.data.AndroidSettingsBackupRepository
 import io.github.hddq.restoid.data.AppInfoRepository
@@ -1018,7 +1019,8 @@ class BackupOperationRunner(
         val metadata = RestoidMetadata(
             apps = appMetadataMap,
             customDirectories = customDirectoryMetadataMap,
-            deviceData = deviceDataMetadata
+            deviceData = deviceDataMetadata,
+            restoidVersion = BuildConfig.VERSION_NAME
         )
         return Triple(pathsToBackup, excludePatterns, metadata)
     }
