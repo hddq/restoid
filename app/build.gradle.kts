@@ -236,6 +236,10 @@ androidComponents {
                 variant.makeResValueKey("color", "ic_launcher_background"),
                 ResValue("#673AB7")
             )
+            variant.resValues.put(
+                variant.makeResValueKey("color", "ic_launcher_background_end"),
+                ResValue("#673AB7")
+            )
         }
         val gitBranchField = if (variant.buildType == "debug") {
             debugBuildGitBranch.map { branch ->
