@@ -124,7 +124,9 @@ data class RestoidMetadata(
     val apps: Map<String, AppMetadata>,
     val customDirectories: Map<String, CustomDirectoryMetadata> = emptyMap(),
     val deviceData: DeviceDataMetadata? = null,
-    val softkeystoreIdentity: SoftkeystoreIdentityMetadata? = null
+    val softkeystoreIdentity: SoftkeystoreIdentityMetadata? = null,
+    /** Restoid versionName that took the snapshot; null for snapshots created before 1.5.0. */
+    val restoidVersion: String? = null
 )
 
 /**
