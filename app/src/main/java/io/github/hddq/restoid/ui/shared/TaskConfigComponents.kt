@@ -243,12 +243,12 @@ fun SoftkeystoreIdentityTaskRow(
         icon = Icons.Outlined.Key,
         checked = checked && inSnapshot,
         onCheckedChange = onCheckedChange,
-        onNavigate = { showInfoSheet = true },
-        enabled = true,
+        onNavigate = if (inSnapshot) ({ showInfoSheet = true }) else null,
+        enabled = inSnapshot,
         switchEnabled = inSnapshot && (moduleAvailable || checked),
         shapes = shapes
     )
-    if (showInfoSheet) {
+    if (showInfoSheet && inSnapshot) {
         SoftkeystoreIdentityInfoSheet(onDismissRequest = { showInfoSheet = false })
     }
 }
