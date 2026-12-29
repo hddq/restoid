@@ -61,6 +61,8 @@ class RestoidApplication : Application() {
         private set
     lateinit var appUpdateManager: AppUpdateManager
         private set
+    lateinit var configBackupManager: ConfigBackupManager
+        private set
 
     override fun onCreate() {
         super.onCreate()
@@ -130,6 +132,12 @@ class RestoidApplication : Application() {
             context = applicationContext,
             preferencesRepository = preferencesRepository,
             scope = applicationScope
+        )
+        configBackupManager = ConfigBackupManager(
+            context = applicationContext,
+            repositoriesRepository = repositoriesRepository,
+            preferencesRepository = preferencesRepository,
+            appUpdateManager = appUpdateManager
         )
 
         passwordManager.clearTemporaryPasswords()

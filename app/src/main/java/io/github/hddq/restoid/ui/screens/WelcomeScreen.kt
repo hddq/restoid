@@ -2,6 +2,8 @@ package io.github.hddq.restoid.ui.screens
 
 import android.os.Build
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.background
@@ -30,6 +32,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.Security
 import androidx.compose.material.icons.outlined.Storage
 import androidx.compose.material3.Button
@@ -38,6 +41,7 @@ import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -96,6 +100,13 @@ fun WelcomeScreen(
         viewModel = viewModel,
         fallbackNotificationToSettings = true
     )
+    val importDocumentLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            viewModel.inspectConfigImportUri(uri)
+        }
+    }
 
     SettingsCommonEffects(
         viewModel = viewModel,
@@ -166,7 +177,10 @@ fun WelcomeScreen(
                 else -> WelcomeRepositoryStep(
                     resticInstalled = resticState is ResticState.Installed,
                     repositories = repositories,
-                    onAddRepository = { viewModel.onShowAddRepoDialog() }
+                    onAddRepository = { viewModel.onShowAddRepoDialog() },
+                    onImportConfig = {
+                        importDocumentLauncher.launch(arrayOf("application/json", "application/octet-stream", "*/*"))
+                    }
                 )
             }
         }
@@ -303,6 +317,7 @@ private fun WelcomeRepositoryStep(
     resticInstalled: Boolean,
     repositories: List<LocalRepository>,
     onAddRepository: () -> Unit,
+    onImportConfig: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     Column(
@@ -361,22 +376,44 @@ private fun WelcomeRepositoryStep(
             }
         } else if (resticInstalled) {
             val buttonHeight = ButtonDefaults.MediumContainerHeight
-            FilledTonalButton(
-                onClick = onAddRepository,
-                shapes = ButtonDefaults.shapesFor(buttonHeight),
-                contentPadding = ButtonDefaults.contentPaddingFor(buttonHeight),
-                modifier = Modifier.heightIn(min = buttonHeight)
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Icon(
-                    imageVector = Icons.Outlined.Add,
-                    contentDescription = null,
-                    modifier = Modifier.size(ButtonDefaults.iconSizeFor(buttonHeight))
-                )
-                Spacer(modifier = Modifier.width(ButtonDefaults.iconSpacingFor(buttonHeight)))
-                Text(
-                    text = stringResource(R.string.cd_add_repository),
-                    style = ButtonDefaults.textStyleFor(buttonHeight)
-                )
+                FilledTonalButton(
+                    onClick = onAddRepository,
+                    shapes = ButtonDefaults.shapesFor(buttonHeight),
+                    contentPadding = ButtonDefaults.contentPaddingFor(buttonHeight),
+                    modifier = Modifier.heightIn(min = buttonHeight)
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.Add,
+                        contentDescription = null,
+                        modifier = Modifier.size(ButtonDefaults.iconSizeFor(buttonHeight))
+                    )
+                    Spacer(modifier = Modifier.width(ButtonDefaults.iconSpacingFor(buttonHeight)))
+                    Text(
+                        text = stringResource(R.string.cd_add_repository),
+                        style = ButtonDefaults.textStyleFor(buttonHeight)
+                    )
+                }
+                OutlinedButton(
+                    onClick = onImportConfig,
+                    shapes = ButtonDefaults.shapesFor(buttonHeight),
+                    contentPadding = ButtonDefaults.contentPaddingFor(buttonHeight),
+                    modifier = Modifier.heightIn(min = buttonHeight)
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.Download,
+                        contentDescription = null,
+                        modifier = Modifier.size(ButtonDefaults.iconSizeFor(buttonHeight))
+                    )
+                    Spacer(modifier = Modifier.width(ButtonDefaults.iconSpacingFor(buttonHeight)))
+                    Text(
+                        text = stringResource(R.string.settings_import_config_title),
+                        style = ButtonDefaults.textStyleFor(buttonHeight)
+                    )
+                }
             }
         } else {
             Text(

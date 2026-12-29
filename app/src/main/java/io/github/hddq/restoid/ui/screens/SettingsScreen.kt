@@ -12,6 +12,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.hddq.restoid.ui.screens.settings.AboutSettings
 import io.github.hddq.restoid.ui.screens.settings.DependencySettings
+import io.github.hddq.restoid.ui.screens.settings.ExportConfigSheet
 import io.github.hddq.restoid.ui.screens.settings.OptionsSettings
 import io.github.hddq.restoid.ui.screens.settings.RepositorySettings
 import io.github.hddq.restoid.ui.screens.settings.RestoreMetadataSheet
@@ -32,6 +33,10 @@ fun SettingsScreen(
     contentPadding: PaddingValues = PaddingValues(0.dp)
 ) {
     val metadataRestoreSheetState by viewModel.metadataRestoreSheetState.collectAsStateWithLifecycle()
+    val exportConfigSheetState by viewModel.exportConfigSheetState.collectAsStateWithLifecycle()
+    val repositories by viewModel.repositories.collectAsStateWithLifecycle()
+    val rcloneRemotes by viewModel.rcloneRemotes.collectAsStateWithLifecycle()
+    val hasRcloneConfig by viewModel.hasRcloneConfig.collectAsStateWithLifecycle()
 
     SettingsCommonEffects(
         viewModel = viewModel,
@@ -45,6 +50,18 @@ fun SettingsScreen(
             onRetryLoad = { viewModel.openMetadataRestoreSheet(sheetState.repositoryKey) },
             onConfirmRestore = viewModel::confirmRestoreMetadata,
             onDismiss = viewModel::dismissMetadataRestoreSheet
+        )
+    }
+
+    exportConfigSheetState?.let { sheetState ->
+        ExportConfigSheet(
+            state = sheetState,
+            repositoryCount = repositories.size,
+            rcloneRemoteCount = rcloneRemotes.size,
+            hasRcloneConfig = hasRcloneConfig,
+            onStateChange = viewModel::updateExportConfigSheet,
+            onExportToUri = viewModel::exportConfigToUri,
+            onDismiss = viewModel::dismissExportConfigSheet
         )
     }
 

@@ -171,6 +171,8 @@ internal fun SettingsCommonEffects(
 ) {
     val showMetadataWarning by viewModel.showMetadataWarning.collectAsStateWithLifecycle()
     val metadataRestoreSuccess by viewModel.metadataRestoreSuccess.collectAsStateWithLifecycle()
+    val configTransferMessage by viewModel.configTransferMessage.collectAsStateWithLifecycle()
+    val importConfigSheetState by viewModel.importConfigSheetState.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
 
@@ -178,6 +180,22 @@ internal fun SettingsCommonEffects(
         val message = metadataRestoreSuccess ?: return@LaunchedEffect
         Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
         viewModel.consumeMetadataRestoreSuccess()
+    }
+
+    LaunchedEffect(configTransferMessage) {
+        val message = configTransferMessage ?: return@LaunchedEffect
+        Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+        viewModel.consumeConfigTransferMessage()
+    }
+
+    importConfigSheetState?.let { sheetState ->
+        ImportConfigSheet(
+            state = sheetState,
+            onUnlock = viewModel::decryptPendingConfigImport,
+            onUpdateSelection = viewModel::updateImportConfigSelection,
+            onConfirmImport = viewModel::confirmConfigImport,
+            onDismiss = viewModel::dismissImportConfigSheet
+        )
     }
 
     DisposableEffect(lifecycleOwner) {
