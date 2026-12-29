@@ -363,14 +363,14 @@ class ConfigBackupManager(
                 }
                 val secrets = if (selection.includeSecrets) {
                     ExportedRepositorySecrets(
-                        repositoryPassword = repositoriesRepository.getRepositoryPassword(key),
-                        sftpPassword = repositoriesRepository.getSftpPassword(key),
-                        sftpKey = repositoriesRepository.getSftpKey(key),
-                        sftpKeyPassphrase = repositoriesRepository.getSftpKeyPassphrase(key),
-                        restUsername = repositoriesRepository.getRestUsername(key),
-                        restPassword = repositoriesRepository.getRestPassword(key),
-                        s3AccessKeyId = repositoriesRepository.getS3AccessKeyId(key),
-                        s3SecretAccessKey = repositoriesRepository.getS3SecretAccessKey(key)
+                        repositoryPassword = repositoriesRepository.readSecretForExport(Secret.REPOSITORY_PASSWORD, key),
+                        sftpPassword = repositoriesRepository.readSecretForExport(Secret.SFTP_PASSWORD, key),
+                        sftpKey = repositoriesRepository.readSecretForExport(Secret.SFTP_KEY, key),
+                        sftpKeyPassphrase = repositoriesRepository.readSecretForExport(Secret.SFTP_KEY_PASSPHRASE, key),
+                        restUsername = repositoriesRepository.readSecretForExport(Secret.REST_USERNAME, key),
+                        restPassword = repositoriesRepository.readSecretForExport(Secret.REST_PASSWORD, key),
+                        s3AccessKeyId = repositoriesRepository.readSecretForExport(Secret.S3_ACCESS_KEY_ID, key),
+                        s3SecretAccessKey = repositoriesRepository.readSecretForExport(Secret.S3_SECRET_ACCESS_KEY, key)
                     ).takeUnless { it.isEmpty() }
                 } else {
                     null
@@ -382,7 +382,7 @@ class ConfigBackupManager(
         }
 
         val knownHosts = if (selection.includeRepositories) {
-            repositoriesRepository.readKnownHostEntries().takeIf { it.isNotEmpty() }
+            repositoriesRepository.readKnownHostEntries().getOrThrow().takeIf { it.isNotEmpty() }
         } else {
             null
         }
@@ -446,34 +446,38 @@ class ConfigBackupManager(
         payload: ConfigBackupPayload,
         selection: ConfigImportSelection
     ): ConfigImportSummary {
+        val reposToImport = if (selection.importRepositories) payload.repositories.orEmpty() else emptyList()
+        for (entry in reposToImport) {
+            ConfigBackupCodec.validateRepositoryPath(repositoriesRepository.repositoryKey(entry.repository))
+        }
+        val mergedRclone = if (selection.importRcloneConfig) {
+            payload.rcloneConfig?.takeIf { it.isNotBlank() }?.let { incomingRclone ->
+                val existingRclone = repositoriesRepository.readRcloneConfigContent().getOrThrow()
+                mergeRcloneConfigs(existing = existingRclone, incoming = incomingRclone)
+            }
+        } else {
+            null
+        }
+
         var importedReposCount = 0
         if (selection.importRepositories) {
-            val repos = payload.repositories.orEmpty()
-            if (repos.isNotEmpty()) {
-                repositoriesRepository.importRepositories(
-                    entries = repos,
-                    preferredSelectedKey = payload.selectedRepositoryKey
-                )
-                importedReposCount = repos.size
-            }
             val knownHosts = payload.knownHosts.orEmpty()
             if (knownHosts.isNotEmpty()) {
                 repositoriesRepository.trustSftpServer(knownHosts).getOrThrow()
             }
+            if (reposToImport.isNotEmpty()) {
+                repositoriesRepository.importRepositories(
+                    entries = reposToImport,
+                    preferredSelectedKey = payload.selectedRepositoryKey
+                )
+                importedReposCount = reposToImport.size
+            }
         }
 
         var importedRclone = false
-        if (selection.importRcloneConfig) {
-            val incomingRclone = payload.rcloneConfig?.takeIf { it.isNotBlank() }
-            if (incomingRclone != null) {
-                val existingRclone = repositoriesRepository.readRcloneConfigContent().getOrThrow()
-                val merged = mergeRcloneConfigs(
-                    existing = existingRclone,
-                    incoming = incomingRclone
-                )
-                repositoriesRepository.saveRcloneConfig(merged).getOrThrow()
-                importedRclone = true
-            }
+        if (mergedRclone != null) {
+            repositoriesRepository.saveRcloneConfig(mergedRclone).getOrThrow()
+            importedRclone = true
         }
 
         var importedOptions = false

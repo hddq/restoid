@@ -427,8 +427,15 @@ class SettingsViewModel(
         for (entry in entries) {
             val key = repositoriesRepository.repositoryKey(entry.repository)
             val repo = repositoriesRepository.getRepositoryByKey(key) ?: continue
-            if (repositoriesRepository.missingCredential(key, repo) != null) continue
-            val password = repositoriesRepository.getRepositoryPassword(key) ?: continue
+            if (repositoriesRepository.missingCredential(key, repo) != null) {
+                failedNames += repo.name
+                continue
+            }
+            val password = repositoriesRepository.getRepositoryPassword(key)
+            if (password == null) {
+                failedNames += repo.name
+                continue
+            }
 
             if (!resticBinaryManager.isInstalled) {
                 failedNames += repo.name

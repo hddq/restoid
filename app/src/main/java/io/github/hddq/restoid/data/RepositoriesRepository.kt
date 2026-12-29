@@ -485,9 +485,22 @@ class RepositoriesRepository(
         return normalizedEntries.all { it in existingEntries }
     }
 
-    fun readKnownHostEntries(): List<String> {
+    fun readKnownHostEntries(): Result<List<String>> {
         val knownHostsFile = File(File(context.filesDir, "ssh"), "known_hosts")
-        return readKnownHostEntries(knownHostsFile)
+        if (!knownHostsFile.exists()) return Result.success(emptyList())
+        return runCatching {
+            knownHostsFile.readLines()
+                .map { it.trim() }
+                .filter { it.isNotBlank() && !it.startsWith("#") }
+        }
+    }
+
+    fun readSecretForExport(secret: Secret, key: String): String? {
+        val value = passwordManager.get(secret, key)
+        if (value == null && passwordManager.hasStoredEntry(secret, key)) {
+            throw IllegalStateException("Unable to read saved credentials for $key")
+        }
+        return value
     }
 
     fun readAllStoredRepositories(): List<LocalRepository> = readStoredRepositories()
