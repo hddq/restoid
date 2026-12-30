@@ -100,6 +100,9 @@ class RepositoriesRepository(
     fun hasAnyConfiguredRepositories(): Boolean = readStoredRepositories().isNotEmpty()
 
     fun loadRepositories() {
+        prefs.getStringSet(REPOS_KEY, null)?.let(::stripLegacySftpArgs)?.let { migrated ->
+            prefs.edit().putStringSet(REPOS_KEY, migrated).apply()
+        }
         _repositories.value = readStoredRepositories()
 
         val selectedKey = prefs.getString(SELECTED_REPO_KEY, null)
@@ -341,8 +344,7 @@ class RepositoriesRepository(
         val saved = options["sftp.command"]
         val isStaleBundled = saved != null && File(saved).name == "librestoid_ssh.so"
         if (saved != null && !isStaleBundled) return options
-        // restic forbids setting both sftp.command and sftp.args; drop any legacy persisted sftp.args.
-        return (options - "sftp.args") + ("sftp.command" to bundledPath)
+        return options + ("sftp.command" to bundledPath)
     }
 
     fun getExecutionResticOptions(key: String): Map<String, String> {
@@ -1964,4 +1966,21 @@ internal fun buildRestoreMetadataCopyCommand(
     } else {
         "chmod -R u+rwX $srcDir; _src_rc=\$?; cp -a $src $dest; _cp_rc=\$?; chmod -R u+rwX $destDir; _chmod_rc=\$?; [ \"\$_src_rc\" -eq 0 ] && [ \"\$_cp_rc\" -eq 0 ] && [ \"\$_chmod_rc\" -eq 0 ]"
     }
+}
+
+// Legacy migration (pre-1.0 SFTP repos persisted OpenSSH `sftp.args`, which restic rejects next to the
+// ssh-bridge `sftp.command`); remove in v1.8.0. Returns the rewritten set, or null when nothing changed.
+internal fun stripLegacySftpArgs(storedRepositories: Set<String>): Set<String>? {
+    if (storedRepositories.none { "sftp.args" in it }) return null
+    var changed = false
+    val migrated = storedRepositories.mapTo(linkedSetOf()) { raw ->
+        val repository = runCatching { LenientJson.decodeFromString<LocalRepository>(raw) }.getOrNull()
+        if (repository?.backendType != RepositoryBackendType.SFTP || "sftp.args" !in repository.resticOptions) {
+            raw
+        } else {
+            changed = true
+            LenientJson.encodeToString(repository.copy(resticOptions = repository.resticOptions - "sftp.args"))
+        }
+    }
+    return migrated.takeIf { changed }
 }

@@ -1,6 +1,5 @@
 package io.github.hddq.restoid.util
 
-import android.net.Uri
 import com.topjohnwu.superuser.Shell
 import java.io.File
 
@@ -38,13 +37,6 @@ object StorageUtils {
     }
 
     /**
-     * Converts a SAF Tree URI (e.g., from a directory picker) into a standard file system path.
-     * Handles both Primary storage and External SD cards/USB drives.
-     */
-    fun getPathFromTreeUri(treeUri: Uri): String? =
-        StoragePathUtils.getPathFromTreeUri(treeUri)
-
-    /**
      * Normalizes a user-typed or browsed path (or `file://` URI) into a clean absolute filesystem path.
      * Returns null if the input is blank, relative, or a `content://` URI.
      */
@@ -63,7 +55,7 @@ object StorageUtils {
     ): String = StoragePathUtils.canonicalizeAndroidPath(path, userId, primaryStoragePath)
 
     /**
-     * Resolves any stored custom directory entry (direct path, `file://` URI, or legacy `content://` SAF Tree URI)
+     * Resolves any stored custom directory entry (direct path or `file://` URI)
      * into a normalized filesystem path without stripping significant trailing spaces from directory names.
      */
     fun resolveCustomDirectoryPath(entry: String): String? =
@@ -71,7 +63,7 @@ object StorageUtils {
 
     /**
      * Returns a canonical comparison key for a directory entry so equivalent paths
-     * (whether added via SAF URI, `file://`, or direct path) are deduplicated accurately.
+     * (whether added as `file://` URI or direct path) are deduplicated accurately.
      */
     fun resolveCustomDirectoryKey(entry: String): String =
         StoragePathUtils.resolveCustomDirectoryKey(entry)

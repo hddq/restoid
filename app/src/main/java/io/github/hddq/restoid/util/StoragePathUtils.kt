@@ -2,7 +2,6 @@ package io.github.hddq.restoid.util
 
 import android.net.Uri
 import android.os.Environment
-import android.provider.DocumentsContract
 import java.io.File
 import java.net.URI
 
@@ -13,39 +12,6 @@ object StoragePathUtils {
             .getOrNull()
             .takeUnless { it.isNullOrEmpty() }
             ?: "/storage/emulated/$userId"
-
-    /**
-     * Converts a SAF Tree URI (e.g., from a directory picker) into a standard file system path.
-     * Handles both Primary storage and External SD cards/USB drives.
-     */
-    fun getPathFromTreeUri(treeUri: Uri): String? {
-        val authority = treeUri.authority ?: return null
-        val host = authority.substringAfter('@')
-        if (host != "com.android.externalstorage.documents") {
-            return null
-        }
-        val userIdFromAuthority = authority.substringBefore('@', "")
-            .takeIf { it.isNotEmpty() && it.all(Char::isDigit) }
-
-        val docId = DocumentsContract.getTreeDocumentId(treeUri)
-        val split = docId.split(":", limit = 2)
-        if (split.size > 1) {
-            val type = split[0]
-            val path = split[1].trimStart('/')
-            val basePath = if (type == "primary") {
-                if (userIdFromAuthority != null) {
-                    "/storage/emulated/$userIdFromAuthority"
-                } else {
-                    primaryExternalStoragePath()
-                }
-            } else {
-                // Handle SD cards and USB drives where type is the UUID
-                "/storage/$type"
-            }
-            return if (path.isEmpty()) basePath else "$basePath/$path"
-        }
-        return null
-    }
 
     /**
      * Normalizes a user-typed or browsed path (or `file://` URI) into a clean absolute filesystem path.
@@ -95,22 +61,15 @@ object StoragePathUtils {
     }
 
     /**
-     * Resolves any stored custom directory entry (direct path, `file://` URI, or legacy `content://` SAF Tree URI)
+     * Resolves any stored custom directory entry (direct path or `file://` URI)
      * into a normalized filesystem path without stripping significant trailing spaces from directory names.
      */
-    fun resolveCustomDirectoryPath(entry: String): String? {
-        if (entry.isBlank()) return null
-        val resolved = if (entry.startsWith("content://")) {
-            runCatching { getPathFromTreeUri(Uri.parse(entry)) }.getOrNull()
-        } else {
-            normalizeDirectoryPath(entry, trimWhitespace = false)
-        }
-        return resolved?.let(::canonicalizeAndroidPath)
-    }
+    fun resolveCustomDirectoryPath(entry: String): String? =
+        normalizeDirectoryPath(entry, trimWhitespace = false)?.let(::canonicalizeAndroidPath)
 
     /**
      * Returns a canonical comparison key for a directory entry so equivalent paths
-     * (whether added via SAF URI, `file://`, or direct path) are deduplicated accurately.
+     * (whether added as `file://` URI or direct path) are deduplicated accurately.
      */
     fun resolveCustomDirectoryKey(entry: String): String {
         val resolvedPath = resolveCustomDirectoryPath(entry) ?: return entry

@@ -1,7 +1,10 @@
 package io.github.hddq.restoid.data
 
+import io.github.hddq.restoid.util.LenientJson
+import kotlinx.serialization.encodeToString
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 
@@ -65,5 +68,23 @@ class RepositoriesRepositoryHelpersTest {
                 "[ \"\$_src_rc\" -eq 0 ] && [ \"\$_cp_rc\" -eq 0 ] && [ \"\$_chmod_rc\" -eq 0 ]",
             nonRootCmd
         )
+    }
+
+    @Test
+    fun stripLegacySftpArgs_removesArgsFromSftpReposOnly() {
+        val sftp = LocalRepository(
+            path = "sftp:user@host:/repo",
+            backendType = RepositoryBackendType.SFTP,
+            resticOptions = mapOf("sftp.args" to "-o X=1", "sftp.connections" to "2")
+        )
+        val local = LocalRepository(path = "/storage/emulated/0/Restoid", resticOptions = mapOf("sftp.args" to "-o X=1"))
+        val localJson = LenientJson.encodeToString(local)
+
+        val migrated = stripLegacySftpArgs(setOf(LenientJson.encodeToString(sftp), localJson))!!
+
+        val decoded = migrated.map { LenientJson.decodeFromString<LocalRepository>(it) }
+        assertEquals(mapOf("sftp.connections" to "2"), decoded.single { it.backendType == RepositoryBackendType.SFTP }.resticOptions)
+        assertTrue(localJson in migrated)
+        assertNull(stripLegacySftpArgs(migrated))
     }
 }

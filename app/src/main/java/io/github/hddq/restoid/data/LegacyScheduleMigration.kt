@@ -1,11 +1,12 @@
 package io.github.hddq.restoid.data
 
 // ============================================================================
-// LEGACY_SCHEDULE_MIGRATION
+// LEGACY_SCHEDULE_MIGRATION — remove in v1.9.0 (restored pre-v0.10.0 metadata snapshots lose
+// their schedules after that).
 // Isolated migration from legacy schedules.json (inline RunTasksConfig) to
 // presets.json (TaskPreset) + schedules.json (presetId reference).
 //
-// To remove in a future release, search for "LEGACY_SCHEDULE_MIGRATION" across
+// To remove, search for "LEGACY_SCHEDULE_MIGRATION" across
 // the codebase, delete this file, remove the single hook in MetadataRepository,
 // and delete LegacyScheduleMigrationTest.
 // ============================================================================
