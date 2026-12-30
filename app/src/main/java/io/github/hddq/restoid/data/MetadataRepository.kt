@@ -73,11 +73,14 @@ class MetadataRepository internal constructor(
                 writeTextAtomically = ::writeTextAtomically
             )
             // Runs after the schedule migration, which can extract legacy content:// URIs into presets.
-            LegacyContentUriMigration.migratePresetsIfNeeded(
-                repoDir = repoDir,
-                json = LenientJson,
-                writeTextAtomically = ::writeTextAtomically
-            )
+            // Failures must not block schedule reads; the next read retries.
+            runCatching {
+                LegacyContentUriMigration.migratePresetsIfNeeded(
+                    repoDir = repoDir,
+                    json = LenientJson,
+                    writeTextAtomically = ::writeTextAtomically
+                )
+            }
         }
     }
 
