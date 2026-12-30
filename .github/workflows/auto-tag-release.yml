@@ -4,6 +4,8 @@ on:
   push:
     branches:
       - master
+      # Patch releases for an older minor once master has moved on to the next one.
+      - "release/**"
     paths:
       - "app/build.gradle.kts"
 
@@ -28,6 +30,8 @@ jobs:
 
       - name: Validate release metadata
         id: validate
+        env:
+          BRANCH: ${{ github.ref_name }}
         run: |
           set -euo pipefail
           GRADLE_FILE=app/build.gradle.kts
@@ -42,6 +46,11 @@ jobs:
 
           TAG="v${VERSION_NAME}"
           echo "Detected versionName=$VERSION_NAME (tag=$TAG), versionCode=$VERSION_CODE"
+
+          if [[ "$BRANCH" == release/* && "$VERSION_NAME" != "${BRANCH#release/}".* ]]; then
+            echo "::error::versionName '$VERSION_NAME' does not belong on $BRANCH."
+            exit 1
+          fi
 
           if ! [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z][0-9A-Za-z.-]*)?$ ]]; then
             echo "::error::Derived tag '$TAG' must look like vX.Y.Z or vX.Y.Z-<pre-release> (e.g. v0.9.0-beta.1)."
@@ -76,7 +85,11 @@ jobs:
 
   crowdin-sync:
     needs: validate
-    if: needs.validate.outputs.should_release == 'true' && github.repository_owner == 'hddq'
+    # Crowdin syncs into master only; release branches ship the translations they already have.
+    if: >-
+      needs.validate.outputs.should_release == 'true' &&
+      github.repository_owner == 'hddq' &&
+      github.ref_name == 'master'
     uses: ./.github/workflows/crowdin.yml
     secrets: inherit
 
@@ -87,17 +100,19 @@ jobs:
       needs.validate.result == 'success' &&
       needs.validate.outputs.should_release == 'true' &&
       (needs.crowdin-sync.result == 'success' ||
-        (needs.crowdin-sync.result == 'skipped' && github.repository_owner != 'hddq'))
+        (needs.crowdin-sync.result == 'skipped' &&
+          (github.repository_owner != 'hddq' || github.ref_name != 'master')))
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
         with:
-          ref: master
+          ref: ${{ github.ref_name }}
           # Full history so pushing to an existing release/X.Y branch can be checked as a fast-forward.
           fetch-depth: 0
 
       - name: Merge Crowdin PR if present
+        if: github.ref_name == 'master'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -131,16 +146,17 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ needs.validate.outputs.tag }}
+          BRANCH: ${{ github.ref_name }}
         run: |
           set -euo pipefail
 
-          git fetch origin master
-          git checkout -B master origin/master
+          git fetch origin "$BRANCH"
+          git checkout -B "$BRANCH" "origin/$BRANCH"
 
           GRADLE_FILE=app/build.gradle.kts
           CURRENT_VERSION=$(sed -n -E 's/^[[:space:]]*versionName = "([^"]+)".*/\1/p' "$GRADLE_FILE")
           if [ "v${CURRENT_VERSION}" != "$TAG" ]; then
-            echo "::error::master versionName ('v${CURRENT_VERSION}') no longer matches expected tag '${TAG}'; aborting."
+            echo "::error::$BRANCH versionName ('v${CURRENT_VERSION}') no longer matches expected tag '${TAG}'; aborting."
             exit 1
           fi
 
@@ -174,7 +190,8 @@ jobs:
           echo "Created tag '${TAG}' on $(git rev-parse --short HEAD) and dispatched android-release.yml."
 
           # Stable releases keep release/X.Y at the released commit: created on X.Y.0, fast-forwarded
-          # on X.Y.Z patches released from master. Non-fast-forward pushes are rejected, never forced.
+          # on X.Y.Z patches released from master (a no-op when releasing from release/X.Y itself).
+          # Non-fast-forward pushes are rejected, never forced.
           if [[ "$TAG" =~ ^v([0-9]+)\.([0-9]+)\.[0-9]+$ ]]; then
             RELEASE_BRANCH="release/${BASH_REMATCH[1]}.${BASH_REMATCH[2]}"
             if git push origin "HEAD:refs/heads/${RELEASE_BRANCH}"; then
