@@ -94,6 +94,8 @@ jobs:
         uses: actions/checkout@v7
         with:
           ref: master
+          # Full history so pushing to an existing release/X.Y branch can be checked as a fast-forward.
+          fetch-depth: 0
 
       - name: Merge Crowdin PR if present
         env:
@@ -170,3 +172,14 @@ jobs:
 
           gh workflow run android-release.yml --ref "refs/tags/${TAG}"
           echo "Created tag '${TAG}' on $(git rev-parse --short HEAD) and dispatched android-release.yml."
+
+          # Stable releases keep release/X.Y at the released commit: created on X.Y.0, fast-forwarded
+          # on X.Y.Z patches released from master. Non-fast-forward pushes are rejected, never forced.
+          if [[ "$TAG" =~ ^v([0-9]+)\.([0-9]+)\.[0-9]+$ ]]; then
+            RELEASE_BRANCH="release/${BASH_REMATCH[1]}.${BASH_REMATCH[2]}"
+            if git push origin "HEAD:refs/heads/${RELEASE_BRANCH}"; then
+              echo "Pointed ${RELEASE_BRANCH} at $(git rev-parse --short HEAD)."
+            else
+              echo "::warning::Could not create or fast-forward ${RELEASE_BRANCH}; it has likely diverged from master. Update it manually."
+            fi
+          fi
