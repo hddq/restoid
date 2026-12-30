@@ -14,6 +14,7 @@ import kotlinx.serialization.encodeToString
 
 class PreferencesRepository(private val context: Context) {
     private val prefs = context.getSharedPreferences("user_preferences", Context.MODE_PRIVATE)
+        .also(LegacyContentUriMigration::migratePreferences) // LEGACY_CONTENT_URI_MIGRATION
     private val defaultEditorState = TaskConfigEditorState()
     private val defaultMaintenance = defaultEditorState.maintenance
     private val _allowExternalIntents = MutableStateFlow(loadAllowExternalIntents())

@@ -23,7 +23,7 @@ class MetadataRepository internal constructor(
 ) {
     constructor(context: Context) : this(File(context.filesDir, "metadata"))
 
-    // LEGACY_SCHEDULE_MIGRATION: per-repo lock to avoid duplicate concurrent migrations.
+    // LEGACY_SCHEDULE_MIGRATION, LEGACY_CONTENT_URI_MIGRATION: per-repo lock to avoid duplicate concurrent migrations.
     private val migrationMutexes = ConcurrentHashMap<String, Mutex>()
 
     internal fun writeTextAtomically(targetFile: File, content: String) {
@@ -61,14 +61,19 @@ class MetadataRepository internal constructor(
         }
     }
 
-    // LEGACY_SCHEDULE_MIGRATION: single lazy hook invoked before reading schedules or presets.
-    private suspend fun ensureLegacySchedulesMigrated(repoId: String) {
+    // LEGACY_SCHEDULE_MIGRATION, LEGACY_CONTENT_URI_MIGRATION: single lazy hook invoked before reading schedules or presets.
+    private suspend fun ensureLegacyMetadataMigrated(repoId: String) {
         val repoDir = File(metadataRoot, repoId)
-        val schedulesFile = File(repoDir, SCHEDULES_FILE_NAME)
-        if (!schedulesFile.exists()) return
+        if (!repoDir.isDirectory) return
         val mutex = migrationMutexes.computeIfAbsent(repoId) { Mutex() }
         mutex.withLock {
             LegacyScheduleMigration.migrateIfNeeded(
+                repoDir = repoDir,
+                json = LenientJson,
+                writeTextAtomically = ::writeTextAtomically
+            )
+            // Runs after the schedule migration, which can extract legacy content:// URIs into presets.
+            LegacyContentUriMigration.migratePresetsIfNeeded(
                 repoDir = repoDir,
                 json = LenientJson,
                 writeTextAtomically = ::writeTextAtomically
@@ -79,7 +84,7 @@ class MetadataRepository internal constructor(
     suspend fun getTaskPresets(repoId: String): List<TaskPreset> {
         return withContext(Dispatchers.IO) {
             try {
-                ensureLegacySchedulesMigrated(repoId)
+                ensureLegacyMetadataMigrated(repoId)
                 val repoDir = File(metadataRoot, repoId)
                 val presetsFile = File(repoDir, PRESETS_FILE_NAME)
                 if (presetsFile.exists()) {
@@ -112,7 +117,7 @@ class MetadataRepository internal constructor(
     suspend fun getSchedules(repoId: String): List<Schedule> {
         return withContext(Dispatchers.IO) {
             try {
-                ensureLegacySchedulesMigrated(repoId)
+                ensureLegacyMetadataMigrated(repoId)
                 val repoDir = File(metadataRoot, repoId)
                 val schedulesFile = File(repoDir, SCHEDULES_FILE_NAME)
                 if (schedulesFile.exists()) {
