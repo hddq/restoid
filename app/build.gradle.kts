@@ -89,7 +89,8 @@ android {
         applicationId = "io.github.hddq.restoid"
         minSdk = 29
         targetSdk = 37
-        // Bump by 1 for every release tag, stable or pre-release (e.g. v0.9.0-beta.1 -> 29, v0.9.0 -> 30).
+        // Base = minor * 10 + release slot within that minor; betas, stable and patches each take the next
+        // slot from 0 (e.g. v1.6.0-beta.1 -> 60, v1.6.0 -> 61, v1.6.1 -> 62; 1.5 started at 51, so v1.5.0 -> 53).
         // Per-ABI APK version code: 10 * base + abiCode. Keep this as a literal: F-Droid's checkupdates
         // regex-parses it and cannot resolve variables.
         versionCode = 52
