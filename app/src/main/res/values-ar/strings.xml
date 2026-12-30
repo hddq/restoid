@@ -610,4 +610,6 @@
     <!-- App Updates (standalone flavor) -->
     <!-- Swipe action hints -->
     <!-- System apps backup & restore -->
+    <!-- Configuration import/export -->
+    <string name="action_unlock">إلغاء القفل</string>
 </resources>

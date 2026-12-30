@@ -530,4 +530,6 @@
     <!-- App Updates (standalone flavor) -->
     <!-- Swipe action hints -->
     <!-- System apps backup & restore -->
+    <!-- Configuration import/export -->
+    <string name="action_unlock">잠금 해제</string>
 </resources>
