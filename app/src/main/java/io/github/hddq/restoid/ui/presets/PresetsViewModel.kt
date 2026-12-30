@@ -14,6 +14,7 @@ import io.github.hddq.restoid.data.RootRepository
 import io.github.hddq.restoid.data.ScheduleRepository
 import io.github.hddq.restoid.data.ShizukuAccessState
 import io.github.hddq.restoid.data.ShizukuRepository
+import io.github.hddq.restoid.data.Softkeystore
 import io.github.hddq.restoid.data.TagRepository
 import io.github.hddq.restoid.data.TaskPresetRepository
 import io.github.hddq.restoid.model.BackupTag
@@ -45,6 +46,7 @@ import kotlinx.coroutines.withContext
 import java.util.UUID
 
 data class PendingPresetRunPreflight(
+    val repoKey: String,
     val preset: TaskPreset,
     val preflight: TaskExecutionPreflight
 )
@@ -457,40 +459,42 @@ class PresetsViewModel(
             return
         }
 
-        val hasShizuku = shizukuAccessState.value == ShizukuAccessState.Granted
-        val preflight = editorController.inspectExecutionPermissions(
-            config = preset.config,
-            hasRoot = hasRoot.value,
-            hasShizuku = hasShizuku
-        )
-        if (preflight.blockedItems.isNotEmpty()) {
-            if (preflight.hasRunnableTasks) {
-                val filteredError = editorController.validateForExecution(
-                    config = preflight.filteredConfig,
-                    repoKeyOverride = repoKey
-                )
-                if (filteredError != null) {
-                    filteredError.error?.let { Toast.makeText(application, it, Toast.LENGTH_LONG).show() }
-                    return
-                }
-            }
-            _uiState.update {
-                it.copy(pendingPermissionPreflight = PendingPresetRunPreflight(preset = preset, preflight = preflight))
-            }
-            return
-        }
-
-        val executionPreset = preset.copy(config = preflight.filteredConfig)
-        val error = editorController.validateForExecution(
-            config = executionPreset.config,
-            repoKeyOverride = repoKey
-        )
-        if (error != null) {
-            error.error?.let { Toast.makeText(application, it, Toast.LENGTH_LONG).show() }
-            return
-        }
-
         viewModelScope.launch {
+            // The list never loads the editor, which is what otherwise refreshes the cached module state.
+            if (hasRoot.value) withContext(Dispatchers.IO) { Softkeystore.refresh() }
+            val hasShizuku = shizukuAccessState.value == ShizukuAccessState.Granted
+            val preflight = editorController.inspectExecutionPermissions(
+                config = preset.config,
+                hasRoot = hasRoot.value,
+                hasShizuku = hasShizuku
+            )
+            if (preflight.blockedItems.isNotEmpty()) {
+                if (preflight.hasRunnableTasks) {
+                    val filteredError = editorController.validateForExecution(
+                        config = preflight.filteredConfig,
+                        repoKeyOverride = repoKey
+                    )
+                    if (filteredError != null) {
+                        filteredError.error?.let { Toast.makeText(application, it, Toast.LENGTH_LONG).show() }
+                        return@launch
+                    }
+                }
+                _uiState.update {
+                    it.copy(pendingPermissionPreflight = PendingPresetRunPreflight(repoKey = repoKey, preset = preset, preflight = preflight))
+                }
+                return@launch
+            }
+
+            val executionPreset = preset.copy(config = preflight.filteredConfig)
+            val error = editorController.validateForExecution(
+                config = executionPreset.config,
+                repoKeyOverride = repoKey
+            )
+            if (error != null) {
+                error.error?.let { Toast.makeText(application, it, Toast.LENGTH_LONG).show() }
+                return@launch
+            }
+
             enqueuePresetRun(repoKey, repoId, executionPreset)
         }
     }
@@ -503,7 +507,7 @@ class PresetsViewModel(
         val pending = _uiState.value.pendingPermissionPreflight ?: return
         _uiState.update { it.copy(pendingPermissionPreflight = null) }
         if (!pending.preflight.hasRunnableTasks) return
-        val repoKey = _uiState.value.selectedRepoKey ?: return
+        val repoKey = pending.repoKey
         val repoId = repositoriesRepository.getRepositoryByKey(repoKey)?.id ?: return
 
         val filteredPreset = pending.preset.copy(config = pending.preflight.filteredConfig)
