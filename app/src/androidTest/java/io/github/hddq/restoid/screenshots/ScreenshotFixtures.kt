@@ -37,6 +37,7 @@ import io.github.hddq.restoid.model.RestoidMetadata
 import io.github.hddq.restoid.model.Schedule
 import io.github.hddq.restoid.model.TaskPreset
 import io.github.hddq.restoid.model.TriggerConditions
+import io.github.hddq.restoid.BuildConfig
 import io.github.hddq.restoid.R
 import io.github.hddq.restoid.test.R as TestR
 import io.github.hddq.restoid.ui.home.HomeUiState
@@ -257,7 +258,8 @@ internal object ScreenshotFixtures {
                 customDirectories = mapOf(
                     "/storage/emulated/0/DCIM/Camera" to CustomDirectoryMetadata(size = 4280 * MB, isDirectory = true),
                     "/storage/emulated/0/Pictures/Screenshots" to CustomDirectoryMetadata(size = 312 * MB, isDirectory = true)
-                )
+                ),
+                restoidVersion = BuildConfig.RELEASE_VERSION_NAME
             )
         )
 
@@ -284,7 +286,8 @@ internal object ScreenshotFixtures {
                 ),
                 deviceData = DeviceDataMetadata(
                     contacts = ContactsBackupMetadata(count = 245, size = 1810 * KB, path = "device_data/contacts.vcf")
-                )
+                ),
+                restoidVersion = BuildConfig.RELEASE_VERSION_NAME
             )
         )
 
@@ -349,7 +352,8 @@ internal object ScreenshotFixtures {
                 )
             },
             customDirectories = snap1CustomDirectories,
-            deviceData = snap1DeviceData
+            deviceData = snap1DeviceData,
+            restoidVersion = BuildConfig.RELEASE_VERSION_NAME
         )
 
         return Triple(snapshot, metadata, backupDetails)
