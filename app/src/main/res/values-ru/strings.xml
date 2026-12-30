@@ -1448,4 +1448,6 @@
     <string name="dialog_restore_system_apps_title">Восстановить данные системных приложений?</string>
     <string name="dialog_restore_system_apps_message">Восстановление данных системных приложений на другой прошивке, версии Android или другом устройстве может привести к сбоям или циклической перезагрузке (bootloop).\n\nПродолжайте, только если делаете откат на том же устройстве и той же прошивке.</string>
     <string name="action_restore_anyway">Всё равно восстановить</string>
+    <!-- Configuration import/export -->
+    <string name="action_unlock">Разблокировка</string>
 </resources>

@@ -522,6 +522,8 @@
     <string name="cd_copy_snapshot_id">Kopiuj ID migawki</string>
     <string name="snapshot_label_id">ID migawki</string>
     <string name="snapshot_label_device">Urządzenie</string>
+    <string name="snapshot_restoid_version">Restoid %1$s</string>
+    <string name="snapshot_relative_time_on_restoid_version">%1$s w Restoid %2$s</string>
     <string name="snapshot_version_size">Wersja: %1$s - Rozmiar: %2$s</string>
     <string name="cd_sort_apps">Sortuj aplikacje</string>
     <string name="sort_by_name">Nazwa</string>
@@ -1452,4 +1454,61 @@
     <string name="dialog_restore_system_apps_title">Przywrócić dane aplikacji systemowych?</string>
     <string name="dialog_restore_system_apps_message">Przywracanie danych aplikacji systemowych na innych ROM-ach, wersjach systemu Android lub urządzeniach może spowodować awarię lub pętlę bootowania.\n\nKontynuuj tylko wtedy, gdy przywracasz dane na tym samym urządzeniu i tym samym ROM-ie.</string>
     <string name="action_restore_anyway">Przywróć mimo to</string>
+    <!-- Configuration import/export -->
+    <string name="settings_export_config_title">Eksport konfiguracji</string>
+    <string name="settings_export_config_subtitle">Repozytoria, zdalne lokalizacje rclone i opcje</string>
+    <string name="settings_import_config_title">Import konfiguracji</string>
+    <string name="settings_import_config_subtitle">Przywróć z pliku eksportu konfiguracji</string>
+    <string name="config_export_sheet_title">Eksport konfiguracji</string>
+    <string name="config_import_sheet_title">Import konfiguracji</string>
+    <string name="config_section_include">Uwzględnij w eksporcie</string>
+    <string name="config_item_repositories">Repozytoria</string>
+    <string name="config_item_repositories_empty">Brak skonfigurowanych repozytoriów</string>
+    <string name="config_item_repositories_secrets">Uwzględnij hasła i klucze</string>
+    <string name="config_item_repositories_secrets_subtitle">Hasła repozytORIów, klucze SFTP, dane uwierzytelniające backendu i zmienne środowiskowe</string>
+    <string name="config_item_rclone">Konfiguracja rclone</string>
+    <string name="config_item_rclone_empty">Brak konfiguracji rclone</string>
+    <string name="config_item_options">Opcje aplikacji</string>
+    <string name="config_item_options_subtitle">Odblokowanie aplikacji, zewnętrzne intencje, nazwa hosta i ustawienia aktualizacji</string>
+    <string name="config_section_encryption">Szyfrowanie</string>
+    <string name="config_encrypt_export">Zaszyfruj eksport</string>
+    <string name="config_encrypt_export_subtitle">Chroń hasła i tokeny rclone za pomocą hasła głównego</string>
+    <string name="config_passphrase_label">Hasło główne</string>
+    <string name="config_confirm_passphrase_label">Potwierdź hasło główne</string>
+    <string name="config_unencrypted_warning">Ten eksport będzie zawierał poufne dane w postaci czystego tekstu. Przechowuj go tylko w zaufanym miejscu.</string>
+    <string name="action_export">Eksport</string>
+    <string name="action_import">Importuj</string>
+    <string name="action_unlock">Odblokuj</string>
+    <string name="config_export_success">Wyeksportowano konfigurację</string>
+    <string name="config_export_failed">Nie udało się wyeksportować konfiguracji: %1$s</string>
+    <string name="config_import_encrypted_subtitle">Ten eksport jest zaszyfrowany. Wprowadź hasło, aby go podejrzeć i zaimportować.</string>
+    <string name="config_import_wrong_passphrase">Nieprawidłowe hasło. Spróbuj ponownie.</string>
+    <string name="config_import_invalid_file">Nieprawidłowy lub nieobsługiwany plik konfiguracji.</string>
+    <string name="config_import_read_failed">Nie udało się odczytać pliku konfiguracji.</string>
+    <string name="config_import_empty_file">Ten plik nie zawiera żadnej konfiguracji do zaimportowania.</string>
+    <string name="config_import_section_contents">Zawartość</string>
+    <string name="config_import_restore_metadata">Przywróć ustawienia wstępne i harmonogramy</string>
+    <string name="config_import_restore_metadata_subtitle">Pobierz zapisane migawki metadanych z zaimportowanych repozytoriów</string>
+    <string name="config_import_metadata_warning">Konfiguracja została zaimportowana, ale nie udało się przywrócić metadanych dla: %1$s. Możesz je przywrócić później z menu każdego repozytorium.</string>
+    <string name="config_import_conflict_note">Pasujące repozytoria i zdalne lokalizacje rclone zostaną zastąpione. Inne istniejące wpisy zostaną zachowane.</string>
+    <string name="config_import_success">Zaimportowano konfigurację</string>
+    <string name="config_import_failed">Nie udało się zaimportować konfiguracji: %1$s</string>
+    <plurals name="config_repo_count">
+        <item quantity="one">%d repozytorium</item>
+        <item quantity="few">%d repozytoria</item>
+        <item quantity="many">%d repozytoriów</item>
+        <item quantity="other">%d repozytoriów</item>
+    </plurals>
+    <plurals name="config_repo_with_secrets_count">
+        <item quantity="one">%1$d repozytorium (%2$d z zapisanymi poświadczeniami)</item>
+        <item quantity="few">%1$d repozytoria (%2$d z zapisanymi poświadczeniami)</item>
+        <item quantity="many">%1$d repozytoriów (%2$d z zapisanymi poświadczeniami)</item>
+        <item quantity="other">%1$d repozytoriów (%2$d z zapisanymi poświadczeniami)</item>
+    </plurals>
+    <plurals name="config_rclone_remote_count">
+        <item quantity="one">%d zdalna lokalizacja</item>
+        <item quantity="few">%d zdalne lokalizacje</item>
+        <item quantity="many">%d zdalnych lokalizacji</item>
+        <item quantity="other">%d zdalnych lokalizacji</item>
+    </plurals>
 </resources>

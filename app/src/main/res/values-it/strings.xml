@@ -1218,4 +1218,6 @@
     <string name="presets_swipe_hint">Scorri %1$s su un preset per eseguirlo subito o %2$s per eliminarlo.</string>
     <string name="schedules_swipe_hint">Scorri %1$s su una pianificazione per eseguirla subito o %2$s per eliminarla.</string>
     <!-- System apps backup & restore -->
+    <!-- Configuration import/export -->
+    <string name="action_unlock">Sblocca</string>
 </resources>
