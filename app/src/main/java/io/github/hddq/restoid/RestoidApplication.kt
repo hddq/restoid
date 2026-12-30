@@ -155,11 +155,6 @@ class RestoidApplication : Application() {
         applicationScope.launch(Dispatchers.IO) {
             operationWorkRepository.reconcileStateWithWorkManager()
         }
-
-        // Run preflights outside the editors (e.g. running a preset from the list) only read the cached value.
-        applicationScope.launch(Dispatchers.IO) {
-            rootRepository.hasRoot.collect { if (it) Softkeystore.refresh() }
-        }
     }
 
     internal fun onShellCreated(isRoot: Boolean) {
