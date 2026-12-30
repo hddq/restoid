@@ -1,0 +1,6 @@
+* Export and import your configuration, with optional passphrase encryption
+* Back up archived apps on Android 15+ and restore missing apps as archived
+* Pick which metadata snapshot to restore schedules and presets from
+* Restore custom files and folders directly without temporary copies
+* Faster backups and restores, especially device data on large datasets
+* Snapshot details show the Restoid version, new app icon, and bug fixes
