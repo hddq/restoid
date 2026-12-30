@@ -46,6 +46,7 @@ import kotlinx.coroutines.withContext
 import java.util.UUID
 
 data class PendingPresetRunPreflight(
+    val repoKey: String,
     val preset: TaskPreset,
     val preflight: TaskExecutionPreflight
 )
@@ -479,7 +480,7 @@ class PresetsViewModel(
                     }
                 }
                 _uiState.update {
-                    it.copy(pendingPermissionPreflight = PendingPresetRunPreflight(preset = preset, preflight = preflight))
+                    it.copy(pendingPermissionPreflight = PendingPresetRunPreflight(repoKey = repoKey, preset = preset, preflight = preflight))
                 }
                 return@launch
             }
@@ -506,7 +507,7 @@ class PresetsViewModel(
         val pending = _uiState.value.pendingPermissionPreflight ?: return
         _uiState.update { it.copy(pendingPermissionPreflight = null) }
         if (!pending.preflight.hasRunnableTasks) return
-        val repoKey = _uiState.value.selectedRepoKey ?: return
+        val repoKey = pending.repoKey
         val repoId = repositoriesRepository.getRepositoryByKey(repoKey)?.id ?: return
 
         val filteredPreset = pending.preset.copy(config = pending.preflight.filteredConfig)
