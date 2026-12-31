@@ -155,7 +155,7 @@ internal fun RestoreTypes.forBackupDetail(detail: BackupDetail): RestoreTypes =
 
 internal fun RestoreTypes.effectiveForBackupDetail(detail: BackupDetail, sdk: Int = Build.VERSION.SDK_INT): RestoreTypes {
     val afterApk = forBackupDetail(detail).let {
-        val archivable = !detail.isInstalled && !it.apk && sdk >= Build.VERSION_CODES.VANILLA_ICE_CREAM
+        val archivable = detail.canInstallArchived && !detail.isInstalled && !it.apk && sdk >= Build.VERSION_CODES.VANILLA_ICE_CREAM
         if (it.archivedApp && !archivable) it.copy(archivedApp = false) else it
     }
     val hasApk = detail.isInstalled || afterApk.apk
@@ -165,6 +165,10 @@ internal fun RestoreTypes.effectiveForBackupDetail(detail: BackupDetail, sdk: In
         afterApk.copy(permissions = false, specialAccess = false, accessibility = false)
     }
 }
+
+/** Whether the "Archived app" type would install [detail] as archived with these types. */
+internal fun RestoreTypes.archivedAppAppliesTo(detail: BackupDetail, sdk: Int = Build.VERSION.SDK_INT): Boolean =
+    copy(archivedApp = true).effectiveForBackupDetail(detail, sdk).archivedApp
 
 internal fun applyLoadedSnapshotToState(
     state: RestoreUiState,
@@ -631,7 +635,8 @@ class RestoreViewModel(
                         isInstalled = isInstalled,
                         isSystemApp = isSystemApp,
                         detailedSizes = appMeta.detailedSizes,
-                        hasApkBackup = itemsResolver.hasApk(packageName)
+                        hasApkBackup = itemsResolver.hasApk(packageName),
+                        canInstallArchived = appMeta.archiveInfo != null && !appMeta.installerPackageName.isNullOrBlank()
                     )
                 }
             }

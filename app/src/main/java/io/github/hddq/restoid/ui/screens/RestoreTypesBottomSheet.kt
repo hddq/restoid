@@ -137,7 +137,7 @@ internal fun RestoreTypesBottomSheet(
     isSystemApp: Boolean = false,
     apkAvailableInSnapshot: Boolean = true,
     isApkInstalledOnDevice: Boolean = true,
-    isAppMissingOnDevice: Boolean = false
+    canInstallArchived: Boolean = false
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val softkeystoreAvailable by Softkeystore.available.collectAsStateWithLifecycle()
@@ -145,7 +145,6 @@ internal fun RestoreTypesBottomSheet(
     val available = { item: AccessItem -> item.isAvailable(AccessOp.Restore, access) }
     val hasApkForMetadata = isSystemApp || isApkInstalledOnDevice || (apkAvailableInSnapshot && restoreTypes.apk)
     val showArchivedApp = !isSystemApp && Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM
-    val canInstallArchived = isAppMissingOnDevice && !(apkAvailableInSnapshot && restoreTypes.apk)
     val toggleCount = when {
         isSystemApp -> 10
         showArchivedApp -> 14

@@ -302,7 +302,7 @@ class RestoreOperationRunner(
                 successes++
             }
 
-            if (stagedPathsToRestore.isEmpty() && customRestoreGroups.isEmpty() && !metadataRestoreSelected && !request.softkeystoreIdentity) {
+            if (stagedPathsToRestore.isEmpty() && customRestoreGroups.isEmpty() && !metadataRestoreSelected && !archivedAppSelected && !request.softkeystoreIdentity) {
                 throw IllegalStateException(context.getString(R.string.restore_error_no_files_found))
             }
 
