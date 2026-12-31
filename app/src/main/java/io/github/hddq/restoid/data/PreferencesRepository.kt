@@ -10,7 +10,15 @@ import io.github.hddq.restoid.util.LenientJson
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
+
+@Serializable
+enum class AppThemeMode {
+    SYSTEM,
+    LIGHT,
+    DARK
+}
 
 class PreferencesRepository(private val context: Context) {
     private val prefs = context.getSharedPreferences("user_preferences", Context.MODE_PRIVATE)
@@ -21,10 +29,13 @@ class PreferencesRepository(private val context: Context) {
     val allowExternalIntents: StateFlow<Boolean> = _allowExternalIntents.asStateFlow()
     private val _requireAppUnlock = MutableStateFlow(loadRequireAppUnlock())
     val requireAppUnlock: StateFlow<Boolean> = _requireAppUnlock.asStateFlow()
+    private val _themeMode = MutableStateFlow(loadThemeMode())
+    val themeMode: StateFlow<AppThemeMode> = _themeMode.asStateFlow()
 
     private companion object {
         const val KEY_REQUIRE_APP_UNLOCK = "require_app_unlock"
         const val KEY_ALLOW_EXTERNAL_INTENTS = "allow_external_intents"
+        const val KEY_THEME_MODE = "theme_mode"
         const val KEY_DEVICE_HOSTNAME = "device_hostname"
         const val KEY_HAS_ROOT = "has_root"
         const val KEY_ONBOARDING_COMPLETED = "onboarding_completed"
@@ -605,6 +616,16 @@ class PreferencesRepository(private val context: Context) {
 
     fun loadAllowExternalIntents(): Boolean {
         return prefs.getBoolean(KEY_ALLOW_EXTERNAL_INTENTS, false)
+    }
+
+    fun saveThemeMode(mode: AppThemeMode) {
+        prefs.edit().putString(KEY_THEME_MODE, mode.name).apply()
+        _themeMode.value = mode
+    }
+
+    fun loadThemeMode(): AppThemeMode {
+        val stored = prefs.getString(KEY_THEME_MODE, null) ?: return AppThemeMode.SYSTEM
+        return AppThemeMode.entries.firstOrNull { it.name == stored } ?: AppThemeMode.SYSTEM
     }
 
     fun loadHasRoot(): Boolean {

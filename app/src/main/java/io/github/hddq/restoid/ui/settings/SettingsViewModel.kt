@@ -563,6 +563,8 @@ class SettingsViewModel(
     private val _allowExternalIntents = MutableStateFlow(preferencesRepository.loadAllowExternalIntents())
     val allowExternalIntents = _allowExternalIntents.asStateFlow()
 
+    val themeMode: StateFlow<AppThemeMode> = preferencesRepository.themeMode
+
     private val _deviceHostname = MutableStateFlow(preferencesRepository.getDeviceHostname())
     val deviceHostname = _deviceHostname.asStateFlow()
 
@@ -915,6 +917,10 @@ class SettingsViewModel(
     fun onAllowExternalIntentsChanged(allowed: Boolean) {
         _allowExternalIntents.value = allowed
         preferencesRepository.saveAllowExternalIntents(allowed)
+    }
+
+    fun onThemeModeChanged(mode: AppThemeMode) {
+        preferencesRepository.saveThemeMode(mode)
     }
 
     fun onDeviceHostnameChanged(hostname: String?) {

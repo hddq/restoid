@@ -49,6 +49,7 @@ class ConfigBackupManagerTest {
             requireAppUnlock = true,
             allowExternalIntents = true,
             customDeviceHostname = "pixel-test",
+            themeMode = AppThemeMode.DARK,
             autoCheckUpdates = true,
             includePrereleaseUpdates = false
         )
@@ -206,5 +207,25 @@ class ConfigBackupManagerTest {
         val encoded = ConfigBackupCodec.encode(maliciousPayload, passphrase = "pw", kdfIterations = 2_000)
         val parsed = ConfigBackupCodec.parse(encoded) as ParsedBackupFile.Encrypted
         ConfigBackupCodec.decrypt(parsed.envelope, "pw")
+    }
+
+    @Test
+    fun parseLegacyOptionsWithoutThemeModeDefaultsToSystem() {
+        val json = """
+            {
+              "version": 1,
+              "encrypted": false,
+              "payload": {
+                "options": {
+                  "requireAppUnlock": false,
+                  "allowExternalIntents": true,
+                  "autoCheckUpdates": true,
+                  "includePrereleaseUpdates": false
+                }
+              }
+            }
+        """.trimIndent()
+        val parsed = ConfigBackupCodec.parse(json) as ParsedBackupFile.Plaintext
+        assertEquals(AppThemeMode.SYSTEM, parsed.payload.options?.themeMode)
     }
 }
