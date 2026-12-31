@@ -112,28 +112,8 @@ class RunTasksOperationRunner(
             throwIfCancelled()
 
             if (request.backupEnabled) {
-                val backupRequest = BackupWorkRequest(
-                    repositoryKey = request.repositoryKey,
-                    backupTypes = request.backupTypes,
-                    selectedPackageNames = request.selectedPackageNames,
-                    selectAllApps = request.selectAllApps,
-                    excludedPackageNames = request.excludedPackageNames,
-                    appBackupTypes = request.appBackupTypes,
-                    appExcludedPaths = request.appExcludedPaths,
-                    selectedSystemPackageNames = request.selectedSystemPackageNames,
-                    systemAppsBackupTypes = request.systemAppsBackupTypes,
-                    systemAppBackupTypes = request.systemAppBackupTypes,
-                    systemAppExcludedPaths = request.systemAppExcludedPaths,
-                    customDirectories = request.customDirectories,
-                    excludedCustomDirectories = request.excludedCustomDirectories,
-                    deviceData = request.deviceData,
-                    softkeystoreIdentity = request.softkeystoreIdentity,
-                    backupTags = request.backupTags,
-                    requireUnmeteredNetwork = request.requireUnmeteredNetwork
-                )
-
                 val result = backupRunner.run(
-                    request = backupRequest,
+                    request = request.toBackupWorkRequest(),
                     onProgress = { childProgress ->
                         progressState = mapChildProgress(childProgress, backupStageCount)
                         onProgress(progressState)
@@ -297,3 +277,23 @@ internal fun buildPostBackupMaintenancePlan(
         skippedForgetDueToFailedBackup = skipForget
     )
 }
+
+internal fun RunTasksWorkRequest.toBackupWorkRequest() = BackupWorkRequest(
+    repositoryKey = repositoryKey,
+    backupTypes = backupTypes,
+    selectedPackageNames = selectedPackageNames,
+    selectAllApps = selectAllApps,
+    excludedPackageNames = excludedPackageNames,
+    appBackupTypes = appBackupTypes,
+    appExcludedPaths = appExcludedPaths,
+    selectedSystemPackageNames = selectedSystemPackageNames,
+    systemAppsBackupTypes = systemAppsBackupTypes,
+    systemAppBackupTypes = systemAppBackupTypes,
+    systemAppExcludedPaths = systemAppExcludedPaths,
+    customDirectories = customDirectories,
+    excludedCustomDirectories = excludedCustomDirectories,
+    deviceData = deviceData,
+    softkeystoreIdentity = softkeystoreIdentity,
+    backupTags = backupTags,
+    requireUnmeteredNetwork = requireUnmeteredNetwork
+)
