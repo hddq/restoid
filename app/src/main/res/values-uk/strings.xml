@@ -50,6 +50,7 @@
     <string name="settings_system_permission_local_network">Доступ до локальної мережі</string>
     <string name="backup_type_permissions">Дозволи</string>
     <string name="backup_type_permissions_desc">Надані дозволи</string>
+    <string name="restore_type_requires_apk_desc">Потрібне відновлення APK-файлів або вже встановлений додаток</string>
     <string name="backup_type_special_access">Спеціальний доступ</string>
     <string name="backup_type_special_access_desc">Доступ до всіх файлів, поверх вікон, адміністратор пристрою, доступ до сповіщень, робота у фоні без обмежень тощо</string>
     <string name="backup_type_accessibility">Спецможливості</string>
@@ -521,6 +522,8 @@
     <string name="cd_copy_snapshot_id">Скопіювати ID знімка</string>
     <string name="snapshot_label_id">ID знімка</string>
     <string name="snapshot_label_device">Пристрій</string>
+    <string name="snapshot_restoid_version">Restoid %1$s</string>
+    <string name="snapshot_relative_time_on_restoid_version">%1$s у Restoid %2$s</string>
     <string name="snapshot_version_size">Версія: %1$s · Розмір: %2$s</string>
     <string name="cd_sort_apps">Сортувати додатки</string>
     <string name="sort_by_name">Назва</string>
@@ -885,6 +888,9 @@
     <string name="restore_failure_write_apk_splits">%1$s: помилка запису сплітів APK.</string>
     <string name="restore_failure_create_install_session">%1$s: помилка створення сесії.</string>
     <string name="restore_failure_no_apk_files">%1$s: у відновлених даних не знайдено файлів APK.</string>
+    <string name="restore_failure_archive_missing_metadata">%1$s: не вдалося відновити як архівований додаток — у знімку немає метаданих архівації.</string>
+    <string name="restore_failure_archive_missing_installer">%1$s: не вдалося відновити як архівований додаток — не записано пакет установника.</string>
+    <string name="restore_failure_archive_install">%1$s: не вдалося встановити як архівований додаток: %2$s</string>
     <string name="restore_failure_data_restore">%1$s: не вдалося відновити дані або процес не завершено.</string>
     <string name="restore_failure_permissions_app_not_installed">%1$s: не вдалося відновити дозволи — додаток не встановлено.</string>
     <string name="restore_failure_permissions_partial">%1$s: частину дозволів не відновлено (%2$s)</string>
@@ -1449,5 +1455,60 @@
     <string name="dialog_restore_system_apps_message">Відновлення даних системних додатків на іншій прошивці, версії Android або іншому пристрої може призвести до збоїв або циклічного перезавантаження (bootloop).\n\nПродовжуйте, лише якщо робите відкат на тому самому пристрої й тій самій прошивці.</string>
     <string name="action_restore_anyway">Усе одно відновити</string>
     <!-- Configuration import/export -->
+    <string name="settings_export_config_title">Експорт конфігурації</string>
+    <string name="settings_export_config_subtitle">Репозиторії, підключення rclone та параметри</string>
+    <string name="settings_import_config_title">Імпорт конфігурації</string>
+    <string name="settings_import_config_subtitle">Відновлення з файлу експорту конфігурації</string>
+    <string name="config_export_sheet_title">Експорт конфігурації</string>
+    <string name="config_import_sheet_title">Імпорт конфігурації</string>
+    <string name="config_section_include">Включити в експорт</string>
+    <string name="config_item_repositories">Репозиторії</string>
+    <string name="config_item_repositories_empty">Репозиторії не налаштовано</string>
+    <string name="config_item_repositories_secrets">Включати паролі та ключі</string>
+    <string name="config_item_repositories_secrets_subtitle">Паролі репозиторіїв, SSH-ключі для SFTP, облікові дані сховищ та змінні середовища</string>
+    <string name="config_item_rclone">Конфігурація rclone</string>
+    <string name="config_item_rclone_empty">Немає конфігурації rclone</string>
+    <string name="config_item_options">Параметри додатка</string>
+    <string name="config_item_options_subtitle">Розблокування додатка, зовнішні Intent, ім’я хоста та налаштування оновлень</string>
+    <string name="config_section_encryption">Шифрування</string>
+    <string name="config_encrypt_export">Зашифрувати експорт</string>
+    <string name="config_encrypt_export_subtitle">Захистити паролі й токени rclone парольною фразою</string>
+    <string name="config_passphrase_label">Парольна фраза</string>
+    <string name="config_confirm_passphrase_label">Підтвердьте парольну фразу</string>
+    <string name="config_unencrypted_warning">Цей експорт міститиме секрети у відкритому вигляді. Зберігайте файл лише в надійному місці.</string>
+    <string name="action_export">Експортувати</string>
+    <string name="action_import">Імпортувати</string>
     <string name="action_unlock">Розблокування</string>
+    <string name="config_export_success">Конфігурацію експортовано</string>
+    <string name="config_export_failed">Не вдалося експортувати конфігурацію: %1$s</string>
+    <string name="config_import_encrypted_subtitle">Цей файл зашифровано. Введіть парольну фразу для перегляду та імпорту.</string>
+    <string name="config_import_wrong_passphrase">Неправильна парольна фраза. Спробуйте ще раз.</string>
+    <string name="config_import_invalid_file">Некоректний або непідтримуваний файл конфігурації.</string>
+    <string name="config_import_read_failed">Не вдалося прочитати файл конфігурації.</string>
+    <string name="config_import_empty_file">У цьому файлі немає даних конфігурації для імпорту.</string>
+    <string name="config_import_section_contents">Вміст</string>
+    <string name="config_import_restore_metadata">Відновити пресети та розклади</string>
+    <string name="config_import_restore_metadata_subtitle">Завантажити збережені знімки метаданих з імпортованих репозиторіїв</string>
+    <string name="config_import_metadata_warning">Конфігурацію імпортовано, але не вдалося відновити метадані для: %1$s. Їх можна відновити пізніше з меню кожного репозиторію.</string>
+    <string name="config_import_conflict_note">Збіжні репозиторії та підключення rclone буде перезаписано. Інші наявні записи збережуться.</string>
+    <string name="config_import_success">Конфігурацію імпортовано</string>
+    <string name="config_import_failed">Не вдалося імпортувати конфігурацію: %1$s</string>
+    <plurals name="config_repo_count">
+        <item quantity="one">%d репозиторій</item>
+        <item quantity="few">%d репозиторії</item>
+        <item quantity="many">%d репозиторіїв</item>
+        <item quantity="other">%d репозиторіїв</item>
+    </plurals>
+    <plurals name="config_repo_with_secrets_count">
+        <item quantity="one">%1$d репозиторій (%2$d зі збереженими даними доступу)</item>
+        <item quantity="few">%1$d репозиторії (%2$d зі збереженими даними доступу)</item>
+        <item quantity="many">%1$d репозиторіїв (%2$d зі збереженими даними доступу)</item>
+        <item quantity="other">%1$d репозиторіїв (%2$d зі збереженими даними доступу)</item>
+    </plurals>
+    <plurals name="config_rclone_remote_count">
+        <item quantity="one">%d підключення</item>
+        <item quantity="few">%d підключення</item>
+        <item quantity="many">%d підключень</item>
+        <item quantity="other">%d підключень</item>
+    </plurals>
 </resources>

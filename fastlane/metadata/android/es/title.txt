@@ -1,1 +1,1 @@
-Restoid - Copia de seguridad
+Restoid - Backup Tool
