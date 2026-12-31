@@ -1,0 +1,3 @@
+* Fixed "Too many PendingIntent" errors during long-running or repeated operations
+* Fixed false missing-permissions prompt for SoftKeystore when running a preset from the list after app restart
+* Kept preset permission-skip confirmation tied to the repository that started the run
