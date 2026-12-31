@@ -202,16 +202,21 @@ class MainActivity : FragmentActivity() {
         val DEFAULT_DARK_SCRIM = android.graphics.Color.argb(0x80, 0x1b, 0x1b, 0x1b)
     }
 
+    private var systemBarsDarkTheme = false
+
     private fun applyEdgeToEdge(darkTheme: Boolean) {
+        // androidx.activity 1.13.x retains the first call's detector lambdas on the decor view
+        // and replays them on configuration changes, so read the current value from a field.
+        systemBarsDarkTheme = darkTheme
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.auto(
                 android.graphics.Color.TRANSPARENT,
                 android.graphics.Color.TRANSPARENT
-            ) { darkTheme },
+            ) { systemBarsDarkTheme },
             navigationBarStyle = SystemBarStyle.auto(
                 DEFAULT_LIGHT_SCRIM,
                 DEFAULT_DARK_SCRIM
-            ) { darkTheme }
+            ) { systemBarsDarkTheme }
         )
     }
 
