@@ -252,14 +252,19 @@ internal fun RestoreUiState.toRestoreRequest(repositoryKey: String, snapshotId: 
     val folderSet = if (restoreCustomDirectoriesEnabled) customDirectories.filterValues { it }.keys else emptySet()
     val folders = folderSet.toList()
     val device = restoreDeviceDataEnabled
+    val appTypes = userAppTypes + systemAppTypes
+    // Apps left with nothing to restore (e.g. "Archived app" only, but already installed) would count as restored.
+    // If no app has anything left, keep them all so preflight reports that no restore types are selected.
+    val appsWithWork = apps.filter { appTypes.getValue(it.appInfo.packageName).anyEnabled() }.ifEmpty { apps }
+    val packagesWithWork = appsWithWork.mapTo(hashSetOf()) { it.appInfo.packageName }
     return RestoreWorkRequest(
         repositoryKey = repositoryKey,
         snapshotId = snapshotId,
         restoreTypes = restoreTypes.toSelection(),
         allowDowngrade = allowDowngrade,
         restoreInstallSource = restoreInstallSource,
-        selectedApps = apps.map { RestoreAppSelection(packageName = it.appInfo.packageName, appName = it.appInfo.name) },
-        appRestoreTypes = userAppTypes + systemAppTypes,
+        selectedApps = appsWithWork.map { RestoreAppSelection(packageName = it.appInfo.packageName, appName = it.appInfo.name) },
+        appRestoreTypes = appTypes.filterKeys { it in packagesWithWork },
         selectedCustomDirectories = folders,
         customDirectoryDestinations = customDirectoryDestinations.filterKeys { it in folderSet },
         preserveCustomDirectoryPaths = preserveCustomDirectoryPaths,
