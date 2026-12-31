@@ -572,7 +572,7 @@ class BackupOperationRunner(
                 val jsonPretty = Json { prettyPrint = true }
                 destFile.writeText(jsonPretty.encodeToString(finalMetadata))
             } catch (_: Exception) {
-                summary += "\n" + context.getString(R.string.backup_warning_metadata_not_saved)
+                backupWarnings += context.getString(R.string.backup_warning_metadata_not_saved)
             }
 
             resticRepository.backupMetadata(
