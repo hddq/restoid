@@ -738,6 +738,10 @@
     <string name="preset_intent_copied">%1$s copied to clipboard</string>
     <string name="cd_copy_value">Copy %1$s</string>
     <string name="options_title">Options</string>
+    <string name="settings_theme_title">Theme</string>
+    <string name="settings_theme_system">System default</string>
+    <string name="settings_theme_light">Light</string>
+    <string name="settings_theme_dark">Dark</string>
     <string name="settings_device_hostname_title">Device hostname</string>
     <string name="settings_device_hostname_description">Hostname used for snapshots created on this device. Defaults to your device name.</string>
     <string name="settings_device_hostname_label">Hostname</string>

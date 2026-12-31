@@ -81,6 +81,7 @@ data class ExportedOptions(
     val requireAppUnlock: Boolean,
     val allowExternalIntents: Boolean,
     val customDeviceHostname: String? = null,
+    val themeMode: AppThemeMode = AppThemeMode.SYSTEM,
     val autoCheckUpdates: Boolean,
     val includePrereleaseUpdates: Boolean
 )
@@ -398,6 +399,7 @@ class ConfigBackupManager(
                 requireAppUnlock = preferencesRepository.loadRequireAppUnlock(),
                 allowExternalIntents = preferencesRepository.loadAllowExternalIntents(),
                 customDeviceHostname = preferencesRepository.getCustomDeviceHostname(),
+                themeMode = preferencesRepository.loadThemeMode(),
                 autoCheckUpdates = preferencesRepository.loadAutoCheckUpdates(),
                 includePrereleaseUpdates = preferencesRepository.loadIncludePrereleaseUpdates()
             )
@@ -490,6 +492,7 @@ class ConfigBackupManager(
             preferencesRepository.saveRequireAppUnlock(opts.requireAppUnlock && canAuthenticate)
             preferencesRepository.saveAllowExternalIntents(opts.allowExternalIntents)
             preferencesRepository.saveDeviceHostname(opts.customDeviceHostname)
+            preferencesRepository.saveThemeMode(opts.themeMode)
             if (appUpdateManager != null && appUpdateManager.isSupported) {
                 appUpdateManager.setAutoCheckEnabled(opts.autoCheckUpdates)
                 appUpdateManager.setIncludePrereleases(opts.includePrereleaseUpdates)

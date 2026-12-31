@@ -3,10 +3,12 @@ package io.github.hddq.restoid
 import android.content.BroadcastReceiver
 import android.content.Intent
 import android.content.IntentFilter
+import android.content.res.Configuration
 import android.net.Uri
 import android.os.Bundle
 import android.os.SystemClock
 import androidx.activity.BackEventCompat
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -28,6 +30,7 @@ import androidx.compose.animation.scaleOut
 import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -134,6 +137,7 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import androidx.window.core.layout.WindowSizeClass
 import kotlinx.coroutines.launch
+import io.github.hddq.restoid.data.AppThemeMode
 import io.github.hddq.restoid.data.NotificationRepository
 import io.github.hddq.restoid.data.RcloneConfigurator
 import io.github.hddq.restoid.ui.components.AppSortMenuButton
@@ -194,6 +198,21 @@ class MainActivity : FragmentActivity() {
         const val STATE_OPEN_OPERATION_LOG_ID = "state_open_operation_log_id"
         const val STATE_OPEN_APP_UPDATE = "state_open_app_update"
         const val APP_UNLOCK_BACKGROUND_TIMEOUT_MS = 60_000L
+        val DEFAULT_LIGHT_SCRIM = android.graphics.Color.argb(0xe6, 0xFF, 0xFF, 0xFF)
+        val DEFAULT_DARK_SCRIM = android.graphics.Color.argb(0x80, 0x1b, 0x1b, 0x1b)
+    }
+
+    private fun applyEdgeToEdge(darkTheme: Boolean) {
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.auto(
+                android.graphics.Color.TRANSPARENT,
+                android.graphics.Color.TRANSPARENT
+            ) { darkTheme },
+            navigationBarStyle = SystemBarStyle.auto(
+                DEFAULT_LIGHT_SCRIM,
+                DEFAULT_DARK_SCRIM
+            ) { darkTheme }
+        )
     }
 
     // The repository form and its rclone screens are opened from either Welcome or the top-level Settings tab,
@@ -234,7 +253,12 @@ class MainActivity : FragmentActivity() {
             openOperationProgressOnLaunch = false
         }
         registerReceiver(screenOffReceiver, IntentFilter(Intent.ACTION_SCREEN_OFF))
-        enableEdgeToEdge()
+        val initialDarkTheme = when (app.preferencesRepository.loadThemeMode()) {
+            AppThemeMode.SYSTEM -> (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
+            AppThemeMode.LIGHT -> false
+            AppThemeMode.DARK -> true
+        }
+        applyEdgeToEdge(initialDarkTheme)
 
         launchAppContent(app)
 
@@ -386,7 +410,17 @@ class MainActivity : FragmentActivity() {
         isContentInitialized = true
 
         setContent {
-            RestoidTheme {
+            val themeMode by app.preferencesRepository.themeMode.collectAsStateWithLifecycle()
+            val darkTheme = when (themeMode) {
+                AppThemeMode.SYSTEM -> isSystemInDarkTheme()
+                AppThemeMode.LIGHT -> false
+                AppThemeMode.DARK -> true
+            }
+            DisposableEffect(darkTheme) {
+                applyEdgeToEdge(darkTheme)
+                onDispose {}
+            }
+            RestoidTheme(darkTheme = darkTheme) {
                 androidx.compose.material3.Surface(
                     modifier = Modifier.fillMaxSize(),
                     color = androidx.compose.material3.MaterialTheme.colorScheme.background
