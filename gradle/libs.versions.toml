@@ -23,6 +23,7 @@ aboutLibraries = "15.3.0"
 biometric = "1.4.0"
 work = "2.12.0"
 kotlinxCoroutines = "1.11.0"
+orgJson = "20261213"
 
 [libraries]
 androidx-compose-material-icons-extended = { module = "androidx.compose.material:material-icons-extended", version.ref = "materialIconsExtended" }
@@ -56,6 +57,7 @@ aboutlibraries-compose = { module = "com.mikepenz:aboutlibraries-compose", versi
 androidx-biometric = { module = "androidx.biometric:biometric", version.ref = "biometric" }
 androidx-work-runtime-ktx = { module = "androidx.work:work-runtime-ktx", version.ref = "work" }
 kotlinx-coroutines-test = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-test", version.ref = "kotlinxCoroutines" }
+org-json = { module = "org.json:json", version.ref = "orgJson" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }

@@ -432,40 +432,12 @@ class BackupOperationRunner(
                 }
             }
 
-            val errorMessages = mutableListOf<String>()
-            var sawSafeError = false
-            var sawUnsafeError = false
-            fun parseErrorLine(line: String, isStderr: Boolean) {
-                val trimmed = line.trim()
-                if (trimmed.isEmpty()) return
-                if (trimmed.startsWith("{")) {
-                    try {
-                        val json = org.json.JSONObject(trimmed)
-                        if (json.optString("message_type") == "error") {
-                            val item = json.optString("item")
-                            val message = json.optJSONObject("error")?.optString("message") ?: ""
-                            val isSafe = item == "/data/user/0" && message.contains("user.serial")
-                            if (isSafe) {
-                                sawSafeError = true
-                            } else {
-                                sawUnsafeError = true
-                                errorMessages.add("Error in $item: $message")
-                            }
-                        }
-                        return
-                    } catch (_: Exception) {
-                        // Fall through to treat malformed stderr line as unsafe error.
-                    }
-                }
-                if (isStderr && !isRecoveredResticRetryDiagnostic(trimmed)) {
-                    sawUnsafeError = true
-                    errorMessages.add(trimmed)
-                }
-            }
+            val outcome = BackupOutcomeClassifier()
+            val errorMessages = outcome.errorMessages
 
             val stdoutCallback = object : CallbackList<String>(Runnable::run) {
                 override fun onAddElement(line: String) {
-                    parseErrorLine(line, isStderr = false)
+                    outcome.onLine(line, isStderr = false)
 
                     ResticOutputParser.parse(line, context)?.let { progressUpdate ->
                         if (progressUpdate.isFinished) {
@@ -487,14 +459,12 @@ class BackupOperationRunner(
             val stderrCallback = object : CallbackList<String>(Runnable::run) {
                 override fun onAddElement(line: String) {
                     stderr.add(line)
-                    parseErrorLine(line, isStderr = true)
+                    outcome.onLine(line, isStderr = true)
                 }
             }
             val result = Shell.cmd(command).to(stdoutCallback, stderrCallback).exec()
 
-            val isOnlySafeErrors = sawSafeError && !sawUnsafeError
-            val isResticSuccess = result.isSuccess || (result.code == 3 && isOnlySafeErrors)
-            if (!isResticSuccess) {
+            if (!outcome.isSuccess(result.code)) {
                 val cleanup = withContext(NonCancellable) {
                     cleanupIncompleteSnapshotIfNeeded(snapshotId) { failedSnapshotId ->
                         resticRepository.forgetSnapshot(
@@ -1477,6 +1447,47 @@ private val RESTIC_RETRY_DIAGNOSTIC = Regex(
 
 internal fun isRecoveredResticRetryDiagnostic(line: String): Boolean =
     RESTIC_RETRY_DIAGNOSTIC.containsMatchIn(line)
+
+/**
+ * Collects error lines from `restic backup --json` output. Exit 3 (some files unreadable) still counts as
+ * success when every reported error is the harmless `user.serial` xattr read on `/data/user/0`.
+ */
+internal class BackupOutcomeClassifier {
+    val errorMessages = mutableListOf<String>()
+    private var sawSafeError = false
+    private var sawUnsafeError = false
+
+    fun onLine(line: String, isStderr: Boolean) {
+        val trimmed = line.trim()
+        if (trimmed.isEmpty()) return
+        if (trimmed.startsWith("{")) {
+            try {
+                val json = org.json.JSONObject(trimmed)
+                if (json.optString("message_type") == "error") {
+                    val item = json.optString("item")
+                    val message = json.optJSONObject("error")?.optString("message") ?: ""
+                    val isSafe = item == "/data/user/0" && message.contains("user.serial")
+                    if (isSafe) {
+                        sawSafeError = true
+                    } else {
+                        sawUnsafeError = true
+                        errorMessages.add("Error in $item: $message")
+                    }
+                }
+                return
+            } catch (_: Exception) {
+                // Fall through to treat malformed stderr line as unsafe error.
+            }
+        }
+        if (isStderr && !isRecoveredResticRetryDiagnostic(trimmed)) {
+            sawUnsafeError = true
+            errorMessages.add(trimmed)
+        }
+    }
+
+    fun isSuccess(exitCode: Int): Boolean =
+        exitCode == 0 || (exitCode == 3 && sawSafeError && !sawUnsafeError)
+}
 
 internal enum class IncompleteSnapshotCleanupOutcome {
     NOT_NEEDED,
