@@ -174,7 +174,7 @@ class PresetsViewModel(
         loadPresetsJob = viewModelScope.launch {
             _uiState.update { it.copy(selectedRepoName = repository.name, isLoading = true) }
             val presets = taskPresetRepository.getPresets(repoId)
-            val schedules = scheduleRepository.getSchedules(repoId)
+            val schedules = scheduleRepository.getSchedules(repoId).orEmpty()
             if (_uiState.value.selectedRepoKey != repoKey) return@launch
             val grouped = schedules.groupBy { it.presetId }
             _uiState.update {

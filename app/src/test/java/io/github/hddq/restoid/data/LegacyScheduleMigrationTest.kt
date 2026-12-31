@@ -84,8 +84,8 @@ class LegacyScheduleMigrationTest {
 
         val repository = MetadataRepository(metadataRoot)
 
-        val schedules = repository.getSchedules(repoId)
-        val presets = repository.getTaskPresets(repoId)
+        val schedules = repository.getSchedules(repoId)!!
+        val presets = repository.getTaskPresets(repoId)!!
 
         val expectedPresetId = UUID.nameUUIDFromBytes("legacy_schedule_sched-1".toByteArray(Charsets.UTF_8)).toString()
 
@@ -127,8 +127,8 @@ class LegacyScheduleMigrationTest {
         File(repoDir, MetadataRepository.SCHEDULES_FILE_NAME).writeText(sampleLegacySchedulesJson())
 
         val repo1 = MetadataRepository(metadataRoot)
-        val firstPresets = repo1.getTaskPresets(repoId)
-        val firstSchedules = repo1.getSchedules(repoId)
+        val firstPresets = repo1.getTaskPresets(repoId)!!
+        val firstSchedules = repo1.getSchedules(repoId)!!
 
         // Run migration directly again and read via a brand new MetadataRepository instance
         val migratedAgain = LegacyScheduleMigration.migrateIfNeeded(repoDir, json) { file, text ->
@@ -170,8 +170,8 @@ class LegacyScheduleMigrationTest {
         File(repoDir, MetadataRepository.SCHEDULES_FILE_NAME).writeText(sampleLegacySchedulesJson())
 
         val repository = MetadataRepository(metadataRoot)
-        val presets = repository.getTaskPresets(repoId)
-        val schedules = repository.getSchedules(repoId)
+        val presets = repository.getTaskPresets(repoId)!!
+        val schedules = repository.getSchedules(repoId)!!
 
         assertEquals(2, presets.size)
         assertEquals(1, presets.count { it.id == expectedPresetId })
@@ -202,8 +202,8 @@ class LegacyScheduleMigrationTest {
         assertFalse(migrated)
 
         val repository = MetadataRepository(metadataRoot)
-        val loaded = repository.getSchedules(repoId)
+        val loaded = repository.getSchedules(repoId)!!
         assertEquals(listOf(v2Schedule), loaded)
-        assertTrue(repository.getTaskPresets(repoId).isEmpty())
+        assertTrue(repository.getTaskPresets(repoId)!!.isEmpty())
     }
 }

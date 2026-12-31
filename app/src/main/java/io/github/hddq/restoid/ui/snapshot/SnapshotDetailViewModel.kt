@@ -100,7 +100,7 @@ class SnapshotDetailsViewModel(
 
                 val (tags, loadedMetadata, snapshotResult) = coroutineScope {
                     val tagsDeferred = async(Dispatchers.IO) {
-                        metadataRepository.getTags(repoId)
+                        metadataRepository.getTags(repoId).orEmpty()
                     }
                     val metadataDeferred = async(Dispatchers.IO) {
                         loadOrRecoverMetadata(

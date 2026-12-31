@@ -120,7 +120,7 @@ class SchedulesViewModel(
 
         viewModelScope.launch {
             _uiState.update { it.copy(isLoading = true) }
-            val schedules = scheduleRepository.getSchedules(repoId)
+            val schedules = scheduleRepository.getSchedules(repoId).orEmpty()
             val presets = taskPresetRepository.getPresets(repoId)
             _uiState.update {
                 it.copy(

@@ -32,12 +32,12 @@ class ScheduleWorker(
         val repoId = repository.id ?: return Result.failure()
 
         val schedule = app.metadataRepository.getSchedules(repoId)
-            .firstOrNull { it.id == scheduleId }
+            ?.firstOrNull { it.id == scheduleId }
             ?: return Result.failure()
         if (!schedule.isEnabled) return Result.success()
 
         val preset = app.metadataRepository.getTaskPresets(repoId)
-            .firstOrNull { it.id == schedule.presetId }
+            ?.firstOrNull { it.id == schedule.presetId }
             ?: return Result.failure()
 
         val effectiveScheduleName = schedule.name?.takeIf { it.isNotBlank() } ?: preset.name

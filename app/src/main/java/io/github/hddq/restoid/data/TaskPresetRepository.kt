@@ -25,8 +25,9 @@ class TaskPresetRepository internal constructor(
         enqueueRunTasks = operationWorkRepository::enqueueRunTasks
     )
 
+    /** Read-only view: an unreadable presets.json shows as empty. Mutations read via [metadataRepository] instead. */
     suspend fun getPresets(repoId: String): List<TaskPreset> {
-        return metadataRepository.getTaskPresets(repoId)
+        return metadataRepository.getTaskPresets(repoId).orEmpty()
     }
 
     suspend fun getPresetById(repoId: String, presetId: String): TaskPreset? {
@@ -35,7 +36,7 @@ class TaskPresetRepository internal constructor(
 
     suspend fun savePreset(repoId: String, preset: TaskPreset): TaskPreset? =
         mutationMutex.upsertItemLocked(
-            load = { getPresets(repoId) },
+            load = { metadataRepository.getTaskPresets(repoId) },
             save = { metadataRepository.saveTaskPresets(repoId, it) },
             matches = { it.id == preset.id },
             buildItem = { existing ->
@@ -44,7 +45,8 @@ class TaskPresetRepository internal constructor(
         )
 
     suspend fun deletePreset(repoId: String, presetId: String): Int? = mutationMutex.withLock {
-        val remaining = getPresets(repoId).filterNot { it.id == presetId }
+        val remaining = metadataRepository.getTaskPresets(repoId)?.filterNot { it.id == presetId }
+            ?: return@withLock null
         if (!metadataRepository.saveTaskPresets(repoId, remaining)) {
             return@withLock null
         }
@@ -57,7 +59,7 @@ class TaskPresetRepository internal constructor(
         timestamp: Long = System.currentTimeMillis()
     ) {
         mutationMutex.updateItemLocked(
-            load = { getPresets(repoId) },
+            load = { metadataRepository.getTaskPresets(repoId) },
             save = { metadataRepository.saveTaskPresets(repoId, it) },
             matches = { it.id == presetId },
             transform = { it.copy(lastRunTimestamp = timestamp) }
@@ -66,7 +68,7 @@ class TaskPresetRepository internal constructor(
 
     suspend fun removeTagFromAllPresets(repoId: String, tagName: String): Int? = mutationMutex.withLock {
         val normalizedTagName = BackupTagRules.normalizeTagName(tagName)
-        val presets = getPresets(repoId)
+        val presets = metadataRepository.getTaskPresets(repoId) ?: return@withLock null
         var updatedCount = 0
         val updatedPresets = presets.map { preset ->
             val filteredTags = preset.config.backupTags.filterNot {

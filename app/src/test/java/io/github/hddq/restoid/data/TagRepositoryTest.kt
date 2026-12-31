@@ -12,14 +12,16 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
+import java.io.File
 
 class TagRepositoryTest {
 
     @get:Rule
     val tempFolder = TemporaryFolder()
 
-    private fun createFixture(): Pair<TagRepository, TaskPresetRepository> {
-        val metadataRoot = tempFolder.newFolder()
+    private fun createFixture(
+        metadataRoot: File = tempFolder.newFolder()
+    ): Pair<TagRepository, TaskPresetRepository> {
         val metadataRepository = MetadataRepository(metadataRoot)
         val scheduleRepository = ScheduleRepository(
             metadataRepository = metadataRepository,
@@ -119,5 +121,22 @@ class TagRepositoryTest {
         val request = config.toWorkRequest(repositoryKey = "local:/repo")
 
         assertEquals(listOf("work", "photos"), request.backupTags)
+    }
+
+    @Test
+    fun `unreadable tags json fails tag mutations without overwriting it`() = runTest {
+        val metadataRoot = tempFolder.newFolder()
+        val (tagRepo, _) = createFixture(metadataRoot = metadataRoot)
+        val repoId = "repo-1"
+        val tagsFile = File(metadataRoot, "$repoId/${MetadataRepository.TAGS_FILE_NAME}")
+        tagsFile.parentFile!!.mkdirs()
+        tagsFile.writeText("""[{"name":"work",""")
+        val originalBytes = tagsFile.readBytes()
+
+        assertTrue(tagRepo.createTag(repoId, "photos", 0).isFailure)
+        assertTrue(tagRepo.updateTagColor(repoId, "work", 0).isFailure)
+        assertTrue(tagRepo.deleteTag(repoId, "work").isFailure)
+
+        assertTrue(originalBytes.contentEquals(tagsFile.readBytes()))
     }
 }
