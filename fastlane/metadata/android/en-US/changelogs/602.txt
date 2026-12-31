@@ -1,0 +1,2 @@
+* Added an in-app Theme setting in Settings → Options (System default, Light, Dark)
+* Included theme preference in configuration export and import
