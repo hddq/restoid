@@ -215,6 +215,7 @@ class SpecialPermissionsParserTest {
     fun backupAndRestoreTypeConversions_preserveDisabledFlagsInRoundTrip() {
         val disabledRestore = RestoreTypes(
             apk = false,
+            archivedApp = false,
             data = false,
             deviceProtectedData = false,
             externalData = false,

@@ -1,6 +1,7 @@
 package io.github.hddq.restoid.ui.restore
 
 import android.app.Application
+import android.os.Build
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import io.github.hddq.restoid.R
@@ -68,6 +69,7 @@ import kotlinx.coroutines.withContext
 @Serializable
 data class RestoreTypes(
     val apk: Boolean = true,
+    val archivedApp: Boolean = true,
     val data: Boolean = true,
     val deviceProtectedData: Boolean = true,
     val noBackupData: Boolean = false,
@@ -84,6 +86,7 @@ data class RestoreTypes(
     fun toSelection(): RestoreTypeSelection {
         return RestoreTypeSelection(
             apk = apk,
+            archivedApp = archivedApp,
             data = data,
             deviceProtectedData = deviceProtectedData,
             noBackupData = noBackupData,
@@ -100,17 +103,18 @@ data class RestoreTypes(
     }
 
     fun anyEnabled(): Boolean {
-        return apk || data || deviceProtectedData || externalData || obb || media ||
+        return apk || archivedApp || data || deviceProtectedData || externalData || obb || media ||
             permissions || specialAccess || accessibility || networkPolicy || ssaid || softwareKeys
     }
 
     fun forSystemApp(): RestoreTypes =
-        if (apk || ssaid || softwareKeys) copy(apk = false, ssaid = false, softwareKeys = false) else this
+        if (apk || archivedApp || ssaid || softwareKeys) copy(apk = false, archivedApp = false, ssaid = false, softwareKeys = false) else this
 }
 
 fun RestoreTypeSelection.toUiModel(): RestoreTypes {
     return RestoreTypes(
         apk = apk,
+        archivedApp = archivedApp,
         data = data,
         deviceProtectedData = deviceProtectedData,
         noBackupData = noBackupData,
@@ -149,8 +153,11 @@ data class RestorePermissionPreflight(
 internal fun RestoreTypes.forBackupDetail(detail: BackupDetail): RestoreTypes =
     if (detail.hasApkBackup || !apk) this else copy(apk = false)
 
-internal fun RestoreTypes.effectiveForBackupDetail(detail: BackupDetail): RestoreTypes {
-    val afterApk = forBackupDetail(detail)
+internal fun RestoreTypes.effectiveForBackupDetail(detail: BackupDetail, sdk: Int = Build.VERSION.SDK_INT): RestoreTypes {
+    val afterApk = forBackupDetail(detail).let {
+        val archivable = !detail.isInstalled && !it.apk && sdk >= Build.VERSION_CODES.VANILLA_ICE_CREAM
+        if (it.archivedApp && !archivable) it.copy(archivedApp = false) else it
+    }
     val hasApk = detail.isInstalled || afterApk.apk
     return if (hasApk || (!afterApk.permissions && !afterApk.specialAccess && !afterApk.accessibility)) {
         afterApk
@@ -377,7 +384,7 @@ data class RestoreUiState(
     val systemAppBackupDetails: List<BackupDetail> = emptyList(),
     val systemAppSortOrder: AppSortOrder = AppSortOrder.SIZE_DESCENDING,
     val systemAppFilter: RestoreAppFilter = RestoreAppFilter(),
-    val systemAppsRestoreTypes: RestoreTypes = RestoreTypes(apk = false, ssaid = false, softwareKeys = false),
+    val systemAppsRestoreTypes: RestoreTypes = RestoreTypes(apk = false, archivedApp = false, ssaid = false, softwareKeys = false),
     val systemAppRestoreTypes: Map<String, RestoreTypes> = emptyMap(),
     val restoreSystemAppsEnabled: Boolean = false,
     val showSystemAppsRestoreConfirmDialog: Boolean = false,

@@ -257,7 +257,8 @@ fun RestoreAppsConfigScreen(
             hasRoot = hasRoot,
             hasShizuku = hasShizuku,
             apkAvailableInSnapshot = displayedSelectableDetails.any { it.appInfo.isSelected && it.hasApkBackup },
-            isApkInstalledOnDevice = displayedSelectableDetails.any { it.appInfo.isSelected && it.isInstalled }
+            isApkInstalledOnDevice = displayedSelectableDetails.any { it.appInfo.isSelected && it.isInstalled },
+            isAppMissingOnDevice = displayedSelectableDetails.any { it.appInfo.isSelected && !it.isInstalled }
         )
     }
 
@@ -272,7 +273,8 @@ fun RestoreAppsConfigScreen(
                 hasRoot = hasRoot,
                 hasShizuku = hasShizuku,
                 apkAvailableInSnapshot = detail.hasApkBackup,
-                isApkInstalledOnDevice = detail.isInstalled
+                isApkInstalledOnDevice = detail.isInstalled,
+                isAppMissingOnDevice = !detail.isInstalled
             )
         }
     }
