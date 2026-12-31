@@ -772,6 +772,10 @@
     <string name="preset_intent_copied">Skopiowano %1$s do schowka</string>
     <string name="cd_copy_value">Kopiuj %1$s</string>
     <string name="options_title">Opcje</string>
+    <string name="settings_theme_title">Motyw</string>
+    <string name="settings_theme_system">Domyślny systemowy</string>
+    <string name="settings_theme_light">Jasny</string>
+    <string name="settings_theme_dark">Ciemny</string>
     <string name="settings_device_hostname_title">Nazwa hosta urządzenia</string>
     <string name="settings_device_hostname_description">Nazwa hosta używana dla snapshotów tworzonych na tym urządzeniu. Domyślnie używana jest nazwa urządzenia.</string>
     <string name="settings_device_hostname_label">Nazwa hosta</string>
