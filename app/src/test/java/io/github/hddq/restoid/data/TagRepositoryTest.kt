@@ -139,4 +139,21 @@ class TagRepositoryTest {
 
         assertTrue(originalBytes.contentEquals(tagsFile.readBytes()))
     }
+
+    @Test
+    fun `unreadable presets json fails tag delete before tags json changes`() = runTest {
+        val metadataRoot = tempFolder.newFolder()
+        val (tagRepo, _) = createFixture(metadataRoot = metadataRoot)
+        val repoId = "repo-1"
+        assertTrue(tagRepo.createTag(repoId, "work", 0).isSuccess)
+        val tagsFile = File(metadataRoot, "$repoId/${MetadataRepository.TAGS_FILE_NAME}")
+        val presetsFile = File(metadataRoot, "$repoId/${MetadataRepository.PRESETS_FILE_NAME}")
+        presetsFile.writeText("""[{"id":"p-1",""")
+        val originalTags = tagsFile.readBytes()
+
+        assertTrue(tagRepo.deleteTag(repoId, "work").isFailure)
+
+        assertTrue(originalTags.contentEquals(tagsFile.readBytes()))
+        assertEquals(listOf("work"), tagRepo.getTags(repoId).map { it.name })
+    }
 }

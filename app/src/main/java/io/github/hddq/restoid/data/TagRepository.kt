@@ -55,6 +55,10 @@ class TagRepository(
         mutationMutex.withLock {
             val normalizedName = BackupTagRules.normalizeTagName(name)
             val existing = metadataRepository.getTags(repoId) ?: return@withLock unreadableTags()
+            // Check presets first so an unreadable presets.json fails the delete before tags.json changes.
+            if (metadataRepository.getTaskPresets(repoId) == null) {
+                return@withLock Result.failure(IllegalStateException("Failed to read presets"))
+            }
             val remaining = existing.filterNot { it.name.equals(normalizedName, ignoreCase = true) }
             if (remaining.size != existing.size && !metadataRepository.saveTags(repoId, remaining)) {
                 return@withLock Result.failure(IllegalStateException("Failed to save tags"))
