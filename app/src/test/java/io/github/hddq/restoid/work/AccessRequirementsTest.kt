@@ -3,8 +3,10 @@ package io.github.hddq.restoid.work
 import android.Manifest
 import android.os.Build
 import io.github.hddq.restoid.R
+import java.lang.reflect.Modifier
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -129,4 +131,146 @@ class AccessRequirementsTest {
             obbOnlyBackup.missingAccess(a11WithoutObbGid, listOf("a"))
         )
     }
+
+    @Test
+    fun `missing items match pinned rows of the access table`() {
+        fun missing(reason: Int, vararg items: AccessItem) = items.map { MissingAccess(it, reason) }
+        fun row(vararg groups: List<MissingAccess>) = groups.flatMap { it }.sortedBy { it.item }
+        val root = R.string.device_data_health_connect_root_required
+        val privileged = R.string.device_data_privileged_access_required
+        val module = R.string.softkeystore_module_required
+        val allFiles = R.string.permission_reason_all_files_access
+        val obb = R.string.obb_install_access_required
+        val readPermissions = missing(R.string.device_data_contacts_permission_required, AccessItem.Contacts) +
+            missing(R.string.device_data_call_logs_permission_required, AccessItem.CallLogs) +
+            missing(R.string.device_data_calendar_permission_required, AccessItem.Calendar)
+        val rootItems = arrayOf(AccessItem.Data, AccessItem.DeviceProtectedData, AccessItem.ExternalData, AccessItem.Media, AccessItem.Ssaid)
+
+        assertEquals(
+            row(
+                missing(root, *rootItems), missing(obb, AccessItem.Obb), missing(module, AccessItem.SoftwareKeys, AccessItem.SoftkeystoreIdentity),
+                missing(privileged, AccessItem.SpecialAccess, AccessItem.Accessibility, AccessItem.NetworkPolicy, AccessItem.AndroidSettings, AccessItem.WifiNetworks),
+                missing(allFiles, AccessItem.CustomFolders, AccessItem.Wallpaper), readPermissions,
+                missing(R.string.device_data_sms_permission_required, AccessItem.Messages),
+                missing(R.string.device_data_health_connect_primary_user_required, AccessItem.HealthConnect)
+            ),
+            backupConfig.missingAccess(AccessSnapshot(root = false, shizuku = false, sdk = 36), listOf("a"))
+        )
+        assertEquals(
+            row(
+                missing(module, AccessItem.SoftwareKeys, AccessItem.SoftkeystoreIdentity), readPermissions,
+                missing(R.string.device_data_sms_permission_required, AccessItem.Messages),
+                missing(R.string.device_data_health_connect_android_16_required, AccessItem.HealthConnect),
+                missing(R.string.device_data_android_settings_android_11_required, AccessItem.AndroidSettings)
+            ),
+            backupConfig.missingAccess(AccessSnapshot(root = true, shizuku = false, primaryUser = true, sdk = Build.VERSION_CODES.Q), listOf("a"))
+        )
+        // Restore needs write permissions, and Shizuku is enough for messages but not for app data or folders.
+        val shizukuWithReadPermissions = AccessSnapshot(
+            root = false, shizuku = true, primaryUser = true, sdk = 36,
+            grantedPermissions = setOf(Manifest.permission.READ_CONTACTS, Manifest.permission.READ_CALL_LOG, Manifest.permission.READ_CALENDAR)
+        )
+        assertEquals(
+            row(
+                missing(root, *rootItems), missing(obb, AccessItem.Obb), missing(module, AccessItem.SoftwareKeys, AccessItem.SoftkeystoreIdentity),
+                missing(allFiles, AccessItem.CustomFolders), readPermissions
+            ),
+            restoreRequest.missingAccess(shizukuWithReadPermissions)
+        )
+    }
+
+    private val noAppTypes = BackupTypeSelection(
+        apk = false, data = false, deviceProtectedData = false, permissions = false,
+        specialAccess = false, accessibility = false, ssaid = false
+    )
+
+    private val singleAppTypes = listOf<(BackupTypeSelection) -> BackupTypeSelection>(
+        { it.copy(apk = true) }, { it.copy(data = true) }, { it.copy(deviceProtectedData = true) },
+        { it.copy(externalData = true) }, { it.copy(obb = true) }, { it.copy(media = true) },
+        { it.copy(permissions = true) }, { it.copy(specialAccess = true) }, { it.copy(accessibility = true) },
+        { it.copy(networkPolicy = true) }, { it.copy(ssaid = true) }, { it.copy(softwareKeys = true) }
+    ).map { it(noAppTypes) }
+
+    private val singleDeviceData = listOf<(DeviceDataBackupSelection) -> DeviceDataBackupSelection>(
+        { it.copy(contacts = true) }, { it.copy(callLogs = true) }, { it.copy(messages = true) }, { it.copy(calendar = true) },
+        { it.copy(healthConnect = true) }, { it.copy(androidSettings = true) }, { it.copy(wifiNetworks = true) }, { it.copy(wallpaper = true) }
+    ).map { it(DeviceDataBackupSelection()) }
+
+    private val installed = listOf("a", "b", "c")
+
+    private val parityConfigs: List<RunTasksConfig> = buildList {
+        add(backupConfig)
+        singleAppTypes.forEach { types ->
+            add(RunTasksConfig(backupEnabled = true, selectedPackageNames = listOf("a"), backupTypes = types))
+            // Default, excluded and uninstalled overrides must not count; only the override of the included "b" does.
+            add(RunTasksConfig(
+                backupEnabled = true, selectAllApps = true, excludedPackageNames = listOf("c"), backupTypes = noAppTypes,
+                appBackupTypes = mapOf("b" to types, "c" to allBackupTypes, "gone" to allBackupTypes)
+            ))
+            add(RunTasksConfig(
+                systemAppsBackupEnabled = true, selectedSystemPackageNames = listOf("s1", "s2"), systemAppsBackupTypes = noAppTypes,
+                systemAppBackupTypes = mapOf("s2" to types)
+            ))
+        }
+        add(RunTasksConfig(backupEnabled = false, selectedPackageNames = listOf("a"), backupTypes = allBackupTypes))
+        add(RunTasksConfig(systemAppsBackupEnabled = false, selectedSystemPackageNames = listOf("s1"), systemAppsBackupTypes = allBackupTypes))
+        add(RunTasksConfig(customDirectories = listOf("/storage/emulated/0/DCIM"), excludedCustomDirectories = listOf("/storage/emulated/0/DCIM/x")))
+        add(RunTasksConfig(softkeystoreIdentity = true))
+        singleDeviceData.forEach { add(RunTasksConfig(deviceData = it)) }
+    }
+
+    private fun RunTasksConfig.runnerGate(access: AccessSnapshot) =
+        toWorkRequest("repo").toBackupWorkRequest().missingAccess(access, installed)
+
+    @Test
+    fun `runner gate reports what the UI preflight reports and nothing after confirmed skips`() {
+        parityConfigs.forEach { config ->
+            snapshots.forEach { access ->
+                val message = "$config\n$access"
+                val uiMissing = config.missingAccess(access, installed)
+                assertEquals(message, uiMissing, config.runnerGate(access))
+                assertEquals(message, emptyList<MissingAccess>(), config.without(uiMissing, installed).runnerGate(access))
+            }
+        }
+    }
+
+    /**
+     * Reflection over the declared properties, so a field that is added to the requests later fails here until it
+     * is classified below, set to a non-default value in the fixture, and copied by [toBackupWorkRequest].
+     */
+    @Test
+    fun `run tasks request reaches the backup runner with every backup field`() {
+        val request = RunTasksWorkRequest(
+            repositoryKey = "repo", backupEnabled = true, backupTypes = allBackupTypes,
+            selectedPackageNames = listOf("a"), selectAllApps = true, excludedPackageNames = listOf("b"),
+            appBackupTypes = mapOf("a" to noAppTypes), appExcludedPaths = mapOf("a" to listOf("/data/user/0/a/cache")),
+            selectedSystemPackageNames = listOf("s1"), systemAppsBackupTypes = noAppTypes.copy(media = true),
+            systemAppBackupTypes = mapOf("s1" to noAppTypes), systemAppExcludedPaths = mapOf("s1" to listOf("/data/user/0/s1/cache")),
+            customDirectories = listOf("/storage/emulated/0/DCIM"), excludedCustomDirectories = listOf("/storage/emulated/0/DCIM/x"),
+            deviceData = everything, softkeystoreIdentity = true, backupTags = listOf("weekly"),
+            unlockRepo = true, forgetSnapshots = true, pruneRepo = true, checkRepo = true, readData = true,
+            keepLast = 1, keepDaily = 2, keepWeekly = 3, keepMonthly = 4, keepYearly = 5,
+            presetName = "preset", scheduleName = "schedule", requireUnmeteredNetwork = true
+        )
+        val runTasksOnly = setOf(
+            "backupEnabled", "unlockRepo", "forgetSnapshots", "pruneRepo", "checkRepo", "readData", "keepLast", "keepDaily",
+            "keepWeekly", "keepMonthly", "keepYearly", "forgetAllHosts", "forgetHosts", "forgetTags", "forgetGroupByHost",
+            "forgetGroupByTags", "presetName", "scheduleName", "trigger"
+        )
+        val backupFields = propertyNames(BackupWorkRequest::class.java)
+        assertEquals(propertyNames(RunTasksWorkRequest::class.java) - runTasksOnly, backupFields)
+
+        val defaults = BackupWorkRequest(repositoryKey = "", backupTypes = BackupTypeSelection(), selectedPackageNames = emptyList())
+        val backup = request.toBackupWorkRequest()
+        backupFields.forEach { name ->
+            assertNotEquals("fixture must set $name", property(defaults, name), property(request, name))
+            assertEquals(name, property(request, name), property(backup, name))
+        }
+    }
+
+    private fun propertyNames(type: Class<*>) =
+        type.declaredFields.filterNot { Modifier.isStatic(it.modifiers) }.mapTo(sortedSetOf()) { it.name }
+
+    private fun property(owner: Any, name: String): Any? =
+        owner.javaClass.getMethod("get" + name.replaceFirstChar { it.uppercase() }).invoke(owner)
 }
