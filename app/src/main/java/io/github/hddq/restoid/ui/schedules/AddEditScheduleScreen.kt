@@ -44,6 +44,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.ListItemDefaults
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
@@ -128,11 +129,13 @@ fun AddEditScheduleScreen(
         }
     }
 
-    DisposableEffect(state.id) {
+    val isIntervalValid = state.intervalHours != null
+    DisposableEffect(state.id, isIntervalValid) {
         appBarActions.value = {
             if (state.id != null) {
                 EditScheduleTopBarActions(
                     onRunNow = viewModel::runCurrentScheduleNow,
+                    runNowEnabled = isIntervalValid,
                     onDelete = viewModel::onDeleteScheduleClick
                 )
             }
@@ -156,7 +159,7 @@ fun AddEditScheduleScreen(
         onCreatePreset = onCreatePreset,
         onEditPreset = onEditPreset,
         onNameChange = viewModel::setName,
-        onIntervalHoursChange = viewModel::setIntervalHours,
+        onIntervalTextChange = viewModel::setIntervalText,
         onRequireBatteryNotLowChange = viewModel::setRequireBatteryNotLow,
         onRequireChargingChange = viewModel::setRequireCharging,
         onRequireUnmeteredNetworkChange = viewModel::setRequireUnmeteredNetwork,
@@ -208,12 +211,16 @@ fun AddEditScheduleScreen(
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-internal fun EditScheduleTopBarActions(onRunNow: () -> Unit, onDelete: () -> Unit) {
-    IconButton(onClick = onRunNow, shapes = IconButtonDefaults.shapes()) {
+internal fun EditScheduleTopBarActions(
+    onRunNow: () -> Unit,
+    onDelete: () -> Unit,
+    runNowEnabled: Boolean = true
+) {
+    IconButton(onClick = onRunNow, enabled = runNowEnabled, shapes = IconButtonDefaults.shapes()) {
         Icon(
             Icons.Outlined.PlayArrow,
             contentDescription = stringResource(R.string.action_run_now),
-            tint = MaterialTheme.colorScheme.primary
+            tint = if (runNowEnabled) MaterialTheme.colorScheme.primary else LocalContentColor.current
         )
     }
     IconButton(onClick = onDelete, shapes = IconButtonDefaults.shapes()) {
@@ -235,7 +242,7 @@ internal fun AddEditScheduleContent(
     onCreatePreset: (() -> Unit)? = null,
     onEditPreset: ((TaskPreset) -> Unit)? = null,
     onNameChange: (String) -> Unit = {},
-    onIntervalHoursChange: (Int) -> Unit = {},
+    onIntervalTextChange: (String) -> Unit = {},
     onRequireBatteryNotLowChange: (Boolean) -> Unit = {},
     onRequireChargingChange: (Boolean) -> Unit = {},
     onRequireUnmeteredNetworkChange: (Boolean) -> Unit = {},
@@ -243,7 +250,6 @@ internal fun AddEditScheduleContent(
     contentPadding: PaddingValues = PaddingValues(0.dp)
 ) {
     val context = LocalContext.current
-    var intervalText by remember(state.intervalHours) { mutableStateOf(state.intervalHours.toString()) }
     val selectedPreset = remember(state.presetId, state.availablePresets) {
         state.availablePresets.find { it.id == state.presetId }
     }
@@ -433,20 +439,15 @@ internal fun AddEditScheduleContent(
                         colors = expressiveListItemColors()
                     ) {
                         Column(modifier = Modifier.fillMaxWidth()) {
-                            val isError = intervalText.toIntOrNull()?.let { it !in 1..720 } ?: true
+                            val isError = state.intervalHours == null
                             Text(
                                 text = stringResource(R.string.schedule_interval_label),
                                 style = MaterialTheme.typography.bodyLarge,
                                 modifier = Modifier.padding(bottom = 8.dp)
                             )
                             OutlinedTextField(
-                                value = intervalText,
-                                onValueChange = { input ->
-                                    intervalText = input.filter { it.isDigit() }
-                                    intervalText.toIntOrNull()?.let { parsed ->
-                                        if (parsed in 1..720) onIntervalHoursChange(parsed)
-                                    }
-                                },
+                                value = state.intervalText,
+                                onValueChange = onIntervalTextChange,
                                 leadingIcon = {
                                     Icon(
                                         imageVector = Icons.Outlined.Update,
@@ -468,10 +469,7 @@ internal fun AddEditScheduleContent(
                                     ExpressiveTagChip(
                                         label = formatIntervalHours(preset),
                                         selected = state.intervalHours == preset,
-                                        onClick = {
-                                            onIntervalHoursChange(preset)
-                                            intervalText = preset.toString()
-                                        }
+                                        onClick = { onIntervalTextChange(preset.toString()) }
                                     )
                                 }
                             }

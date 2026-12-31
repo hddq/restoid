@@ -14,11 +14,8 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.biometric.BiometricManager
 import androidx.biometric.BiometricPrompt
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedContentTransitionScope
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.ContentTransform
-import androidx.compose.animation.Crossfade
 import androidx.compose.animation.EnterExitState
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.tween
@@ -33,84 +30,30 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.RowScope
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.calculateEndPadding
-import androidx.compose.foundation.layout.calculateStartPadding
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.graphics.TransformOrigin
-import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.input.pointer.PointerEventPass
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ArrowBack
-import androidx.compose.material.icons.automirrored.outlined.MenuOpen
-import androidx.compose.material.icons.filled.Bookmarks
-import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.Schedule
-import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.outlined.Add
-import androidx.compose.material.icons.outlined.Bookmarks
 import androidx.compose.material.icons.outlined.Check
-import androidx.compose.material.icons.outlined.Home
-import androidx.compose.material.icons.outlined.Menu
 import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.Restore
-import androidx.compose.material.icons.outlined.Schedule
-import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.animateFloatingActionButton
-import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.IconButtonDefaults
-import androidx.compose.material3.LargeFlexibleTopAppBar
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationItemIconPosition
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.ShortNavigationBar
-import androidx.compose.material3.ShortNavigationBarArrangement
-import androidx.compose.material3.ShortNavigationBarDefaults
-import androidx.compose.material3.ShortNavigationBarItem
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
-import androidx.compose.material3.TopAppBarState
-import androidx.compose.material3.WideNavigationRail
-import androidx.compose.material3.WideNavigationRailItem
-import androidx.compose.material3.WideNavigationRailState
 import androidx.compose.material3.WideNavigationRailValue
-import androidx.compose.material3.adaptive.currentWindowAdaptiveInfoV2
 import androidx.compose.material3.rememberWideNavigationRailState
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
-import androidx.compose.ui.unit.dp
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.MutableState
-import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -118,8 +61,6 @@ import androidx.core.content.ContextCompat
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
-import androidx.lifecycle.LifecycleOwner
-import androidx.lifecycle.LifecycleRegistry
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -135,7 +76,6 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.navigation
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
-import androidx.window.core.layout.WindowSizeClass
 import kotlinx.coroutines.launch
 import io.github.hddq.restoid.data.AppThemeMode
 import io.github.hddq.restoid.data.NotificationRepository
@@ -182,13 +122,6 @@ import io.github.hddq.restoid.ui.settings.SettingsViewModel
 import io.github.hddq.restoid.ui.theme.RestoidTheme
 import io.github.hddq.restoid.updater.AppUpdateManager
 import io.github.hddq.restoid.updater.AppUpdateProvider
-
-val LocalAppBarActions = compositionLocalOf<MutableState<(@Composable RowScope.() -> Unit)?>> {
-    error("LocalAppBarActions not provided")
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-val LocalTopAppBarState = compositionLocalOf<TopAppBarState?> { null }
 
 class MainActivity : FragmentActivity() {
     private companion object {
@@ -1112,7 +1045,7 @@ class MainActivity : FragmentActivity() {
                                             ExtendedFloatingActionButton(
                                                 onClick = { vm.saveSchedule() },
                                                 modifier = Modifier.animateFloatingActionButton(
-                                                    visible = !state.isSaving,
+                                                    visible = !state.isSaving && state.intervalHours != null,
                                                     alignment = Alignment.BottomEnd
                                                 ),
                                                 icon = { Icon(Icons.Outlined.Check, contentDescription = stringResource(R.string.action_save)) },
@@ -1660,560 +1593,5 @@ class MainActivity : FragmentActivity() {
     }
 }
 
-internal enum class AdaptiveNavigationLayout {
-    BottomBarCompact,
-    BottomBarMedium,
-    RailCollapsed,
-    RailExpanded
-}
-
-private data class TopLevelDestination(
-    val screen: Screen,
-    val selectedIcon: ImageVector,
-    val unselectedIcon: ImageVector
-)
-
-private val TopLevelDestinations = listOf(
-    TopLevelDestination(Screen.Home, Icons.Filled.Home, Icons.Outlined.Home),
-    TopLevelDestination(Screen.Presets, Icons.Filled.Bookmarks, Icons.Outlined.Bookmarks),
-    TopLevelDestination(Screen.Schedules, Icons.Filled.Schedule, Icons.Outlined.Schedule),
-    TopLevelDestination(Screen.Settings, Icons.Filled.Settings, Icons.Outlined.Settings)
-)
-
-@Composable
-private fun rememberAdaptiveNavigationLayout(): AdaptiveNavigationLayout {
-    val adaptiveInfo = currentWindowAdaptiveInfoV2()
-    val windowSizeClass = adaptiveInfo.windowSizeClass
-    val isMediumWidth = windowSizeClass.isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_MEDIUM_LOWER_BOUND)
-    val isExpandedWidth = windowSizeClass.isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_EXPANDED_LOWER_BOUND)
-    val isMediumHeight = windowSizeClass.isHeightAtLeastBreakpoint(WindowSizeClass.HEIGHT_DP_MEDIUM_LOWER_BOUND)
-
-    return when {
-        adaptiveInfo.windowPosture.isTabletop -> {
-            if (isMediumWidth) AdaptiveNavigationLayout.BottomBarMedium
-            else AdaptiveNavigationLayout.BottomBarCompact
-        }
-        !isMediumWidth -> AdaptiveNavigationLayout.BottomBarCompact
-        !isMediumHeight -> AdaptiveNavigationLayout.BottomBarMedium
-        isExpandedWidth -> AdaptiveNavigationLayout.RailExpanded
-        else -> AdaptiveNavigationLayout.RailCollapsed
-    }
-}
-
-@Composable
-internal fun RestoidShortNavigationBar(
-    layout: AdaptiveNavigationLayout,
-    selectedScreen: Screen,
-    interactionEnabled: Boolean = true,
-    onSelectScreen: (Screen) -> Unit
-) {
-    val isHorizontal = layout == AdaptiveNavigationLayout.BottomBarMedium
-    val iconCrossfadeSpec = MaterialTheme.motionScheme.fastEffectsSpec<Float>()
-
-    ShortNavigationBar(
-        modifier = Modifier.blockPointerInput(!interactionEnabled),
-        arrangement = if (isHorizontal) {
-            ShortNavigationBarArrangement.Centered
-        } else {
-            ShortNavigationBarArrangement.EqualWeight
-        }
-    ) {
-        TopLevelDestinations.forEach { destination ->
-            val selected = destination.screen == selectedScreen
-            ShortNavigationBarItem(
-                selected = selected,
-                onClick = {
-                    if (interactionEnabled && !selected) {
-                        onSelectScreen(destination.screen)
-                    }
-                },
-                iconPosition = if (isHorizontal) {
-                    NavigationItemIconPosition.Start
-                } else {
-                    NavigationItemIconPosition.Top
-                },
-                icon = {
-                    Crossfade(
-                        targetState = selected,
-                        animationSpec = iconCrossfadeSpec,
-                        label = "navIconCrossfade_${destination.screen.route}"
-                    ) { isSelected ->
-                        Icon(
-                            imageVector = if (isSelected) destination.selectedIcon else destination.unselectedIcon,
-                            contentDescription = null
-                        )
-                    }
-                },
-                label = {
-                    Text(
-                        text = stringResource(destination.screen.titleRes),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-            )
-        }
-    }
-}
-
-@Composable
-private fun RestoidNavigationRail(
-    state: WideNavigationRailState,
-    selectedScreen: Screen,
-    interactionEnabled: Boolean = true,
-    onSelectScreen: (Screen) -> Unit
-) {
-    val scope = rememberCoroutineScope()
-    val railExpanded = state.targetValue == WideNavigationRailValue.Expanded
-    val iconCrossfadeSpec = MaterialTheme.motionScheme.fastEffectsSpec<Float>()
-    val toggleDescription = stringResource(
-        if (railExpanded) R.string.cd_collapse_navigation_rail else R.string.cd_expand_navigation_rail
-    )
-
-    WideNavigationRail(
-        state = state,
-        modifier = Modifier.blockPointerInput(!interactionEnabled),
-        header = {
-            IconButton(
-                modifier = Modifier.padding(start = 24.dp),
-                shapes = IconButtonDefaults.shapes(),
-                onClick = {
-                    if (interactionEnabled) {
-                        scope.launch {
-                            if (railExpanded) state.collapse() else state.expand()
-                        }
-                    }
-                }
-            ) {
-                Icon(
-                    imageVector = if (railExpanded) {
-                        Icons.AutoMirrored.Outlined.MenuOpen
-                    } else {
-                        Icons.Outlined.Menu
-                    },
-                    contentDescription = toggleDescription
-                )
-            }
-        }
-    ) {
-        TopLevelDestinations.forEach { destination ->
-            val selected = destination.screen == selectedScreen
-            WideNavigationRailItem(
-                railExpanded = railExpanded,
-                selected = selected,
-                onClick = {
-                    if (interactionEnabled && !selected) {
-                        onSelectScreen(destination.screen)
-                    }
-                },
-                icon = {
-                    Crossfade(
-                        targetState = selected,
-                        animationSpec = iconCrossfadeSpec,
-                        label = "railIconCrossfade_${destination.screen.route}"
-                    ) { isSelected ->
-                        Icon(
-                            imageVector = if (isSelected) destination.selectedIcon else destination.unselectedIcon,
-                            contentDescription = null
-                        )
-                    }
-                },
-                label = {
-                    Text(
-                        text = stringResource(destination.screen.titleRes),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-            )
-        }
-    }
-}
-
-@Composable
-internal fun TopLevelTabHost(
-    selectedTab: Screen,
-    tabOrder: Map<String, Int>,
-    isParentExiting: Boolean,
-    content: @Composable (tab: Screen, isExiting: Boolean) -> Unit
-) {
-    val saveableStateHolder = rememberSaveableStateHolder()
-    val fadeOutEasing = remember { CubicBezierEasing(0.4f, 0.0f, 1.0f, 1.0f) }
-    val motionScheme = MaterialTheme.motionScheme
-    val tabSlideEnterSpec = motionScheme.defaultSpatialSpec<IntOffset>()
-    val tabSlideExitSpec = motionScheme.fastSpatialSpec<IntOffset>()
-    val tabEnterScaleSpec = motionScheme.defaultSpatialSpec<Float>()
-    val tabEnterEffectsSpec = motionScheme.defaultEffectsSpec<Float>()
-
-    val parentLifecycleOwner = LocalLifecycleOwner.current
-    val activeTab = if (isParentExiting) null else selectedTab
-    val currentActiveTab by rememberUpdatedState(activeTab)
-    val tabLifecycleOwners = remember(parentLifecycleOwner) {
-        mutableMapOf<String, TabLifecycleOwner>()
-    }
-
-    AnimatedContent(
-        targetState = selectedTab,
-        modifier = Modifier.fillMaxSize(),
-        contentKey = { it.route },
-        transitionSpec = {
-            val fromIndex = tabOrder[initialState.route] ?: 0
-            val toIndex = tabOrder[targetState.route] ?: 0
-            val slideDirection = if (toIndex > fromIndex) {
-                AnimatedContentTransitionScope.SlideDirection.Start
-            } else {
-                AnimatedContentTransitionScope.SlideDirection.End
-            }
-            ContentTransform(
-                targetContentEnter = slideIntoContainer(
-                    towards = slideDirection,
-                    animationSpec = tabSlideEnterSpec,
-                    initialOffset = { it / 12 }
-                ) + scaleIn(
-                    initialScale = 0.97f,
-                    animationSpec = tabEnterScaleSpec
-                ) + fadeIn(animationSpec = tabEnterEffectsSpec),
-                initialContentExit = slideOutOfContainer(
-                    towards = slideDirection,
-                    animationSpec = tabSlideExitSpec,
-                    targetOffset = { it / 16 }
-                ) + fadeOut(
-                    animationSpec = tween(durationMillis = 100, easing = fadeOutEasing)
-                ),
-                sizeTransform = null
-            )
-        },
-        label = "topLevelTabContent"
-    ) { tab ->
-        val isTabExiting = transition.targetState == EnterExitState.PostExit
-        val isExiting = isParentExiting || isTabExiting
-        val tabLifecycleOwner = remember(parentLifecycleOwner, tab.route) {
-            tabLifecycleOwners.getOrPut(tab.route) { TabLifecycleOwner() }
-        }
-        DisposableEffect(tabLifecycleOwner) {
-            onDispose {
-                if (tabLifecycleOwners[tab.route] === tabLifecycleOwner) {
-                    tabLifecycleOwners.remove(tab.route)
-                }
-                tabLifecycleOwner.destroy()
-            }
-        }
-        saveableStateHolder.SaveableStateProvider(tab.route) {
-            CompositionLocalProvider(LocalLifecycleOwner provides tabLifecycleOwner) {
-                content(tab, isExiting)
-            }
-        }
-    }
-
-    DisposableEffect(parentLifecycleOwner) {
-        val observer = LifecycleEventObserver { source, _ ->
-            syncTabLifecycles(
-                owners = tabLifecycleOwners,
-                parentState = source.lifecycle.currentState,
-                activeRoute = currentActiveTab?.route
-            )
-        }
-        parentLifecycleOwner.lifecycle.addObserver(observer)
-        onDispose {
-            parentLifecycleOwner.lifecycle.removeObserver(observer)
-            tabLifecycleOwners.values.toList().forEach { it.destroy() }
-            tabLifecycleOwners.clear()
-        }
-    }
-
-    DisposableEffect(parentLifecycleOwner, activeTab) {
-        syncTabLifecycles(
-            owners = tabLifecycleOwners,
-            parentState = parentLifecycleOwner.lifecycle.currentState,
-            activeRoute = activeTab?.route
-        )
-        onDispose { }
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
-@Composable
-internal fun DestinationScaffold(
-    titleRes: Int,
-    isTopLevel: Boolean,
-    reserveBottomNavSpace: Boolean = false,
-    isHome: Boolean = false,
-    collapsingTopBar: Boolean = true,
-    isExiting: Boolean = false,
-    titleOverride: String? = null,
-    onBack: () -> Unit,
-    actions: @Composable RowScope.() -> Unit = {},
-    floatingActionButton: @Composable () -> Unit = {},
-    content: @Composable (PaddingValues) -> Unit
-) {
-    val appBarActions = remember { mutableStateOf<(@Composable RowScope.() -> Unit)?>(null) }
-    val windowSizeClass = currentWindowAdaptiveInfoV2().windowSizeClass
-    val isMediumHeight = windowSizeClass.isHeightAtLeastBreakpoint(WindowSizeClass.HEIGHT_DP_MEDIUM_LOWER_BOUND)
-    val useCollapsingBar = collapsingTopBar && isMediumHeight
-    val scrollBehavior = if (useCollapsingBar) {
-        TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
-    } else {
-        null
-    }
-    val titleColor = if (isHome) {
-        MaterialTheme.colorScheme.primary
-    } else {
-        MaterialTheme.colorScheme.onSurface
-    }
-    val topBarColors = TopAppBarDefaults.topAppBarColors(
-        containerColor = MaterialTheme.colorScheme.background,
-        scrolledContainerColor = MaterialTheme.colorScheme.background,
-        titleContentColor = titleColor
-    )
-    val navigationIcon: @Composable () -> Unit = {
-        if (!isTopLevel) {
-            FilledTonalIconButton(
-                onClick = onBack,
-                modifier = Modifier.padding(start = 8.dp),
-                shapes = IconButtonDefaults.shapes(),
-                colors = IconButtonDefaults.filledTonalIconButtonColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-                    contentColor = MaterialTheme.colorScheme.onSurface
-                )
-            ) {
-                Icon(
-                    Icons.AutoMirrored.Outlined.ArrowBack,
-                    contentDescription = stringResource(R.string.cd_back)
-                )
-            }
-        }
-    }
-    val topBarActions: @Composable RowScope.() -> Unit = {
-        actions()
-        if (!isTopLevel) {
-            appBarActions.value?.invoke(this)
-        }
-    }
-
-    CompositionLocalProvider(
-        LocalAppBarActions provides appBarActions,
-        LocalTopAppBarState provides scrollBehavior?.state
-    ) {
-        Scaffold(
-            modifier = Modifier
-                .fillMaxSize()
-                .then(
-                    if (scrollBehavior != null) {
-                        Modifier.nestedScroll(scrollBehavior.nestedScrollConnection)
-                    } else {
-                        Modifier
-                    }
-                )
-                .blockPointerInput(isExiting),
-            containerColor = MaterialTheme.colorScheme.background,
-            topBar = {
-                if (scrollBehavior != null) {
-                    LargeFlexibleTopAppBar(
-                        colors = topBarColors,
-                        expandedHeight = 180.dp,
-                        title = {
-                            Text(
-                                text = titleOverride ?: stringResource(titleRes),
-                                fontWeight = FontWeight.Bold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        },
-                        navigationIcon = navigationIcon,
-                        actions = topBarActions,
-                        scrollBehavior = scrollBehavior
-                    )
-                } else {
-                    TopAppBar(
-                        colors = topBarColors,
-                        title = {
-                            Text(
-                                text = titleOverride ?: stringResource(titleRes),
-                                style = if (isTopLevel) {
-                                    MaterialTheme.typography.headlineMediumEmphasized
-                                } else {
-                                    MaterialTheme.typography.titleLargeEmphasized
-                                },
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        },
-                        navigationIcon = navigationIcon,
-                        actions = topBarActions
-                    )
-                }
-            },
-            bottomBar = {
-                if (reserveBottomNavSpace) {
-                    Spacer(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .windowInsetsPadding(ShortNavigationBarDefaults.windowInsets)
-                            .height(64.dp)
-                    )
-                }
-            },
-            floatingActionButton = floatingActionButton
-        ) { innerPadding ->
-            val layoutDirection = LocalLayoutDirection.current
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(
-                        start = innerPadding.calculateStartPadding(layoutDirection),
-                        top = innerPadding.calculateTopPadding(),
-                        end = innerPadding.calculateEndPadding(layoutDirection)
-                    )
-            ) {
-                content(PaddingValues(bottom = innerPadding.calculateBottomPadding()))
-            }
-        }
-    }
-}
-
 private fun rcloneWizardRoute(remote: String?, selectInForm: Boolean): String =
     "${Screen.RcloneRemoteWizard.route}?select=$selectInForm" + remote?.let { "&remote=${Uri.encode(it)}" }.orEmpty()
-
-private fun Modifier.blockPointerInput(blocked: Boolean): Modifier =
-    pointerInput(blocked) {
-        if (blocked) {
-            awaitPointerEventScope {
-                while (true) {
-                    val event = awaitPointerEvent(PointerEventPass.Initial)
-                    event.changes.forEach { it.consume() }
-                }
-            }
-        }
-    }
-
-private fun syncTabLifecycles(
-    owners: Map<String, TabLifecycleOwner>,
-    parentState: Lifecycle.State,
-    activeRoute: String?
-) {
-    // Demote outgoing/inactive tabs before promoting the active tab so ON_RESUME never sees two RESUMED tabs.
-    owners.entries.toList().forEach { (route, owner) ->
-        if (route != activeRoute) {
-            owner.updateState(parentState, isActive = false)
-        }
-    }
-    if (activeRoute != null) {
-        owners[activeRoute]?.updateState(parentState, isActive = true)
-    }
-}
-
-internal fun resolveTabLifecycleState(parentState: Lifecycle.State, isActive: Boolean): Lifecycle.State =
-    when {
-        parentState == Lifecycle.State.DESTROYED -> Lifecycle.State.DESTROYED
-        !isActive && parentState.isAtLeast(Lifecycle.State.STARTED) -> Lifecycle.State.STARTED
-        else -> parentState
-    }
-
-private class TabLifecycleOwner : LifecycleOwner {
-    private val registry = LifecycleRegistry(this)
-
-    override val lifecycle: Lifecycle
-        get() = registry
-
-    fun updateState(parentState: Lifecycle.State, isActive: Boolean) {
-        if (registry.currentState == Lifecycle.State.DESTROYED) return
-        val targetState = resolveTabLifecycleState(parentState, isActive)
-        if (targetState == Lifecycle.State.DESTROYED && registry.currentState == Lifecycle.State.INITIALIZED) {
-            return
-        }
-        if (registry.currentState != targetState) {
-            registry.currentState = targetState
-        }
-    }
-
-    fun destroy() {
-        if (registry.currentState.isAtLeast(Lifecycle.State.CREATED)) {
-            registry.currentState = Lifecycle.State.DESTROYED
-        }
-    }
-}
-
-private fun RestoidApplication.settingsViewModelFactory() = viewModelFactory {
-    initializer {
-        SettingsViewModel(
-            this@settingsViewModelFactory,
-            rootRepository,
-            shizukuRepository,
-            resticBinaryManager,
-            resticRepository,
-            repositoriesRepository,
-            scheduleRepository,
-            notificationRepository,
-            preferencesRepository,
-            storagePermissionRepository,
-            localNetworkPermissionRepository,
-            operationLogRepository,
-            configBackupManager
-        )
-    }
-}
-
-private fun RestoidApplication.presetsViewModelFactory() = viewModelFactory {
-    initializer {
-        PresetsViewModel(
-            application = this@presetsViewModelFactory,
-            taskPresetRepository = taskPresetRepository,
-            scheduleRepository = scheduleRepository,
-            repositoriesRepository = repositoriesRepository,
-            appInfoRepository = appInfoRepository,
-            rootRepository = rootRepository,
-            resticBinaryManager = resticBinaryManager,
-            resticRepository = resticRepository,
-            preferencesRepository = preferencesRepository,
-            operationWorkRepository = operationWorkRepository,
-            tagRepository = tagRepository
-        )
-    }
-}
-
-private fun RestoidApplication.schedulesViewModelFactory() = viewModelFactory {
-    initializer {
-        SchedulesViewModel(
-            application = this@schedulesViewModelFactory,
-            scheduleRepository = scheduleRepository,
-            taskPresetRepository = taskPresetRepository,
-            repositoriesRepository = repositoriesRepository,
-            rootRepository = rootRepository,
-            operationWorkRepository = operationWorkRepository
-        )
-    }
-}
-
-private fun RestoidApplication.runTasksViewModelFactory() = viewModelFactory {
-    initializer {
-        RunTasksViewModel(
-            application = this@runTasksViewModelFactory,
-            rootRepository = rootRepository,
-            repositoriesRepository = repositoriesRepository,
-            resticBinaryManager = resticBinaryManager,
-            resticRepository = resticRepository,
-            appInfoRepository = appInfoRepository,
-            preferencesRepository = preferencesRepository,
-            operationWorkRepository = operationWorkRepository,
-            taskPresetRepository = taskPresetRepository,
-            tagRepository = tagRepository
-        )
-    }
-}
-
-private fun RestoidApplication.restoreViewModelFactory(snapshotId: String) = viewModelFactory {
-    initializer {
-        RestoreViewModel(
-            this@restoreViewModelFactory,
-            repositoriesRepository,
-            rootRepository,
-            resticBinaryManager,
-            resticRepository,
-            appInfoRepository,
-            metadataRepository,
-            preferencesRepository,
-            operationWorkRepository,
-            snapshotId
-        )
-    }
-}

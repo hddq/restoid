@@ -512,7 +512,7 @@ internal object ScreenshotFixtures {
             id = "sched-nightly",
             presetId = presets.first().id,
             name = "Nightly",
-            intervalHours = 24,
+            intervalText = "24",
             isEnabled = true,
             triggerConditions = TriggerConditions(
                 requireBatteryNotLow = true,
