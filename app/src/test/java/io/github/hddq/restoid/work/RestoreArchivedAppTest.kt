@@ -22,7 +22,8 @@ class RestoreArchivedAppTest {
         packageName: String,
         isInstalled: Boolean,
         isArchived: Boolean = false,
-        hasApkBackup: Boolean = true
+        hasApkBackup: Boolean = true,
+        canInstallArchived: Boolean = true
     ) = BackupDetail(
         appInfo = AppInfo(
             name = packageName,
@@ -40,7 +41,8 @@ class RestoreArchivedAppTest {
         backupSize = 100L,
         isDowngrade = false,
         isInstalled = isInstalled,
-        hasApkBackup = hasApkBackup
+        hasApkBackup = hasApkBackup,
+        canInstallArchived = canInstallArchived
     )
 
     @Test
@@ -116,6 +118,36 @@ class RestoreArchivedAppTest {
         assertTrue(effective.permissions)
         assertTrue(effective.specialAccess)
         assertTrue(effective.accessibility)
+    }
+
+    @Test
+    fun effectiveForBackupDetail_keepsArchivedAppOnlyForMissingAppWithoutApkOnAndroid15() {
+        val archivedOnly = RestoreTypes(
+            apk = false,
+            data = false,
+            deviceProtectedData = false,
+            permissions = false,
+            specialAccess = false,
+            accessibility = false,
+            networkPolicy = false
+        )
+        val missing = detail("com.example.missing", isInstalled = false)
+
+        val effective = archivedOnly.effectiveForBackupDetail(missing, sdk = 35)
+        assertTrue(effective.archivedApp)
+        assertTrue(effective.anyEnabled())
+
+        assertFalse(archivedOnly.effectiveForBackupDetail(missing, sdk = 34).archivedApp)
+        assertFalse(archivedOnly.effectiveForBackupDetail(detail("com.example.installed", isInstalled = true), sdk = 35).archivedApp)
+        assertFalse(archivedOnly.copy(apk = true).effectiveForBackupDetail(missing, sdk = 35).archivedApp)
+        assertFalse(
+            archivedOnly.effectiveForBackupDetail(detail("com.example.old", isInstalled = false, canInstallArchived = false), sdk = 35).archivedApp
+        )
+        assertTrue(
+            archivedOnly.copy(apk = true)
+                .effectiveForBackupDetail(detail("com.example.noapk", isInstalled = false, hasApkBackup = false), sdk = 35)
+                .archivedApp
+        )
     }
 
     @Test

@@ -125,6 +125,7 @@ class RestoreOperationRunner(
         }
 
         val apkRestoreSelected = effectiveRestoreTypes.values.any { it.apk }
+        val archivedAppSelected = effectiveRestoreTypes.values.any { it.archivedApp }
         val anyDataRestoreSelected = effectiveRestoreTypes.values.any { it.data || it.deviceProtectedData || it.externalData || it.obb || it.media }
         val metadataRestoreSelected = effectiveRestoreTypes.values.any {
             it.permissions || it.specialAccess || it.accessibility || it.networkPolicy || it.ssaid || it.softwareKeys
@@ -139,7 +140,7 @@ class RestoreOperationRunner(
 
         val stageList = mutableListOf<String>()
         if (hasStagedWork) stageList.add(context.getString(R.string.restore_stage_restore_files))
-        if (apkRestoreSelected || anyDataRestoreSelected || metadataRestoreSelected) stageList.add(context.getString(R.string.restore_stage_processing_apps))
+        if (apkRestoreSelected || archivedAppSelected || anyDataRestoreSelected || metadataRestoreSelected) stageList.add(context.getString(R.string.restore_stage_processing_apps))
         if (request.selectedCustomDirectories.isNotEmpty()) stageList.add(context.getString(R.string.restore_stage_processing_custom_directories))
         if (request.deviceData.anyEnabled()) stageList.add(context.getString(R.string.restore_stage_processing_device_data))
         if (hasStagedWork) stageList.add(context.getString(R.string.restore_stage_cleanup))
@@ -301,7 +302,7 @@ class RestoreOperationRunner(
                 successes++
             }
 
-            if (stagedPathsToRestore.isEmpty() && customRestoreGroups.isEmpty() && !metadataRestoreSelected && !request.softkeystoreIdentity) {
+            if (stagedPathsToRestore.isEmpty() && customRestoreGroups.isEmpty() && !metadataRestoreSelected && !archivedAppSelected && !request.softkeystoreIdentity) {
                 throw IllegalStateException(context.getString(R.string.restore_error_no_files_found))
             }
 
@@ -583,7 +584,7 @@ class RestoreOperationRunner(
                         }
                     } else if (
                         appMeta?.isSystemApp != true &&
-                        appRestoreTypes.anyEnabled() &&
+                        appRestoreTypes.archivedApp &&
                         Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM &&
                         cachedInstallState(packageName) == PackageInstallState.NOT_INSTALLED
                     ) {

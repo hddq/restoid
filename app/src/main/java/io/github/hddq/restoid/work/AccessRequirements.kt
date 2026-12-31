@@ -18,6 +18,7 @@ enum class AccessOp { Backup, Restore }
 
 enum class AccessItem(val labelRes: Int) {
     Apk(R.string.backup_type_apk),
+    ArchivedApp(R.string.backup_type_archived_app),
     Data(R.string.backup_type_data),
     DeviceProtectedData(R.string.backup_type_device_protected_data),
     ExternalData(R.string.backup_type_external_data),
@@ -95,7 +96,7 @@ private fun granted(reasonRes: Int, vararg names: String) = Need(reasonRes) { ac
 fun AccessItem.needs(op: AccessOp): List<Need> {
     val backup = op == AccessOp.Backup
     return when (this) {
-        AccessItem.Apk, AccessItem.Permissions -> if (backup) emptyList() else listOf(RootOrShizuku)
+        AccessItem.Apk, AccessItem.ArchivedApp, AccessItem.Permissions -> if (backup) emptyList() else listOf(RootOrShizuku)
         AccessItem.Data, AccessItem.DeviceProtectedData, AccessItem.ExternalData, AccessItem.Media, AccessItem.Ssaid -> listOf(Root)
         AccessItem.SoftwareKeys, AccessItem.SoftkeystoreIdentity -> listOf(SoftkeystoreModule)
         AccessItem.Obb -> listOf(RootOrObbAccess, RootOrObbLegacyStorage)
@@ -145,7 +146,8 @@ private fun BackupTypeSelection.items() =
     appItems(apk, data, deviceProtectedData, externalData, obb, media, permissions, specialAccess, accessibility, networkPolicy, ssaid, softwareKeys)
 
 private fun RestoreTypeSelection.items() =
-    appItems(apk, data, deviceProtectedData, externalData, obb, media, permissions, specialAccess, accessibility, networkPolicy, ssaid, softwareKeys)
+    appItems(apk, data, deviceProtectedData, externalData, obb, media, permissions, specialAccess, accessibility, networkPolicy, ssaid, softwareKeys) +
+        listOfNotNull(AccessItem.ArchivedApp.takeIf { archivedApp })
 
 private fun BackupTypeSelection.without(items: Set<AccessItem>) = copy(
     apk = apk && AccessItem.Apk !in items, data = data && AccessItem.Data !in items,
@@ -160,7 +162,8 @@ private fun BackupTypeSelection.without(items: Set<AccessItem>) = copy(
 )
 
 private fun RestoreTypeSelection.without(items: Set<AccessItem>) = copy(
-    apk = apk && AccessItem.Apk !in items, data = data && AccessItem.Data !in items,
+    apk = apk && AccessItem.Apk !in items, archivedApp = archivedApp && AccessItem.ArchivedApp !in items,
+    data = data && AccessItem.Data !in items,
     deviceProtectedData = deviceProtectedData && AccessItem.DeviceProtectedData !in items,
     externalData = externalData && AccessItem.ExternalData !in items, obb = obb && AccessItem.Obb !in items,
     media = media && AccessItem.Media !in items, permissions = permissions && AccessItem.Permissions !in items,

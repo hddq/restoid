@@ -1,6 +1,7 @@
 package io.github.hddq.restoid.ui.restore
 
 import android.app.Application
+import android.os.Build
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import io.github.hddq.restoid.R
@@ -68,6 +69,7 @@ import kotlinx.coroutines.withContext
 @Serializable
 data class RestoreTypes(
     val apk: Boolean = true,
+    val archivedApp: Boolean = true,
     val data: Boolean = true,
     val deviceProtectedData: Boolean = true,
     val noBackupData: Boolean = false,
@@ -84,6 +86,7 @@ data class RestoreTypes(
     fun toSelection(): RestoreTypeSelection {
         return RestoreTypeSelection(
             apk = apk,
+            archivedApp = archivedApp,
             data = data,
             deviceProtectedData = deviceProtectedData,
             noBackupData = noBackupData,
@@ -100,17 +103,18 @@ data class RestoreTypes(
     }
 
     fun anyEnabled(): Boolean {
-        return apk || data || deviceProtectedData || externalData || obb || media ||
+        return apk || archivedApp || data || deviceProtectedData || externalData || obb || media ||
             permissions || specialAccess || accessibility || networkPolicy || ssaid || softwareKeys
     }
 
     fun forSystemApp(): RestoreTypes =
-        if (apk || ssaid || softwareKeys) copy(apk = false, ssaid = false, softwareKeys = false) else this
+        if (apk || archivedApp || ssaid || softwareKeys) copy(apk = false, archivedApp = false, ssaid = false, softwareKeys = false) else this
 }
 
 fun RestoreTypeSelection.toUiModel(): RestoreTypes {
     return RestoreTypes(
         apk = apk,
+        archivedApp = archivedApp,
         data = data,
         deviceProtectedData = deviceProtectedData,
         noBackupData = noBackupData,
@@ -149,8 +153,11 @@ data class RestorePermissionPreflight(
 internal fun RestoreTypes.forBackupDetail(detail: BackupDetail): RestoreTypes =
     if (detail.hasApkBackup || !apk) this else copy(apk = false)
 
-internal fun RestoreTypes.effectiveForBackupDetail(detail: BackupDetail): RestoreTypes {
-    val afterApk = forBackupDetail(detail)
+internal fun RestoreTypes.effectiveForBackupDetail(detail: BackupDetail, sdk: Int = Build.VERSION.SDK_INT): RestoreTypes {
+    val afterApk = forBackupDetail(detail).let {
+        val archivable = detail.canInstallArchived && !detail.isInstalled && !it.apk && sdk >= Build.VERSION_CODES.VANILLA_ICE_CREAM
+        if (it.archivedApp && !archivable) it.copy(archivedApp = false) else it
+    }
     val hasApk = detail.isInstalled || afterApk.apk
     return if (hasApk || (!afterApk.permissions && !afterApk.specialAccess && !afterApk.accessibility)) {
         afterApk
@@ -158,6 +165,10 @@ internal fun RestoreTypes.effectiveForBackupDetail(detail: BackupDetail): Restor
         afterApk.copy(permissions = false, specialAccess = false, accessibility = false)
     }
 }
+
+/** Whether the "Archived app" type would install [detail] as archived with these types. */
+internal fun RestoreTypes.archivedAppAppliesTo(detail: BackupDetail, sdk: Int = Build.VERSION.SDK_INT): Boolean =
+    copy(archivedApp = true).effectiveForBackupDetail(detail, sdk).archivedApp
 
 internal fun applyLoadedSnapshotToState(
     state: RestoreUiState,
@@ -241,14 +252,19 @@ internal fun RestoreUiState.toRestoreRequest(repositoryKey: String, snapshotId: 
     val folderSet = if (restoreCustomDirectoriesEnabled) customDirectories.filterValues { it }.keys else emptySet()
     val folders = folderSet.toList()
     val device = restoreDeviceDataEnabled
+    val appTypes = userAppTypes + systemAppTypes
+    // Apps left with nothing to restore (e.g. "Archived app" only, but already installed) would count as restored.
+    // If no app has anything left, keep them all so preflight reports that no restore types are selected.
+    val appsWithWork = apps.filter { appTypes.getValue(it.appInfo.packageName).anyEnabled() }.ifEmpty { apps }
+    val packagesWithWork = appsWithWork.mapTo(hashSetOf()) { it.appInfo.packageName }
     return RestoreWorkRequest(
         repositoryKey = repositoryKey,
         snapshotId = snapshotId,
         restoreTypes = restoreTypes.toSelection(),
         allowDowngrade = allowDowngrade,
         restoreInstallSource = restoreInstallSource,
-        selectedApps = apps.map { RestoreAppSelection(packageName = it.appInfo.packageName, appName = it.appInfo.name) },
-        appRestoreTypes = userAppTypes + systemAppTypes,
+        selectedApps = appsWithWork.map { RestoreAppSelection(packageName = it.appInfo.packageName, appName = it.appInfo.name) },
+        appRestoreTypes = appTypes.filterKeys { it in packagesWithWork },
         selectedCustomDirectories = folders,
         customDirectoryDestinations = customDirectoryDestinations.filterKeys { it in folderSet },
         preserveCustomDirectoryPaths = preserveCustomDirectoryPaths,
@@ -377,7 +393,7 @@ data class RestoreUiState(
     val systemAppBackupDetails: List<BackupDetail> = emptyList(),
     val systemAppSortOrder: AppSortOrder = AppSortOrder.SIZE_DESCENDING,
     val systemAppFilter: RestoreAppFilter = RestoreAppFilter(),
-    val systemAppsRestoreTypes: RestoreTypes = RestoreTypes(apk = false, ssaid = false, softwareKeys = false),
+    val systemAppsRestoreTypes: RestoreTypes = RestoreTypes(apk = false, archivedApp = false, ssaid = false, softwareKeys = false),
     val systemAppRestoreTypes: Map<String, RestoreTypes> = emptyMap(),
     val restoreSystemAppsEnabled: Boolean = false,
     val showSystemAppsRestoreConfirmDialog: Boolean = false,
@@ -624,7 +640,8 @@ class RestoreViewModel(
                         isInstalled = isInstalled,
                         isSystemApp = isSystemApp,
                         detailedSizes = appMeta.detailedSizes,
-                        hasApkBackup = itemsResolver.hasApk(packageName)
+                        hasApkBackup = itemsResolver.hasApk(packageName),
+                        canInstallArchived = appMeta.archiveInfo != null && !appMeta.installerPackageName.isNullOrBlank()
                     )
                 }
             }

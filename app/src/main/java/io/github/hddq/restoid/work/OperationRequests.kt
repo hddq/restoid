@@ -27,6 +27,8 @@ data class BackupTypeSelection(
 @Serializable
 data class RestoreTypeSelection(
     val apk: Boolean = true,
+    /** Without an APK, installs an app that is not on the device as archived (Android 15+). */
+    val archivedApp: Boolean = true,
     val data: Boolean = true,
     val deviceProtectedData: Boolean = true,
     val noBackupData: Boolean = false,
@@ -48,10 +50,10 @@ fun BackupTypeSelection.forSystemApp() =
     if (apk || ssaid || softwareKeys) copy(apk = false, ssaid = false, softwareKeys = false) else this
 
 fun RestoreTypeSelection.anyEnabled() =
-    apk || data || deviceProtectedData || externalData || obb || media || permissions || specialAccess || accessibility || networkPolicy || ssaid || softwareKeys
+    apk || archivedApp || data || deviceProtectedData || externalData || obb || media || permissions || specialAccess || accessibility || networkPolicy || ssaid || softwareKeys
 
 fun RestoreTypeSelection.forSystemApp() =
-    if (apk || ssaid || softwareKeys) copy(apk = false, ssaid = false, softwareKeys = false) else this
+    if (apk || archivedApp || ssaid || softwareKeys) copy(apk = false, archivedApp = false, ssaid = false, softwareKeys = false) else this
 
 @Serializable
 data class DeviceDataBackupSelection(
