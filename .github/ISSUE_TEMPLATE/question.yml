@@ -1,0 +1,109 @@
+name: Question
+description: Ask a question about using, configuring, or understanding Restoid.
+labels: ["question"]
+body:
+  - type: checkboxes
+    id: checklist
+    attributes:
+      label: Pre-flight checklist
+      options:
+        - label: I have checked the README and searched existing open and closed issues before asking.
+          required: true
+
+  - type: textarea
+    id: question
+    attributes:
+      label: What do you want to know?
+      description: Ask your question clearly and directly.
+    validations:
+      required: true
+
+  - type: textarea
+    id: goal
+    attributes:
+      label: What are you trying to do?
+      description: Describe the goal or task you are trying to accomplish in Restoid.
+    validations:
+      required: true
+
+  - type: textarea
+    id: tried
+    attributes:
+      label: What have you tried so far?
+      description: List any steps, settings, documentation, or workarounds you already tried.
+    validations:
+      required: true
+
+  - type: input
+    id: device-model
+    attributes:
+      label: Device Model
+      placeholder: e.g., Google Pixel 10 Pro
+    validations:
+      required: true
+
+  - type: input
+    id: android-version
+    attributes:
+      label: Android Version
+      placeholder: e.g., Android 16 QPR2
+    validations:
+      required: true
+
+  - type: input
+    id: rom-version
+    attributes:
+      label: ROM Version
+      placeholder: e.g., Stock, LineageOS 23.2
+    validations:
+      required: true
+
+  - type: dropdown
+    id: access-mode
+    attributes:
+      label: Access Mode
+      description: Which privilege mode is Restoid using?
+      options:
+        - Root
+        - Shizuku
+        - None (Standard mode)
+    validations:
+      required: true
+
+  - type: input
+    id: privilege-details
+    attributes:
+      label: Root / Shizuku Method & Version
+      description: Specify your root manager or Shizuku version (leave blank if using Standard mode).
+      placeholder: e.g., Magisk 30.7, KernelSU, Shizuku 13.6.0 (Wireless debugging)
+    validations:
+      required: false
+
+  - type: input
+    id: app-version
+    attributes:
+      label: Restoid Version
+      placeholder: e.g., v1.5.1
+    validations:
+      required: true
+
+  - type: dropdown
+    id: install-source
+    attributes:
+      label: Installation Source
+      options:
+        - GitHub Releases
+        - F-Droid (Official)
+        - F-Droid (Custom Repo)
+        - Obtainium
+        - Other
+    validations:
+      required: true
+
+  - type: textarea
+    id: additional-context
+    attributes:
+      label: Additional Context
+      description: Add any extra details, logs, screenshots, or references that would help answer the question.
+    validations:
+      required: false
