@@ -1315,6 +1315,7 @@
     <string name="toast_preset_saved">Preset saved</string>
     <string name="toast_preset_duplicated">Preset duplicated</string>
     <string name="toast_preset_save_failed">Failed to save preset</string>
+    <string name="toast_schedule_save_failed">Failed to save schedule</string>
     <string name="toast_preset_delete_failed">Failed to delete preset</string>
     <string name="toast_schedule_triggered">Schedule triggered</string>
     <string name="condition_chip_wifi">Unmetered</string>

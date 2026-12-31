@@ -47,7 +47,8 @@ class ScheduleRepository internal constructor(
         return getSchedules(repoId).orEmpty().filter { it.presetId == presetId }
     }
 
-    suspend fun saveSchedule(repoKey: String, repoId: String, schedule: Schedule) {
+    /** Returns false when nothing was saved, e.g. because schedules.json exists but is unreadable. */
+    suspend fun saveSchedule(repoKey: String, repoId: String, schedule: Schedule): Boolean =
         mutationMutex.upsertItemLocked(
             load = { getSchedules(repoId) },
             save = { metadataRepository.saveSchedules(repoId, it) },
@@ -56,8 +57,7 @@ class ScheduleRepository internal constructor(
                 if (existing != null) schedule.copy(lastRunTimestamp = existing.lastRunTimestamp) else schedule
             },
             onSaved = { updateWorkManager(repoKey, it) }
-        )
-    }
+        ) != null
 
     suspend fun toggleSchedule(repoKey: String, repoId: String, scheduleId: String, isEnabled: Boolean) {
         mutationMutex.updateItemLocked(

@@ -395,7 +395,13 @@ class SchedulesViewModel(
                         current
                     }
                 }
-                scheduleRepository.saveSchedule(repoKey, repoId, schedule)
+                if (!scheduleRepository.saveSchedule(repoKey, repoId, schedule)) {
+                    if (addEditSessionId == sessionId) {
+                        _addEditState.update { it.copy(id = state.id, isSaving = false) }
+                    }
+                    showScheduleSaveFailed()
+                    return@launch
+                }
                 if (addEditSessionId == sessionId) {
                     val synced = _addEditState.value.copy(id = schedule.id, isSaving = false)
                     _addEditState.value = synced
@@ -426,11 +432,23 @@ class SchedulesViewModel(
 
         _addEditState.update { it.copy(isSaving = true) }
         viewModelScope.launch {
-            scheduleRepository.saveSchedule(repoKey, repoId, schedule)
+            val saved = scheduleRepository.saveSchedule(repoKey, repoId, schedule)
             _addEditState.update { it.copy(isSaving = false) }
+            if (!saved) {
+                showScheduleSaveFailed()
+                return@launch
+            }
             loadSchedules()
             _uiEvents.emit(SchedulesUiEvent.NavigateBack)
         }
+    }
+
+    private fun showScheduleSaveFailed() {
+        Toast.makeText(
+            application,
+            application.getString(R.string.toast_schedule_save_failed),
+            Toast.LENGTH_LONG
+        ).show()
     }
 
     fun setPresetId(presetId: String) = _addEditState.update { it.copy(presetId = presetId) }
