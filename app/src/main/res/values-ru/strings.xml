@@ -50,6 +50,7 @@
     <string name="settings_system_permission_local_network">Доступ к локальной сети</string>
     <string name="backup_type_permissions">Разрешения</string>
     <string name="backup_type_permissions_desc">Выданные разрешения</string>
+    <string name="restore_type_requires_apk_desc">Требуется восстановление APK-файлов или уже установленное приложение</string>
     <string name="backup_type_special_access">Специальный доступ</string>
     <string name="backup_type_special_access_desc">Доступ ко всем файлам, поверх окон, администратор устройства, уведомления, работа в фоне без ограничений и др.</string>
     <string name="backup_type_accessibility">Спецвозможности</string>
@@ -521,6 +522,8 @@
     <string name="cd_copy_snapshot_id">Скопировать ID снимка</string>
     <string name="snapshot_label_id">ID снимка</string>
     <string name="snapshot_label_device">Устройство</string>
+    <string name="snapshot_restoid_version">Restoid %1$s</string>
+    <string name="snapshot_relative_time_on_restoid_version">%1$s в Restoid %2$s</string>
     <string name="snapshot_version_size">Версия: %1$s · Размер: %2$s</string>
     <string name="cd_sort_apps">Сортировка приложений</string>
     <string name="sort_by_name">Название</string>
@@ -885,6 +888,9 @@
     <string name="restore_failure_write_apk_splits">%1$s: ошибка записи сплитов APK.</string>
     <string name="restore_failure_create_install_session">%1$s: ошибка создания сессии.</string>
     <string name="restore_failure_no_apk_files">%1$s: в восстановленных данных не найдено файлов APK.</string>
+    <string name="restore_failure_archive_missing_metadata">%1$s: не удалось восстановить как архивированное приложение — в снимке нет метаданных архивации.</string>
+    <string name="restore_failure_archive_missing_installer">%1$s: не удалось восстановить как архивированное приложение — не записан пакет установщика.</string>
+    <string name="restore_failure_archive_install">%1$s: не удалось установить как архивированное приложение: %2$s</string>
     <string name="restore_failure_data_restore">%1$s: не удалось восстановить данные или процесс не завершён.</string>
     <string name="restore_failure_permissions_app_not_installed">%1$s: не удалось восстановить разрешения — приложение не установлено.</string>
     <string name="restore_failure_permissions_partial">%1$s: часть разрешений не восстановлена (%2$s)</string>
@@ -1449,5 +1455,60 @@
     <string name="dialog_restore_system_apps_message">Восстановление данных системных приложений на другой прошивке, версии Android или другом устройстве может привести к сбоям или циклической перезагрузке (bootloop).\n\nПродолжайте, только если делаете откат на том же устройстве и той же прошивке.</string>
     <string name="action_restore_anyway">Всё равно восстановить</string>
     <!-- Configuration import/export -->
+    <string name="settings_export_config_title">Экспорт конфигурации</string>
+    <string name="settings_export_config_subtitle">Репозитории, подключения rclone и параметры</string>
+    <string name="settings_import_config_title">Импорт конфигурации</string>
+    <string name="settings_import_config_subtitle">Восстановление из файла экспорта конфигурации</string>
+    <string name="config_export_sheet_title">Экспорт конфигурации</string>
+    <string name="config_import_sheet_title">Импорт конфигурации</string>
+    <string name="config_section_include">Включить в экспорт</string>
+    <string name="config_item_repositories">Репозитории</string>
+    <string name="config_item_repositories_empty">Репозитории не настроены</string>
+    <string name="config_item_repositories_secrets">Включать пароли и ключи</string>
+    <string name="config_item_repositories_secrets_subtitle">Пароли репозиториев, SSH-ключи для SFTP, учётные данные хранилищ и переменные окружения</string>
+    <string name="config_item_rclone">Конфигурация rclone</string>
+    <string name="config_item_rclone_empty">Нет конфигурации rclone</string>
+    <string name="config_item_options">Параметры приложения</string>
+    <string name="config_item_options_subtitle">Разблокировка приложения, внешние Intent, имя хоста и настройки обновлений</string>
+    <string name="config_section_encryption">Шифрование</string>
+    <string name="config_encrypt_export">Зашифровать экспорт</string>
+    <string name="config_encrypt_export_subtitle">Защитить пароли и токены rclone парольной фразой</string>
+    <string name="config_passphrase_label">Парольная фраза</string>
+    <string name="config_confirm_passphrase_label">Подтвердите парольную фразу</string>
+    <string name="config_unencrypted_warning">Этот экспорт будет содержать секреты в открытом виде. Храните файл только в надёжном месте.</string>
+    <string name="action_export">Экспортировать</string>
+    <string name="action_import">Импортировать</string>
     <string name="action_unlock">Разблокировка</string>
+    <string name="config_export_success">Конфигурация экспортирована</string>
+    <string name="config_export_failed">Не удалось экспортировать конфигурацию: %1$s</string>
+    <string name="config_import_encrypted_subtitle">Этот файл зашифрован. Введите парольную фразу для просмотра и импорта.</string>
+    <string name="config_import_wrong_passphrase">Неверная парольная фраза. Попробуйте ещё раз.</string>
+    <string name="config_import_invalid_file">Некорректный или неподдерживаемый файл конфигурации.</string>
+    <string name="config_import_read_failed">Не удалось прочитать файл конфигурации.</string>
+    <string name="config_import_empty_file">В этом файле нет данных конфигурации для импорта.</string>
+    <string name="config_import_section_contents">Содержимое</string>
+    <string name="config_import_restore_metadata">Восстановить пресеты и расписания</string>
+    <string name="config_import_restore_metadata_subtitle">Скачать сохранённые снимки метаданных из импортированных репозиториев</string>
+    <string name="config_import_metadata_warning">Конфигурация импортирована, но не удалось восстановить метаданные для: %1$s. Их можно восстановить позже из меню каждого репозитория.</string>
+    <string name="config_import_conflict_note">Совпадающие репозитории и подключения rclone будут перезаписаны. Остальные записи сохранятся.</string>
+    <string name="config_import_success">Конфигурация импортирована</string>
+    <string name="config_import_failed">Не удалось импортировать конфигурацию: %1$s</string>
+    <plurals name="config_repo_count">
+        <item quantity="one">%d репозиторий</item>
+        <item quantity="few">%d репозитория</item>
+        <item quantity="many">%d репозиториев</item>
+        <item quantity="other">%d репозиториев</item>
+    </plurals>
+    <plurals name="config_repo_with_secrets_count">
+        <item quantity="one">%1$d репозиторий (%2$d с сохранёнными данными доступа)</item>
+        <item quantity="few">%1$d репозитория (%2$d с сохранёнными данными доступа)</item>
+        <item quantity="many">%1$d репозиториев (%2$d с сохранёнными данными доступа)</item>
+        <item quantity="other">%1$d репозиториев (%2$d с сохранёнными данными доступа)</item>
+    </plurals>
+    <plurals name="config_rclone_remote_count">
+        <item quantity="one">%d подключение</item>
+        <item quantity="few">%d подключения</item>
+        <item quantity="many">%d подключений</item>
+        <item quantity="other">%d подключений</item>
+    </plurals>
 </resources>
