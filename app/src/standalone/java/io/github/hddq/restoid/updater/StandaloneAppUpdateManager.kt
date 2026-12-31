@@ -408,7 +408,7 @@ internal class StandaloneAppUpdateManager(
     }
 
     private companion object {
-        const val AUTO_CHECK_INTERVAL_MS = 12L * 60L * 60L * 1000L
+        const val AUTO_CHECK_INTERVAL_MS = 6L * 60L * 60L * 1000L
         const val BACKGROUND_CHECK_TIMEOUT_MS = 12_000L
         const val UPDATES_CACHE_DIR = "updates"
         const val APK_MIME_TYPE = "application/vnd.android.package-archive"
