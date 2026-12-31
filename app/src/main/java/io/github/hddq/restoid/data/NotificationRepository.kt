@@ -165,8 +165,7 @@ class NotificationRepository(private val context: Context) {
         notificationManager.createNotificationChannel(warningChannel)
     }
 
-    private fun createPendingIntent(logId: String? = null): PendingIntent {
-        val requestCode = logId?.hashCode() ?: System.currentTimeMillis().toInt()
+    private fun createPendingIntent(requestCode: Int, logId: String? = null): PendingIntent {
         val intent = Intent(context, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
             if (logId != null) {
@@ -175,7 +174,12 @@ class NotificationRepository(private val context: Context) {
                 putExtra(EXTRA_OPEN_OPERATION_PROGRESS, true)
             }
         }
-        return PendingIntent.getActivity(context, requestCode, intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        return PendingIntent.getActivity(
+            context,
+            requestCode,
+            intent,
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+        )
     }
 
     fun buildOperationProgressNotification(operationName: String, progress: OperationProgress): Notification {
@@ -210,7 +214,7 @@ class NotificationRepository(private val context: Context) {
             .addExtras(android.os.Bundle().apply {
                 putBoolean(Notification.EXTRA_REQUEST_PROMOTED_ONGOING, true)
             })
-            .setContentIntent(createPendingIntent())
+            .setContentIntent(createPendingIntent(PROGRESS_NOTIFICATION_ID))
 
         if (!isOverallIndeterminate) {
             builder.setStyle(buildProgressStyle(progress.stageTitle, overallPercent))
@@ -263,6 +267,7 @@ class NotificationRepository(private val context: Context) {
         }
 
         val channelId = finishedNotificationChannelId(success)
+        val notificationId = finishedNotificationId(success)
         val priority = if (success) NotificationCompat.PRIORITY_DEFAULT else NotificationCompat.PRIORITY_HIGH
 
         return NotificationCompat.Builder(context, channelId)
@@ -272,7 +277,7 @@ class NotificationRepository(private val context: Context) {
             .setSmallIcon(R.drawable.ic_notification)
             .setPriority(priority)
             .setAutoCancel(true)
-            .setContentIntent(createPendingIntent(logId))
+            .setContentIntent(createPendingIntent(notificationId, logId))
             .build()
     }
 
