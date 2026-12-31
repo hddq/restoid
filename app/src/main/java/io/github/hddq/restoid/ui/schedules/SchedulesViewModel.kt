@@ -42,7 +42,7 @@ data class AddEditScheduleUiState(
     val id: String? = null,
     val presetId: String? = null,
     val name: String = "",
-    val intervalHours: Int = 24,
+    val intervalText: String = "24",
     val isEnabled: Boolean = true,
     val triggerConditions: TriggerConditions = TriggerConditions(),
     val lastRunTimestamp: Long? = null,
@@ -50,7 +50,11 @@ data class AddEditScheduleUiState(
     val isSaving: Boolean = false,
     val showConfirmDeleteDialog: Boolean = false,
     val showDiscardChangesDialog: Boolean = false
-)
+) {
+    val intervalHours: Int? get() = parseIntervalHours(intervalText)
+}
+
+internal fun parseIntervalHours(text: String): Int? = text.toIntOrNull()?.takeIf { it in 1..720 }
 
 sealed interface SchedulesUiEvent {
     data object NavigateBack : SchedulesUiEvent
@@ -302,7 +306,7 @@ class SchedulesViewModel(
             id = schedule.id,
             presetId = schedule.presetId,
             name = schedule.name.orEmpty(),
-            intervalHours = schedule.intervalHours,
+            intervalText = schedule.intervalHours.toString(),
             isEnabled = schedule.isEnabled,
             triggerConditions = schedule.triggerConditions,
             lastRunTimestamp = schedule.lastRunTimestamp,
@@ -341,6 +345,7 @@ class SchedulesViewModel(
     }
 
     private fun buildScheduleFromState(state: AddEditScheduleUiState): Schedule? {
+        val intervalHours = state.intervalHours ?: return null
         val selectedPresetId = state.presetId?.takeIf { id ->
             id.isNotBlank() && state.availablePresets.any { it.id == id }
         } ?: return null
@@ -349,7 +354,7 @@ class SchedulesViewModel(
             id = state.id ?: UUID.randomUUID().toString(),
             presetId = selectedPresetId,
             name = state.name.trim().ifBlank { null },
-            intervalHours = state.intervalHours.coerceIn(1, 720),
+            intervalHours = intervalHours,
             triggerConditions = state.triggerConditions,
             lastRunTimestamp = state.lastRunTimestamp,
             isEnabled = state.isEnabled
@@ -370,6 +375,7 @@ class SchedulesViewModel(
         }
         val sessionId = addEditSessionId
         val state = _addEditState.value
+        if (state.intervalHours == null) return
         val schedule = buildScheduleFromState(state)
         if (schedule == null) {
             Toast.makeText(
@@ -407,7 +413,7 @@ class SchedulesViewModel(
         val repoId = repository.id ?: return
 
         val state = _addEditState.value
-        if (state.isSaving) return
+        if (state.isSaving || state.intervalHours == null) return
         val schedule = buildScheduleFromState(state)
         if (schedule == null) {
             Toast.makeText(
@@ -429,7 +435,7 @@ class SchedulesViewModel(
 
     fun setPresetId(presetId: String) = _addEditState.update { it.copy(presetId = presetId) }
     fun setName(name: String) = _addEditState.update { it.copy(name = name) }
-    fun setIntervalHours(hours: Int) = _addEditState.update { it.copy(intervalHours = hours) }
+    fun setIntervalText(text: String) = _addEditState.update { it.copy(intervalText = text.filter(Char::isDigit)) }
     fun setRequireBatteryNotLow(value: Boolean) =
         _addEditState.update { it.copy(triggerConditions = it.triggerConditions.copy(requireBatteryNotLow = value)) }
     fun setRequireCharging(value: Boolean) =

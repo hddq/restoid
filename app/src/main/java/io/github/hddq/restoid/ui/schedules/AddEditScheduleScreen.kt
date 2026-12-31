@@ -156,7 +156,7 @@ fun AddEditScheduleScreen(
         onCreatePreset = onCreatePreset,
         onEditPreset = onEditPreset,
         onNameChange = viewModel::setName,
-        onIntervalHoursChange = viewModel::setIntervalHours,
+        onIntervalTextChange = viewModel::setIntervalText,
         onRequireBatteryNotLowChange = viewModel::setRequireBatteryNotLow,
         onRequireChargingChange = viewModel::setRequireCharging,
         onRequireUnmeteredNetworkChange = viewModel::setRequireUnmeteredNetwork,
@@ -235,7 +235,7 @@ internal fun AddEditScheduleContent(
     onCreatePreset: (() -> Unit)? = null,
     onEditPreset: ((TaskPreset) -> Unit)? = null,
     onNameChange: (String) -> Unit = {},
-    onIntervalHoursChange: (Int) -> Unit = {},
+    onIntervalTextChange: (String) -> Unit = {},
     onRequireBatteryNotLowChange: (Boolean) -> Unit = {},
     onRequireChargingChange: (Boolean) -> Unit = {},
     onRequireUnmeteredNetworkChange: (Boolean) -> Unit = {},
@@ -243,7 +243,6 @@ internal fun AddEditScheduleContent(
     contentPadding: PaddingValues = PaddingValues(0.dp)
 ) {
     val context = LocalContext.current
-    var intervalText by remember(state.intervalHours) { mutableStateOf(state.intervalHours.toString()) }
     val selectedPreset = remember(state.presetId, state.availablePresets) {
         state.availablePresets.find { it.id == state.presetId }
     }
@@ -433,20 +432,15 @@ internal fun AddEditScheduleContent(
                         colors = expressiveListItemColors()
                     ) {
                         Column(modifier = Modifier.fillMaxWidth()) {
-                            val isError = intervalText.toIntOrNull()?.let { it !in 1..720 } ?: true
+                            val isError = state.intervalHours == null
                             Text(
                                 text = stringResource(R.string.schedule_interval_label),
                                 style = MaterialTheme.typography.bodyLarge,
                                 modifier = Modifier.padding(bottom = 8.dp)
                             )
                             OutlinedTextField(
-                                value = intervalText,
-                                onValueChange = { input ->
-                                    intervalText = input.filter { it.isDigit() }
-                                    intervalText.toIntOrNull()?.let { parsed ->
-                                        if (parsed in 1..720) onIntervalHoursChange(parsed)
-                                    }
-                                },
+                                value = state.intervalText,
+                                onValueChange = onIntervalTextChange,
                                 leadingIcon = {
                                     Icon(
                                         imageVector = Icons.Outlined.Update,
@@ -468,10 +462,7 @@ internal fun AddEditScheduleContent(
                                     ExpressiveTagChip(
                                         label = formatIntervalHours(preset),
                                         selected = state.intervalHours == preset,
-                                        onClick = {
-                                            onIntervalHoursChange(preset)
-                                            intervalText = preset.toString()
-                                        }
+                                        onClick = { onIntervalTextChange(preset.toString()) }
                                     )
                                 }
                             }

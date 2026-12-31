@@ -1112,7 +1112,7 @@ class MainActivity : FragmentActivity() {
                                             ExtendedFloatingActionButton(
                                                 onClick = { vm.saveSchedule() },
                                                 modifier = Modifier.animateFloatingActionButton(
-                                                    visible = !state.isSaving,
+                                                    visible = !state.isSaving && state.intervalHours != null,
                                                     alignment = Alignment.BottomEnd
                                                 ),
                                                 icon = { Icon(Icons.Outlined.Check, contentDescription = stringResource(R.string.action_save)) },
