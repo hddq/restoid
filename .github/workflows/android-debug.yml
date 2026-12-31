@@ -118,10 +118,10 @@ jobs:
       - name: Set up Gradle cache
         uses: gradle/actions/setup-gradle@v6
 
-      - name: Run debug unit tests and build debug APKs
+      - name: Run debug unit tests, build debug APKs and compile androidTest sources
         run: |
           set -euo pipefail
-          ./gradlew --no-daemon -PskipNativeBuilds=true testStandardDebugUnitTest testStandaloneDebugUnitTest assembleDebug
+          ./gradlew --no-daemon -PskipNativeBuilds=true testStandardDebugUnitTest testStandaloneDebugUnitTest assembleDebug compileStandardDebugAndroidTestKotlin compileStandaloneDebugAndroidTestKotlin
 
       - name: Upload test results
         if: always()
