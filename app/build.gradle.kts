@@ -93,8 +93,8 @@ android {
         // slot from 0 (e.g. v1.6.0-beta.1 -> 60, v1.6.0 -> 61, v1.6.1 -> 62; 1.5 started at 51, so v1.5.0 -> 53).
         // Per-ABI APK version code: 10 * base + abiCode. Keep this as a literal: F-Droid's checkupdates
         // regex-parses it and cannot resolve variables.
-        versionCode = 53
-        versionName = "1.5.0"
+        versionCode = 54
+        versionName = "1.5.1"
         val baseVersionCode = checkNotNull(versionCode)
         val releaseVersionName = checkNotNull(versionName)
         val fastlaneChangelogsDir = layout.projectDirectory.dir("../fastlane/metadata/android/en-US/changelogs")
