@@ -419,11 +419,13 @@ class ScheduleConditionMonitorTest {
         val networkThread = thread(start = true) {
             accumulator.updateNetwork(updatedNetwork)
         }
-        // Wait until networkThread is blocked waiting for accumulator's lock (or timeout)
-        val deadlineNanos = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(500)
+        // networkThread must be BLOCKED on the accumulator lock before the first emit is released;
+        // otherwise the test would not exercise the overtaking race it is named after.
+        val deadlineNanos = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
         while (networkThread.state != Thread.State.BLOCKED && System.nanoTime() < deadlineNanos) {
             Thread.yield()
         }
+        assertEquals(Thread.State.BLOCKED, networkThread.state)
         releaseFirstEmit.countDown()
 
         batteryThread.join(2_000)

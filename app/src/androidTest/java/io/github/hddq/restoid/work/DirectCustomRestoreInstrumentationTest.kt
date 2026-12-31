@@ -11,6 +11,7 @@ import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
@@ -22,7 +23,7 @@ class DirectCustomRestoreInstrumentationTest {
     fun verifyDirectCustomRestoreEdgeCasesEndToEnd(): Unit = runBlocking {
         val app = InstrumentationRegistry.getInstrumentation().targetContext.applicationContext as RestoidApplication
         val previousSelected = app.repositoriesRepository.selectedRepository.value
-        assertTrue("Expected root shell on test device", Shell.getShell().isRoot)
+        assumeTrue("Requires a root shell on the test device", Shell.getShell().isRoot)
 
         val e2eBase = "/data/local/tmp/restoid_direct_e2e"
         val e2eRepo = "$e2eBase/repo"

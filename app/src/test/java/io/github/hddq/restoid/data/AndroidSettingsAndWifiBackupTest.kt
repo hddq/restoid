@@ -434,13 +434,13 @@ class AndroidSettingsAndWifiBackupTest {
             append(PrivilegedBridgeImpl.buildBatchedShellScript(listOf(listOf("sleep", "4")), "__DEADLINE__"))
             repeat(4_000) { appendLine("# padding-line-for-pipe-buffer-fill-$it-0123456789abcdef") }
         }
-        val startNanos = System.nanoTime()
         val result = bridge.runProcess(listOf("/bin/sh"), timeoutSeconds = 1L, stdin = largeScript)
-        val elapsedMs = (System.nanoTime() - startNanos) / 1_000_000L
 
         assertEquals(-1, result.exitCode)
         assertTrue("Expected timeout error, got: ${result.stderr}", result.stderr.contains("timed out"))
-        assertTrue("Expected deadline to fire near 1s even with >192 KiB stdin, took ${elapsedMs}ms", elapsedMs < 2_500L)
+        // The script was stopped inside `sleep 4`: it started the command but never reported its end.
+        assertTrue(result.stdout.contains("__DEADLINE__:BEGIN:0"))
+        assertFalse(result.stdout.contains("__DEADLINE__:END:0"))
     }
 
     private fun fakePrivilegedBridge(

@@ -1,9 +1,6 @@
-package io.github.hddq.restoid
+package io.github.hddq.restoid.work
 
 import io.github.hddq.restoid.data.RepositoryBackendType
-import io.github.hddq.restoid.work.NETWORK_LOSS_GRACE_PERIOD_MS
-import io.github.hddq.restoid.work.isRemoteBackend
-import io.github.hddq.restoid.work.shouldAbortNetworkRun
 import org.junit.Assert.*
 import org.junit.Test
 

@@ -15,7 +15,7 @@ import java.io.File
 import java.nio.file.Files
 import java.nio.file.attribute.BasicFileAttributes
 
-class RestorePerformanceTest {
+class RestoreCommandStructureTest {
 
     @Test
     fun indexSnapshotPaths_indexesAllPathKindsInSinglePassWithoutRegex() {
