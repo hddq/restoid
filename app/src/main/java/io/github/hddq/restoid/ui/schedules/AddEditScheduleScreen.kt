@@ -44,6 +44,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.ListItemDefaults
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
@@ -128,11 +129,13 @@ fun AddEditScheduleScreen(
         }
     }
 
-    DisposableEffect(state.id) {
+    val isIntervalValid = state.intervalHours != null
+    DisposableEffect(state.id, isIntervalValid) {
         appBarActions.value = {
             if (state.id != null) {
                 EditScheduleTopBarActions(
                     onRunNow = viewModel::runCurrentScheduleNow,
+                    runNowEnabled = isIntervalValid,
                     onDelete = viewModel::onDeleteScheduleClick
                 )
             }
@@ -208,12 +211,16 @@ fun AddEditScheduleScreen(
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-internal fun EditScheduleTopBarActions(onRunNow: () -> Unit, onDelete: () -> Unit) {
-    IconButton(onClick = onRunNow, shapes = IconButtonDefaults.shapes()) {
+internal fun EditScheduleTopBarActions(
+    onRunNow: () -> Unit,
+    onDelete: () -> Unit,
+    runNowEnabled: Boolean = true
+) {
+    IconButton(onClick = onRunNow, enabled = runNowEnabled, shapes = IconButtonDefaults.shapes()) {
         Icon(
             Icons.Outlined.PlayArrow,
             contentDescription = stringResource(R.string.action_run_now),
-            tint = MaterialTheme.colorScheme.primary
+            tint = if (runNowEnabled) MaterialTheme.colorScheme.primary else LocalContentColor.current
         )
     }
     IconButton(onClick = onDelete, shapes = IconButtonDefaults.shapes()) {
