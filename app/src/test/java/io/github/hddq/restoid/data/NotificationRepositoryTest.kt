@@ -116,9 +116,10 @@ class NotificationRepositoryTest {
         val notificationIds = setOf(
             NotificationRepository.PROGRESS_NOTIFICATION_ID,
             NotificationRepository.SUCCESS_NOTIFICATION_ID,
-            NotificationRepository.ERROR_NOTIFICATION_ID
+            NotificationRepository.ERROR_NOTIFICATION_ID,
+            NotificationRepository.DEFAULT_SMS_WARNING_NOTIFICATION_ID
         )
-        assertEquals(3, notificationIds.size)
+        assertEquals(4, notificationIds.size)
     }
 
     @Test
