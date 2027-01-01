@@ -6,6 +6,7 @@ import android.net.Uri
 import android.text.format.Formatter
 import android.widget.Toast
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.rememberTransformableState
 import androidx.compose.foundation.gestures.transformable
 import androidx.compose.foundation.layout.Arrangement
@@ -49,12 +50,17 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.onLongClick
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -69,6 +75,7 @@ import io.github.hddq.restoid.RestoidApplication
 import io.github.hddq.restoid.data.SnapshotNode
 import io.github.hddq.restoid.ui.components.ExpressiveEmptyState
 import io.github.hddq.restoid.ui.components.expressiveListItemColors
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import java.io.File
 import java.time.OffsetDateTime
@@ -149,13 +156,13 @@ private fun SnapshotNodeItem(
 ) {
     val context = LocalContext.current
     val clipboard = LocalClipboard.current
+    val haptic = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
     val copiedText = stringResource(R.string.path_copied_to_clipboard)
     val modifiedAt = remember(node.modifiedAt) {
         runCatching { OffsetDateTime.parse(node.modifiedAt).format(modifiedAtFormatter) }.getOrDefault("")
     }
     val canOpen = node.canOpen()
-    // Rows that can't open stay enabled so long-press still copies the path; dim their content instead.
     val contentModifier = if (canOpen) Modifier else Modifier.alpha(0.38f)
     val details = when {
         node.isDirectory -> modifiedAt
@@ -168,33 +175,63 @@ private fun SnapshotNodeItem(
             .filter { it.isNotEmpty() }
             .joinToString(" • ")
     }
-    SegmentedListItem(
-        onClick = { if (canOpen) onClick() },
-        onLongClick = {
-            scope.launch {
-                clipboard.setClipEntry(ClipEntry(ClipData.newPlainText("Path", node.path)))
-                Toast.makeText(context, copiedText, Toast.LENGTH_SHORT).show()
-            }
-        },
-        shapes = shapes,
-        modifier = modifier,
-        colors = expressiveListItemColors(),
-        verticalAlignment = Alignment.CenterVertically,
-        leadingContent = {
-            Icon(
-                if (node.isDirectory) Icons.Outlined.Folder else Icons.Outlined.Description,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
-                modifier = contentModifier
-            )
-        },
-        supportingContent = if (details.isNotEmpty()) {
-            { Text(details, style = MaterialTheme.typography.bodySmall, maxLines = 1, modifier = contentModifier) }
-        } else {
-            null
+    val copyPath: () -> Unit = {
+        scope.launch {
+            clipboard.setClipEntry(ClipEntry(ClipData.newPlainText("Path", node.path)))
+            Toast.makeText(context, copiedText, Toast.LENGTH_SHORT).show()
         }
-    ) {
+    }
+    val leading: @Composable () -> Unit = {
+        Icon(
+            if (node.isDirectory) Icons.Outlined.Folder else Icons.Outlined.Description,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.primary,
+            modifier = contentModifier
+        )
+    }
+    val supporting: (@Composable () -> Unit)? = details.takeIf { it.isNotEmpty() }?.let {
+        { Text(it, style = MaterialTheme.typography.bodySmall, maxLines = 1, modifier = contentModifier) }
+    }
+    val content: @Composable () -> Unit = {
         Text(node.name, style = MaterialTheme.typography.titleMediumEmphasized, maxLines = 2, modifier = contentModifier)
+    }
+    if (canOpen) {
+        SegmentedListItem(
+            onClick = onClick,
+            onLongClick = copyPath,
+            shapes = shapes,
+            modifier = modifier,
+            colors = expressiveListItemColors(),
+            verticalAlignment = Alignment.CenterVertically,
+            leadingContent = leading,
+            supportingContent = supporting,
+            content = content
+        )
+    } else {
+        // Non-clickable overload omits OnClick from TalkBack while keeping long-press to copy the path.
+        SegmentedListItem(
+            shapes = shapes,
+            modifier = modifier
+                .pointerInput(node.path) {
+                    detectTapGestures(
+                        onLongPress = {
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            copyPath()
+                        }
+                    )
+                }
+                .semantics(mergeDescendants = true) {
+                    onLongClick {
+                        copyPath()
+                        true
+                    }
+                },
+            colors = expressiveListItemColors(),
+            verticalAlignment = Alignment.CenterVertically,
+            leadingContent = leading,
+            supportingContent = supporting,
+            content = content
+        )
     }
 }
 
@@ -286,6 +323,12 @@ private fun ImagePreview(file: File, modifier: Modifier = Modifier) {
     )
 }
 
+private sealed interface PdfPageState {
+    data object Loading : PdfPageState
+    data class Ready(val bitmap: Bitmap) : PdfPageState
+    data object Failed : PdfPageState
+}
+
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun PdfPreview(
@@ -306,19 +349,36 @@ private fun PdfPreview(
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             items(pageCount) { index ->
-                val page by produceState<Bitmap?>(null, index, pageWidthPx) {
-                    value = renderPage(index, pageWidthPx)
+                val pageState by produceState<PdfPageState>(PdfPageState.Loading, index, pageWidthPx) {
+                    value = try {
+                        renderPage(index, pageWidthPx)?.let(PdfPageState::Ready) ?: PdfPageState.Failed
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                        PdfPageState.Failed
+                    }
                 }
-                val bitmap = page
-                if (bitmap == null) {
-                    Box(Modifier.fillMaxWidth().aspectRatio(1f / 1.414f), contentAlignment = Alignment.Center) {
+                when (val state = pageState) {
+                    PdfPageState.Loading -> Box(
+                        Modifier.fillMaxWidth().aspectRatio(1f / 1.414f),
+                        contentAlignment = Alignment.Center
+                    ) {
                         LoadingIndicator()
                     }
-                } else {
-                    Image(
-                        bitmap = bitmap.asImageBitmap(),
+                    PdfPageState.Failed -> Box(
+                        Modifier.fillMaxWidth().aspectRatio(1f / 1.414f),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        ExpressiveEmptyState(
+                            icon = Icons.Outlined.ErrorOutline,
+                            title = stringResource(R.string.snapshot_browser_load_failed),
+                            iconTint = MaterialTheme.colorScheme.error
+                        )
+                    }
+                    is PdfPageState.Ready -> Image(
+                        bitmap = state.bitmap.asImageBitmap(),
                         contentDescription = stringResource(R.string.snapshot_preview_pdf_page, index + 1, pageCount),
-                        modifier = Modifier.fillMaxWidth().aspectRatio(bitmap.width.toFloat() / bitmap.height)
+                        modifier = Modifier.fillMaxWidth().aspectRatio(state.bitmap.width.toFloat() / state.bitmap.height)
                     )
                 }
             }

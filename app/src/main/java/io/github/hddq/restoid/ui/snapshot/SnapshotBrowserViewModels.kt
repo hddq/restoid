@@ -22,11 +22,24 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonElement
 import java.io.File
 import java.util.UUID
+import kotlin.math.roundToInt
 
 const val MAX_PREVIEW_FILE_SIZE = 16L * 1024 * 1024
+private const val MAX_PDF_BITMAP_WIDTH = 2048
 
 private val IMAGE_EXTENSIONS = setOf("jpg", "jpeg", "png", "webp", "gif", "bmp", "heic", "heif")
 private const val MAX_TEXT_LINE_LENGTH = 2_000
+
+internal fun computePdfBitmapSize(pageWidth: Int, pageHeight: Int, targetWidth: Int): Pair<Int, Int> {
+    val safePageWidth = pageWidth.coerceAtLeast(1)
+    val safePageHeight = pageHeight.coerceAtLeast(1)
+    val maxWidth = targetWidth.coerceIn(1, MAX_PDF_BITMAP_WIDTH)
+    val maxHeight = maxWidth * 2
+    val scale = minOf(maxWidth.toDouble() / safePageWidth, maxHeight.toDouble() / safePageHeight)
+    val bitmapWidth = (safePageWidth * scale).roundToInt().coerceIn(1, maxWidth)
+    val bitmapHeight = (safePageHeight * scale).roundToInt().coerceIn(1, maxHeight)
+    return bitmapWidth to bitmapHeight
+}
 
 private class RepoAccess(
     val path: String,
@@ -35,15 +48,16 @@ private class RepoAccess(
     val options: Map<String, String>
 )
 
-private fun RepositoriesRepository.selectedRepoAccess(application: Application): RepoAccess {
-    val key = selectedRepository.value
-    val path = key?.let { getRepositoryByKey(it)?.path }
-    val password = key?.let { getRepositoryPassword(it) }
-    if (key == null || path == null || password == null) {
-        throw IllegalStateException(application.getString(R.string.error_repository_password_or_id_not_found))
+private suspend fun RepositoriesRepository.selectedRepoAccess(application: Application): RepoAccess =
+    withContext(Dispatchers.IO) {
+        val key = selectedRepository.value
+        val path = key?.let { getRepositoryByKey(it)?.path }
+        val password = key?.let { getRepositoryPassword(it) }
+        if (key == null || path == null || password == null) {
+            throw IllegalStateException(application.getString(R.string.error_repository_password_or_id_not_found))
+        }
+        RepoAccess(path, password, getExecutionEnvironmentVariables(key), getExecutionResticOptions(key))
     }
-    return RepoAccess(path, password, getExecutionEnvironmentVariables(key), getExecutionResticOptions(key))
-}
 
 data class SnapshotBrowserUiState(
     val isLoading: Boolean = true,
@@ -106,6 +120,7 @@ class SnapshotFilePreviewViewModel(
     private val previewDir = File(application.cacheDir, "snapshot_preview/${UUID.randomUUID()}")
     private val pdfLock = Any()
     private var pdfRenderer: PdfRenderer? = null
+    private var pdfCleared = false
 
     init {
         load()
@@ -135,9 +150,23 @@ class SnapshotFilePreviewViewModel(
             when (extension) {
                 in IMAGE_EXTENSIONS -> FilePreview.Image(file)
                 "pdf" -> {
-                    val renderer = PdfRenderer(ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY))
-                    synchronized(pdfLock) { pdfRenderer = renderer }
-                    FilePreview.Pdf(renderer.pageCount)
+                    val pfd = ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY)
+                    val renderer = try {
+                        PdfRenderer(pfd)
+                    } catch (e: Throwable) {
+                        runCatching { pfd.close() }
+                        throw e
+                    }
+                    val pageCount = synchronized(pdfLock) {
+                        if (pdfCleared) {
+                            renderer.close()
+                            return@withContext FilePreview.Unsupported
+                        }
+                        pdfRenderer?.close()
+                        pdfRenderer = renderer
+                        renderer.pageCount
+                    }
+                    FilePreview.Pdf(pageCount)
                 }
                 else -> readTextPreview(file, extension)
             }
@@ -165,11 +194,9 @@ class SnapshotFilePreviewViewModel(
         synchronized(pdfLock) {
             val renderer = pdfRenderer ?: return@synchronized null
             renderer.openPage(index).use { page ->
-                // Page sizes come from the file; cap the height so a crafted page can't request a huge bitmap.
-                val height = (width.toLong() * page.height / page.width.coerceAtLeast(1))
-                    .coerceIn(1L, width * 2L)
-                    .toInt()
-                Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888).also { bitmap ->
+                // Cap dimensions uniformly so crafted tall pages can't allocate huge bitmaps or distort aspect ratio.
+                val (bitmapWidth, bitmapHeight) = computePdfBitmapSize(page.width, page.height, width)
+                Bitmap.createBitmap(bitmapWidth, bitmapHeight, Bitmap.Config.ARGB_8888).also { bitmap ->
                     bitmap.eraseColor(Color.WHITE)
                     page.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
                 }
@@ -179,6 +206,7 @@ class SnapshotFilePreviewViewModel(
 
     override fun onCleared() {
         synchronized(pdfLock) {
+            pdfCleared = true
             pdfRenderer?.close()
             pdfRenderer = null
         }
