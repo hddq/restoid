@@ -6,6 +6,7 @@ import android.content.Context
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -19,6 +20,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
@@ -26,9 +28,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.style.TextOverflow
 import io.github.hddq.restoid.R
+import io.github.hddq.restoid.RestoidApplication
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
@@ -55,6 +62,14 @@ fun SshPrivateKeyField(
     var importGeneration by remember { mutableIntStateOf(0) }
     var isImporting by remember { mutableStateOf(false) }
     var activeImportJob by remember { mutableStateOf<Job?>(null) }
+    val keyText = value
+    val keyCheck by produceState<KeyCheck?>(initialValue = null, keyText) {
+        // Clear first so a replaced key never shows the previous key's public key.
+        this.value = null
+        if (keyText.isBlank()) return@produceState
+        delay(300)
+        this.value = withContext(Dispatchers.IO) { derivePublicKey(context, keyText) }
+    }
 
     LaunchedEffect(enabled) {
         if (!enabled) {
@@ -109,8 +124,12 @@ fun SshPrivateKeyField(
         } else {
             null
         },
-        minLines = 3,
-        maxLines = 6,
+        maxLines = 1,
+        visualTransformation = PasswordVisualTransformation(),
+        keyboardOptions = KeyboardOptions(
+            autoCorrectEnabled = false,
+            keyboardType = KeyboardType.Password
+        ),
         trailingIcon = {
             IconButton(
                 onClick = { launcher.launch(arrayOf("*/*")) },
@@ -123,11 +142,47 @@ fun SshPrivateKeyField(
                 )
             }
         },
-        isError = isError,
-        supportingText = supportingText,
+        isError = isError || keyCheck == KeyCheck.Invalid,
+        supportingText = supportingText ?: when (val check = keyCheck) {
+            is KeyCheck.Valid -> {
+                { Text(check.publicKey, maxLines = 1, overflow = TextOverflow.MiddleEllipsis) }
+            }
+            KeyCheck.Invalid -> {
+                { Text(stringResource(R.string.error_sftp_key_invalid)) }
+            }
+            null -> null
+        },
         modifier = modifier,
         enabled = enabled
     )
+}
+
+private sealed interface KeyCheck {
+    data class Valid(val publicKey: String) : KeyCheck
+    data object Invalid : KeyCheck
+}
+
+// Derives the public key with the bundled ssh-bridge, the same parser used to connect.
+// Returns null when there is nothing to show (encrypted legacy PEM key, missing bridge).
+private fun derivePublicKey(context: Context, privateKey: String): KeyCheck? {
+    val bridge = (context.applicationContext as? RestoidApplication)?.resticBinaryManager?.getSshBridgePath()
+        ?: return null
+    val keyBytes = privateKey.toByteArray()
+    if (keyBytes.size > MAX_PRIVATE_KEY_BYTES) return KeyCheck.Invalid
+    return runCatching {
+        val process = ProcessBuilder(bridge, "-pubkey").redirectErrorStream(true).start()
+        try {
+            process.outputStream.use { it.write(keyBytes) }
+            val output = process.inputStream.bufferedReader().use { it.readText() }.trim()
+            when {
+                process.waitFor() != 0 -> KeyCheck.Invalid
+                output.isEmpty() -> null
+                else -> KeyCheck.Valid(output)
+            }
+        } finally {
+            process.destroyForcibly()
+        }
+    }.getOrNull()
 }
 
 private fun readPrivateKeyText(context: Context, uri: Uri): Result<String> {

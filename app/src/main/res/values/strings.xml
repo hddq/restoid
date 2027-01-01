@@ -969,6 +969,7 @@
     <string name="settings_error_invalid_restic_options">Invalid restic options.</string>
     <string name="error_sftp_key_import_failed">Failed to read the selected private key file.</string>
     <string name="error_sftp_key_file_empty">The selected private key file is empty.</string>
+    <string name="error_sftp_key_invalid">Not a valid SSH private key.</string>
     <string name="error_sftp_key_cannot_be_empty">SFTP SSH private key cannot be empty.</string>
     <string name="error_unknown">Unknown error</string>
 
