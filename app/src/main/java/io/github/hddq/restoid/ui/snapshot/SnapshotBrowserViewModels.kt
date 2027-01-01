@@ -130,6 +130,8 @@ class SnapshotFilePreviewViewModel(
             access.path, access.password, snapshotId, filePath, target, access.environment, access.options
         ).getOrThrow()
         return withContext(Dispatchers.IO) {
+            // The size from `ls` is snapshot metadata; check the dumped file too before reading it.
+            if (file.length() > MAX_PREVIEW_FILE_SIZE) return@withContext FilePreview.Unsupported
             when (extension) {
                 in IMAGE_EXTENSIONS -> FilePreview.Image(file)
                 "pdf" -> {
