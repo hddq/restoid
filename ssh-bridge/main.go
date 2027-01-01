@@ -46,6 +46,10 @@ func main() {
 }
 
 func run(args []string, stdin io.Reader, stdout, stderr io.Writer) error {
+	if len(args) == 1 && args[0] == "-pubkey" {
+		return printPublicKey(stdin, stdout)
+	}
+
 	cfg, err := parseConfig(args)
 	if err != nil {
 		return err
@@ -122,6 +126,33 @@ func parseConfig(args []string) (config, error) {
 	}
 
 	return cfg, nil
+}
+
+// printPublicKey reads a private key from stdin and prints its authorized_keys line.
+// Encrypted keys whose public part is unreadable without the passphrase print nothing.
+func printPublicKey(stdin io.Reader, stdout io.Writer) error {
+	keyData, err := io.ReadAll(io.LimitReader(stdin, 128*1024))
+	if err != nil {
+		return err
+	}
+
+	var pub ssh.PublicKey
+	signer, err := ssh.ParsePrivateKey(keyData)
+	var missing *ssh.PassphraseMissingError
+	switch {
+	case errors.As(err, &missing):
+		if missing.PublicKey == nil {
+			return nil
+		}
+		pub = missing.PublicKey
+	case err != nil:
+		return fmt.Errorf("failed to parse private key: %w", err)
+	default:
+		pub = signer.PublicKey()
+	}
+
+	_, err = stdout.Write(ssh.MarshalAuthorizedKey(pub))
+	return err
 }
 
 func envOrDefault(key, fallback string) string {
