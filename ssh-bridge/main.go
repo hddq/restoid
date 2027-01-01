@@ -32,7 +32,7 @@ type config struct {
 	port           string
 	user           string
 	knownHostsPath string
-	identityPath   string
+	identity       string // private key content, passed via env so it never touches disk
 	password       string
 	passphrase     string
 	timeout        time.Duration
@@ -76,7 +76,6 @@ func parseConfig(args []string) (config, error) {
 		port           = fs.String("port", envOrDefault("RESTOID_SSH_PORT", defaultPort), "SSH port")
 		user           = fs.String("user", os.Getenv("RESTOID_SSH_USER"), "SSH username")
 		knownHostsPath = fs.String("known-hosts", os.Getenv("RESTOID_SSH_KNOWN_HOSTS"), "known_hosts file path")
-		identityPath   = fs.String("identity", os.Getenv("RESTOID_SSH_IDENTITY_FILE"), "private key file path")
 		timeoutStr     = fs.String("timeout", envOrDefault("RESTOID_SSH_TIMEOUT", defaultTimeout.String()), "connect timeout")
 	)
 
@@ -112,7 +111,7 @@ func parseConfig(args []string) (config, error) {
 		port:           normalizedPort,
 		user:           strings.TrimSpace(*user),
 		knownHostsPath: strings.TrimSpace(*knownHostsPath),
-		identityPath:   strings.TrimSpace(*identityPath),
+		identity:       os.Getenv("RESTOID_SSH_IDENTITY"),
 		password:       password,
 		passphrase:     os.Getenv("RESTOID_SSH_KEY_PASSPHRASE"),
 		timeout:        timeout,
@@ -332,13 +331,10 @@ func runSftpSubsystem(cfg config, stdin io.Reader, stdout, stderr io.Writer) err
 }
 
 func buildAuthMethods(cfg config) ([]ssh.AuthMethod, error) {
-	if cfg.identityPath != "" {
-		keyData, err := os.ReadFile(cfg.identityPath)
-		if err != nil {
-			return nil, fmt.Errorf("failed to read private key: %w", err)
-		}
-
+	if cfg.identity != "" {
+		keyData := []byte(cfg.identity)
 		var signer ssh.Signer
+		var err error
 		if cfg.passphrase != "" {
 			signer, err = ssh.ParsePrivateKeyWithPassphrase(keyData, []byte(cfg.passphrase))
 		} else {
