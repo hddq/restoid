@@ -1346,6 +1346,7 @@ class HomeViewModel(
 
     private suspend fun deleteTagNow(name: String, removeFromSnapshots: Boolean): Result<Unit> {
         val repoKey = _uiState.value.selectedRepo
+        val originalSelectedIds = _uiState.value.selectedSnapshotIds
         val repoId = currentSelectedRepoId()
             ?: return Result.failure(IllegalStateException(context.getString(R.string.error_repository_password_or_id_not_found)))
 
@@ -1365,9 +1366,14 @@ class HomeViewModel(
             if (idMap.isNotEmpty()) {
                 _uiState.update { state ->
                     if (state.selectedRepo == repoKey) {
-                        // Remap the selection as it is now: the delete can outlive the sheet, and the user may have changed it meanwhile.
+                        // Remap the selection as it is now (the delete can outlive the sheet). A snapshot refresh during the
+                        // rewrite prunes the old IDs, so re-add rewritten ones while the user is still in bulk selection.
+                        val remapped = state.selectedSnapshotIds.mapTo(mutableSetOf()) { id -> idMap[id] ?: id }
+                        if (state.bulkTagDraft != null) {
+                            originalSelectedIds.mapNotNullTo(remapped) { id -> idMap[id] }
+                        }
                         state.copy(
-                            selectedSnapshotIds = state.selectedSnapshotIds.mapTo(mutableSetOf()) { id -> idMap[id] ?: id },
+                            selectedSnapshotIds = remapped,
                             bulkTagDraft = state.bulkTagDraft?.withDeletedTag(name, removedFromSnapshots = true)
                         )
                     } else {
