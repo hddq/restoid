@@ -9,6 +9,7 @@ import io.github.hddq.restoid.data.ResticBinaryManager
 import io.github.hddq.restoid.data.ResticRepository
 import io.github.hddq.restoid.data.SnapshotInfo
 import io.github.hddq.restoid.model.MaintenanceConfig
+import io.github.hddq.restoid.model.trimForgetHosts
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
@@ -36,10 +37,7 @@ fun normalizeCustomForgetHostname(hostname: String): String {
 }
 
 fun normalizeForgetHosts(hosts: List<String>): List<String> {
-    return hosts
-        .map { normalizeCustomForgetHostname(it) }
-        .filter { it.isNotEmpty() }
-        .distinct()
+    return trimForgetHosts(hosts.map(::normalizeCustomForgetHostname))
 }
 
 fun toggleForgetHostSelection(

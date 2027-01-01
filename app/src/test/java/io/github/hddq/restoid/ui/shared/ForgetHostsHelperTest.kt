@@ -29,6 +29,13 @@ class ForgetHostsHelperTest {
     }
 
     @Test
+    fun normalizeForgetHosts_stripsControlCharactersBeforeTrimmingAndDeduplicating() {
+        val normalized = normalizeForgetHosts(listOf("Pixel\u0000-8", " Pixel-8\u0007 ", "\u0000", "Work  Tablet"))
+
+        assertEquals(listOf("Pixel-8", "Work  Tablet"), normalized)
+    }
+
+    @Test
     fun toggleForgetHostSelection_addsAndRemovesTrimmedHosts() {
         val afterAdd = toggleForgetHostSelection(listOf("Pixel-8"), "  Tablet ")
         assertEquals(listOf("Pixel-8", "Tablet"), afterAdd)
