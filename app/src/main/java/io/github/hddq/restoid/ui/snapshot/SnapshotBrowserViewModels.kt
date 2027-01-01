@@ -163,7 +163,10 @@ class SnapshotFilePreviewViewModel(
         synchronized(pdfLock) {
             val renderer = pdfRenderer ?: return@synchronized null
             renderer.openPage(index).use { page ->
-                val height = (width.toLong() * page.height / page.width).toInt()
+                // Page sizes come from the file; cap the height so a crafted page can't request a huge bitmap.
+                val height = (width.toLong() * page.height / page.width.coerceAtLeast(1))
+                    .coerceIn(1L, width * 2L)
+                    .toInt()
                 Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888).also { bitmap ->
                     bitmap.eraseColor(Color.WHITE)
                     page.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
