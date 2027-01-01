@@ -253,7 +253,8 @@ class AppBackupRestoreE2eTest {
             }
             assertTrue("Expected non-zero APK size in metadata", (appMeta.detailedSizes["apk"] ?: 0L) > 0L)
             if (!isShizukuMode) {
-                assertFalse("Expected SSAID in metadata", appMeta.ssaid.isNullOrBlank())
+                val fixtureSsaid = JSONObject(String(android.util.Base64.decode(manifestB64, android.util.Base64.DEFAULT))).getString("ssaid")
+                assertEquals("Backed-up SSAID must match the fixture's real ANDROID_ID", fixtureSsaid, appMeta.ssaid)
             }
             assertTrue(
                 "Expected READ_CONTACTS in backed-up permissions: ${appMeta.grantedRuntimePermissions}",
@@ -400,8 +401,12 @@ class AppBackupRestoreE2eTest {
                 val cacheDirsBeforePartial = cacheDirsState(app)
                 audit.log("PRIVATE_STATE", "no_backup restored: $liveNoBackupHashes; cache dirs: $cacheDirsBeforePartial")
 
-                // Partial Data-only restore must keep unselected live DE/external/media data
-                // and the existing no_backup files (noBackupData = false).
+                // Partial Data-only restore (CE `data` only) must restore corrupted CE data and keep the
+                // unselected DE/external/OBB/media data and no_backup files (noBackupData = false) at their
+                // changed live values, which differ from the snapshot.
+                assertBroadcastOk(
+                    sendFixtureBroadcast(app, ACTION_CORRUPT, extras = listOf("--ez", EXTRA_UNSELECTED_MUTATED, "true"))
+                )
                 val partialRestore = restoreRunner.run(
                     request = RestoreWorkRequest(
                         repositoryKey = repoPath,
@@ -424,14 +429,10 @@ class AppBackupRestoreE2eTest {
                         extras = listOf(
                             "--es", EXTRA_MANIFEST_B64, manifestB64,
                             "--ez", EXTRA_CHECK_SSAID, "false",
-                            "--ez", EXTRA_CHECK_KEYSTORE, "true"
+                            "--ez", EXTRA_CHECK_KEYSTORE, "true",
+                            "--ez", EXTRA_UNSELECTED_MUTATED, "true"
                         )
                     )
-                )
-                assertEquals(
-                    "Partial restore must keep live no_backup files (noBackupData = false)",
-                    liveNoBackupHashes,
-                    noBackupHashes(app)
                 )
                 assertEquals(
                     "Partial restore must keep cache/code_cache inodes+GIDs and the lib symlink",
@@ -841,6 +842,7 @@ class AppBackupRestoreE2eTest {
         private const val EXTRA_CHECK_SSAID = "check_ssaid"
         private const val EXTRA_OBB_ONLY = "obb_only"
         private const val EXTRA_CHECK_KEYSTORE = "check_keystore"
+        private const val EXTRA_UNSELECTED_MUTATED = "unselected_mutated"
 
         private val ALL_APP_BACKUP_TYPES = BackupTypeSelection(
             apk = true,
