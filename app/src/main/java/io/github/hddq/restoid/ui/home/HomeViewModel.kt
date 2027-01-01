@@ -1215,6 +1215,9 @@ class HomeViewModel(
         _uiState.update { it.copy(snapshotsPendingForget = selectedIds, forgetSnapshotError = null) }
     }
 
+    // Bumped each time the bulk tag editor opens, so a long-running tag delete only touches the editor it started in.
+    private var bulkTagEditorSession = 0
+
     fun openBulkTagEditor() {
         val state = _uiState.value
         if (state.isForgettingSnapshot || state.isUpdatingTags) return
@@ -1226,6 +1229,7 @@ class HomeViewModel(
             snapshots = selectedSnapshots,
             availableTags = state.repoTagsByName.values.toList()
         )
+        bulkTagEditorSession++
         _uiState.update { it.copy(bulkTagDraft = draft, updateTagsError = null) }
     }
 
@@ -1347,6 +1351,7 @@ class HomeViewModel(
     private suspend fun deleteTagNow(name: String, removeFromSnapshots: Boolean): Result<Unit> {
         val repoKey = _uiState.value.selectedRepo
         val originalSelectedIds = _uiState.value.selectedSnapshotIds
+        val originalEditorSession = bulkTagEditorSession
         val repoId = currentSelectedRepoId()
             ?: return Result.failure(IllegalStateException(context.getString(R.string.error_repository_password_or_id_not_found)))
 
@@ -1367,9 +1372,9 @@ class HomeViewModel(
                 _uiState.update { state ->
                     if (state.selectedRepo == repoKey) {
                         // Remap the selection as it is now (the delete can outlive the sheet). A snapshot refresh during the
-                        // rewrite prunes the old IDs, so re-add rewritten ones while the user is still in bulk selection.
+                        // rewrite prunes the old IDs, so re-add rewritten ones while the same bulk editor is still open.
                         val remapped = state.selectedSnapshotIds.mapTo(mutableSetOf()) { id -> idMap[id] ?: id }
-                        if (state.bulkTagDraft != null) {
+                        if (state.bulkTagDraft != null && bulkTagEditorSession == originalEditorSession) {
                             originalSelectedIds.mapNotNullTo(remapped) { id -> idMap[id] }
                         }
                         state.copy(
