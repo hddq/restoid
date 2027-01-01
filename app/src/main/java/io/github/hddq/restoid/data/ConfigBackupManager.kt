@@ -111,8 +111,9 @@ data class ConfigImportPreview(
     val repositoryCount: Int,
     val secretRepositoryCount: Int,
     val conflictingRepositoryCount: Int,
-    val rcloneRemoteCount: Int,
+    val rcloneRemoteNames: List<String>,
     val conflictingRcloneRemoteCount: Int,
+    val newKnownHostSummaries: List<String>,
     val hasRcloneConfig: Boolean,
     val hasOptions: Boolean
 )
@@ -439,14 +440,20 @@ class ConfigBackupManager(
         val incomingRemotes = incomingRclone?.let(::parseRcloneRemotesWithTypes).orEmpty()
         val existingRemotes = repositoriesRepository.readRcloneRemotesWithTypes().keys
         val conflictingRemotes = incomingRemotes.keys.count { it in existingRemotes }
+        val existingHosts = repositoriesRepository.readKnownHostEntries().getOrDefault(emptyList()).toSet()
+        val newKnownHosts = payload.knownHosts.orEmpty()
+            .map { it.trim() }
+            .filter { it.isNotBlank() && !it.startsWith("#") && it !in existingHosts }
+            .distinct()
 
         return ConfigImportPreview(
             payload = payload,
             repositoryCount = repos.size,
             secretRepositoryCount = reposWithSecrets,
             conflictingRepositoryCount = conflictingRepos,
-            rcloneRemoteCount = incomingRemotes.size,
+            rcloneRemoteNames = incomingRemotes.keys.toList(),
             conflictingRcloneRemoteCount = conflictingRemotes,
+            newKnownHostSummaries = newKnownHosts.map(::summarizeKnownHostEntry),
             hasRcloneConfig = incomingRclone != null,
             hasOptions = payload.options != null
         )
@@ -517,6 +524,18 @@ class ConfigBackupManager(
             importedOptions = importedOptions
         )
     }
+}
+
+private val secretEnvNameMarkers = listOf("PASS", "TOKEN", "KEY", "SECRET")
+
+/** True when an environment variable name suggests a credential, so previews show only that it is set. */
+internal fun looksLikeSecretEnvName(name: String): Boolean =
+    name.uppercase().let { upper -> secretEnvNameMarkers.any { it in upper } }
+
+/** Returns a known_hosts line's marker (if any), host pattern and key type, without the key itself. */
+internal fun summarizeKnownHostEntry(entry: String): String {
+    val parts = entry.trim().split(Regex("\\s+"))
+    return parts.take(if (parts.first().startsWith("@")) 3 else 2).joinToString(" ")
 }
 
 /**

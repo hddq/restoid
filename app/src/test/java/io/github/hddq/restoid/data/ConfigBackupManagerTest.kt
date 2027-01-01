@@ -242,4 +242,23 @@ class ConfigBackupManagerTest {
         val parsed = ConfigBackupCodec.parse(json) as ParsedBackupFile.Plaintext
         assertEquals(AppThemeMode.SYSTEM, parsed.payload.options?.themeMode)
     }
+
+    @Test
+    fun secretLookingEnvNamesAreMaskedInPreview() {
+        assertTrue(looksLikeSecretEnvName("RESTIC_PASSWORD"))
+        assertTrue(looksLikeSecretEnvName("aws_secret_access_key"))
+        assertTrue(looksLikeSecretEnvName("B2_ACCOUNT_KEY"))
+        assertTrue(looksLikeSecretEnvName("GITHUB_TOKEN"))
+        assertFalse(looksLikeSecretEnvName("LD_PRELOAD"))
+        assertFalse(looksLikeSecretEnvName("HTTPS_PROXY"))
+    }
+
+    @Test
+    fun knownHostSummaryKeepsMarkerHostAndKeyTypeButNotKey() {
+        assertEquals("nas.local ssh-ed25519", summarizeKnownHostEntry("nas.local ssh-ed25519 AAAAC3Nza"))
+        assertEquals(
+            "@cert-authority * ssh-ed25519",
+            summarizeKnownHostEntry("  @cert-authority *   ssh-ed25519 AAAAC3Nza comment")
+        )
+    }
 }
