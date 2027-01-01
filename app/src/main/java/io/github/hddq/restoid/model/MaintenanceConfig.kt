@@ -17,3 +17,7 @@ data class MaintenanceConfig(
     val forgetGroupByHost: Boolean = true,
     val forgetGroupByTags: Boolean = true
 )
+
+/** Trims forget hosts and drops blanks and duplicates, keeping first-seen order. */
+fun trimForgetHosts(hosts: List<String>): List<String> =
+    hosts.map { it.trim() }.filter { it.isNotEmpty() }.distinct()

@@ -36,6 +36,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -589,7 +590,12 @@ class RunTasksViewModel(
         return editorController.updateTagColor(repoId, name, colorArgb)
     }
 
-    override suspend fun deleteTag(name: String, removeFromSnapshots: Boolean): Result<Unit> {
+    // Runs in viewModelScope: the tag sheet's scope is cancelled on rotation or dismissal, which would
+    // stop the snapshot rewrite midway and skip the local tag delete.
+    override suspend fun deleteTag(name: String, removeFromSnapshots: Boolean): Result<Unit> =
+        viewModelScope.async { deleteTagNow(name, removeFromSnapshots) }.await()
+
+    private suspend fun deleteTagNow(name: String, removeFromSnapshots: Boolean): Result<Unit> {
         val repoId = currentSelectedRepoId()
             ?: return Result.failure(IllegalStateException("No repository selected"))
         if (removeFromSnapshots) {

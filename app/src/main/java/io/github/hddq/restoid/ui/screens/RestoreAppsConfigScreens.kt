@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -92,198 +93,53 @@ fun RestoreAppsConfigScreen(
     contentPadding: PaddingValues = PaddingValues(0.dp)
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
-    val hasRoot by viewModel.hasRoot.collectAsStateWithLifecycle()
-    val hasShizuku = viewModel.shizukuAccessState.collectAsStateWithLifecycle().value == io.github.hddq.restoid.data.ShizukuAccessState.Granted
-
-    var selectedAppPackageName by remember { mutableStateOf<String?>(null) }
-    var showBulkRestoreTypesSheet by remember { mutableStateOf(false) }
-    val searchState = rememberTextFieldState()
-    val searchQuery = searchState.text.toString()
-    val isSearching = searchQuery.isNotBlank()
-    val isFiltering = uiState.appFilter.isActive
-    val filteredByAppFilter = remember(uiState.backupDetails, uiState.appFilter, uiState.allowDowngrade) {
-        filterRestoreBackupDetails(uiState.backupDetails, uiState.appFilter, uiState.allowDowngrade)
-    }
-    val displayedDetails = remember(filteredByAppFilter, searchQuery) {
-        filterBackupDetailsByQuery(filteredByAppFilter, searchQuery)
-    }
-    val displayedSelectableDetails = remember(displayedDetails, uiState.allowDowngrade) {
-        displayedDetails.filter { uiState.allowDowngrade || !it.isDowngrade }
-    }
-    val context = LocalContext.current
-    val isAllSelected = remember(displayedSelectableDetails) {
-        displayedSelectableDetails.isNotEmpty() && displayedSelectableDetails.all { it.appInfo.isSelected }
-    }
-    val canBulkEditRestoreTypes = remember(isFiltering, displayedSelectableDetails) {
-        !isFiltering || displayedSelectableDetails.any { it.appInfo.isSelected }
-    }
-    val activeFilterPackageNames = remember(isFiltering, displayedDetails) {
-        if (isFiltering) displayedDetails.mapTo(mutableSetOf()) { it.appInfo.packageName } else null
-    }
-    val showKeystoreWarning = remember(uiState.backupDetails, uiState.appRestoreTypes, uiState.restoreTypes, uiState.allowDowngrade) {
-        uiState.backupDetails.any { detail ->
-            val types = uiState.appRestoreTypes[detail.appInfo.packageName] ?: uiState.restoreTypes
-            detail.appInfo.isSelected && (uiState.allowDowngrade || !detail.isDowngrade) &&
-                detail.appInfo.keystoreWarning(types.data || types.deviceProtectedData, types.softwareKeys)
-        }
-    }
-    val selectAllSubtitle = remember(displayedSelectableDetails, uiState.appRestoreTypes, uiState.restoreTypes, context, canBulkEditRestoreTypes) {
-        if (canBulkEditRestoreTypes) {
-            buildSelectedRestoreTypesSummary(displayedSelectableDetails, uiState.appRestoreTypes, uiState.restoreTypes, context)
-        } else {
-            null
-        }
-    }
-    val showSearchBar = !uiState.isLoading && uiState.backupDetails.isNotEmpty()
-
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .imePadding()
+    RestoreAppsConfigContent(
+        viewModel = viewModel,
+        backupDetails = uiState.backupDetails,
+        appFilter = uiState.appFilter,
+        appRestoreTypes = uiState.appRestoreTypes,
+        defaultRestoreTypes = uiState.restoreTypes,
+        allowDowngrade = uiState.allowDowngrade,
+        isSystemApp = false,
+        isLoading = uiState.isLoading,
+        appsTitle = stringResource(R.string.apps_to_restore_title),
+        onRemoveInstallFilter = { uiState.appFilter.install?.let(viewModel::toggleInstallFilter) },
+        onRemoveSelectionFilter = { uiState.appFilter.selection?.let(viewModel::toggleSelectionFilter) },
+        onRemoveDowngradesOnly = {
+            if (uiState.appFilter.downgradesOnly) viewModel.toggleDowngradesOnlyFilter()
+        },
+        onToggleAll = viewModel::toggleAllRestoreSelection,
+        onToggleApp = viewModel::toggleRestoreAppSelection,
+        onSetSelectedAppsRestoreTypes = viewModel::setSelectedAppsRestoreTypes,
+        onSetAppRestoreTypes = viewModel::setAppRestoreTypes,
+        modifier = modifier,
+        contentPadding = contentPadding
     ) {
-        if (showSearchBar) {
-            AppSearchBar(
-                state = searchState,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
-            )
-            ActiveRestoreFilterChipsRow(
-                filter = uiState.appFilter,
-                onRemoveInstallFilter = { uiState.appFilter.install?.let(viewModel::toggleInstallFilter) },
-                onRemoveSelectionFilter = { uiState.appFilter.selection?.let(viewModel::toggleSelectionFilter) },
-                onRemoveDowngradesOnly = {
-                    if (uiState.appFilter.downgradesOnly) viewModel.toggleDowngradesOnlyFilter()
-                }
-            )
-        }
-
-        LazyColumn(
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxWidth(),
-            contentPadding = PaddingValues(
-                start = 16.dp,
-                end = 16.dp,
-                bottom = 88.dp + contentPadding.calculateBottomPadding(),
-                top = if (showSearchBar) 4.dp else 8.dp
-            ),
-            verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)
-        ) {
-            if (!isSearching) {
-                item(key = "options_section") {
-                    Column(modifier = Modifier.padding(bottom = 14.dp)) {
-                        ExpressiveSectionHeader(title = stringResource(R.string.restore_options_title))
-                        Column(verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
-                            TaskRow(
-                                title = stringResource(R.string.allow_downgrade),
-                                icon = Icons.Outlined.History,
-                                checked = uiState.allowDowngrade,
-                                onCheckedChange = viewModel::setAllowDowngrade,
-                                shapes = ListItemDefaults.segmentedShapes(index = 0, count = 2)
-                            )
-                            TaskRow(
-                                title = stringResource(R.string.restore_install_source),
-                                subtitle = stringResource(R.string.restore_install_source_subtitle),
-                                icon = Icons.Outlined.Storefront,
-                                checked = uiState.restoreInstallSource,
-                                onCheckedChange = viewModel::setRestoreInstallSource,
-                                shapes = ListItemDefaults.segmentedShapes(index = 1, count = 2)
-                            )
-                        }
-                    }
-                }
-            }
-
-            if (uiState.backupDetails.isEmpty() && !uiState.isLoading) {
-                item(key = "empty") {
-                    Text(
-                        stringResource(R.string.no_app_data_found_in_snapshot),
-                        modifier = Modifier.padding(16.dp)
+        item(key = "options_section") {
+            Column(modifier = Modifier.padding(bottom = 14.dp)) {
+                ExpressiveSectionHeader(title = stringResource(R.string.restore_options_title))
+                Column(verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
+                    TaskRow(
+                        title = stringResource(R.string.allow_downgrade),
+                        icon = Icons.Outlined.History,
+                        checked = uiState.allowDowngrade,
+                        onCheckedChange = viewModel::setAllowDowngrade,
+                        shapes = ListItemDefaults.segmentedShapes(index = 0, count = 2)
                     )
-                }
-            } else if ((isSearching || isFiltering) && displayedDetails.isEmpty()) {
-                item(key = "search_empty") {
-                    ExpressiveEmptyState(
-                        icon = Icons.Outlined.SearchOff,
-                        title = stringResource(R.string.search_apps_empty),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 48.dp)
-                    )
-                }
-            } else {
-                val indexOffset = if (isSearching) 0 else 1
-                val totalAppRows = displayedDetails.size + indexOffset
-                if (!isSearching) {
-                    item(key = "keystore_warning") {
-                        KeystoreWarningCard(visible = showKeystoreWarning)
-                    }
-                    item(key = "apps_header") {
-                        ExpressiveSectionHeader(title = stringResource(R.string.apps_to_restore_title))
-                    }
-                    item(key = "apps_select_all") {
-                        io.github.hddq.restoid.ui.shared.SelectAllListItem(
-                            isChecked = isAllSelected,
-                            subtitle = selectAllSubtitle,
-                            onClick = if (canBulkEditRestoreTypes) {
-                                { showBulkRestoreTypesSheet = true }
-                            } else {
-                                null
-                            },
-                            onToggle = { viewModel.toggleAllRestoreSelection(activeFilterPackageNames) },
-                            shapes = ListItemDefaults.segmentedShapes(index = 0, count = totalAppRows)
-                        )
-                    }
-                }
-                itemsIndexed(displayedDetails, key = { _, detail -> detail.appInfo.packageName }) { index, detail ->
-                    RestoreAppListItem(
-                        detail = detail,
-                        allowDowngrade = uiState.allowDowngrade,
-                        restoreTypes = uiState.appRestoreTypes[detail.appInfo.packageName] ?: uiState.restoreTypes,
-                        onClick = { selectedAppPackageName = detail.appInfo.packageName },
-                        onToggle = { viewModel.toggleRestoreAppSelection(detail.appInfo.packageName) },
-                        shapes = ListItemDefaults.segmentedShapes(index = index + indexOffset, count = totalAppRows),
-                        modifier = Modifier.animateItem()
+                    TaskRow(
+                        title = stringResource(R.string.restore_install_source),
+                        subtitle = stringResource(R.string.restore_install_source_subtitle),
+                        icon = Icons.Outlined.Storefront,
+                        checked = uiState.restoreInstallSource,
+                        onCheckedChange = viewModel::setRestoreInstallSource,
+                        shapes = ListItemDefaults.segmentedShapes(index = 1, count = 2)
                     )
                 }
             }
-        }
-    }
-
-    if (showBulkRestoreTypesSheet && canBulkEditRestoreTypes) {
-        val bulkRestoreTypes = selectedBulkRestoreTypes(displayedSelectableDetails, uiState.appRestoreTypes, uiState.restoreTypes)
-        RestoreTypesBottomSheet(
-            title = stringResource(R.string.toggle_all),
-            restoreTypes = bulkRestoreTypes,
-            onRestoreTypesChange = { viewModel.setSelectedAppsRestoreTypes(it, activeFilterPackageNames) },
-            onDismissRequest = { showBulkRestoreTypesSheet = false },
-            hasRoot = hasRoot,
-            hasShizuku = hasShizuku,
-            apkAvailableInSnapshot = displayedSelectableDetails.any { it.appInfo.isSelected && it.hasApkBackup },
-            isApkInstalledOnDevice = displayedSelectableDetails.any { it.appInfo.isSelected && it.isInstalled },
-            canInstallArchived = displayedSelectableDetails.any { it.appInfo.isSelected && bulkRestoreTypes.archivedAppAppliesTo(it) }
-        )
-    }
-
-    selectedAppPackageName?.let { packageName ->
-        val detail = uiState.backupDetails.firstOrNull { it.appInfo.packageName == packageName }
-        if (detail != null) {
-            val appRestoreTypes = uiState.appRestoreTypes[packageName] ?: uiState.restoreTypes
-            RestoreTypesBottomSheet(
-                title = detail.appInfo.name,
-                restoreTypes = appRestoreTypes,
-                onRestoreTypesChange = { viewModel.setAppRestoreTypes(packageName, it) },
-                onDismissRequest = { selectedAppPackageName = null },
-                hasRoot = hasRoot,
-                hasShizuku = hasShizuku,
-                apkAvailableInSnapshot = detail.hasApkBackup,
-                isApkInstalledOnDevice = detail.isInstalled,
-                canInstallArchived = appRestoreTypes.archivedAppAppliesTo(detail)
-            )
         }
     }
 }
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun RestoreSystemAppsConfigScreen(
     viewModel: RestoreViewModel,
@@ -291,6 +147,59 @@ fun RestoreSystemAppsConfigScreen(
     contentPadding: PaddingValues = PaddingValues(0.dp)
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    RestoreAppsConfigContent(
+        viewModel = viewModel,
+        backupDetails = uiState.systemAppBackupDetails,
+        appFilter = uiState.systemAppFilter,
+        appRestoreTypes = uiState.systemAppRestoreTypes,
+        defaultRestoreTypes = uiState.systemAppsRestoreTypes,
+        allowDowngrade = true,
+        isSystemApp = true,
+        isLoading = uiState.isLoading,
+        appsTitle = stringResource(R.string.system_apps_to_restore_title),
+        onRemoveInstallFilter = { uiState.systemAppFilter.install?.let(viewModel::toggleSystemAppInstallFilter) },
+        onRemoveSelectionFilter = { uiState.systemAppFilter.selection?.let(viewModel::toggleSystemAppSelectionFilter) },
+        onRemoveDowngradesOnly = {},
+        onToggleAll = viewModel::toggleAllRestoreSystemAppsSelection,
+        onToggleApp = viewModel::toggleRestoreSystemAppSelection,
+        onSetSelectedAppsRestoreTypes = viewModel::setSelectedSystemAppsRestoreTypes,
+        onSetAppRestoreTypes = viewModel::setSystemAppRestoreTypes,
+        modifier = modifier,
+        contentPadding = contentPadding
+    ) {
+        item(key = "system_apps_warning") {
+            SystemAppsWarningCard()
+        }
+    }
+}
+
+/**
+ * Shared body of the user-app and system-app restore lists. System apps can only be restored when installed, never
+ * offer APK/archived/SSAID/software-key types, and keep bulk editing disabled while no installed app is shown.
+ */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun RestoreAppsConfigContent(
+    viewModel: RestoreViewModel,
+    backupDetails: List<BackupDetail>,
+    appFilter: RestoreAppFilter,
+    appRestoreTypes: Map<String, RestoreTypes>,
+    defaultRestoreTypes: RestoreTypes,
+    allowDowngrade: Boolean,
+    isSystemApp: Boolean,
+    isLoading: Boolean,
+    appsTitle: String,
+    onRemoveInstallFilter: () -> Unit,
+    onRemoveSelectionFilter: () -> Unit,
+    onRemoveDowngradesOnly: () -> Unit,
+    onToggleAll: (Set<String>?) -> Unit,
+    onToggleApp: (String) -> Unit,
+    onSetSelectedAppsRestoreTypes: (RestoreTypes, Set<String>?) -> Unit,
+    onSetAppRestoreTypes: (String, RestoreTypes) -> Unit,
+    modifier: Modifier,
+    contentPadding: PaddingValues,
+    optionsItems: LazyListScope.() -> Unit
+) {
     val hasRoot by viewModel.hasRoot.collectAsStateWithLifecycle()
     val hasShizuku = viewModel.shizukuAccessState.collectAsStateWithLifecycle().value == io.github.hddq.restoid.data.ShizukuAccessState.Granted
 
@@ -299,47 +208,46 @@ fun RestoreSystemAppsConfigScreen(
     val searchState = rememberTextFieldState()
     val searchQuery = searchState.text.toString()
     val isSearching = searchQuery.isNotBlank()
-    val isFiltering = uiState.systemAppFilter.isActive
-    val filteredByAppFilter = remember(uiState.systemAppBackupDetails, uiState.systemAppFilter) {
-        filterRestoreBackupDetails(uiState.systemAppBackupDetails, uiState.systemAppFilter, allowDowngrade = true)
+    val isFiltering = appFilter.isActive
+    val isSelectable = { detail: BackupDetail ->
+        (allowDowngrade || !detail.isDowngrade) && (!isSystemApp || detail.isInstalled)
+    }
+    val applicableTypes = { types: RestoreTypes -> if (isSystemApp) types.forSystemApp() else types }
+    val filteredByAppFilter = remember(backupDetails, appFilter, allowDowngrade) {
+        filterRestoreBackupDetails(backupDetails, appFilter, allowDowngrade)
     }
     val displayedDetails = remember(filteredByAppFilter, searchQuery) {
         filterBackupDetailsByQuery(filteredByAppFilter, searchQuery)
     }
-    val displayedSelectableDetails = remember(displayedDetails) {
-        displayedDetails.filter { it.isInstalled }
+    val displayedSelectableDetails = remember(displayedDetails, allowDowngrade, isSystemApp) {
+        displayedDetails.filter(isSelectable)
     }
     val context = LocalContext.current
     val isAllSelected = remember(displayedSelectableDetails) {
         displayedSelectableDetails.isNotEmpty() && displayedSelectableDetails.all { it.appInfo.isSelected }
     }
-    val canBulkEditRestoreTypes = remember(isFiltering, displayedSelectableDetails) {
-        displayedSelectableDetails.isNotEmpty() &&
+    val canBulkEditRestoreTypes = remember(isFiltering, displayedSelectableDetails, isSystemApp) {
+        (!isSystemApp || displayedSelectableDetails.isNotEmpty()) &&
             (!isFiltering || displayedSelectableDetails.any { it.appInfo.isSelected })
     }
     val activeFilterPackageNames = remember(isFiltering, displayedDetails) {
         if (isFiltering) displayedDetails.mapTo(mutableSetOf()) { it.appInfo.packageName } else null
     }
-    val showKeystoreWarning = remember(uiState.systemAppBackupDetails, uiState.systemAppRestoreTypes, uiState.systemAppsRestoreTypes) {
-        uiState.systemAppBackupDetails.any { detail ->
-            val types = uiState.systemAppRestoreTypes[detail.appInfo.packageName] ?: uiState.systemAppsRestoreTypes
-            detail.appInfo.isSelected && detail.isInstalled &&
+    val showKeystoreWarning = remember(backupDetails, appRestoreTypes, defaultRestoreTypes, allowDowngrade, isSystemApp) {
+        backupDetails.any { detail ->
+            val types = appRestoreTypes[detail.appInfo.packageName] ?: defaultRestoreTypes
+            detail.appInfo.isSelected && isSelectable(detail) &&
                 detail.appInfo.keystoreWarning(types.data || types.deviceProtectedData, types.softwareKeys)
         }
     }
-    val selectAllSubtitle = remember(displayedSelectableDetails, uiState.systemAppRestoreTypes, uiState.systemAppsRestoreTypes, context, canBulkEditRestoreTypes) {
+    val selectAllSubtitle = remember(displayedSelectableDetails, appRestoreTypes, defaultRestoreTypes, context, canBulkEditRestoreTypes) {
         if (canBulkEditRestoreTypes) {
-            buildSelectedRestoreTypesSummary(
-                displayedSelectableDetails,
-                uiState.systemAppRestoreTypes,
-                uiState.systemAppsRestoreTypes,
-                context
-            )
+            buildSelectedRestoreTypesSummary(displayedSelectableDetails, appRestoreTypes, defaultRestoreTypes, context)
         } else {
             null
         }
     }
-    val showSearchBar = !uiState.isLoading && uiState.systemAppBackupDetails.isNotEmpty()
+    val showSearchBar = !isLoading && backupDetails.isNotEmpty()
 
     Column(
         modifier = modifier
@@ -352,10 +260,10 @@ fun RestoreSystemAppsConfigScreen(
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
             )
             ActiveRestoreFilterChipsRow(
-                filter = uiState.systemAppFilter,
-                onRemoveInstallFilter = { uiState.systemAppFilter.install?.let(viewModel::toggleSystemAppInstallFilter) },
-                onRemoveSelectionFilter = { uiState.systemAppFilter.selection?.let(viewModel::toggleSystemAppSelectionFilter) },
-                onRemoveDowngradesOnly = {}
+                filter = appFilter,
+                onRemoveInstallFilter = onRemoveInstallFilter,
+                onRemoveSelectionFilter = onRemoveSelectionFilter,
+                onRemoveDowngradesOnly = onRemoveDowngradesOnly
             )
         }
 
@@ -372,12 +280,10 @@ fun RestoreSystemAppsConfigScreen(
             verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)
         ) {
             if (!isSearching) {
-                item(key = "system_apps_warning") {
-                    SystemAppsWarningCard()
-                }
+                optionsItems()
             }
 
-            if (uiState.systemAppBackupDetails.isEmpty() && !uiState.isLoading) {
+            if (backupDetails.isEmpty() && !isLoading) {
                 item(key = "empty") {
                     Text(
                         stringResource(R.string.no_app_data_found_in_snapshot),
@@ -402,7 +308,7 @@ fun RestoreSystemAppsConfigScreen(
                         KeystoreWarningCard(visible = showKeystoreWarning)
                     }
                     item(key = "apps_header") {
-                        ExpressiveSectionHeader(title = stringResource(R.string.system_apps_to_restore_title))
+                        ExpressiveSectionHeader(title = appsTitle)
                     }
                     item(key = "apps_select_all") {
                         io.github.hddq.restoid.ui.shared.SelectAllListItem(
@@ -413,7 +319,7 @@ fun RestoreSystemAppsConfigScreen(
                             } else {
                                 null
                             },
-                            onToggle = { viewModel.toggleAllRestoreSystemAppsSelection(activeFilterPackageNames) },
+                            onToggle = { onToggleAll(activeFilterPackageNames) },
                             shapes = ListItemDefaults.segmentedShapes(index = 0, count = totalAppRows)
                         )
                     }
@@ -421,12 +327,12 @@ fun RestoreSystemAppsConfigScreen(
                 itemsIndexed(displayedDetails, key = { _, detail -> detail.appInfo.packageName }) { index, detail ->
                     RestoreAppListItem(
                         detail = detail,
-                        allowDowngrade = true,
-                        restoreTypes = (uiState.systemAppRestoreTypes[detail.appInfo.packageName] ?: uiState.systemAppsRestoreTypes).forSystemApp(),
+                        allowDowngrade = allowDowngrade,
+                        restoreTypes = applicableTypes(appRestoreTypes[detail.appInfo.packageName] ?: defaultRestoreTypes),
                         onClick = { selectedAppPackageName = detail.appInfo.packageName },
-                        onToggle = { viewModel.toggleRestoreSystemAppSelection(detail.appInfo.packageName) },
+                        onToggle = { onToggleApp(detail.appInfo.packageName) },
                         shapes = ListItemDefaults.segmentedShapes(index = index + indexOffset, count = totalAppRows),
-                        requireInstalled = true,
+                        requireInstalled = isSystemApp,
                         modifier = Modifier.animateItem()
                     )
                 }
@@ -435,32 +341,37 @@ fun RestoreSystemAppsConfigScreen(
     }
 
     if (showBulkRestoreTypesSheet && canBulkEditRestoreTypes) {
+        val bulkRestoreTypes = selectedBulkRestoreTypes(displayedSelectableDetails, appRestoreTypes, defaultRestoreTypes)
+        // The APK and archived-app arguments are ignored by the sheet for system apps.
         RestoreTypesBottomSheet(
             title = stringResource(R.string.toggle_all),
-            restoreTypes = selectedBulkRestoreTypes(
-                displayedSelectableDetails,
-                uiState.systemAppRestoreTypes,
-                uiState.systemAppsRestoreTypes
-            ).forSystemApp(),
-            onRestoreTypesChange = { viewModel.setSelectedSystemAppsRestoreTypes(it, activeFilterPackageNames) },
+            restoreTypes = applicableTypes(bulkRestoreTypes),
+            onRestoreTypesChange = { onSetSelectedAppsRestoreTypes(it, activeFilterPackageNames) },
             onDismissRequest = { showBulkRestoreTypesSheet = false },
             hasRoot = hasRoot,
             hasShizuku = hasShizuku,
-            isSystemApp = true
+            isSystemApp = isSystemApp,
+            apkAvailableInSnapshot = displayedSelectableDetails.any { it.appInfo.isSelected && it.hasApkBackup },
+            isApkInstalledOnDevice = displayedSelectableDetails.any { it.appInfo.isSelected && it.isInstalled },
+            canInstallArchived = displayedSelectableDetails.any { it.appInfo.isSelected && bulkRestoreTypes.archivedAppAppliesTo(it) }
         )
     }
 
     selectedAppPackageName?.let { packageName ->
-        val detail = uiState.systemAppBackupDetails.firstOrNull { it.appInfo.packageName == packageName }
+        val detail = backupDetails.firstOrNull { it.appInfo.packageName == packageName }
         if (detail != null) {
+            val restoreTypes = appRestoreTypes[packageName] ?: defaultRestoreTypes
             RestoreTypesBottomSheet(
                 title = detail.appInfo.name,
-                restoreTypes = (uiState.systemAppRestoreTypes[packageName] ?: uiState.systemAppsRestoreTypes).forSystemApp(),
-                onRestoreTypesChange = { viewModel.setSystemAppRestoreTypes(packageName, it) },
+                restoreTypes = applicableTypes(restoreTypes),
+                onRestoreTypesChange = { onSetAppRestoreTypes(packageName, it) },
                 onDismissRequest = { selectedAppPackageName = null },
                 hasRoot = hasRoot,
                 hasShizuku = hasShizuku,
-                isSystemApp = true
+                isSystemApp = isSystemApp,
+                apkAvailableInSnapshot = detail.hasApkBackup,
+                isApkInstalledOnDevice = detail.isInstalled,
+                canInstallArchived = restoreTypes.archivedAppAppliesTo(detail)
             )
         }
     }

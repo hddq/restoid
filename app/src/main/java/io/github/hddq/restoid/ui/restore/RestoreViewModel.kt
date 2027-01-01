@@ -131,7 +131,6 @@ fun RestoreTypeSelection.toUiModel(): RestoreTypes {
 }
 
 sealed interface RestoreUiEvent {
-    data object NavigateToOperationProgress : RestoreUiEvent
     data class RequestDeviceDataPermissions(val permissions: List<String>) : RestoreUiEvent
     data object RequestDefaultSmsRole : RestoreUiEvent
     data class ShowError(val message: String) : RestoreUiEvent
@@ -423,6 +422,7 @@ data class RestoreUiState(
     val restoreWallpaperEnabled: Boolean = false,
     val isRestoring: Boolean = false,
     val operationBlocked: Boolean = false,
+    val navigateToOperationProgress: Boolean = false,
     val pendingPermissionPreflight: RestorePermissionPreflight? = null
 ) {
     val customDirectoryMetadata: Map<String, CustomDirectoryMetadata> get() = metadata?.customDirectories ?: emptyMap()
@@ -1143,7 +1143,7 @@ class RestoreViewModel(
         viewModelScope.launch(Dispatchers.IO) {
             val enqueued = operationWorkRepository.enqueueRestore(request)
             if (enqueued) {
-                _uiEvents.tryEmit(RestoreUiEvent.NavigateToOperationProgress)
+                _uiState.update { it.copy(navigateToOperationProgress = true) }
             } else {
                 _uiState.update { it.copy(operationBlocked = true) }
             }
@@ -1155,6 +1155,8 @@ class RestoreViewModel(
     }
 
     fun consumeOperationBlocked() = _uiState.update { it.copy(operationBlocked = false) }
+
+    fun consumeNavigateToOperationProgress() = _uiState.update { it.copy(navigateToOperationProgress = false) }
 
     fun toggleRestoreAppSelection(packageName: String) = _uiState.update { state ->
         val detail = state.backupDetails.find { it.appInfo.packageName == packageName }

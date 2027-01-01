@@ -25,6 +25,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -51,9 +52,9 @@ fun UsernamePasswordDialog(
     showSaveOption: Boolean = true,
     disableConfirmWhenEmpty: Boolean = false
 ) {
-    var username by remember { mutableStateOf("") }
+    var username by rememberSaveable { mutableStateOf("") }
     val passwordState = rememberTextFieldState()
-    var saveCredentials by remember { mutableStateOf(false) }
+    var saveCredentials by rememberSaveable { mutableStateOf(false) }
     var isError by remember { mutableStateOf(false) }
     val keyboardController = LocalSoftwareKeyboardController.current
 

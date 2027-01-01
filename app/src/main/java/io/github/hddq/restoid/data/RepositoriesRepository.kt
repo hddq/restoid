@@ -1245,6 +1245,41 @@ class RepositoriesRepository(
             .recoverCatching { Instant.parse(rawTime) }
             .getOrNull()
 
+    private data class SelectedRepositoryAccess(
+        val key: String,
+        val repository: LocalRepository,
+        val password: String,
+        val repoId: String
+    )
+
+    private fun selectedRepositoryAccess(): SelectedRepositoryAccess? {
+        val key = _selectedRepository.value ?: return null
+        val repo = getRepositoryByKey(key) ?: return null
+        val password = getRepositoryPassword(key) ?: return null
+        val repoId = repo.id ?: return null
+        return SelectedRepositoryAccess(key, repo, password, repoId)
+    }
+
+    // `restic tag` rewrites snapshot ids; move local metadata files to the new ids.
+    private suspend fun migrateRetaggedMetadata(
+        repoId: String,
+        beforeSnapshots: List<SnapshotInfo>,
+        afterSnapshots: List<SnapshotInfo>,
+        metadataRepository: MetadataRepository
+    ): Map<String, String> {
+        val idMap = matchRetaggedSnapshotIds(beforeSnapshots, afterSnapshots)
+        idMap.forEach { (oldId, newId) ->
+            try {
+                if (!metadataRepository.renameSnapshotMetadata(repoId, oldId, newId)) {
+                    Log.w("RepoRepo", "Failed to migrate metadata $oldId -> $newId")
+                }
+            } catch (e: Exception) {
+                Log.w("RepoRepo", "Failed to migrate metadata $oldId -> $newId", e)
+            }
+        }
+        return idMap
+    }
+
     suspend fun forgetSnapshot(
         snapshotId: String,
         resticRepository: ResticRepository,
@@ -1263,15 +1298,9 @@ class RepositoriesRepository(
         val ids = snapshotIds.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
         if (ids.isEmpty()) return Result.success(Unit)
 
-        val selectedRepoKey = _selectedRepository.value
-            ?: return Result.failure(Exception(context.getString(R.string.error_repository_password_or_id_not_found)))
-        val repo = getRepositoryByKey(selectedRepoKey)
+        val (selectedRepoKey, repo, password, repoId) = selectedRepositoryAccess()
             ?: return Result.failure(Exception(context.getString(R.string.error_repository_password_or_id_not_found)))
         val repoPath = repo.path
-        val password = getRepositoryPassword(selectedRepoKey)
-            ?: return Result.failure(Exception(context.getString(R.string.error_repository_password_or_id_not_found)))
-        val repoId = repo.id
-            ?: return Result.failure(Exception(context.getString(R.string.error_repository_password_or_id_not_found)))
 
         val startTimeMillis = System.currentTimeMillis()
         val executionEnvironment = getExecutionEnvironmentVariables(selectedRepoKey)
@@ -1354,15 +1383,9 @@ class RepositoriesRepository(
         resticRepository: ResticRepository,
         metadataRepository: MetadataRepository
     ): Result<SnapshotInfo?> {
-        val selectedRepoKey = _selectedRepository.value
-            ?: return Result.failure(Exception(context.getString(R.string.error_repository_password_or_id_not_found)))
-        val repo = getRepositoryByKey(selectedRepoKey)
+        val (selectedRepoKey, repo, password, repoId) = selectedRepositoryAccess()
             ?: return Result.failure(Exception(context.getString(R.string.error_repository_password_or_id_not_found)))
         val repoPath = repo.path
-        val password = getRepositoryPassword(selectedRepoKey)
-            ?: return Result.failure(Exception(context.getString(R.string.error_repository_password_or_id_not_found)))
-        val repoId = repo.id
-            ?: return Result.failure(Exception(context.getString(R.string.error_repository_password_or_id_not_found)))
 
         val executionEnvironment = getExecutionEnvironmentVariables(selectedRepoKey)
         val resticOptions = getExecutionResticOptions(selectedRepoKey)
@@ -1395,16 +1418,7 @@ class RepositoriesRepository(
         )
 
         return result.mapCatching { afterSnapshots ->
-            val idMap = matchRetaggedSnapshotIds(beforeSnapshots, afterSnapshots)
-            idMap.forEach { (oldId, newId) ->
-                try {
-                    if (!metadataRepository.renameSnapshotMetadata(repoId, oldId, newId)) {
-                        Log.w("RepoRepo", "Failed to migrate metadata $oldId -> $newId")
-                    }
-                } catch (e: Exception) {
-                    Log.w("RepoRepo", "Failed to migrate metadata $oldId -> $newId", e)
-                }
-            }
+            val idMap = migrateRetaggedMetadata(repoId, beforeSnapshots, afterSnapshots, metadataRepository)
             val updatedId = idMap[targetSnapshot.id] ?: targetSnapshot.id
             val updatedSnapshot = afterSnapshots.find { it.id == updatedId }
                 ?: throw IllegalStateException(context.getString(R.string.restic_failure_update_tags))
@@ -1426,15 +1440,9 @@ class RepositoriesRepository(
         val ids = snapshotIds.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
         if (ids.isEmpty()) return Result.success(emptyMap())
 
-        val selectedRepoKey = _selectedRepository.value
-            ?: return Result.failure(Exception(context.getString(R.string.error_repository_password_or_id_not_found)))
-        val repo = getRepositoryByKey(selectedRepoKey)
+        val (selectedRepoKey, repo, password, repoId) = selectedRepositoryAccess()
             ?: return Result.failure(Exception(context.getString(R.string.error_repository_password_or_id_not_found)))
         val repoPath = repo.path
-        val password = getRepositoryPassword(selectedRepoKey)
-            ?: return Result.failure(Exception(context.getString(R.string.error_repository_password_or_id_not_found)))
-        val repoId = repo.id
-            ?: return Result.failure(Exception(context.getString(R.string.error_repository_password_or_id_not_found)))
 
         val executionEnvironment = getExecutionEnvironmentVariables(selectedRepoKey)
         val resticOptions = getExecutionResticOptions(selectedRepoKey)
@@ -1483,16 +1491,7 @@ class RepositoriesRepository(
         )
 
         return result.mapCatching { afterSnapshots ->
-            val idMap = matchRetaggedSnapshotIds(beforeSnapshots, afterSnapshots)
-            idMap.forEach { (oldId, newId) ->
-                try {
-                    if (!metadataRepository.renameSnapshotMetadata(repoId, oldId, newId)) {
-                        Log.w("RepoRepo", "Failed to migrate metadata $oldId -> $newId")
-                    }
-                } catch (e: Exception) {
-                    Log.w("RepoRepo", "Failed to migrate metadata $oldId -> $newId", e)
-                }
-            }
+            val idMap = migrateRetaggedMetadata(repoId, beforeSnapshots, afterSnapshots, metadataRepository)
             targetSnapshots.forEach { target ->
                 val updatedId = idMap[target.id] ?: target.id
                 val updatedSnapshot = afterSnapshots.find { it.id == updatedId }
@@ -1514,15 +1513,9 @@ class RepositoriesRepository(
         val normalizedTag = BackupTagRules.normalizeTagName(tagName)
         if (normalizedTag.isEmpty()) return Result.success(emptyMap())
 
-        val selectedRepoKey = _selectedRepository.value
-            ?: return Result.failure(Exception(context.getString(R.string.error_repository_password_or_id_not_found)))
-        val repo = getRepositoryByKey(selectedRepoKey)
+        val (selectedRepoKey, repo, password, repoId) = selectedRepositoryAccess()
             ?: return Result.failure(Exception(context.getString(R.string.error_repository_password_or_id_not_found)))
         val repoPath = repo.path
-        val password = getRepositoryPassword(selectedRepoKey)
-            ?: return Result.failure(Exception(context.getString(R.string.error_repository_password_or_id_not_found)))
-        val repoId = repo.id
-            ?: return Result.failure(Exception(context.getString(R.string.error_repository_password_or_id_not_found)))
 
         val executionEnvironment = getExecutionEnvironmentVariables(selectedRepoKey)
         val resticOptions = getExecutionResticOptions(selectedRepoKey)
@@ -1547,16 +1540,7 @@ class RepositoriesRepository(
         )
 
         return result.mapCatching { afterSnapshots ->
-            val idMap = matchRetaggedSnapshotIds(beforeSnapshots, afterSnapshots)
-            idMap.forEach { (oldId, newId) ->
-                try {
-                    if (!metadataRepository.renameSnapshotMetadata(repoId, oldId, newId)) {
-                        Log.w("RepoRepo", "Failed to migrate metadata $oldId -> $newId")
-                    }
-                } catch (e: Exception) {
-                    Log.w("RepoRepo", "Failed to migrate metadata $oldId -> $newId", e)
-                }
-            }
+            val idMap = migrateRetaggedMetadata(repoId, beforeSnapshots, afterSnapshots, metadataRepository)
             val spellingsSet = matchingSpellings.toSet()
             if (afterSnapshots.any { snap -> snap.tags.any { it in spellingsSet } }) {
                 throw IllegalStateException(context.getString(R.string.restic_failure_update_tags))

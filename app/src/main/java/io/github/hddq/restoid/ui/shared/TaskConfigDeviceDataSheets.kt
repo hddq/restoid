@@ -103,7 +103,6 @@ internal fun MessagesOptionsBottomSheet(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun ContactsOptionsBottomSheet(
     selectAllContactAccounts: Boolean,
@@ -120,179 +119,44 @@ internal fun ContactsOptionsBottomSheet(
     emptyMessage: String = stringResource(R.string.device_data_contacts_accounts_empty)
 ) {
     val readOnlyLabel = stringResource(R.string.device_data_contacts_read_only)
-    val isAllSelected = selectAllContactAccounts ||
-        (availableContactAccounts.isNotEmpty() && availableContactAccounts.all { it.selectionKey in selectedContactAccountKeys })
-
-    ModalBottomSheet(
+    DeviceDataSourceOptionsBottomSheet(
+        title = stringResource(R.string.device_data_contacts_options_title),
+        permissionRequiredMessage = stringResource(R.string.device_data_contacts_permission_required),
+        emptyMessage = emptyMessage,
+        items = availableContactAccounts,
+        itemKey = ContactAccountInfo::selectionKey,
+        itemName = ContactAccountInfo::displayName,
+        selectAll = selectAllContactAccounts,
+        selectedKeys = selectedContactAccountKeys,
+        isLoading = isLoadingContactAccounts,
+        hasPermission = hasReadContactsPermission,
+        onRequestPermission = onRequestPermission,
+        onToggleAll = onToggleAllContactAccounts,
+        onToggle = onToggleContactAccount,
         onDismissRequest = onDismissRequest,
-        modifier = Modifier.statusBarsPadding(),
-        contentWindowInsets = {
-            WindowInsets.safeDrawing
-                .only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal)
-                .union(WindowInsets(bottom = 12.dp))
-        }
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp)
-        ) {
-            Text(
-                text = stringResource(R.string.device_data_contacts_options_title),
-                style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.padding(bottom = 12.dp)
+        errorMessage = errorMessage,
+        onRetry = onRetry,
+        loadingTag = CONTACTS_OPTIONS_LOADING_TAG,
+        selectAllTag = CONTACTS_OPTIONS_SELECT_ALL_TAG,
+        rowTagPrefix = CONTACTS_OPTION_ROW_TAG_PREFIX,
+        itemSubtitle = { account ->
+            optionSubtitle(
+                label = account.accountTypeLabel,
+                displayName = account.displayName,
+                readOnlyLabel = readOnlyLabel.takeIf { account.isReadOnly },
+                countLabel = account.itemCount?.let { pluralStringResource(R.plurals.device_data_contacts_count, it, it) }
             )
-
-            when {
-                isLoadingContactAccounts && availableContactAccounts.isEmpty() -> {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag(CONTACTS_OPTIONS_LOADING_TAG)
-                            .padding(vertical = 24.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        LoadingIndicator()
-                    }
-                }
-                errorMessage != null && availableContactAccounts.isEmpty() -> {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 12.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        Text(
-                            text = errorMessage,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.error
-                        )
-                        if (onRetry != null) {
-                            FilledTonalButton(
-                                onClick = onRetry,
-                                shapes = ButtonDefaults.shapes()
-                            ) {
-                                Text(stringResource(R.string.action_retry))
-                            }
-                        }
-                    }
-                }
-                !hasReadContactsPermission && availableContactAccounts.isEmpty() -> {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 12.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        Text(
-                            text = stringResource(R.string.device_data_contacts_permission_required),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        FilledTonalButton(
-                            onClick = onRequestPermission,
-                            shapes = ButtonDefaults.shapes()
-                        ) {
-                            Text(stringResource(R.string.action_grant))
-                        }
-                    }
-                }
-                availableContactAccounts.isEmpty() -> {
-                    Text(
-                        text = emptyMessage,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(vertical = 12.dp)
-                    )
-                }
-                else -> {
-                    val totalRows = availableContactAccounts.size + 1
-                    ExpressiveCardGroup {
-                        SelectAllListItem(
-                            isChecked = isAllSelected,
-                            subtitle = null,
-                            onClick = null,
-                            onToggle = onToggleAllContactAccounts,
-                            iconSize = 24.dp,
-                            iconPadding = 0.dp,
-                            shapes = ListItemDefaults.segmentedShapes(index = 0, count = totalRows),
-                            modifier = Modifier.testTag(CONTACTS_OPTIONS_SELECT_ALL_TAG)
-                        )
-                        availableContactAccounts.forEachIndexed { index, account ->
-                            val isChecked = selectAllContactAccounts || account.selectionKey in selectedContactAccountKeys
-                            val subtitle = buildList {
-                                val typeLabel = account.accountTypeLabel?.trim().orEmpty()
-                                if (typeLabel.isNotEmpty() && typeLabel != account.displayName) {
-                                    add(typeLabel)
-                                }
-                                if (account.isReadOnly) {
-                                    add(readOnlyLabel)
-                                }
-                                val itemCount = account.itemCount
-                                if (itemCount != null) {
-                                    add(pluralStringResource(R.plurals.device_data_contacts_count, itemCount, itemCount))
-                                }
-                            }.joinToString(" • ").ifEmpty { null }
-
-                            SegmentedListItem(
-                                onClick = { onToggleContactAccount(account.selectionKey) },
-                                shapes = ListItemDefaults.segmentedShapes(index = index + 1, count = totalRows),
-                                verticalAlignment = Alignment.CenterVertically,
-        colors = expressiveListItemColors(),
-                                modifier = Modifier.testTag("$CONTACTS_OPTION_ROW_TAG_PREFIX${account.selectionKey}"),
-                                leadingContent = {
-                                    Icon(
-                                        imageVector = if (account.isLocal) Icons.Outlined.Smartphone else Icons.Outlined.AccountCircle,
-                                        contentDescription = null,
-                                        tint = if (isChecked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                },
-                                supportingContent = subtitle?.let {
-                                    {
-                                        Text(
-                                            text = it,
-                                            style = MaterialTheme.typography.bodySmall,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                    }
-                                },
-                                trailingContent = {
-                                    Switch(
-                                        checked = isChecked,
-                                        onCheckedChange = { onToggleContactAccount(account.selectionKey) },
-                                        thumbContent = if (isChecked) {
-                                            {
-                                                Icon(
-                                                    imageVector = Icons.Filled.Check,
-                                                    contentDescription = null,
-                                                    modifier = Modifier.size(SwitchDefaults.IconSize)
-                                                )
-                                            }
-                                        } else {
-                                            null
-                                        }
-                                    )
-                                },
-                                content = {
-                                    Text(
-                                        text = account.displayName,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
-                            )
-                        }
-                    }
-                }
-            }
+        },
+        itemLeadingContent = { account, isChecked ->
+            Icon(
+                imageVector = if (account.isLocal) Icons.Outlined.Smartphone else Icons.Outlined.AccountCircle,
+                contentDescription = null,
+                tint = if (isChecked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+            )
         }
-    }
+    )
 }
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun CalendarOptionsBottomSheet(
     selectAllCalendars: Boolean,
@@ -309,8 +173,76 @@ internal fun CalendarOptionsBottomSheet(
     emptyMessage: String = stringResource(R.string.device_data_calendar_empty)
 ) {
     val readOnlyLabel = stringResource(R.string.device_data_calendar_read_only)
-    val isAllSelected = selectAllCalendars ||
-        (availableCalendars.isNotEmpty() && availableCalendars.all { it.selectionKey in selectedCalendarKeys })
+    DeviceDataSourceOptionsBottomSheet(
+        title = stringResource(R.string.device_data_calendar_options_title),
+        permissionRequiredMessage = stringResource(R.string.device_data_calendar_permission_required),
+        emptyMessage = emptyMessage,
+        items = availableCalendars,
+        itemKey = CalendarInfo::selectionKey,
+        itemName = CalendarInfo::displayName,
+        selectAll = selectAllCalendars,
+        selectedKeys = selectedCalendarKeys,
+        isLoading = isLoadingCalendars,
+        hasPermission = hasReadCalendarPermission,
+        onRequestPermission = onRequestPermission,
+        onToggleAll = onToggleAllCalendars,
+        onToggle = onToggleCalendar,
+        onDismissRequest = onDismissRequest,
+        errorMessage = errorMessage,
+        onRetry = onRetry,
+        loadingTag = CALENDAR_OPTIONS_LOADING_TAG,
+        selectAllTag = CALENDAR_OPTIONS_SELECT_ALL_TAG,
+        rowTagPrefix = CALENDAR_OPTION_ROW_TAG_PREFIX,
+        itemSubtitle = { calendar ->
+            optionSubtitle(
+                label = calendar.accountName,
+                displayName = calendar.displayName,
+                readOnlyLabel = readOnlyLabel.takeIf { calendar.isReadOnly },
+                countLabel = calendar.itemCount?.let { pluralStringResource(R.plurals.device_data_calendar_events_count, it, it) }
+            )
+        },
+        itemLeadingContent = { calendar, _ ->
+            Box(
+                modifier = Modifier
+                    .size(16.dp)
+                    .clip(CircleShape)
+                    .background(Color(calendar.color))
+            )
+        }
+    )
+}
+
+private fun optionSubtitle(label: String?, displayName: String, readOnlyLabel: String?, countLabel: String?): String? =
+    listOfNotNull(label?.trim()?.takeIf { it.isNotEmpty() && it != displayName }, readOnlyLabel, countLabel)
+        .joinToString(" • ")
+        .ifEmpty { null }
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun <T> DeviceDataSourceOptionsBottomSheet(
+    title: String,
+    permissionRequiredMessage: String,
+    emptyMessage: String,
+    items: List<T>,
+    itemKey: (T) -> String,
+    itemName: (T) -> String,
+    selectAll: Boolean,
+    selectedKeys: Set<String>,
+    isLoading: Boolean,
+    hasPermission: Boolean,
+    onRequestPermission: () -> Unit,
+    onToggleAll: () -> Unit,
+    onToggle: (String) -> Unit,
+    onDismissRequest: () -> Unit,
+    errorMessage: String?,
+    onRetry: (() -> Unit)?,
+    loadingTag: String,
+    selectAllTag: String,
+    rowTagPrefix: String,
+    itemSubtitle: @Composable (T) -> String?,
+    itemLeadingContent: @Composable (item: T, isChecked: Boolean) -> Unit
+) {
+    val isAllSelected = selectAll || (items.isNotEmpty() && items.all { itemKey(it) in selectedKeys })
 
     ModalBottomSheet(
         onDismissRequest = onDismissRequest,
@@ -328,25 +260,25 @@ internal fun CalendarOptionsBottomSheet(
                 .padding(horizontal = 16.dp)
         ) {
             Text(
-                text = stringResource(R.string.device_data_calendar_options_title),
+                text = title,
                 style = MaterialTheme.typography.titleMedium,
                 color = MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.padding(bottom = 12.dp)
             )
 
             when {
-                isLoadingCalendars && availableCalendars.isEmpty() -> {
+                isLoading && items.isEmpty() -> {
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .testTag(CALENDAR_OPTIONS_LOADING_TAG)
+                            .testTag(loadingTag)
                             .padding(vertical = 24.dp),
                         contentAlignment = Alignment.Center
                     ) {
                         LoadingIndicator()
                     }
                 }
-                errorMessage != null && availableCalendars.isEmpty() -> {
+                errorMessage != null && items.isEmpty() -> {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -368,7 +300,7 @@ internal fun CalendarOptionsBottomSheet(
                         }
                     }
                 }
-                !hasReadCalendarPermission && availableCalendars.isEmpty() -> {
+                !hasPermission && items.isEmpty() -> {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -376,7 +308,7 @@ internal fun CalendarOptionsBottomSheet(
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         Text(
-                            text = stringResource(R.string.device_data_calendar_permission_required),
+                            text = permissionRequiredMessage,
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -388,7 +320,7 @@ internal fun CalendarOptionsBottomSheet(
                         }
                     }
                 }
-                availableCalendars.isEmpty() -> {
+                items.isEmpty() -> {
                     Text(
                         text = emptyMessage,
                         style = MaterialTheme.typography.bodyMedium,
@@ -397,48 +329,30 @@ internal fun CalendarOptionsBottomSheet(
                     )
                 }
                 else -> {
-                    val totalRows = availableCalendars.size + 1
+                    val totalRows = items.size + 1
                     ExpressiveCardGroup {
                         SelectAllListItem(
                             isChecked = isAllSelected,
                             subtitle = null,
                             onClick = null,
-                            onToggle = onToggleAllCalendars,
+                            onToggle = onToggleAll,
                             iconSize = 24.dp,
                             iconPadding = 0.dp,
                             shapes = ListItemDefaults.segmentedShapes(index = 0, count = totalRows),
-                            modifier = Modifier.testTag(CALENDAR_OPTIONS_SELECT_ALL_TAG)
+                            modifier = Modifier.testTag(selectAllTag)
                         )
-                        availableCalendars.forEachIndexed { index, calendar ->
-                            val isChecked = selectAllCalendars || calendar.selectionKey in selectedCalendarKeys
-                            val subtitle = buildList {
-                                val account = calendar.accountName.trim()
-                                if (account.isNotEmpty() && account != calendar.displayName) {
-                                    add(account)
-                                }
-                                if (calendar.isReadOnly) {
-                                    add(readOnlyLabel)
-                                }
-                                val itemCount = calendar.itemCount
-                                if (itemCount != null) {
-                                    add(pluralStringResource(R.plurals.device_data_calendar_events_count, itemCount, itemCount))
-                                }
-                            }.joinToString(" • ").ifEmpty { null }
+                        items.forEachIndexed { index, item ->
+                            val key = itemKey(item)
+                            val isChecked = selectAll || key in selectedKeys
+                            val subtitle = itemSubtitle(item)
 
                             SegmentedListItem(
-                                onClick = { onToggleCalendar(calendar.selectionKey) },
+                                onClick = { onToggle(key) },
                                 shapes = ListItemDefaults.segmentedShapes(index = index + 1, count = totalRows),
                                 verticalAlignment = Alignment.CenterVertically,
-        colors = expressiveListItemColors(),
-                                modifier = Modifier.testTag("$CALENDAR_OPTION_ROW_TAG_PREFIX${calendar.selectionKey}"),
-                                leadingContent = {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(16.dp)
-                                            .clip(CircleShape)
-                                            .background(Color(calendar.color))
-                                    )
-                                },
+                                colors = expressiveListItemColors(),
+                                modifier = Modifier.testTag("$rowTagPrefix$key"),
+                                leadingContent = { itemLeadingContent(item, isChecked) },
                                 supportingContent = subtitle?.let {
                                     {
                                         Text(
@@ -452,7 +366,7 @@ internal fun CalendarOptionsBottomSheet(
                                 trailingContent = {
                                     Switch(
                                         checked = isChecked,
-                                        onCheckedChange = { onToggleCalendar(calendar.selectionKey) },
+                                        onCheckedChange = { onToggle(key) },
                                         thumbContent = if (isChecked) {
                                             {
                                                 Icon(
@@ -468,7 +382,7 @@ internal fun CalendarOptionsBottomSheet(
                                 },
                                 content = {
                                     Text(
-                                        text = calendar.displayName,
+                                        text = itemName(item),
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )

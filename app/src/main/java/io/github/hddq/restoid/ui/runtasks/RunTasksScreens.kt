@@ -39,6 +39,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -50,6 +51,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.hddq.restoid.LocalAppBarActions
 import io.github.hddq.restoid.R
+import io.github.hddq.restoid.data.StoragePermissionRepository
 import io.github.hddq.restoid.ui.components.BackupTagPickerSheet
 import io.github.hddq.restoid.ui.components.BackupTagsRow
 import io.github.hddq.restoid.ui.components.ExpressiveCardGroup
@@ -106,10 +108,12 @@ fun RunTasksScreen(
     val hasReadCallLogPermission = deviceDataPermissions[Manifest.permission.READ_CALL_LOG] == true
     val hasReadSmsPermission = deviceDataPermissions[Manifest.permission.READ_SMS] == true
     val hasReadCalendarPermission = deviceDataPermissions[Manifest.permission.READ_CALENDAR] == true
+    var hasStorageAccess by remember { mutableStateOf(StoragePermissionRepository(context).hasStoragePermission()) }
 
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
+                hasStorageAccess = StoragePermissionRepository(context).hasStoragePermission()
                 viewModel.refreshPresets()
             }
         }
@@ -154,6 +158,7 @@ fun RunTasksScreen(
         hasReadCallLogPermission = hasReadCallLogPermission,
         hasReadSmsPermission = hasReadSmsPermission,
         hasReadCalendarPermission = hasReadCalendarPermission,
+        hasStorageAccess = hasStorageAccess,
         onSelectPreset = viewModel::selectPreset,
         onSetBackupEnabled = viewModel::setBackupEnabled,
         onNavigateToBackupConfig = onNavigateToBackupConfig,
@@ -207,7 +212,7 @@ fun RunTasksScreen(
         } else {
             ""
         }
-        var presetName by remember(uiState.showSavePresetDialog, suggestedName) {
+        var presetName by rememberSaveable(suggestedName) {
             mutableStateOf(suggestedName)
         }
         AlertDialog(
@@ -302,6 +307,7 @@ internal fun RunTasksContent(
     hasReadCallLogPermission: Boolean = true,
     hasReadSmsPermission: Boolean = true,
     hasReadCalendarPermission: Boolean = true,
+    hasStorageAccess: Boolean = true,
     onSelectPreset: (String) -> Unit = {},
     onSetBackupEnabled: (Boolean) -> Unit = {},
     onNavigateToBackupConfig: () -> Unit = {},
@@ -422,7 +428,7 @@ internal fun RunTasksContent(
                             hasReadCalendarPermission = hasReadCalendarPermission,
                             hasRoot = hasRoot,
                             hasShizuku = hasShizuku,
-                            hasWallpaperAccess = hasRoot || io.github.hddq.restoid.data.StoragePermissionRepository(context).hasStoragePermission(),
+                            hasWallpaperAccess = hasRoot || hasStorageAccess,
                             context = context
                         ),
                         icon = Icons.Outlined.Smartphone,
