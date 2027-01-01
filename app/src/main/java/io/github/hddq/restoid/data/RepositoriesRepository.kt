@@ -13,6 +13,7 @@ import io.github.hddq.restoid.util.StorageUtils
 import io.github.hddq.restoid.util.buildResticCommand
 import io.github.hddq.restoid.util.chownRcloneConfigToApp
 import io.github.hddq.restoid.util.isValidResticOptionName
+import io.github.hddq.restoid.util.isValidResticRepositoryId
 import io.github.hddq.restoid.util.resticCacheDir
 import io.github.hddq.restoid.util.shellQuote
 import io.github.hddq.restoid.work.isRemoteBackend
@@ -90,7 +91,11 @@ class RepositoriesRepository(
     private fun readStoredRepositories(): List<LocalRepository> {
         return prefs.getStringSet(REPOS_KEY, emptySet()).orEmpty().mapNotNull { jsonString ->
             try {
-                LenientJson.decodeFromString<LocalRepository>(jsonString)
+                LenientJson.decodeFromString<LocalRepository>(jsonString).let { repo ->
+                    // Keep the repository but never use an id restic could not have written: its
+                    // operations then fail as "id not found" until the id is read from the repo again.
+                    if (repo.id != null && !isValidResticRepositoryId(repo.id)) repo.copy(id = null) else repo
+                }
             } catch (_: Exception) {
                 null
             }
@@ -516,6 +521,7 @@ class RepositoriesRepository(
         if (entries.isEmpty()) return
         for (entry in entries) {
             ConfigBackupCodec.validateRepositoryPath(repositoryKey(entry.repository))
+            ConfigBackupCodec.validateRepositoryId(entry.repository.id)
         }
         val byKey = linkedMapOf<String, LocalRepository>()
         for (existing in readStoredRepositories()) {
@@ -572,6 +578,7 @@ class RepositoriesRepository(
     }
 
     fun updateRepositoryId(key: String, repoId: String) {
+        if (!isValidResticRepositoryId(repoId)) return
         val existing = getRepositoryByKey(key) ?: return
         if (existing.id == repoId) return
         replaceRepository(key, existing.copy(id = repoId))

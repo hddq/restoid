@@ -246,8 +246,19 @@ class ResticSnapshotParsingTest {
 
     @Test
     fun buildLsCommand_respectsNoLockFlagAndQuotesSnapshotId() {
-        assertEquals("ls --json --no-lock 'abc123'", buildLsCommand("abc123", noLock = true))
-        assertEquals("ls --json 'abc123'", buildLsCommand("abc123", noLock = false))
+        assertEquals("ls --json --no-lock -- 'abc123'", buildLsCommand("abc123", noLock = true))
+        assertEquals("ls --json -- 'abc123'", buildLsCommand("abc123", noLock = false))
+    }
+
+    @Test
+    fun buildDumpCommand_endsOptionsBeforeArgumentsAndRejectsRelativePaths() {
+        assertEquals(
+            "dump --no-lock -- 'abc123' '/data/staging/identity'",
+            buildDumpCommand("abc123", "/data/staging/identity", noLock = true)
+        )
+        assertEquals("dump -- 'abc123' '/a b'", buildDumpCommand("abc123", "/a b", noLock = false))
+        assertNull(buildDumpCommand("abc123", "--password-command=x", noLock = true))
+        assertNull(buildDumpCommand("abc123", "data/staging/identity", noLock = true))
     }
 
     @Test

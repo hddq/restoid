@@ -874,6 +874,7 @@
     <string name="restore_failure_archive_missing_installer">%1$s: Cannot restore as archived because no installer package was recorded.</string>
     <string name="restore_failure_archive_install">%1$s: Failed to install as archived: %2$s</string>
     <string name="restore_failure_data_restore">%1$s: Data restore failed or incomplete.</string>
+    <string name="restore_failure_invalid_package_name">%1$s: Not restored because its package name in the snapshot is invalid.</string>
     <string name="restore_failure_permissions_app_not_installed">%1$s: Failed to restore permissions because the app is not installed.</string>
     <string name="restore_failure_permissions_partial">%1$s: Failed to restore some permissions: %2$s</string>
     <string name="restore_failure_special_access_app_not_installed">%1$s: Failed to restore special access because the app is not installed.</string>
@@ -1030,6 +1031,7 @@
     <string name="restic_failure_get_repo_config">Failed to get repo config</string>
     <string name="restic_failure_change_password">Failed to change password</string>
     <string name="restic_failure_restore_snapshot">Failed to restore snapshot</string>
+    <string name="restic_failure_relative_snapshot_path">Snapshot path is not absolute: %1$s</string>
     <string name="restic_stage_restoring_files">Restoring files…</string>
     <string name="restic_stage_backing_up">Backing up…</string>
     <string name="restic_stage_finishing">Finishing…</string>

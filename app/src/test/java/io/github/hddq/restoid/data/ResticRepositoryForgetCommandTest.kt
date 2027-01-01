@@ -293,13 +293,13 @@ class ResticRepositoryForgetCommandTest {
     @Test
     fun buildForgetSnapshotsCommand_joinsAllIdsInSingleCommand() {
         val command = buildForgetSnapshotsCommand(listOf("aaa11111", "bbb22222", "ccc33333"))
-        assertEquals("forget 'aaa11111' 'bbb22222' 'ccc33333'", command)
+        assertEquals("forget -- 'aaa11111' 'bbb22222' 'ccc33333'", command)
     }
 
     @Test
     fun buildForgetSnapshotsCommand_keepsShellMetacharactersLiteral() {
         val ids = listOf("aaa11111", "x'; echo pwned \$HOME `id` #")
-        val args = buildForgetSnapshotsCommand(ids).removePrefix("forget ")
+        val args = buildForgetSnapshotsCommand(ids).removePrefix("forget -- ")
         val process = ProcessBuilder("/bin/sh", "-c", "printf '%s\\n' $args").start()
         val output = process.inputStream.bufferedReader().readLines()
         assertEquals(0, process.waitFor())
@@ -333,7 +333,7 @@ class ResticRepositoryForgetCommandTest {
             removeTags = listOf("old", "")
         )
         assertEquals(
-            "tag --add 'daily' --add 'Bob'\"'\"'s Tag' --remove 'old' 'abc12345'",
+            "tag --add 'daily' --add 'Bob'\"'\"'s Tag' --remove 'old' -- 'abc12345'",
             command
         )
     }
@@ -352,7 +352,7 @@ class ResticRepositoryForgetCommandTest {
             removeTags = listOf("old")
         )
         assertEquals(
-            "tag --add 'daily' --remove 'old' 'aaa11111' 'bbb22222'",
+            "tag --add 'daily' --remove 'old' -- 'aaa11111' 'bbb22222'",
             command
         )
         assertEquals(null, buildTagSnapshotsCommand(emptyList(), listOf("daily"), emptyList()))
