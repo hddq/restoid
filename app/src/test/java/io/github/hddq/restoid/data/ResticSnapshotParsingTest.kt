@@ -259,6 +259,32 @@ class ResticSnapshotParsingTest {
         assertEquals("dump -- 'abc123' '/a b'", buildDumpCommand("abc123", "/a b", noLock = false))
         assertNull(buildDumpCommand("abc123", "--password-command=x", noLock = true))
         assertNull(buildDumpCommand("abc123", "data/staging/identity", noLock = true))
+        assertEquals(
+            "dump --no-lock --target '/cache/p.txt' -- 'abc123' '/a b'",
+            buildDumpCommand("abc123", "/a b", noLock = true, target = "/cache/p.txt")
+        )
+    }
+
+    @Test
+    fun buildLsCommand_quotesDirectoryAfterSnapshotId() {
+        assertEquals("ls --json --no-lock -- 'abc123' '/data/my dir'", buildLsCommand("abc123", noLock = true, dir = "/data/my dir"))
+    }
+
+    @Test
+    fun parseLsDirectoryJson_keepsDirectChildrenFoldersFirst() {
+        val output = """
+            {"time":"2024-01-01T00:00:00Z","tree":"t","paths":["/data"],"id":"abc","message_type":"snapshot","struct_type":"snapshot"}
+            {"name":"data","type":"dir","path":"/data","mtime":"2024-01-01T00:00:00Z","message_type":"node","struct_type":"node"}
+            {"name":"b.txt","type":"file","path":"/data/b.txt","size":12,"mtime":"2024-01-02T00:00:00Z","message_type":"node","struct_type":"node"}
+            {"name":"Apps","type":"dir","path":"/data/Apps","mtime":"2024-01-03T00:00:00Z","message_type":"node","struct_type":"node"}
+            {"name":"a.txt","type":"file","path":"/data/a.txt","size":3,"mtime":"2024-01-04T00:00:00Z","message_type":"node","struct_type":"node"}
+        """.trimIndent()
+
+        val nodes = parseLsDirectoryJson(output, "/data")
+
+        assertEquals(listOf("/data/Apps", "/data/a.txt", "/data/b.txt"), nodes.map { it.path })
+        assertEquals(12L, nodes.last().size)
+        assertEquals(listOf("/data"), parseLsDirectoryJson(output, "/").map { it.path })
     }
 
     @Test

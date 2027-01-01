@@ -104,7 +104,7 @@ internal fun buildChownDirsToAppCommand(dirs: List<File>, uid: Int): String? {
     }
 }
 
-private fun chownDirsToApp(dirs: List<File>) {
+fun chownDirsToApp(dirs: List<File>) {
     try {
         if (!Shell.getShell().isRoot) return
         val command = buildChownDirsToAppCommand(dirs, android.os.Process.myUid()) ?: return

@@ -115,6 +115,12 @@ import io.github.hddq.restoid.ui.screens.settings.RcloneRemoteWizardScreen
 import io.github.hddq.restoid.ui.screens.settings.RcloneRemotesScreen
 import io.github.hddq.restoid.ui.screens.settings.RepositoryFormScreen
 import io.github.hddq.restoid.ui.screens.SnapshotDetailsScreen
+import io.github.hddq.restoid.ui.snapshot.SNAPSHOT_BROWSER_ROUTE
+import io.github.hddq.restoid.ui.snapshot.SNAPSHOT_FILE_PREVIEW_ROUTE
+import io.github.hddq.restoid.ui.snapshot.SnapshotBrowserScreen
+import io.github.hddq.restoid.ui.snapshot.SnapshotFilePreviewScreen
+import io.github.hddq.restoid.ui.snapshot.snapshotBrowserRoute
+import io.github.hddq.restoid.ui.snapshot.snapshotFilePreviewRoute
 import io.github.hddq.restoid.ui.shared.taskConfigRoutes
 import io.github.hddq.restoid.ui.screens.WelcomeScreen
 import io.github.hddq.restoid.ui.settings.RcloneWizardViewModel
@@ -1166,6 +1172,61 @@ class MainActivity : FragmentActivity() {
                                         navController = navController,
                                         snapshotId = activeSnapshotId,
                                         onSnapshotIdChanged = { activeSnapshotId = it },
+                                        contentPadding = contentPadding
+                                    )
+                                }
+                            }
+                            composable(
+                                route = SNAPSHOT_BROWSER_ROUTE,
+                                arguments = listOf(
+                                    navArgument("snapshotId") { type = NavType.StringType },
+                                    navArgument("path") { type = NavType.StringType; defaultValue = "/" }
+                                )
+                            ) { backStackEntry ->
+                                val snapshotId = backStackEntry.arguments?.getString("snapshotId").orEmpty()
+                                val dir = backStackEntry.arguments?.getString("path") ?: "/"
+                                DestinationScaffold(
+                                    titleRes = R.string.topbar_snapshot_files,
+                                    titleOverride = dir.substringAfterLast('/').ifEmpty { null },
+                                    isTopLevel = false,
+                                    isExiting = transition.targetState == EnterExitState.PostExit,
+                                    onBack = { this@MainActivity.onBackPressedDispatcher.onBackPressed() }
+                                ) { contentPadding ->
+                                    SnapshotBrowserScreen(
+                                        snapshotId = snapshotId,
+                                        dir = dir,
+                                        onOpenNode = { node ->
+                                            navController.navigate(
+                                                if (node.isDirectory) {
+                                                    snapshotBrowserRoute(snapshotId, node.path)
+                                                } else {
+                                                    snapshotFilePreviewRoute(snapshotId, node.path)
+                                                }
+                                            )
+                                        },
+                                        contentPadding = contentPadding
+                                    )
+                                }
+                            }
+                            composable(
+                                route = SNAPSHOT_FILE_PREVIEW_ROUTE,
+                                arguments = listOf(
+                                    navArgument("snapshotId") { type = NavType.StringType },
+                                    navArgument("path") { type = NavType.StringType; defaultValue = "/" }
+                                )
+                            ) { backStackEntry ->
+                                val snapshotId = backStackEntry.arguments?.getString("snapshotId").orEmpty()
+                                val path = backStackEntry.arguments?.getString("path") ?: "/"
+                                DestinationScaffold(
+                                    titleRes = R.string.topbar_snapshot_files,
+                                    titleOverride = path.substringAfterLast('/'),
+                                    isTopLevel = false,
+                                    isExiting = transition.targetState == EnterExitState.PostExit,
+                                    onBack = { this@MainActivity.onBackPressedDispatcher.onBackPressed() }
+                                ) { contentPadding ->
+                                    SnapshotFilePreviewScreen(
+                                        snapshotId = snapshotId,
+                                        filePath = path,
                                         contentPadding = contentPadding
                                     )
                                 }

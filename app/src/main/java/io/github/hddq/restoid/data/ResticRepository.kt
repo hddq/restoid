@@ -9,6 +9,7 @@ import io.github.hddq.restoid.model.ResticConfig
 import io.github.hddq.restoid.model.trimForgetHosts
 import io.github.hddq.restoid.util.ApkSnapshotPaths
 import io.github.hddq.restoid.util.buildResticCommand
+import io.github.hddq.restoid.util.chownDirsToApp
 import io.github.hddq.restoid.util.isValidEnvironmentVariableName
 import io.github.hddq.restoid.util.isValidResticOptionName
 import io.github.hddq.restoid.util.isValidResticRepositoryId
@@ -200,6 +201,23 @@ class ResticRepository(
             result.map { paths }
         }
     }
+
+    /** Lists the direct children of [dir] (absolute) in a snapshot, folders first. */
+    suspend fun listDirectory(
+        repoPath: String,
+        password: String,
+        snapshotId: String,
+        dir: String,
+        environmentVariables: Map<String, String> = emptyMap(),
+        resticOptions: Map<String, String> = emptyMap()
+    ): Result<List<SnapshotNode>> = executor.execute(
+        repoPath = repoPath,
+        password = password,
+        command = buildLsCommand(snapshotId, noLock = true, dir = dir),
+        failureMessage = context.getString(R.string.restic_failure_load_snapshots),
+        environmentVariables = environmentVariables,
+        resticOptions = resticOptions
+    ).mapCatching { output -> withContext(Dispatchers.Default) { parseLsDirectoryJson(output, dir) } }
 
     suspend fun populateMetadataSizes(
         repoPath: String,
@@ -486,6 +504,32 @@ class ResticRepository(
             environmentVariables = environmentVariables,
             resticOptions = resticOptions
         )
+    }
+
+    /** Writes one snapshot file to [target] and hands it to the app user so it can be read without root. */
+    suspend fun dumpToFile(
+        repoPath: String,
+        password: String,
+        snapshotId: String,
+        filePath: String,
+        target: File,
+        environmentVariables: Map<String, String> = emptyMap(),
+        resticOptions: Map<String, String> = emptyMap()
+    ): Result<File> {
+        val command = buildDumpCommand(snapshotId, filePath, noLock = true, target = target.absolutePath)
+            ?: return Result.failure(
+                IllegalArgumentException(context.getString(R.string.restic_failure_relative_snapshot_path, filePath))
+            )
+        return executor.execute(
+            repoPath = repoPath,
+            password = password,
+            command = command,
+            environmentVariables = environmentVariables,
+            resticOptions = resticOptions
+        ).map {
+            withContext(Dispatchers.IO) { chownDirsToApp(listOfNotNull(target.parentFile)) }
+            target
+        }
     }
 
     suspend fun unlock(
@@ -1047,16 +1091,51 @@ class ResticRepository(
 
 internal const val METADATA_SNAPSHOT_KEEP_LAST = 5
 
-internal fun buildLsCommand(snapshotId: String, noLock: Boolean): String {
+internal fun buildLsCommand(snapshotId: String, noLock: Boolean, dir: String? = null): String {
     val noLockFlag = if (noLock) " --no-lock" else ""
-    return "ls --json$noLockFlag -- ${shellQuote(snapshotId)}"
+    val dirArg = dir?.let { " ${shellQuote(it)}" }.orEmpty()
+    return "ls --json$noLockFlag -- ${shellQuote(snapshotId)}$dirArg"
+}
+
+data class SnapshotNode(
+    val name: String,
+    val path: String,
+    val type: String,
+    val size: Long,
+    val modifiedAt: String
+) {
+    val isDirectory: Boolean get() = type == "dir"
+}
+
+// `ls <snap> <dir>` also prints the snapshot, <dir> itself and its ancestors; keep only direct children.
+internal fun parseLsDirectoryJson(output: String, dir: String): List<SnapshotNode> {
+    val parent = dir.trimEnd('/').ifEmpty { "/" }
+    return output.lineSequence()
+        .filter { it.isNotBlank() }
+        .mapNotNull { line ->
+            val obj = runCatching { LenientJson.parseToJsonElement(line).jsonObject }.getOrNull() ?: return@mapNotNull null
+            fun field(name: String) = obj[name]?.jsonPrimitive?.contentOrNull
+            if ((field("message_type") ?: field("struct_type")) != "node") return@mapNotNull null
+            val path = field("path") ?: return@mapNotNull null
+            if (path == parent || path.substringBeforeLast('/').ifEmpty { "/" } != parent) return@mapNotNull null
+            SnapshotNode(
+                name = field("name") ?: path.substringAfterLast('/'),
+                path = path,
+                type = field("type").orEmpty(),
+                size = field("size")?.toLongOrNull() ?: 0L,
+                modifiedAt = field("mtime").orEmpty()
+            )
+        }
+        .sortedWith(compareBy<SnapshotNode> { !it.isDirectory }.thenBy(String.CASE_INSENSITIVE_ORDER) { it.name })
+        .toList()
 }
 
 /** Returns null for a relative [filePath]: snapshot paths are absolute, so anything else is not from restic. */
-internal fun buildDumpCommand(snapshotId: String, filePath: String, noLock: Boolean): String? {
+internal fun buildDumpCommand(snapshotId: String, filePath: String, noLock: Boolean, target: String? = null): String? {
     if (!filePath.startsWith("/")) return null
     val noLockFlag = if (noLock) " --no-lock" else ""
-    return "dump$noLockFlag -- ${shellQuote(snapshotId)} ${shellQuote(filePath)}"
+    val targetFlag = target?.let { " --target ${shellQuote(it)}" }.orEmpty()
+    return "dump$noLockFlag$targetFlag -- ${shellQuote(snapshotId)} ${shellQuote(filePath)}"
 }
 
 internal fun shouldForgetMetadataSnapshots(
