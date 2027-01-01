@@ -10,7 +10,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
-import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import java.io.File
 import java.io.FileOutputStream
@@ -229,7 +228,7 @@ class OperationLogRepository(
     private fun ensureLoadedLocked() {
         if (!isLoaded) {
             val loadedLogs = loadLogsLocked().take(_maxLogEntries.value)
-            val activeLog = loadActiveLogLocked() ?: decodeLegacyActiveLogLocked()
+            val activeLog = loadActiveLogLocked()
             if (activeLog != null && activeLog.id != activeLogId) {
                 // A completed entry wins over a stale checkpoint left by a crash right after completion.
                 if (loadedLogs.any { it.id == activeLog.id }) {
@@ -256,33 +255,11 @@ class OperationLogRepository(
                 }.getOrDefault(emptyList())
             }
         }
-        return migrateLegacyLogsLocked()
-    }
-
-    // Legacy migration (SharedPreferences KEY_LOGS -> operation_logs.json); remove in next minor release.
-    private fun migrateLegacyLogsLocked(): List<OperationLogEntry> {
-        val legacyRaw = prefs.getString(LEGACY_KEY_LOGS, null) ?: return emptyList()
-        val migrated = runCatching {
-            LenientJson.decodeFromString<List<LegacyOperationLogEntry>>(legacyRaw)
-                .map { it.toOperationLogEntry() }
-        }.getOrDefault(emptyList())
-        if (migrated.isEmpty() || writeLogsFileLocked(migrated)) {
-            prefs.edit().remove(LEGACY_KEY_LOGS).apply()
-        }
-        return migrated
-    }
-
-    // Legacy migration (pre-1.4 active_log checkpoint without trigger/status); remove in next minor release.
-    private fun decodeLegacyActiveLogLocked(): OperationLogEntry? {
-        val raw = prefs.getString(KEY_ACTIVE_LOG, null) ?: return null
-        return runCatching {
-            LenientJson.decodeFromString<LegacyOperationLogEntry>(raw).toOperationLogEntry()
-                .copy(status = OperationStatus.CANCELLED)
-        }.getOrNull()
+        return emptyList()
     }
 
     private fun persistLogsLocked(entries: List<OperationLogEntry>): Boolean {
-        val persisted = if (entries.isEmpty()) {
+        return if (entries.isEmpty()) {
             try {
                 val tmp = File(logsFile.parentFile, "${logsFile.name}.tmp")
                 val tmpCleared = !tmp.exists() || tmp.delete()
@@ -293,10 +270,6 @@ class OperationLogRepository(
         } else {
             writeLogsFileLocked(entries)
         }
-        if (persisted && prefs.contains(LEGACY_KEY_LOGS)) {
-            prefs.edit().remove(LEGACY_KEY_LOGS).apply()
-        }
-        return persisted
     }
 
     private fun sanitizeEntry(
@@ -385,45 +358,9 @@ class OperationLogRepository(
         return limit.coerceIn(MIN_LOG_ENTRIES, MAX_ALLOWED_LOG_ENTRIES)
     }
 
-    @Serializable
-    private data class LegacyOperationLogEntry(
-        val id: String,
-        val operationType: OperationType,
-        val scheduleName: String? = null,
-        val presetName: String? = null,
-        val startTimeMillis: Long,
-        val endTimeMillis: Long = System.currentTimeMillis(),
-        val durationSeconds: Long = 0L,
-        val success: Boolean,
-        val stageTitle: String,
-        val summary: String,
-        val error: String? = null
-    ) {
-        fun toOperationLogEntry(): OperationLogEntry = OperationLogEntry(
-            id = id,
-            operationType = operationType,
-            trigger = if (!scheduleName.isNullOrBlank()) OperationTrigger.SCHEDULED else OperationTrigger.MANUAL,
-            status = if (success) OperationStatus.SUCCESS else OperationStatus.FAILED,
-            actions = when (operationType) {
-                OperationType.BACKUP -> listOf(OperationAction.BACKUP)
-                OperationType.RESTORE -> listOf(OperationAction.RESTORE)
-                OperationType.RUN_TASKS, OperationType.MAINTENANCE -> emptyList()
-            },
-            scheduleName = scheduleName,
-            presetName = presetName,
-            startTimeMillis = startTimeMillis,
-            endTimeMillis = endTimeMillis,
-            durationSeconds = durationSeconds,
-            stageTitle = stageTitle,
-            summary = summary,
-            error = error
-        )
-    }
-
     companion object {
         const val PREFS_NAME = "operation_logs"
         const val LOGS_FILE_NAME = "operation_logs.json"
-        const val LEGACY_KEY_LOGS = "logs"
         const val KEY_ACTIVE_LOG = "active_log"
         const val KEY_MAX_LOG_ENTRIES = "max_log_entries"
         const val DEFAULT_MAX_LOG_ENTRIES = 100
