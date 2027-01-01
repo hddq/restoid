@@ -175,7 +175,7 @@ class PresetsViewModel(
         loadPresetsJob = viewModelScope.launch {
             _uiState.update { it.copy(selectedRepoName = repository.name, isLoading = true) }
             val presets = taskPresetRepository.getPresets(repoId)
-            val schedules = scheduleRepository.getSchedules(repoId)
+            val schedules = scheduleRepository.getSchedules(repoId).orEmpty()
             if (_uiState.value.selectedRepoKey != repoKey) return@launch
             val grouped = schedules.groupBy { it.presetId }
             _uiState.update {
@@ -692,6 +692,9 @@ class PresetsViewModel(
     private suspend fun deleteTagNow(name: String, removeFromSnapshots: Boolean): Result<Unit> {
         val repoId = currentSelectedRepoId()
             ?: return Result.failure(IllegalStateException("No repository selected"))
+        if (removeFromSnapshots) {
+            tagRepository.checkTagDeletable(repoId).onFailure { return Result.failure(it) }
+        }
         if (removeFromSnapshots) {
             val metadataRepo = (application as? io.github.hddq.restoid.RestoidApplication)?.metadataRepository
                 ?: return Result.failure(IllegalStateException("MetadataRepository unavailable"))

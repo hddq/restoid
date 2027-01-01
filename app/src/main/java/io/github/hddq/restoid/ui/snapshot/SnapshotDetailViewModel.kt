@@ -100,7 +100,7 @@ class SnapshotDetailsViewModel(
 
                 val (tags, loadedMetadata, snapshotResult) = coroutineScope {
                     val tagsDeferred = async(Dispatchers.IO) {
-                        metadataRepository.getTags(repoId)
+                        metadataRepository.getTags(repoId).orEmpty()
                     }
                     val metadataDeferred = async(Dispatchers.IO) {
                         loadOrRecoverMetadata(
@@ -411,6 +411,9 @@ class SnapshotDetailsViewModel(
         val repoId = repo.id
             ?: return Result.failure(IllegalStateException(application.getString(R.string.error_repository_password_or_id_not_found)))
 
+        if (removeFromSnapshots) {
+            tagRepository.checkTagDeletable(repoId).onFailure { return Result.failure(it) }
+        }
         if (removeFromSnapshots) {
             val removeResult = repositoriesRepository.removeTagFromAllSnapshots(
                 tagName = name,

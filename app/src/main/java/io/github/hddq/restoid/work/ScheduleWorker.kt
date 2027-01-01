@@ -152,14 +152,15 @@ internal sealed interface ScheduleRunResolution {
 internal suspend fun resolveScheduleRun(
     repository: LocalRepository?,
     scheduleId: String,
-    loadSchedules: suspend (String) -> List<Schedule>,
-    loadPresets: suspend (String) -> List<TaskPreset>
+    loadSchedules: suspend (String) -> List<Schedule>?,
+    loadPresets: suspend (String) -> List<TaskPreset>?
 ): ScheduleRunResolution {
     val repoId = repository?.id ?: return ScheduleRunResolution.RepositoryNotFound
-    val schedule = loadSchedules(repoId).firstOrNull { it.id == scheduleId }
+    // An unreadable schedules.json or presets.json (null) is reported like a missing entry.
+    val schedule = loadSchedules(repoId)?.firstOrNull { it.id == scheduleId }
         ?: return ScheduleRunResolution.ScheduleNotFound
     if (!schedule.isEnabled) return ScheduleRunResolution.Disabled
-    val preset = loadPresets(repoId).firstOrNull { it.id == schedule.presetId }
+    val preset = loadPresets(repoId)?.firstOrNull { it.id == schedule.presetId }
         ?: return ScheduleRunResolution.PresetNotFound(schedule)
     return ScheduleRunResolution.Ready(repoId, schedule, preset)
 }
