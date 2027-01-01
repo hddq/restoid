@@ -30,22 +30,6 @@ fun shellQuote(value: String): String {
     return "'" + value.replace("'", "'\"'\"'") + "'"
 }
 
-/**
- * Kills shell [pid] and its descendants from a fresh shell, since a busy libsu shell can't take new jobs.
- * Each process is stopped first so it can't start its next command while its children are killed.
- */
-fun killShellProcessTree(pid: String?) {
-    if (pid.isNullOrEmpty() || !pid.all(Char::isDigit)) return
-    runCatching {
-        Shell.Builder.create().build().use { killer ->
-            killer.newJob().add(
-                "k() { kill -STOP \$1 2>/dev/null; for c in \$(pgrep -P \$1); do k \$c; done; kill -9 \$1 2>/dev/null; }",
-                "k $pid"
-            ).exec()
-        }
-    }
-}
-
 /** Escapes a filesystem path so restic's filepath.Match-based filters treat it literally. */
 fun escapeResticPattern(path: String): String {
     return path.replace(Regex("([\\\\*?\\[\\]])"), "\\\\$1")

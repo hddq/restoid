@@ -8,12 +8,10 @@ import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import com.topjohnwu.superuser.Shell
 import io.github.hddq.restoid.R
-import io.github.hddq.restoid.RootStateShellInitializer
 import io.github.hddq.restoid.data.OperationRuntimeRepository
 import io.github.hddq.restoid.data.OperationRuntimeState
 import io.github.hddq.restoid.data.OperationType
 import io.github.hddq.restoid.ui.shared.OperationProgress
-import io.github.hddq.restoid.util.killShellProcessTree
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -113,10 +111,7 @@ class OperationWorkRepository(
 
     private fun closeCachedShellSafely() {
         try {
-            val shell = Shell.getCachedShell() ?: return
-            // Closing the shell doesn't stop its current command, e.g. a restore data-move script.
-            killShellProcessTree(RootStateShellInitializer.shellPid)
-            shell.close()
+            Shell.getCachedShell()?.close()
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
