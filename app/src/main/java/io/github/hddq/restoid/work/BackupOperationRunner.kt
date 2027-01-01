@@ -462,9 +462,12 @@ class BackupOperationRunner(
                     outcome.onLine(line, isStderr = true)
                 }
             }
+            throwIfCancelled()
             val result = Shell.cmd(command).to(stdoutCallback, stderrCallback).exec()
 
-            if (!outcome.isSuccess(result.code)) {
+            // Cancel stops restic with pkill, which can miss a restic that was just starting. Treat a run that
+            // finished after cancel like a failed one, so its snapshot is discarded and the run reports cancelled.
+            if (!outcome.isSuccess(result.code) || shouldStop()) {
                 val cleanup = withContext(NonCancellable) {
                     cleanupIncompleteSnapshotIfNeeded(snapshotId) { failedSnapshotId ->
                         resticRepository.forgetSnapshot(
