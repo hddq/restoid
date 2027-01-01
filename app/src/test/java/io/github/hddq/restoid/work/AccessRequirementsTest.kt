@@ -243,6 +243,23 @@ class AccessRequirementsTest {
     }
 
     @Test
+    fun `a selected app installed as a system app still adds access requirements`() {
+        val dataOnly = BackupTypeSelection(
+            apk = false, deviceProtectedData = false,
+            permissions = false, specialAccess = false, accessibility = false, networkPolicy = false, ssaid = false
+        )
+        val config = RunTasksConfig(backupEnabled = true, selectedPackageNames = listOf("sys"), backupTypes = dataOnly)
+        // With an explicit selection the callers pass every installed app, system apps included.
+        val installedWithSystem = installed + "sys"
+        val noRoot = AccessSnapshot(root = false, shizuku = false, allFilesAccess = true, sdk = 36)
+        assertEquals(listOf(AccessItem.Data), config.missingAccess(noRoot, installedWithSystem).map { it.item })
+        assertEquals(
+            config.missingAccess(noRoot, installedWithSystem),
+            config.toWorkRequest("repo").toBackupWorkRequest().missingAccess(noRoot, installedWithSystem)
+        )
+    }
+
+    @Test
     fun `runner gate reports what the UI preflight reports and nothing after confirmed skips`() {
         parityConfigs.forEach { config ->
             snapshots.forEach { access ->

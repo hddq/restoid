@@ -198,6 +198,12 @@ class AppInfoRepository(private val context: Context) {
             .map { it.packageName }
     }
 
+    /** Packages the backup access checks count as installed: user apps with "all apps", otherwise every installed app. */
+    fun getInstalledPackageNamesForBackup(selectAllApps: Boolean): List<String> {
+        val userPackages = getInstalledUserPackageNames()
+        return if (selectAllApps) userPackages else userPackages + getInstalledSystemPackageNames()
+    }
+
     /** Package names of installed system applications, without loading their info. */
     fun getInstalledSystemPackageNames(
         launchableOnly: Boolean = false,

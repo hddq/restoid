@@ -99,7 +99,7 @@ class BackupOperationRunner(
         val hasRoot = Shell.getShell().isRoot
         Softkeystore.refresh()
         val access = AccessSnapshot.current(context, root = hasRoot, shizuku = !hasRoot && privilegedBridgeClient.isAvailable())
-        val installed = appInfoRepository.getInstalledUserPackageNames()
+        val installed = appInfoRepository.getInstalledPackageNamesForBackup(request.selectAllApps)
         val missing = request.missingAccess(access, installed)
         if (missing.isNotEmpty()) return missingAccessResult(context, missing)
         val installedForSelectAll = if (request.selectAllApps) installed else null
