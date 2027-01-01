@@ -35,6 +35,8 @@
     <string name="run_tasks_phase_summary">%1$s:\n%2$s</string>
     <string name="backup_type_apk">APK</string>
     <string name="backup_type_apk_desc">Plik pakietu aplikacji</string>
+    <string name="backup_type_archived_app">Zarchiwizowane aplikacje</string>
+    <string name="restore_type_archived_app_desc">Jeśli aplikacja nie jest zainstalowana i jej APK nie zostanie przywrócone, dodaj ją jako zarchiwizowaną, aby sklep mógł ją ponownie zainstalować</string>
     <string name="backup_type_data">Dane</string>
     <string name="backup_type_data_desc">Wewnętrzne dane aplikacji (/data/user/&lt;id&gt;)</string>
     <string name="backup_type_device_protected_data">Dane chronione urządzenia</string>
@@ -134,6 +136,7 @@
     <string name="softkeystore_info_read_more_install">Więcej &amp; zainstaluj</string>
     <string name="backup_warning_softkeystore_status">Nie udało się odczytać kluczy programowych: %1$s</string>
     <string name="backup_warning_software_keys_export">Klucze programowe nie zostały zarchiwizowane: %1$s</string>
+    <string name="backup_warning_apps_not_installed">Pominięto zaznaczone aplikacje, które nie są zainstalowane: %1$s</string>
     <string name="title_device_data">Dane urządzenia</string>
     <string name="device_data_contacts">Kontakty</string>
     <string name="device_data_contacts_permission_required">Wymagane uprawnienie do kontaktów</string>
@@ -639,6 +642,8 @@
     <string name="rclone_config_saved_error">Nie udało się zapisać konfiguracji Rclone.</string>
     <string name="rclone_config_read_error">Nie udało się odczytać rclone.conf.</string>
     <string name="rclone_config_import_error">Nie udało się odczytać wybranego pliku.</string>
+    <string name="rclone_config_import_too_large">Wybrany plik jest za duży, aby być konfiguracją rclone.</string>
+    <string name="rclone_config_delete_error">Nie udało się usunąć pliku rclone.conf.</string>
     <string name="repo_error_rclone_binary_not_ready">Binarny plik Rclone nie jest gotowy.</string>
     <string name="repo_error_rclone_config_missing">Nie znaleziono konfiguracji rclone.conf. Najpierw skonfiguruj Rclone.</string>
     <string name="rclone_no_remotes_warning">Nie wykryto zdalnych repozytoriów w pliku rclone.conf. Upewnij się, że zawiera on poprawne sekcje [remote_name].</string>
@@ -759,6 +764,9 @@
     <string name="intent_error_repository_not_found">Nie znaleziono repozytorium \"%1$s\".</string>
     <string name="intent_error_preset_not_found">Nie znaleziono presetu \"%1$s\".</string>
     <string name="intent_error_preset_ambiguous">Istnieje wiele presetów o nazwie \"%1$s\". Określ repozytorium lub dodatek preset_id.</string>
+    <string name="schedule_error_repository_not_found">Nie znaleziono repozytorium \"%1$s\". Ten harmonogram nie będzie już uruchamiany.</string>
+    <string name="schedule_error_schedule_not_found">Pominięto zaplanowane zadanie: nie można znaleźć lub odczytać harmonogramu.</string>
+    <string name="schedule_error_preset_not_found">Pominięto zaplanowane zadanie: nie można znaleźć lub odczytać presetów harmonogramu.</string>
     <string name="action_intent_details">Szczegóły intentu</string>
     <string name="preset_intent_sheet_title">Zewnętrzny intent</string>
     <string name="preset_intent_sheet_subtitle">Wyślij jawny intent typu broadcast, aby uruchomić ten preset. Stuknij dowolne pole, aby skopiować.</string>
@@ -841,6 +849,12 @@
     <string name="backup_error_incomplete_snapshot_discard_failed">Nie udało się odrzucić niekompletnego snapshotu %1$s: %2$s</string>
     <string name="backup_warning_metadata_not_saved">Ostrzeżenie: Nie udało się lokalnie zapisać pliku z metadanymi backupu.</string>
     <string name="backup_warning_android_settings_partial">Ostrzeżenie: Niektóre przestrzenie nazw ustawień systemu Android nie mogły zostać odczytane (%1$s).</string>
+    <plurals name="backup_warning_wifi_networks_skipped">
+        <item quantity="one">Ostrzeżenie: %1$d sieć Wi-Fi nie została zrobiona kopia zapasowa (korporacyjna lub nieobsługiwana).</item>
+        <item quantity="few">Ostrzeżenie: %1$d sieci Wi-Fi nie zostały zrobione kopia zapasowa (korporacyjne lub nieobsługiwane).</item>
+        <item quantity="many">Ostrzeżenie: %1$d sieci Wi-Fi nie zostało zrobionych kopia zapasowa (korporacyjne lub nieobsługiwane).</item>
+        <item quantity="other">Ostrzeżenie: %1$d sieci Wi-Fi nie zostało zrobionych kopia zapasowa (korporacyjne lub nieobsługiwane).</item>
+    </plurals>
     <plurals name="backup_summary_success_items">
         <item quantity="one">Zarchiwizowano %1$d element.</item>
         <item quantity="few">Zarchiwizowano %1$d elementów.</item>
@@ -896,6 +910,7 @@
     <string name="restore_failure_archive_missing_installer">%1$s: Nie można przywrócić jako zarchiwizowane, ponieważ nie zarejestrowano pakietu instalatora.</string>
     <string name="restore_failure_archive_install">%1$s: Nie udało się zainstalować jako zarchiwizowane: %2$s</string>
     <string name="restore_failure_data_restore">%1$s: Przywracanie danych nie powiodło się lub jest niekompletne.</string>
+    <string name="restore_failure_invalid_package_name">%1$s: Nie przywrócono, ponieważ nazwa pakietu w snapshot jest nieprawidłowa.</string>
     <string name="restore_failure_permissions_app_not_installed">%1$s: Nie udało się przywrócić uprawnień, bo aplikacja nie jest zainstalowana.</string>
     <string name="restore_failure_permissions_partial">%1$s: Nie udało się przywrócić niektórych uprawnień: %2$s</string>
     <string name="restore_failure_special_access_app_not_installed">%1$s: Nie udało się przywrócić specjalnego dostępu, ponieważ aplikacja nie jest zainstalowana.</string>
@@ -989,6 +1004,7 @@
     <string name="settings_error_invalid_restic_options">Nieprawidłowe opcje restic.</string>
     <string name="error_sftp_key_import_failed">Nie udało się odczytać wybranego pliku klucza prywatnego.</string>
     <string name="error_sftp_key_file_empty">Wybrany plik klucza prywatnego jest pusty.</string>
+    <string name="error_sftp_key_invalid">Nieprawidłowy klucz prywatny SSH.</string>
     <string name="error_sftp_key_cannot_be_empty">Klucz prywatny SSH SFTP nie może być pusty.</string>
     <string name="error_unknown">Nieznany błąd</string>
     <string name="channel_ongoing_operations">Trwające operacje</string>
@@ -1052,6 +1068,7 @@
     <string name="restic_failure_get_repo_config">Nie udało się pobrać konfiguracji repo</string>
     <string name="restic_failure_change_password">Nie udało się zmienić hasła</string>
     <string name="restic_failure_restore_snapshot">Nie udało się przywrócić migawki</string>
+    <string name="restic_failure_relative_snapshot_path">Ścieżka snapshot nie jest bezwzględna: %1$s</string>
     <string name="restic_stage_restoring_files">Przywracanie plików…</string>
     <string name="restic_stage_backing_up">Tworzenie backupu…</string>
     <string name="restic_stage_finishing">Zakańczanie…</string>
@@ -1351,6 +1368,8 @@
     <string name="toast_preset_saved">Zapisano preset</string>
     <string name="toast_preset_duplicated">Powielono preset</string>
     <string name="toast_preset_save_failed">Nie udało się zapisać presetu</string>
+    <string name="toast_schedule_save_failed">Nie udało się zapisać harmonogramu</string>
+    <string name="toast_schedule_delete_failed">Nie udało się usunąć harmonogramu</string>
     <string name="toast_preset_delete_failed">Nie udało się usunąć presetu</string>
     <string name="toast_schedule_triggered">Harmonogram wyzwolony</string>
     <string name="condition_chip_wifi">Nielimitowane</string>
@@ -1383,6 +1402,13 @@
     <string name="dialog_delete_tag_message_with_snapshots">Zapisane konfiguracje używające tej etykiety będą miały ją usuniętą, a etykieta zostanie usunięta ze wszystkich istniejących migawek.</string>
     <string name="dialog_delete_tag_remove_from_snapshots">Usuń również z istniejących migawek</string>
     <string name="cd_edit_snapshot_tags">Edytuj etykiety migawki</string>
+    <string name="cd_browse_snapshot_files">Przeglądaj pliki</string>
+    <string name="topbar_snapshot_files">Pliki</string>
+    <string name="snapshot_browser_empty">Ten folder jest pusty</string>
+    <string name="snapshot_browser_no_preview">Brak dostępnego podglądu</string>
+    <string name="snapshot_browser_too_large">%1$s • Za duży do podglądu</string>
+    <string name="snapshot_browser_load_failed">Nie udało się wczytać z repozytorium</string>
+    <string name="snapshot_preview_pdf_page">Strona %1$d z %2$d</string>
     <string name="tag_partial_selected_count">Wybrano %1$d z %2$d</string>
     <string name="restic_failure_update_tags">Nie udało się zaktualizować etykiet migawki</string>
     <string name="tag_name_label">Nazwa etykiety</string>
