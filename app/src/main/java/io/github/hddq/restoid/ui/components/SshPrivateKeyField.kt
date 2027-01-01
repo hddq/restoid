@@ -29,13 +29,13 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import io.github.hddq.restoid.R
+import io.github.hddq.restoid.RestoidApplication
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
-import java.io.File
 
 private const val MAX_PRIVATE_KEY_BYTES = 128 * 1024
 
@@ -61,10 +61,9 @@ fun SshPrivateKeyField(
     var activeImportJob by remember { mutableStateOf<Job?>(null) }
     val keyText = value
     val keyCheck by produceState<KeyCheck?>(initialValue = null, keyText) {
-        if (keyText.isBlank()) {
-            this.value = null
-            return@produceState
-        }
+        // Clear first so a replaced key never shows the previous key's public key.
+        this.value = null
+        if (keyText.isBlank()) return@produceState
         delay(300)
         this.value = withContext(Dispatchers.IO) { derivePublicKey(context, keyText) }
     }
@@ -158,10 +157,10 @@ private sealed interface KeyCheck {
 // Derives the public key with the bundled ssh-bridge, the same parser used to connect.
 // Returns null when there is nothing to show (encrypted legacy PEM key, missing bridge).
 private fun derivePublicKey(context: Context, privateKey: String): KeyCheck? {
-    val bridge = File(context.applicationInfo.nativeLibraryDir, "librestoid_ssh.so")
-    if (!bridge.canExecute()) return null
+    val bridge = (context.applicationContext as? RestoidApplication)?.resticBinaryManager?.getSshBridgePath()
+        ?: return null
     return runCatching {
-        val process = ProcessBuilder(bridge.absolutePath, "-pubkey").redirectErrorStream(true).start()
+        val process = ProcessBuilder(bridge, "-pubkey").redirectErrorStream(true).start()
         process.outputStream.use { it.write(privateKey.toByteArray()) }
         val output = process.inputStream.bufferedReader().use { it.readText() }.trim()
         when {

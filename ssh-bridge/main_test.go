@@ -266,13 +266,9 @@ func TestKeyAuthWithAndWithoutPassphrase(t *testing.T) {
 
 func TestPublicKeyFromPrivateKey(t *testing.T) {
 	for _, passphrase := range []string{"", "top-secret-passphrase"} {
-		keyPath, pub := generateTestClientKey(t, passphrase)
-		keyData, err := os.ReadFile(keyPath)
-		if err != nil {
-			t.Fatalf("read key: %v", err)
-		}
+		key, pub := generateTestClientKey(t, passphrase)
 		var out bytes.Buffer
-		if err := run([]string{"-pubkey"}, bytes.NewReader(keyData), &out, io.Discard); err != nil {
+		if err := run([]string{"-pubkey"}, strings.NewReader(key), &out, io.Discard); err != nil {
 			t.Fatalf("pubkey (passphrase %q) failed: %v", passphrase, err)
 		}
 		if out.String() != string(ssh.MarshalAuthorizedKey(pub)) {
