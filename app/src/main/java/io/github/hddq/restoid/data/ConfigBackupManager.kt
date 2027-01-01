@@ -528,7 +528,8 @@ class ConfigBackupManager(
 
 private val secretNameMarkers = listOf("PASS", "TOKEN", "KEY", "SECRET")
 private val urlPasswordRegex = Regex("""(://[^\s/:@]*:)[^\s/@]+@""")
-private val passwordFlagRegex = Regex("""(^|\s)(-p|--password|--pass)(\s+|=)\S+""")
+// `-p` means a password only for `sshpass`; elsewhere (e.g. `ssh -p 2222`) it is a port.
+private val passwordFlagRegex = Regex("""(^|\s)(--password|--pass|(?<=\bsshpass\s)-p)(\s+|=)\S+""")
 
 /** True when an environment variable or restic option name suggests a credential. */
 internal fun looksLikeSecretName(name: String): Boolean =

@@ -266,6 +266,10 @@ class ConfigBackupManagerTest {
             previewSettingLine("sftp.command", "sshpass -p hunter2 ssh user@nas -s sftp", "hidden")
         )
         assertEquals(
+            "sftp.command=ssh -p 2222 user@nas -s sftp",
+            previewSettingLine("sftp.command", "ssh -p 2222 user@nas -s sftp", "hidden")
+        )
+        assertEquals(
             "sftp.command=tool --password=*** --pass *** user@nas",
             previewSettingLine("sftp.command", "tool --password=hunter2 --pass hunter3 user@nas", "hidden")
         )
