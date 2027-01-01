@@ -35,6 +35,7 @@ class DirectCustomRestoreInstrumentationTest {
 
         Shell.cmd(
             """
+            (
             set -e
             printf 'v1-normal' > "$e2eExt/src_dir/normal.txt"
             printf 'v1-nested' > "$e2eExt/src_dir/nested/deep.txt"
@@ -51,6 +52,7 @@ class DirectCustomRestoreInstrumentationTest {
             printf 'int-hardlink' > "$e2eBase/int_src/hardlinked.txt"
             ln -s "$e2eBase/int_src/secret.conf" "$e2eBase/int_src/link_over_dir"
             printf 'int-sub' > "$e2eBase/int_src/sub/item.txt"
+            )
             """.trimIndent()
         ).exec().also { assertTrue("Fixture setup failed: ${it.err}", it.isSuccess) }
 
@@ -127,6 +129,7 @@ class DirectCustomRestoreInstrumentationTest {
             // 1. In-place merge + conflicts (file over non-empty dir, dir over file, glob chars, single file over non-empty dir)
             Shell.cmd(
                 """
+                (
                 set -e
                 rm -rf "$e2eExt/src_dir" "$e2eExt/single.txt" "$e2eExt/Photos [2026]"
                 mkdir -p "$e2eExt/src_dir/nested" "$e2eExt/src_dir/file_over_dir/stale_sub" "$e2eExt/single.txt/stale_dir"
@@ -135,6 +138,7 @@ class DirectCustomRestoreInstrumentationTest {
                 printf 'stale-inner' > "$e2eExt/src_dir/file_over_dir/stale_sub/old.txt"
                 printf 'old-file-not-dir' > "$e2eExt/src_dir/dir_over_file"
                 printf 'stale-single-inner' > "$e2eExt/single.txt/stale_dir/old.txt"
+                )
                 """.trimIndent()
             ).exec().also { assertTrue("Conflict setup failed: ${it.err}", it.isSuccess) }
 
@@ -177,11 +181,13 @@ class DirectCustomRestoreInstrumentationTest {
             //    readonly overwrite, hardlink peer protection, root symlink replacement
             Shell.cmd(
                 """
+                (
                 set -e
                 rm -rf "$e2eBase/int_src" "$e2eBase/external_untouched" "$e2eBase/hardlink_peer.txt"
                 mkdir -p "$e2eBase/external_untouched"
                 printf 'untouched' > "$e2eBase/external_untouched/keep.txt"
                 ln -s "$e2eBase/external_untouched" "$e2eBase/int_src"
+                )
                 """.trimIndent()
             ).exec().also { assertTrue("Root symlink setup failed", it.isSuccess) }
 
@@ -206,6 +212,7 @@ class DirectCustomRestoreInstrumentationTest {
 
             Shell.cmd(
                 """
+                (
                 set -e
                 rm -rf "$e2eBase/int_src/link_over_dir" "$e2eBase/int_src/hardlinked.txt" "$e2eBase/hardlink_peer.txt"
                 mkdir -p "$e2eBase/int_src/link_over_dir/nested"
@@ -214,6 +221,7 @@ class DirectCustomRestoreInstrumentationTest {
                 chmod 0444 "$e2eBase/int_src/readonly.txt"
                 printf 'peer-original' > "$e2eBase/hardlink_peer.txt"
                 ln "$e2eBase/hardlink_peer.txt" "$e2eBase/int_src/hardlinked.txt"
+                )
                 """.trimIndent()
             ).exec().also { assertTrue("Internal conflict setup failed: ${it.err}", it.isSuccess) }
 
@@ -289,10 +297,12 @@ class DirectCustomRestoreInstrumentationTest {
             // 6. Symlinked parent target directory must NOT be unlinked/replaced by restic
             Shell.cmd(
                 """
+                (
                 set -e
                 rm -rf "$e2eBase/real_parent" "$e2eBase/link_parent"
                 mkdir -p "$e2eBase/real_parent"
                 ln -s "$e2eBase/real_parent" "$e2eBase/link_parent"
+                )
                 """.trimIndent()
             ).exec().also { assertTrue("Symlink parent setup failed", it.isSuccess) }
 

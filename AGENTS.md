@@ -26,3 +26,4 @@
 You may add short bullets here for non-obvious traps, hidden commands, or repo-wide quirks you hit that future agent instances should remember. Only add genuinely non-obvious things that caused failed attempts or wasted time and cannot be easily deduced from reading the code or config files—keep each entry to one concise bullet and mention any addition in your reply.
 
 - Never run `exit` directly inside `libsu`'s `Shell.cmd(...)` — it executes in a persistent root shell, so `exit` terminates the shell process and causes `libsu` to return exit code 1 (`JOB_NOT_EXECUTED`) instead of your status code; use a subshell or stdout sentinel instead.
+- Same for a top-level `set -e` in `Shell.cmd(...)`: it persists, so the next failing plain command (e.g. restic exiting 1) kills the shell and a follow-up command that races libsu's respawn returns 1 without running; wrap such scripts in `( set -e ... )`.
