@@ -1,0 +1,5 @@
+* Browse snapshot files and preview text, images, and PDFs
+* Explicit "Archived app" restore option on Android 15+ (works without data or APK)
+* Compact masked SFTP private key field with derived public key preview, kept off disk
+* In-app Theme setting in Settings → Options (also in config export/import)
+* Safer cancellation, preset preservation for uninstalled apps, Wi-Fi deduplication, security hardening, and UI/metadata bug fixes
