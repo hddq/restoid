@@ -24,6 +24,7 @@ import io.github.hddq.restoid.model.RestoidMetadata
 import io.github.hddq.restoid.work.OperationWorkRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
@@ -1338,7 +1339,12 @@ class HomeViewModel(
         return result
     }
 
-    suspend fun deleteTag(name: String, removeFromSnapshots: Boolean): Result<Unit> {
+    // Runs in viewModelScope: the tag sheet's scope is cancelled on rotation or dismissal, which would
+    // stop the snapshot rewrite midway and skip the local tag delete.
+    suspend fun deleteTag(name: String, removeFromSnapshots: Boolean): Result<Unit> =
+        viewModelScope.async { deleteTagNow(name, removeFromSnapshots) }.await()
+
+    private suspend fun deleteTagNow(name: String, removeFromSnapshots: Boolean): Result<Unit> {
         val repoKey = _uiState.value.selectedRepo
         val repoId = currentSelectedRepoId()
             ?: return Result.failure(IllegalStateException(context.getString(R.string.error_repository_password_or_id_not_found)))
