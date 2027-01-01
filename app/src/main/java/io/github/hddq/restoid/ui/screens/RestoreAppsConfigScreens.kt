@@ -75,6 +75,7 @@ import io.github.hddq.restoid.ui.restore.RestoreInstallFilter
 import io.github.hddq.restoid.ui.restore.RestoreSelectionFilter
 import io.github.hddq.restoid.ui.restore.RestoreTypes
 import io.github.hddq.restoid.ui.restore.RestoreViewModel
+import io.github.hddq.restoid.ui.restore.archivedAppAppliesTo
 import io.github.hddq.restoid.ui.restore.effectiveForBackupDetail
 import io.github.hddq.restoid.ui.restore.filterRestoreBackupDetails
 import io.github.hddq.restoid.ui.shared.AppNameText
@@ -249,30 +250,34 @@ fun RestoreAppsConfigScreen(
     }
 
     if (showBulkRestoreTypesSheet && canBulkEditRestoreTypes) {
+        val bulkRestoreTypes = selectedBulkRestoreTypes(displayedSelectableDetails, uiState.appRestoreTypes, uiState.restoreTypes)
         RestoreTypesBottomSheet(
             title = stringResource(R.string.toggle_all),
-            restoreTypes = selectedBulkRestoreTypes(displayedSelectableDetails, uiState.appRestoreTypes, uiState.restoreTypes),
+            restoreTypes = bulkRestoreTypes,
             onRestoreTypesChange = { viewModel.setSelectedAppsRestoreTypes(it, activeFilterPackageNames) },
             onDismissRequest = { showBulkRestoreTypesSheet = false },
             hasRoot = hasRoot,
             hasShizuku = hasShizuku,
             apkAvailableInSnapshot = displayedSelectableDetails.any { it.appInfo.isSelected && it.hasApkBackup },
-            isApkInstalledOnDevice = displayedSelectableDetails.any { it.appInfo.isSelected && it.isInstalled }
+            isApkInstalledOnDevice = displayedSelectableDetails.any { it.appInfo.isSelected && it.isInstalled },
+            canInstallArchived = displayedSelectableDetails.any { it.appInfo.isSelected && bulkRestoreTypes.archivedAppAppliesTo(it) }
         )
     }
 
     selectedAppPackageName?.let { packageName ->
         val detail = uiState.backupDetails.firstOrNull { it.appInfo.packageName == packageName }
         if (detail != null) {
+            val appRestoreTypes = uiState.appRestoreTypes[packageName] ?: uiState.restoreTypes
             RestoreTypesBottomSheet(
                 title = detail.appInfo.name,
-                restoreTypes = uiState.appRestoreTypes[packageName] ?: uiState.restoreTypes,
+                restoreTypes = appRestoreTypes,
                 onRestoreTypesChange = { viewModel.setAppRestoreTypes(packageName, it) },
                 onDismissRequest = { selectedAppPackageName = null },
                 hasRoot = hasRoot,
                 hasShizuku = hasShizuku,
                 apkAvailableInSnapshot = detail.hasApkBackup,
-                isApkInstalledOnDevice = detail.isInstalled
+                isApkInstalledOnDevice = detail.isInstalled,
+                canInstallArchived = appRestoreTypes.archivedAppAppliesTo(detail)
             )
         }
     }

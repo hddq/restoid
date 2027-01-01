@@ -22,5 +22,7 @@ data class BackupDetail(
     val isInstalled: Boolean,
     val detailedSizes: Map<String, Long> = emptyMap(),
     val isSystemApp: Boolean = false,
-    val hasApkBackup: Boolean = true
+    val hasApkBackup: Boolean = true,
+    /** The snapshot has what an archived install needs: archive metadata and an installer. */
+    val canInstallArchived: Boolean = false
 )

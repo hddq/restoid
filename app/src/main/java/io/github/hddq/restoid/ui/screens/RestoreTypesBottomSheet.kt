@@ -1,6 +1,7 @@
 package io.github.hddq.restoid.ui.screens
 
 import android.content.Context
+import android.os.Build
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
@@ -18,6 +19,7 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.outlined.AccessibilityNew
 import androidx.compose.material.icons.outlined.AdminPanelSettings
 import androidx.compose.material.icons.outlined.Android
+import androidx.compose.material.icons.outlined.Archive
 import androidx.compose.material.icons.outlined.DataUsage
 import androidx.compose.material.icons.outlined.Fingerprint
 import androidx.compose.material.icons.outlined.VpnKey
@@ -134,15 +136,25 @@ internal fun RestoreTypesBottomSheet(
     hasShizuku: Boolean = false,
     isSystemApp: Boolean = false,
     apkAvailableInSnapshot: Boolean = true,
-    isApkInstalledOnDevice: Boolean = true
+    isApkInstalledOnDevice: Boolean = true,
+    canInstallArchived: Boolean = false
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val softkeystoreAvailable by Softkeystore.available.collectAsStateWithLifecycle()
     val access = remember(hasRoot, hasShizuku, softkeystoreAvailable) { AccessSnapshot.current(context, root = hasRoot, shizuku = hasShizuku) }
     val available = { item: AccessItem -> item.isAvailable(AccessOp.Restore, access) }
     val hasApkForMetadata = isSystemApp || isApkInstalledOnDevice || (apkAvailableInSnapshot && restoreTypes.apk)
-    val toggleCount = if (isSystemApp) 10 else 13
-    val indexOffset = if (isSystemApp) -1 else 0
+    val showArchivedApp = !isSystemApp && Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM
+    val toggleCount = when {
+        isSystemApp -> 10
+        showArchivedApp -> 14
+        else -> 13
+    }
+    val indexOffset = when {
+        isSystemApp -> -1
+        showArchivedApp -> 1
+        else -> 0
+    }
     ModalBottomSheet(
         onDismissRequest = onDismissRequest,
         modifier = Modifier.statusBarsPadding(),
@@ -175,6 +187,18 @@ internal fun RestoreTypesBottomSheet(
                         shapes = ListItemDefaults.segmentedShapes(index = 0, count = toggleCount)
                     ) {
                         onRestoreTypesChange(restoreTypes.copy(apk = it))
+                    }
+                    if (showArchivedApp) {
+                        RestoreTypeToggle(
+                            label = stringResource(R.string.backup_type_archived_app),
+                            description = stringResource(R.string.restore_type_archived_app_desc),
+                            enabled = canInstallArchived && available(AccessItem.ArchivedApp),
+                            icon = Icons.Outlined.Archive,
+                            checked = canInstallArchived && restoreTypes.archivedApp,
+                            shapes = ListItemDefaults.segmentedShapes(index = 1, count = toggleCount)
+                        ) {
+                            onRestoreTypesChange(restoreTypes.copy(archivedApp = it))
+                        }
                     }
                 }
                 RestoreTypeToggle(
@@ -326,6 +350,7 @@ internal fun restoreSizeBytes(detail: BackupDetail, restoreTypes: RestoreTypes):
 internal fun buildRestoreTypesSummary(restoreTypes: RestoreTypes, context: android.content.Context): String {
     val types = buildList {
         if (restoreTypes.apk) add(context.getString(R.string.backup_type_apk))
+        if (restoreTypes.archivedApp) add(context.getString(R.string.backup_type_archived_app))
         if (restoreTypes.data) add(context.getString(R.string.backup_type_data))
         if (restoreTypes.deviceProtectedData) add(context.getString(R.string.backup_type_device_protected_data))
         if (restoreTypes.noBackupData && (restoreTypes.data || restoreTypes.deviceProtectedData)) {

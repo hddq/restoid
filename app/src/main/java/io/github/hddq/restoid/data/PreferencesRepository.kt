@@ -546,6 +546,7 @@ class PreferencesRepository(private val context: Context) {
     fun saveRestoreTypes(types: RestoreTypes) {
         with(prefs.edit()) {
             putBoolean("restore_apk", types.apk)
+            putBoolean("restore_archivedApp", types.archivedApp)
             putBoolean("restore_data", types.data)
             putBoolean("restore_deviceProtectedData", types.deviceProtectedData)
             putBoolean("restore_noBackupData", types.noBackupData)
@@ -569,6 +570,7 @@ class PreferencesRepository(private val context: Context) {
     fun loadRestoreTypes(): RestoreTypes {
         return RestoreTypes(
             apk = prefs.getBoolean("restore_apk", true),
+            archivedApp = prefs.getBoolean("restore_archivedApp", true),
             data = prefs.getBoolean("restore_data", true),
             deviceProtectedData = prefs.getBoolean("restore_deviceProtectedData", true),
             noBackupData = prefs.getBoolean("restore_noBackupData", false),

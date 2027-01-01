@@ -386,6 +386,33 @@ class RestoreSnapshotSelectionTest {
     }
 
     @Test
+    fun `apps left with nothing to restore are not part of the request`() {
+        val archivedOnly = RestoreTypes(
+            apk = false, data = false, deviceProtectedData = false,
+            permissions = false, specialAccess = false, accessibility = false, networkPolicy = false
+        )
+        val state = RestoreUiState(
+            restoreAppsEnabled = true,
+            backupDetails = listOf(
+                sampleBackupDetail("com.data.app", isInstalled = true),
+                sampleBackupDetail("com.archived.installed", isInstalled = true)
+            ),
+            appRestoreTypes = mapOf(
+                "com.data.app" to archivedOnly.copy(data = true),
+                "com.archived.installed" to archivedOnly
+            )
+        )
+
+        val request = state.toRestoreRequest("repo", "snapshot")
+        assertEquals(listOf("com.data.app"), request.selectedApps.map { it.packageName })
+        assertEquals(setOf("com.data.app"), request.appRestoreTypes.keys)
+
+        val nothing = state.copy(appRestoreTypes = state.appRestoreTypes.mapValues { archivedOnly })
+            .toRestoreRequest("repo", "snapshot")
+        assertEquals(2, nothing.selectedApps.size)
+    }
+
+    @Test
     fun `toggle all restore selection scoped to filtered apps preserves hidden selection`() {
         val state = RestoreUiState(
             backupDetails = listOf(

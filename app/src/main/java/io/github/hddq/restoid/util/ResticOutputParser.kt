@@ -3,46 +3,11 @@ package io.github.hddq.restoid.util
 import android.content.Context
 import io.github.hddq.restoid.R
 import io.github.hddq.restoid.ui.shared.OperationProgress
-import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.contentOrNull
 import org.json.JSONObject
 import java.util.Locale
 import java.util.concurrent.TimeUnit
 
 object ResticOutputParser {
-
-    data class JsonError(
-        val item: String,
-        val message: String
-    ) {
-        val isSafeBackupError: Boolean
-            get() = isSafeBackupError(item, message)
-    }
-
-    /**
-     * Parses a restic `--json` error line (`{"message_type":"error", ...}`) into its
-     * [JsonError] payload, or returns null for non-error or non-JSON lines.
-     */
-    fun parseJsonError(line: String): JsonError? {
-        val trimmed = line.trim()
-        if (!trimmed.startsWith("{")) return null
-        val json = runCatching { LenientJson.parseToJsonElement(trimmed) as? JsonObject }.getOrNull()
-            ?: return null
-        if ((json["message_type"] as? JsonPrimitive)?.contentOrNull != "error") return null
-        val item = (json["item"] as? JsonPrimitive)?.contentOrNull.orEmpty()
-        val message = ((json["error"] as? JsonObject)?.get("message") as? JsonPrimitive)
-            ?.contentOrNull
-            .orEmpty()
-        return JsonError(item = item, message = message)
-    }
-
-    /**
-     * Returns true when a restic backup error is known to be harmless on Android
-     * (e.g., unreadable `user.serial` xattr on `/data/user/0`).
-     */
-    fun isSafeBackupError(item: String, message: String): Boolean =
-        item == "/data/user/0" && message.contains("user.serial")
 
     fun parse(jsonLine: String, context: Context, isRestore: Boolean? = null): OperationProgress? {
         return try {

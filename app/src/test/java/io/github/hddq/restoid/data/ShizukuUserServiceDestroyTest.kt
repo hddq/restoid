@@ -29,12 +29,14 @@ class ShizukuUserServiceDestroyTest {
         assertEquals(expected, healthConnectCode)
     }
 
+    // Contract guard (libsu/Shizuku): the root impls share the AIDL destroy() but must not exit or throw; nothing to assert.
     @Test
     fun rootBridgeImpls_destroyIsNoOp() {
         PrivilegedBridgeImpl().destroy()
         HealthConnectBackupBridgeImpl().destroy()
     }
 
+    // Contract guard (Shizuku): Shizuku instantiates user services reflectively and calls destroy(); lookups throw if missing.
     @Test
     fun shizukuServices_preserveNoArgConstructorAndDeclareDestroy() {
         PrivilegedShizukuService::class.java.getDeclaredConstructor()

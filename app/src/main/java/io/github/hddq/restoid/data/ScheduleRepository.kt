@@ -148,7 +148,7 @@ class ScheduleRepository internal constructor(
         }
     }
 
-    private fun cancelWork(scheduleId: String) {
+    fun cancelWork(scheduleId: String) {
         onCancelWorkOverride?.invoke(scheduleId)
         workManager?.cancelUniqueWork(getWorkName(scheduleId))
     }
