@@ -99,7 +99,7 @@ class BackupOperationRunner(
         val hasRoot = Shell.getShell().isRoot
         Softkeystore.refresh()
         val access = AccessSnapshot.current(context, root = hasRoot, shizuku = !hasRoot && privilegedBridgeClient.isAvailable())
-        val installed = if (request.selectAllApps) appInfoRepository.getInstalledUserPackageNames() else emptyList()
+        val installed = appInfoRepository.getInstalledUserPackageNames()
         val missing = request.missingAccess(access, installed)
         if (missing.isNotEmpty()) return missingAccessResult(context, missing)
         val installedForSelectAll = if (request.selectAllApps) installed else null
@@ -201,13 +201,16 @@ class BackupOperationRunner(
                 },
                 installedUserPackageNames = installedUserPackageNames
             )
+            val notInstalledWarning = notInstalledTargetPackages(request, selectedApps).takeIf { it.isNotEmpty() }?.let {
+                context.getString(R.string.backup_warning_apps_not_installed, it.joinToString(", "))
+            }
             val shellPathResolver = StorageUtils.ShellPathResolver()
             val resolvedExcludedCustomDirectories = request.excludedCustomDirectories.map { dirUriStr ->
                 throwIfCancelled()
                 val realPath = StorageUtils.resolveCustomDirectoryPath(dirUriStr) ?: dirUriStr
                 shellPathResolver.resolve(realPath)
             }
-            val errorState = preflightChecks(request, selectedApps, resolvedExcludedCustomDirectories)
+            val errorState = preflightChecks(request, selectedApps, resolvedExcludedCustomDirectories, notInstalledWarning)
             if (errorState != null) {
                 return OperationRunResult(success = false, progress = errorState)
             }
@@ -257,10 +260,7 @@ class BackupOperationRunner(
 
             val stagingBaseDir = prepareCleanStagingBaseDir(context)
             val backupWarnings = mutableListOf<String>()
-            val notInstalledPackages = notInstalledTargetPackages(request, selectedApps)
-            if (notInstalledPackages.isNotEmpty()) {
-                backupWarnings += context.getString(R.string.backup_warning_apps_not_installed, notInstalledPackages.joinToString(", "))
-            }
+            notInstalledWarning?.let { backupWarnings += it }
             deviceDataStagingDirs = request.deviceData.enabledTypes().map { File(stagingBaseDir, it.relativeStagingPath) }
             val (pathsToBackup, excludePatterns, preparedMetadata) = prepareBackupData(
                 selectedApps,
@@ -1005,13 +1005,15 @@ class BackupOperationRunner(
     private fun preflightChecks(
         request: BackupWorkRequest,
         selectedApps: List<AppInfo>,
-        resolvedExcludedCustomDirectories: List<String>
+        resolvedExcludedCustomDirectories: List<String>,
+        notInstalledWarning: String?
     ): OperationProgress? {
         if (selectedApps.isEmpty() && request.customDirectories.isEmpty() && !request.deviceData.anyEnabled() && !request.softkeystoreIdentity) {
             return OperationProgress(
                 isFinished = true,
-                error = context.getString(R.string.error_no_items_selected),
-                finalSummary = context.getString(R.string.summary_no_items_selected)
+                // Say why nothing was left when every selected app is not installed.
+                error = listOfNotNull(context.getString(R.string.error_no_items_selected), notInstalledWarning).joinToString("\n"),
+                finalSummary = listOfNotNull(context.getString(R.string.summary_no_items_selected), notInstalledWarning).joinToString("\n")
             )
         }
 

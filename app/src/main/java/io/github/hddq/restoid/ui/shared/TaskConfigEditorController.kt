@@ -1220,7 +1220,7 @@ class TaskConfigEditorController(
         return inspectTaskExecutionPermissions(
             config = config,
             access = AccessSnapshot.current(application, root = hasRoot, shizuku = hasShizuku),
-            installedPackageNames = if (config.selectAllApps) appInfoRepository.getInstalledUserPackageNames() else emptyList(),
+            installedPackageNames = appInfoRepository.getInstalledUserPackageNames(),
             stringFor = application::getString
         )
     }

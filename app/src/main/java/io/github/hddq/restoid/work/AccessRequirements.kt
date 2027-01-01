@@ -230,7 +230,7 @@ private fun RunTasksConfig.targetSystemAppTypes() = if (systemAppsBackupEnabled)
 private fun RunTasksConfig.targetAppTypes(installedPackageNames: List<String>) =
     targetUserAppTypes(installedPackageNames) + targetSystemAppTypes()
 
-/** [installedPackageNames] only matters with "all apps", where it decides which overrides are used. */
+/** [installedPackageNames] decides which apps are targeted: selected or, with "all apps", not excluded. */
 fun BackupWorkRequest.missingAccess(access: AccessSnapshot, installedPackageNames: List<String>): List<MissingAccess> {
     val appTypes = selectedAppBackupTypes(
         selectAllApps,
