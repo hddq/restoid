@@ -43,6 +43,7 @@ import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.ExpandLess
 import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.Folder
+import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.Smartphone
 import androidx.compose.material.icons.outlined.Tag
@@ -121,6 +122,7 @@ import io.github.hddq.restoid.ui.components.expressiveListItemColors
 import coil.compose.AsyncImage
 import io.github.hddq.restoid.ui.snapshot.ForgetResult
 import io.github.hddq.restoid.ui.snapshot.SnapshotDetailsViewModel
+import io.github.hddq.restoid.ui.snapshot.snapshotBrowserRoute
 
 internal const val SNAPSHOT_FORGOTTEN_RESULT_KEY = "snapshot_forgotten"
 
@@ -190,6 +192,9 @@ fun SnapshotDetailsScreen(
                     null
                 },
                 onForget = viewModel::onForgetSnapshot,
+                onBrowseFiles = currentSnapshot?.id?.let { id ->
+                    { navController.navigate(snapshotBrowserRoute(id, "/")) }
+                },
                 enabled = !isForgetting && !isUpdatingTags
             )
         }
@@ -294,7 +299,7 @@ fun SnapshotDetailsScreen(
     )
 }
 
-/** Pass null [sortOrder] / [onEditTags] to hide the sort menu / tag editor button. */
+/** Pass null [sortOrder] / [onEditTags] / [onBrowseFiles] to hide the sort menu / tag editor / file browser button. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun SnapshotDetailsTopBarActions(
@@ -302,10 +307,19 @@ internal fun SnapshotDetailsTopBarActions(
     onSortOrderChange: (AppSortOrder) -> Unit,
     onEditTags: (() -> Unit)?,
     onForget: () -> Unit,
+    onBrowseFiles: (() -> Unit)? = null,
     enabled: Boolean = true
 ) {
     if (sortOrder != null) {
         AppSortMenuButton(sortOrder = sortOrder, onSortOrderChange = onSortOrderChange)
+    }
+    if (onBrowseFiles != null) {
+        IconButton(onClick = onBrowseFiles, shapes = IconButtonDefaults.shapes(), enabled = enabled) {
+            Icon(
+                imageVector = Icons.Outlined.FolderOpen,
+                contentDescription = stringResource(R.string.cd_browse_snapshot_files)
+            )
+        }
     }
     if (onEditTags != null) {
         IconButton(onClick = onEditTags, shapes = IconButtonDefaults.shapes(), enabled = enabled) {

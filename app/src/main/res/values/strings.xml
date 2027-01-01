@@ -1364,6 +1364,13 @@
     <string name="dialog_delete_tag_message_with_snapshots">Saved presets using this tag will have it removed, and the tag will be removed from all existing snapshots.</string>
     <string name="dialog_delete_tag_remove_from_snapshots">Also remove from existing snapshots</string>
     <string name="cd_edit_snapshot_tags">Edit snapshot tags</string>
+    <string name="cd_browse_snapshot_files">Browse files</string>
+    <string name="topbar_snapshot_files">Files</string>
+    <string name="snapshot_browser_empty">This folder is empty</string>
+    <string name="snapshot_browser_no_preview">No preview available</string>
+    <string name="snapshot_browser_too_large">%1$s • Too large to preview</string>
+    <string name="snapshot_browser_load_failed">Couldn\'t load from the repository</string>
+    <string name="snapshot_preview_pdf_page">Page %1$d of %2$d</string>
     <string name="tag_partial_selected_count">On %1$d of %2$d selected</string>
     <string name="restic_failure_update_tags">Failed to update snapshot tags</string>
     <string name="tag_name_label">Tag name</string>
