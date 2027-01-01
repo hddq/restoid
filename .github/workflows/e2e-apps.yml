@@ -1,12 +1,22 @@
 name: E2E App Backup & Restore
 
 on:
+  pull_request:
+    paths:
+      - 'app/src/main/java/**/work/**'
+      - 'app/src/main/java/**/data/**'
+      - 'app/src/androidTest/**/e2e/**'
+      - 'app/src/androidTest/**/work/**'
+      - 'e2e-fixture/**'
+      - 'scripts/run_e2e_apps.sh'
+      - 'scripts/e2e-su-bridge/**'
+      - '.github/workflows/e2e-apps.yml'
   workflow_dispatch:
   workflow_call:
 
 concurrency:
   group: e2e-apps-${{ github.event_name }}-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'workflow_dispatch' }}
+  cancel-in-progress: ${{ github.event_name == 'workflow_dispatch' || github.event_name == 'pull_request' }}
 
 jobs:
   e2e-apps:
@@ -137,4 +147,4 @@ jobs:
         with:
           name: e2e-audit-${{ matrix.mode }}
           path: ${{ runner.temp }}/e2e-artifacts
-          if-no-files-found: ignore
+          if-no-files-found: warn
