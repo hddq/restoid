@@ -31,7 +31,6 @@ import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.ListItemShapes
-import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SegmentedListItem
@@ -46,6 +45,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
@@ -154,7 +154,9 @@ private fun SnapshotNodeItem(
     val modifiedAt = remember(node.modifiedAt) {
         runCatching { OffsetDateTime.parse(node.modifiedAt).format(modifiedAtFormatter) }.getOrDefault("")
     }
-    val enabled = node.canOpen()
+    val canOpen = node.canOpen()
+    // Rows that can't open stay enabled so long-press still copies the path; dim their content instead.
+    val contentModifier = if (canOpen) Modifier else Modifier.alpha(0.38f)
     val details = when {
         node.isDirectory -> modifiedAt
         node.type != "file" -> stringResource(R.string.snapshot_browser_no_preview)
@@ -167,14 +169,13 @@ private fun SnapshotNodeItem(
             .joinToString(" • ")
     }
     SegmentedListItem(
-        onClick = onClick,
+        onClick = { if (canOpen) onClick() },
         onLongClick = {
             scope.launch {
                 clipboard.setClipEntry(ClipEntry(ClipData.newPlainText("Path", node.path)))
                 Toast.makeText(context, copiedText, Toast.LENGTH_SHORT).show()
             }
         },
-        enabled = enabled,
         shapes = shapes,
         modifier = modifier,
         colors = expressiveListItemColors(),
@@ -183,17 +184,17 @@ private fun SnapshotNodeItem(
             Icon(
                 if (node.isDirectory) Icons.Outlined.Folder else Icons.Outlined.Description,
                 contentDescription = null,
-                // Disabled rows keep the list item's dimmed content color.
-                tint = if (enabled) MaterialTheme.colorScheme.primary else LocalContentColor.current
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = contentModifier
             )
         },
         supportingContent = if (details.isNotEmpty()) {
-            { Text(details, style = MaterialTheme.typography.bodySmall, maxLines = 1) }
+            { Text(details, style = MaterialTheme.typography.bodySmall, maxLines = 1, modifier = contentModifier) }
         } else {
             null
         }
     ) {
-        Text(node.name, style = MaterialTheme.typography.titleMediumEmphasized, maxLines = 2)
+        Text(node.name, style = MaterialTheme.typography.titleMediumEmphasized, maxLines = 2, modifier = contentModifier)
     }
 }
 
