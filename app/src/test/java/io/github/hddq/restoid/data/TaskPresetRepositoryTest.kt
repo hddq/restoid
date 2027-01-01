@@ -178,6 +178,10 @@ class TaskPresetRepositoryTest {
         scheduleRepo.updateLastRunTimestamp(repoId, "s-1", 1L)
         assertFalse(scheduleRepo.deleteSchedule("local:/repo", repoId, "s-1"))
         assertNull(scheduleRepo.deleteSchedulesForPreset(repoId, preset.id))
+        val presetsFile = File(File(metadataRoot, repoId), MetadataRepository.PRESETS_FILE_NAME)
+        val presetBytes = presetsFile.readBytes()
+        assertNull(presetRepo.deletePreset(repoId, preset.id))
+        assertTrue(presetBytes.contentEquals(presetsFile.readBytes()))
 
         assertTrue(originalBytes.contentEquals(schedulesFile.readBytes()))
         assertTrue(cancelledIds.isEmpty())

@@ -47,6 +47,8 @@ class TaskPresetRepository internal constructor(
     suspend fun deletePreset(repoId: String, presetId: String): Int? = mutationMutex.withLock {
         val remaining = metadataRepository.getTaskPresets(repoId)?.filterNot { it.id == presetId }
             ?: return@withLock null
+        // Linked schedules are deleted below; fail before touching presets.json if schedules.json is unreadable.
+        if (metadataRepository.getSchedules(repoId) == null) return@withLock null
         if (!metadataRepository.saveTaskPresets(repoId, remaining)) {
             return@withLock null
         }
