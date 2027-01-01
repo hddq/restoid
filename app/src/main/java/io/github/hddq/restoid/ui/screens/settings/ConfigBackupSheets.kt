@@ -71,7 +71,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import io.github.hddq.restoid.R
 import io.github.hddq.restoid.data.ConfigImportPreview
-import io.github.hddq.restoid.data.looksLikeSecretEnvName
+import io.github.hddq.restoid.data.previewSettingLine
 import io.github.hddq.restoid.ui.components.ExpressiveCallout
 import io.github.hddq.restoid.ui.components.ExpressiveCardGroup
 import io.github.hddq.restoid.ui.components.ExpressiveInfoFooter
@@ -621,22 +621,22 @@ private fun ImportDetails(
     val sections = buildList {
         if (showRepositories) preview.payload.repositories.orEmpty().forEach { entry ->
             val repo = entry.repository
+            val hidden = stringResource(R.string.config_import_value_hidden)
             val rows = buildList {
                 if (repo.resticOptions.isNotEmpty()) {
                     add(
                         ImportDetailRow(
                             label = stringResource(R.string.config_import_restic_options),
-                            lines = repo.resticOptions.map { (name, value) -> "$name=$value" }
+                            lines = repo.resticOptions.map { (name, value) -> previewSettingLine(name, value, hidden) }
                         )
                     )
                 }
                 if (repo.environmentVariables.isNotEmpty()) {
-                    val hidden = stringResource(R.string.config_import_value_hidden)
                     add(
                         ImportDetailRow(
                             label = stringResource(R.string.label_environment_variables),
                             lines = repo.environmentVariables.map { (name, value) ->
-                                if (looksLikeSecretEnvName(name)) "$name ($hidden)" else "$name=$value"
+                                previewSettingLine(name, value, hidden)
                             }
                         )
                     )

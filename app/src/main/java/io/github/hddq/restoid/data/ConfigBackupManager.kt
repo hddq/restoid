@@ -526,11 +526,23 @@ class ConfigBackupManager(
     }
 }
 
-private val secretEnvNameMarkers = listOf("PASS", "TOKEN", "KEY", "SECRET")
+private val secretNameMarkers = listOf("PASS", "TOKEN", "KEY", "SECRET")
+private val urlPasswordRegex = Regex("""(://[^\s/:@]*:)[^\s/@]+@""")
+private val passwordFlagRegex = Regex("""(^|\s)(-p|--password|--pass)(\s+|=)\S+""")
 
-/** True when an environment variable name suggests a credential, so previews show only that it is set. */
-internal fun looksLikeSecretEnvName(name: String): Boolean =
-    name.uppercase().let { upper -> secretEnvNameMarkers.any { it in upper } }
+/** True when an environment variable or restic option name suggests a credential. */
+internal fun looksLikeSecretName(name: String): Boolean =
+    name.uppercase().let { upper -> secretNameMarkers.any { it in upper } }
+
+/**
+ * Formats an imported option or environment variable for the import preview: secret-looking names show only
+ * [hiddenLabel]; other values keep everything except URL passwords and the argument of `-p`/`--password`/`--pass`.
+ */
+internal fun previewSettingLine(name: String, value: String, hiddenLabel: String): String {
+    if (looksLikeSecretName(name)) return "$name ($hiddenLabel)"
+    val redacted = value.replace(urlPasswordRegex, "$1***@").replace(passwordFlagRegex, "$1$2$3***")
+    return "$name=$redacted"
+}
 
 /** Returns a known_hosts line's marker (if any), host pattern and key type, without the key itself. */
 internal fun summarizeKnownHostEntry(entry: String): String {
