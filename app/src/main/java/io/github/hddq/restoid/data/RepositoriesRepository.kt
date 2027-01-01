@@ -1673,6 +1673,8 @@ class RepositoriesRepository(
             errorOutput.contains("wrong password", ignoreCase = true) -> RepositoryFormField.PASSWORD
             backendType == RepositoryBackendType.REST &&
                 errorOutput.contains("unexpected HTTP response (401)", ignoreCase = true) -> RepositoryFormField.CREDENTIALS
+            // Reached only when editing: a new repository gets the "initialize?" prompt instead.
+            looksLikeMissingRepositoryError(errorOutput) -> RepositoryFormField.LOCATION
             else -> null
         }
         return AddRepositoryState.Error(
