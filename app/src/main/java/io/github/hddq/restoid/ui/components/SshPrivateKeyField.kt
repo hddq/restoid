@@ -6,6 +6,7 @@ import android.content.Context
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -27,6 +28,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import io.github.hddq.restoid.R
 import io.github.hddq.restoid.RestoidApplication
@@ -122,6 +125,11 @@ fun SshPrivateKeyField(
             null
         },
         maxLines = 1,
+        visualTransformation = PasswordVisualTransformation(),
+        keyboardOptions = KeyboardOptions(
+            autoCorrectEnabled = false,
+            keyboardType = KeyboardType.Password
+        ),
         trailingIcon = {
             IconButton(
                 onClick = { launcher.launch(arrayOf("*/*")) },
@@ -159,14 +167,20 @@ private sealed interface KeyCheck {
 private fun derivePublicKey(context: Context, privateKey: String): KeyCheck? {
     val bridge = (context.applicationContext as? RestoidApplication)?.resticBinaryManager?.getSshBridgePath()
         ?: return null
+    val keyBytes = privateKey.toByteArray()
+    if (keyBytes.size > MAX_PRIVATE_KEY_BYTES) return KeyCheck.Invalid
     return runCatching {
         val process = ProcessBuilder(bridge, "-pubkey").redirectErrorStream(true).start()
-        process.outputStream.use { it.write(privateKey.toByteArray()) }
-        val output = process.inputStream.bufferedReader().use { it.readText() }.trim()
-        when {
-            process.waitFor() != 0 -> KeyCheck.Invalid
-            output.isEmpty() -> null
-            else -> KeyCheck.Valid(output)
+        try {
+            process.outputStream.use { it.write(keyBytes) }
+            val output = process.inputStream.bufferedReader().use { it.readText() }.trim()
+            when {
+                process.waitFor() != 0 -> KeyCheck.Invalid
+                output.isEmpty() -> null
+                else -> KeyCheck.Valid(output)
+            }
+        } finally {
+            process.destroyForcibly()
         }
     }.getOrNull()
 }
