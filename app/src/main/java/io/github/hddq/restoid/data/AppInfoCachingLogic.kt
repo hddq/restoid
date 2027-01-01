@@ -13,7 +13,6 @@ import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 
 internal const val APP_INFO_CACHE_FILE = "app_info_cache_v2.json"
-internal const val LEGACY_APP_INFO_CACHE_FILE = "app_info_cache.json"
 internal const val APP_ICONS_CACHE_DIR = "app_icons"
 
 @Serializable
@@ -130,12 +129,4 @@ internal fun loadCachedAppIcon(context: Context, iconCacheDir: File, packageName
 
 internal fun deleteCachedAppIcon(iconCacheDir: File, packageName: String) {
     appIconFile(iconCacheDir, packageName)?.delete()
-}
-
-// One-time cleanup for the legacy Base64 icon cache (`app_info_cache.json`); remove in v1.6.0.
-internal fun cleanupLegacyAppInfoCache(filesDir: File) {
-    val legacyFile = File(filesDir, LEGACY_APP_INFO_CACHE_FILE)
-    if (legacyFile.exists()) {
-        legacyFile.delete()
-    }
 }

@@ -98,6 +98,7 @@ class RestoreOperationRunner(
         shouldStop: () -> Boolean,
         bridge: IPrivilegedBridge?
     ): OperationRunResult {
+        val shell = Shell.getShell()
         val run = RestoreRun(context, request, onProgress, shouldStop, bridge)
         onProgress(run.progressState)
         run.throwIfCancelled()
@@ -152,7 +153,9 @@ class RestoreOperationRunner(
             if (run.operationLockAcquired) {
                 operationLockManager.release()
             }
-            run.tempRestoreDir?.let(::removeStagingDir)
+            // A force stop closes the shell while its command may still read the staging dir;
+            // the next operation's prepareCleanStagingBaseDir removes it instead.
+            if (shell.isAlive) run.tempRestoreDir?.let(::removeStagingDir)
             chownResticCacheToApp(context.cacheDir)
             chownRcloneConfigToApp(context.filesDir)
         }

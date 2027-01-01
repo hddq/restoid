@@ -202,6 +202,11 @@ class AccessRequirementsTest {
         add(backupConfig)
         singleAppTypes.forEach { types ->
             add(RunTasksConfig(backupEnabled = true, selectedPackageNames = listOf("a"), backupTypes = types))
+            // The selected but uninstalled "gone" is skipped by the runner, so its override must not count.
+            add(RunTasksConfig(
+                backupEnabled = true, selectedPackageNames = listOf("a", "gone"), backupTypes = types,
+                appBackupTypes = mapOf("gone" to allBackupTypes)
+            ))
             // Default, excluded and uninstalled overrides must not count; only the override of the included "b" does.
             add(RunTasksConfig(
                 backupEnabled = true, selectAllApps = true, excludedPackageNames = listOf("c"), backupTypes = noAppTypes,
@@ -221,6 +226,38 @@ class AccessRequirementsTest {
 
     private fun RunTasksConfig.runnerGate(access: AccessSnapshot) =
         toWorkRequest("repo").toBackupWorkRequest().missingAccess(access, installed)
+
+    @Test
+    fun `selected apps that are not installed add no access requirements`() {
+        val apkOnly = BackupTypeSelection(
+            apk = true, data = false, deviceProtectedData = false,
+            permissions = false, specialAccess = false, accessibility = false, networkPolicy = false, ssaid = false
+        )
+        val config = RunTasksConfig(
+            backupEnabled = true, selectedPackageNames = listOf("a", "gone"), backupTypes = apkOnly,
+            appBackupTypes = mapOf("gone" to allBackupTypes)
+        )
+        val noRoot = AccessSnapshot(root = false, shizuku = false, allFilesAccess = true, sdk = 36)
+        assertEquals(emptyList<MissingAccess>(), config.missingAccess(noRoot, installed))
+        assertEquals(emptyList<MissingAccess>(), config.runnerGate(noRoot))
+    }
+
+    @Test
+    fun `a selected app installed as a system app still adds access requirements`() {
+        val dataOnly = BackupTypeSelection(
+            apk = false, deviceProtectedData = false,
+            permissions = false, specialAccess = false, accessibility = false, networkPolicy = false, ssaid = false
+        )
+        val config = RunTasksConfig(backupEnabled = true, selectedPackageNames = listOf("sys"), backupTypes = dataOnly)
+        // With an explicit selection the callers pass every installed app, system apps included.
+        val installedWithSystem = installed + "sys"
+        val noRoot = AccessSnapshot(root = false, shizuku = false, allFilesAccess = true, sdk = 36)
+        assertEquals(listOf(AccessItem.Data), config.missingAccess(noRoot, installedWithSystem).map { it.item })
+        assertEquals(
+            config.missingAccess(noRoot, installedWithSystem),
+            config.toWorkRequest("repo").toBackupWorkRequest().missingAccess(noRoot, installedWithSystem)
+        )
+    }
 
     @Test
     fun `runner gate reports what the UI preflight reports and nothing after confirmed skips`() {

@@ -22,11 +22,11 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Upload screenshots
         id: upload
-        uses: crowdin/github-action@v3
+        uses: crowdin/github-action@c056ce8775da27bb0648edc1b2164349b2a25cc0 # v3.6.1
         with:
           command: 'screenshot upload'
           command_args: 'fastlane/metadata/android/en-US/images/phoneScreenshots --auto-tag --branch master --output json --no-progress --no-colors'
@@ -36,7 +36,7 @@ jobs:
 
       - name: List screenshots
         id: list
-        uses: crowdin/github-action@v3
+        uses: crowdin/github-action@c056ce8775da27bb0648edc1b2164349b2a25cc0 # v3.6.1
         with:
           command: 'screenshot list'
           command_args: '--output json --no-progress --no-colors'

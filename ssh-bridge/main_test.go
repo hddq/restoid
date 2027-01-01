@@ -131,7 +131,7 @@ func handleTestSSHConn(conn net.Conn, serverCfg *ssh.ServerConfig, opts testServ
 	}
 }
 
-func generateTestClientKey(t *testing.T, passphrase string) (keyPath string, pub ssh.PublicKey) {
+func generateTestClientKey(t *testing.T, passphrase string) (key string, pub ssh.PublicKey) {
 	t.Helper()
 
 	pubKey, privKey, err := ed25519.GenerateKey(rand.Reader)
@@ -153,11 +153,7 @@ func generateTestClientKey(t *testing.T, passphrase string) (keyPath string, pub
 		t.Fatalf("marshal private key: %v", err)
 	}
 
-	keyPath = filepath.Join(t.TempDir(), "id_ed25519")
-	if err := os.WriteFile(keyPath, pem.EncodeToMemory(block), 0o600); err != nil {
-		t.Fatalf("write private key: %v", err)
-	}
-	return keyPath, pub
+	return string(pem.EncodeToMemory(block)), pub
 }
 
 func TestProbeAndPasswordAuth(t *testing.T) {
@@ -237,7 +233,7 @@ func TestKeyAuthWithAndWithoutPassphrase(t *testing.T) {
 			name = "encrypted"
 		}
 		t.Run(name, func(t *testing.T) {
-			keyPath, pub := generateTestClientKey(t, passphrase)
+			key, pub := generateTestClientKey(t, passphrase)
 			host, port, _, cleanup := startTestSSHServer(t, testServerOpts{
 				expectedUser:  "keyuser",
 				authorizedKey: pub,
@@ -249,10 +245,11 @@ func TestKeyAuthWithAndWithoutPassphrase(t *testing.T) {
 				t.Fatalf("probe failed: %v", err)
 			}
 
+			t.Setenv("RESTOID_SSH_IDENTITY", key)
 			t.Setenv("RESTOID_SSH_KEY_PASSPHRASE", passphrase)
 			var out bytes.Buffer
 			err := run(
-				[]string{"-host", host, "-port", port, "-user", "keyuser", "-known-hosts", knownHosts, "-identity", keyPath},
+				[]string{"-host", host, "-port", port, "-user", "keyuser", "-known-hosts", knownHosts},
 				strings.NewReader("key-ok"),
 				&out,
 				io.Discard,

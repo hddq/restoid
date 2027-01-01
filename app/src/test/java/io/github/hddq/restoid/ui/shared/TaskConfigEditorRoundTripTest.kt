@@ -47,9 +47,11 @@ class TaskConfigEditorRoundTripTest {
         forgetGroupByHost = false, forgetGroupByTags = false
     )
 
+    /** "gone" is selected but not installed right now and must not be dropped. */
     private val selectedAppsConfig = selectAllConfig.copy(
-        selectAllApps = false, selectedPackageNames = listOf("a", "b"), excludedPackageNames = emptyList(),
-        appBackupTypes = mapOf("a" to defaultTypes, "b" to overrideTypes)
+        selectAllApps = false, selectedPackageNames = listOf("a", "b", "gone"), excludedPackageNames = emptyList(),
+        appBackupTypes = mapOf("a" to defaultTypes, "b" to overrideTypes, "gone" to overrideTypes),
+        appExcludedPaths = mapOf("a" to listOf("/data/user/0/a/cache"), "gone" to listOf("/data/user/0/gone/cache"))
     )
 
     @Test
@@ -64,6 +66,22 @@ class TaskConfigEditorRoundTripTest {
                 assertEquals("system apps loaded: $systemAppsLoaded", config, saved)
             }
         }
+    }
+
+    @Test
+    fun `an app deselected in the editor stays deselected after it is uninstalled`() {
+        val editor = TaskConfigEditorState().withAppliedRunTasksConfig(selectedAppsConfig, apps("a", "b", "c"))
+        val deselected = toggleBackupAppsSelectionInState(editor, setOf("b"))
+        val saved = deselected.copy(apps = deselected.apps.filterNot { it.packageName == "b" }).toRunTasksConfig()
+        assertEquals(listOf("a", "gone"), saved.selectedPackageNames)
+    }
+
+    @Test
+    fun `changing the types of all selected apps includes selected apps that are not installed`() {
+        val editor = TaskConfigEditorState().withAppliedRunTasksConfig(selectedAppsConfig, apps("a", "b", "c"))
+        val saved = setSelectedBackupAppsTypesInState(editor, systemOverrideTypes.toUiModel()).toRunTasksConfig()
+        assertEquals(setOf("a", "b", "gone"), saved.appBackupTypes.keys)
+        assertTrue(saved.appBackupTypes.values.all { it == systemOverrideTypes })
     }
 
     /** Fails when a field is added to [RunTasksConfig] but left at its default in both fixtures. */

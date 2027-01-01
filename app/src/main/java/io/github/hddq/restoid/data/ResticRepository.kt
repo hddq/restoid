@@ -6,6 +6,7 @@ import com.topjohnwu.superuser.CallbackList
 import com.topjohnwu.superuser.Shell
 import io.github.hddq.restoid.R
 import io.github.hddq.restoid.model.ResticConfig
+import io.github.hddq.restoid.model.trimForgetHosts
 import io.github.hddq.restoid.util.ApkSnapshotPaths
 import io.github.hddq.restoid.util.buildResticCommand
 import io.github.hddq.restoid.util.isValidEnvironmentVariableName
@@ -621,10 +622,7 @@ class ResticRepository(
         val hostOptions = if (forgetAllHosts) {
             ""
         } else {
-            val normalizedHosts = forgetHosts
-                .map { it.trim() }
-                .filter { it.isNotEmpty() }
-                .distinct()
+            val normalizedHosts = trimForgetHosts(forgetHosts)
             if (normalizedHosts.isEmpty()) {
                 return Result.failure(Exception(stringResolver(R.string.restic_failure_no_forget_hosts)))
             }

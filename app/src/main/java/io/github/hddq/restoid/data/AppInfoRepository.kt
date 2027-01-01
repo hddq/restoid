@@ -46,7 +46,6 @@ class AppInfoRepository(private val context: Context) {
     private suspend fun ensureDiskCacheLoaded() = cacheMutex.withLock {
         if (isDiskCacheLoaded) return@withLock
         isDiskCacheLoaded = true
-        cleanupLegacyAppInfoCache(context.filesDir)
         if (!cacheFile.exists()) return@withLock
         try {
             val content = cacheFile.readText()
@@ -196,6 +195,12 @@ class AppInfoRepository(private val context: Context) {
                     app.packageName != context.packageName // Exclude self
             }
             .map { it.packageName }
+    }
+
+    /** Packages the backup access checks count as installed: user apps with "all apps", otherwise every installed app. */
+    fun getInstalledPackageNamesForBackup(selectAllApps: Boolean): List<String> {
+        val userPackages = getInstalledUserPackageNames()
+        return if (selectAllApps) userPackages else userPackages + getInstalledSystemPackageNames()
     }
 
     /** Package names of installed system applications, without loading their info. */

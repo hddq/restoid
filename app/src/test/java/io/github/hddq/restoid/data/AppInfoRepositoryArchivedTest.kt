@@ -218,7 +218,7 @@ class AppInfoRepositoryArchivedTest {
     }
 
     @Test
-    fun appIconFile_validatesPackageNameAndLegacyCleanupDeletesOldFileOnly() {
+    fun appIconFile_validatesPackageName() {
         val tempRoot = Files.createTempDirectory("restoid-appinfo-cache-test").toFile()
         try {
             val iconDir = File(tempRoot, APP_ICONS_CACHE_DIR)
@@ -227,14 +227,6 @@ class AppInfoRepositoryArchivedTest {
             assertNull(appIconFile(iconDir, "../escape"))
             assertNull(appIconFile(iconDir, "a/b"))
             assertNull(appIconFile(iconDir, "a\\b"))
-
-            val legacyFile = File(tempRoot, LEGACY_APP_INFO_CACHE_FILE).apply { writeText("{\"old\":1}") }
-            val v2File = File(tempRoot, APP_INFO_CACHE_FILE).apply { writeText("{}") }
-
-            cleanupLegacyAppInfoCache(tempRoot)
-
-            assertFalse(legacyFile.exists())
-            assertTrue(v2File.exists())
         } finally {
             tempRoot.deleteRecursively()
         }

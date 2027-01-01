@@ -84,6 +84,8 @@ internal fun toggleBackupAppsSelectionInState(
     return state.copy(
         apps = updatedApps,
         excludedPackageNames = updatedExcluded,
+        // Toggled apps now keep their choice in [apps]; deselecting every app also drops the ones not installed right now.
+        pendingSelectedPackages = if (targetPackageNames == null && !shouldSelectAll) emptySet() else state.pendingSelectedPackages - targetPackages,
         appBackupTypes = buildMap(state.appBackupTypes.size + targetApps.size) {
             putAll(state.appBackupTypes)
             for (app in targetApps) {
@@ -98,12 +100,12 @@ internal fun setSelectedBackupAppsTypesInState(
     backupTypes: BackupTypes,
     targetPackageNames: Set<String>? = null
 ): TaskConfigEditorState {
-    val selectedPackageNames = state.apps
-        .filter { app ->
-            app.isSelected &&
-                (targetPackageNames == null || app.packageName in targetPackageNames)
-        }
-        .map { it.packageName }
+    // Without a filter the change applies to every selected app, including ones that are not installed right now.
+    val selectedPackageNames = if (targetPackageNames == null) {
+        state.effectiveSelectedPackageNames()
+    } else {
+        state.apps.filter { it.isSelected && it.packageName in targetPackageNames }.map { it.packageName }
+    }
     return state.copy(
         backupTypes = if (targetPackageNames == null) backupTypes else state.backupTypes,
         appBackupTypes = state.appBackupTypes + selectedPackageNames.associateWith { backupTypes }
@@ -118,6 +120,8 @@ data class TaskConfigEditorState(
     val backupEnabled: Boolean = false,
     val selectAllApps: Boolean = false,
     val excludedPackageNames: Set<String> = emptySet(),
+    /** Packages explicitly selected by the loaded config; ones that are not installed right now are kept on save. */
+    val pendingSelectedPackages: Set<String> = emptySet(),
     val backupTypes: BackupTypes = BackupTypes(),
     val appBackupTypes: Map<String, BackupTypes> = emptyMap(),
     val appExcludedPaths: Map<String, List<CustomDirectory>> = emptyMap(),
@@ -193,6 +197,12 @@ internal fun TaskConfigEditorState.effectiveSelectedSystemPackageNames(): Set<St
         pendingSelectedSystemPackages
     }
 
+internal fun TaskConfigEditorState.effectiveSelectedPackageNames(): Set<String> {
+    val installedPackages = apps.mapTo(mutableSetOf()) { it.packageName }
+    val preservedNotInstalled = pendingSelectedPackages.filterNotTo(mutableSetOf()) { it in installedPackages }
+    return apps.filter { it.isSelected }.mapTo(preservedNotInstalled) { it.packageName }
+}
+
 internal fun TaskConfigEditorState.hasEffectiveSystemAppBackupSelection(): Boolean {
     val selectedPackages = effectiveSelectedSystemPackageNames()
     return selectedPackages.any { pkg ->
@@ -205,9 +215,13 @@ internal fun TaskConfigEditorState.hasEffectiveAppBackupSelection(): Boolean {
         app.isSelected && (appBackupTypes[app.packageName] ?: backupTypes).anyEnabled()
     }
     if (hasSelectedAppWithType) return true
-    if (!selectAllApps) return false
-    if (backupTypes.anyEnabled()) return true
     val installedPackages = apps.mapTo(mutableSetOf()) { it.packageName }
+    if (!selectAllApps) {
+        return pendingSelectedPackages.any { pkg ->
+            pkg !in installedPackages && (appBackupTypes[pkg] ?: backupTypes).anyEnabled()
+        }
+    }
+    if (backupTypes.anyEnabled()) return true
     return appBackupTypes.any { (pkg, types) ->
         pkg !in installedPackages && pkg !in excludedPackageNames && types.anyEnabled()
     }
@@ -234,7 +248,6 @@ internal fun resolveEditorAppBackupTypes(
     apps: List<AppInfo>,
     defaultBackupTypes: BackupTypes,
     existingBackupTypes: Map<String, BackupTypes>,
-    selectAllApps: Boolean,
     excludedPackageNames: Set<String>
 ): Map<String, BackupTypes> {
     if (apps.isEmpty()) return existingBackupTypes
@@ -242,7 +255,6 @@ internal fun resolveEditorAppBackupTypes(
     val installedTypes = apps.associate { app ->
         app.packageName to (existingBackupTypes[app.packageName] ?: defaultBackupTypes)
     }
-    if (!selectAllApps) return installedTypes
     val preservedUninstalledOverrides = existingBackupTypes.filter { (pkg, types) ->
         pkg !in installedPackages &&
             pkg !in excludedPackageNames &&

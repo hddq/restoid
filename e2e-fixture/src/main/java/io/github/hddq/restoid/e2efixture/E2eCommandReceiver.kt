@@ -13,6 +13,7 @@ import android.health.connect.InsertRecordsResponse
 import android.health.connect.ReadRecordsRequestUsingFilters
 import android.health.connect.ReadRecordsResponse
 import android.health.connect.TimeInstantRangeFilter
+import android.health.connect.datatypes.DataOrigin
 import android.health.connect.datatypes.Metadata
 import android.health.connect.datatypes.StepsRecord
 import android.os.Build
@@ -54,6 +55,12 @@ class E2eCommandReceiver : BroadcastReceiver() {
                 ACTION_CORRUPT -> {
                     val obbOnly = intent.getBooleanExtra(EXTRA_OBB_ONLY, false)
                     corruptAll(context, obbOnly = obbOnly)
+                    if (intent.getBooleanExtra(EXTRA_UNSELECTED_MUTATED, false)) {
+                        unselectedByDataOnlyFiles(context).forEach {
+                            it.parentFile?.mkdirs()
+                            it.writeBytes(MUTATED_BYTES)
+                        }
+                    }
                     setResult(Activity.RESULT_OK, "CORRUPTED", null)
                 }
 
@@ -64,6 +71,7 @@ class E2eCommandReceiver : BroadcastReceiver() {
                     val checkPermissions = intent.getBooleanExtra(EXTRA_CHECK_PERMISSIONS, true)
                     val obbOnly = intent.getBooleanExtra(EXTRA_OBB_ONLY, false)
                     val checkKeystore = intent.getBooleanExtra(EXTRA_CHECK_KEYSTORE, false)
+                    val unselectedMutated = intent.getBooleanExtra(EXTRA_UNSELECTED_MUTATED, false)
                     val manifestJson = String(
                         Base64.decode(manifestB64, Base64.DEFAULT),
                         Charsets.UTF_8
@@ -74,7 +82,8 @@ class E2eCommandReceiver : BroadcastReceiver() {
                         checkSsaid = checkSsaid,
                         checkPermissions = checkPermissions,
                         obbOnly = obbOnly,
-                        checkKeystore = checkKeystore
+                        checkKeystore = checkKeystore,
+                        unselectedMutated = unselectedMutated
                     )
                     if (errors.isEmpty()) {
                         setResult(Activity.RESULT_OK, "OK", null)
@@ -118,12 +127,12 @@ class E2eCommandReceiver : BroadcastReceiver() {
                                 null
                             )
                         }
-                    } else if (expectedSteps in actualCounts) {
+                    } else if (actualCounts == listOf(expectedSteps)) {
                         setResult(Activity.RESULT_OK, "HC_OK:$actualCounts", null)
                     } else {
                         setResult(
                             Activity.RESULT_CANCELED,
-                            "Expected steps=$expectedSteps not found in Health Connect records: $actualCounts",
+                            "Expected exactly one steps=$expectedSteps record, got Health Connect records: $actualCounts",
                             null
                         )
                     }
@@ -216,10 +225,7 @@ class E2eCommandReceiver : BroadcastReceiver() {
         hashes.put("obb_payload", writeRandom(File(obbRoot, OBB_PAYLOAD_REL), 4096))
 
         // 5. Media
-        @Suppress("DEPRECATION")
-        val mediaRoot = context.externalMediaDirs.firstOrNull()
-            ?: File("/storage/emulated/0/Android/media/${context.packageName}")
-        hashes.put("media_payload", writeRandom(File(mediaRoot, MEDIA_PAYLOAD_REL), 4096))
+        hashes.put("media_payload", writeRandom(File(mediaRoot(context), MEDIA_PAYLOAD_REL), 4096))
 
         // 6. SSAID (reading ANDROID_ID also ensures settings_ssaid.xml records this package)
         val ssaid = Settings.Secure.getString(context.contentResolver, Settings.Secure.ANDROID_ID)
@@ -270,7 +276,7 @@ class E2eCommandReceiver : BroadcastReceiver() {
         File(deContext.filesDir, DE_PAYLOAD_REL).delete()
         deContext.getSharedPreferences(DE_PREFS_NAME, Context.MODE_PRIVATE)
             .edit()
-            .putString(PREF_KEY_TOKEN, "corrupted")
+            .putString(PREF_KEY_TOKEN, CORRUPTED_VALUE)
             .commit()
 
         context.getExternalFilesDir(null)?.let { File(it, EXT_PAYLOAD_REL).delete() }
@@ -286,7 +292,8 @@ class E2eCommandReceiver : BroadcastReceiver() {
         checkSsaid: Boolean,
         checkPermissions: Boolean,
         obbOnly: Boolean = false,
-        checkKeystore: Boolean = false
+        checkKeystore: Boolean = false,
+        unselectedMutated: Boolean = false
     ): List<String> {
         val errors = mutableListOf<String>()
         val hashes = manifest.getJSONObject("hashes")
@@ -354,10 +361,13 @@ class E2eCommandReceiver : BroadcastReceiver() {
 
             // DE files
             val deContext = context.createDeviceProtectedStorageContext()
-            checkFileHash("de_payload", File(deContext.filesDir, DE_PAYLOAD_REL), hashes.getString("de_payload"))
+            if (!unselectedMutated) {
+                checkFileHash("de_payload", File(deContext.filesDir, DE_PAYLOAD_REL), hashes.getString("de_payload"))
+            }
+            val expectedDePref = if (unselectedMutated) CORRUPTED_VALUE else hashes.getString("de_pref_token")
             val dePrefActual = deContext.getSharedPreferences(DE_PREFS_NAME, Context.MODE_PRIVATE)
                 .getString(PREF_KEY_TOKEN, null)
-            if (dePrefActual != hashes.getString("de_pref_token")) {
+            if (dePrefActual != expectedDePref) {
                 errors.add("de_pref_token mismatch (got '$dePrefActual')")
             }
 
@@ -365,7 +375,7 @@ class E2eCommandReceiver : BroadcastReceiver() {
             val extRoot = context.getExternalFilesDir(null)
             if (extRoot == null) {
                 errors.add("extRoot null")
-            } else {
+            } else if (!unselectedMutated) {
                 checkFileHash("ext_payload", File(extRoot, EXT_PAYLOAD_REL), hashes.getString("ext_payload"))
             }
         }
@@ -374,15 +384,19 @@ class E2eCommandReceiver : BroadcastReceiver() {
         val obbRoot = context.obbDir
         if (obbRoot == null) {
             errors.add("obbRoot null")
-        } else {
+        } else if (!unselectedMutated) {
             checkFileHash("obb_payload", File(obbRoot, OBB_PAYLOAD_REL), hashes.getString("obb_payload"))
         }
 
-        if (!obbOnly) {
-            @Suppress("DEPRECATION")
-            val mediaRoot = context.externalMediaDirs.firstOrNull()
-                ?: File("/storage/emulated/0/Android/media/${context.packageName}")
-            checkFileHash("media_payload", File(mediaRoot, MEDIA_PAYLOAD_REL), hashes.getString("media_payload"))
+        if (!obbOnly && !unselectedMutated) {
+            checkFileHash("media_payload", File(mediaRoot(context), MEDIA_PAYLOAD_REL), hashes.getString("media_payload"))
+        }
+
+        // After a CE-only restore, the unselected DE/external/OBB/media/no_backup data must keep the mutated values.
+        if (unselectedMutated) {
+            unselectedByDataOnlyFiles(context).forEach {
+                checkFileHash("unselected ${it.absolutePath}", it, sha256(MUTATED_BYTES))
+            }
         }
 
         if (checkKeystore) {
@@ -451,6 +465,23 @@ class E2eCommandReceiver : BroadcastReceiver() {
         MessageDigest.getInstance("SHA-256").digest(bytes)
             .joinToString("") { "%02x".format(it) }
 
+    @Suppress("DEPRECATION")
+    private fun mediaRoot(context: Context): File = context.externalMediaDirs.firstOrNull()
+        ?: File("/storage/emulated/0/Android/media/${context.packageName}")
+
+    /** Files a restore with only CE `data` selected must leave alone. */
+    private fun unselectedByDataOnlyFiles(context: Context): List<File> {
+        val deContext = context.createDeviceProtectedStorageContext()
+        return listOfNotNull(
+            File(deContext.filesDir, DE_PAYLOAD_REL),
+            context.getExternalFilesDir(null)?.let { File(it, EXT_PAYLOAD_REL) },
+            context.obbDir?.let { File(it, OBB_PAYLOAD_REL) },
+            File(mediaRoot(context), MEDIA_PAYLOAD_REL),
+            File(context.noBackupFilesDir, NO_BACKUP_PAYLOAD_REL),
+            File(deContext.noBackupFilesDir, NO_BACKUP_PAYLOAD_REL)
+        )
+    }
+
     private fun seedHealthConnect(context: Context, steps: Long, startEpochMs: Long, endEpochMs: Long) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
             error("Health Connect requires API 34+")
@@ -490,6 +521,7 @@ class E2eCommandReceiver : BroadcastReceiver() {
         val hc = context.getSystemService(HealthConnectManager::class.java)
             ?: error("HealthConnectManager unavailable")
         val req = ReadRecordsRequestUsingFilters.Builder(StepsRecord::class.java)
+            .addDataOrigins(DataOrigin.Builder().setPackageName(context.packageName).build())
             .setTimeRangeFilter(
                 TimeInstantRangeFilter.Builder()
                     .setStartTime(Instant.ofEpochMilli(startEpochMs))
@@ -549,6 +581,8 @@ class E2eCommandReceiver : BroadcastReceiver() {
         const val EXTRA_CHECK_PERMISSIONS = "check_permissions"
         const val EXTRA_OBB_ONLY = "obb_only"
         const val EXTRA_CHECK_KEYSTORE = "check_keystore"
+        /** ACTION_CORRUPT: also overwrite data a CE-only restore must keep; ACTION_VERIFY: expect those values. */
+        const val EXTRA_UNSELECTED_MUTATED = "unselected_mutated"
         const val EXTRA_HC_STEPS = "hc_steps"
         const val EXTRA_HC_START_MS = "hc_start_ms"
         const val EXTRA_HC_END_MS = "hc_end_ms"
@@ -572,6 +606,8 @@ class E2eCommandReceiver : BroadcastReceiver() {
         private const val MEDIA_PAYLOAD_REL = "media_nested/media_payload.bin"
 
         private const val PREF_KEY_TOKEN = "token"
+        private const val CORRUPTED_VALUE = "corrupted"
+        private val MUTATED_BYTES = "restoid-e2e-unselected-mutated".toByteArray()
 
         private const val KEYSTORE_ALIAS = "e2e_keystore_key"
         private const val KEYSTORE_CIPHERTEXT_REL = "keystore_ciphertext.bin"

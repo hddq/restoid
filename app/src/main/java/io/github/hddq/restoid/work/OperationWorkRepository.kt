@@ -12,6 +12,7 @@ import io.github.hddq.restoid.data.OperationRuntimeRepository
 import io.github.hddq.restoid.data.OperationRuntimeState
 import io.github.hddq.restoid.data.OperationType
 import io.github.hddq.restoid.ui.shared.OperationProgress
+import io.github.hddq.restoid.util.shellQuote
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -22,6 +23,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import java.io.File
 import java.util.concurrent.ExecutionException
 
 class OperationWorkRepository(
@@ -75,7 +77,7 @@ class OperationWorkRepository(
 
         repositoryScope.launch {
             cancelHeavyWork(await = false)
-            closeCachedShellSafely()
+            stopResticSafely()
             finalizeCancellationIfNeeded(operationType)
         }
     }
@@ -109,6 +111,22 @@ class OperationWorkRepository(
         }
     }
 
+    /**
+     * Cancel never closes the runner's shell: the runner would then clean up while its current root
+     * command (e.g. a restore's app data move) still runs. Restic stops cleanly on SIGTERM; any other
+     * command finishes and the runner stops before its next one. A fresh shell is used because the
+     * cached one is busy with the runner's command.
+     */
+    private fun stopResticSafely() {
+        val restic = File(appContext.applicationInfo.nativeLibraryDir, "librestic.so").absolutePath
+        try {
+            Shell.Builder.create().build().use { it.newJob().add("pkill -f ${shellQuote(restic)}").exec() }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+        }
+    }
+
     private fun closeCachedShellSafely() {
         try {
             Shell.getCachedShell()?.close()
@@ -126,6 +144,8 @@ class OperationWorkRepository(
             activeWork = hasActiveWork()
             attempts += 1
         }
+        // WorkManager reports the work cancelled right away; keep "Stopping" until the runner returns.
+        while (HeavyOperationWorker.isRunnerActive) delay(CANCEL_FINALIZE_RETRY_DELAY_MS)
 
         val state = runtimeRepository.state.value
         if (state.operationType != operationType) return
@@ -154,7 +174,7 @@ class OperationWorkRepository(
     ): Boolean = enqueueMutex.withLock {
         withContext(Dispatchers.IO) {
             val current = runtimeRepository.state.value
-            if (current.isRunning || current.stopRequested || hasActiveWork()) {
+            if (current.isRunning || current.stopRequested || HeavyOperationWorker.isRunnerActive || hasActiveWork()) {
                 return@withContext false
             }
 
