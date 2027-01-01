@@ -84,8 +84,8 @@ internal fun toggleBackupAppsSelectionInState(
     return state.copy(
         apps = updatedApps,
         excludedPackageNames = updatedExcluded,
-        // Deselecting every app also drops selected packages that are not installed right now.
-        pendingSelectedPackages = if (targetPackageNames == null && !shouldSelectAll) emptySet() else state.pendingSelectedPackages,
+        // Toggled apps now keep their choice in [apps]; deselecting every app also drops the ones not installed right now.
+        pendingSelectedPackages = if (targetPackageNames == null && !shouldSelectAll) emptySet() else state.pendingSelectedPackages - targetPackages,
         appBackupTypes = buildMap(state.appBackupTypes.size + targetApps.size) {
             putAll(state.appBackupTypes)
             for (app in targetApps) {
@@ -100,12 +100,12 @@ internal fun setSelectedBackupAppsTypesInState(
     backupTypes: BackupTypes,
     targetPackageNames: Set<String>? = null
 ): TaskConfigEditorState {
-    val selectedPackageNames = state.apps
-        .filter { app ->
-            app.isSelected &&
-                (targetPackageNames == null || app.packageName in targetPackageNames)
-        }
-        .map { it.packageName }
+    // Without a filter the change applies to every selected app, including ones that are not installed right now.
+    val selectedPackageNames = if (targetPackageNames == null) {
+        state.effectiveSelectedPackageNames()
+    } else {
+        state.apps.filter { it.isSelected && it.packageName in targetPackageNames }.map { it.packageName }
+    }
     return state.copy(
         backupTypes = if (targetPackageNames == null) backupTypes else state.backupTypes,
         appBackupTypes = state.appBackupTypes + selectedPackageNames.associateWith { backupTypes }
