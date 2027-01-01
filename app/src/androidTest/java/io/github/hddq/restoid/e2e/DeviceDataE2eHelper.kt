@@ -196,6 +196,8 @@ internal object DeviceDataE2eHelper {
     private const val SETTING_GLOBAL_CORRUPT = "1"
 
     private const val CALENDAR_ACCOUNT_NAME = "restoid_e2e_local"
+    /** Restore recreates a missing local calendar under this account (CalendarBackupRepository.LOCAL_ACCOUNT_NAME). */
+    private const val RESTOID_CALENDAR_ACCOUNT_NAME = "Restoid"
     private const val EVENT_RRULE = "FREQ=WEEKLY;COUNT=3"
     private const val REMINDER_MINUTES = 15
 
@@ -212,6 +214,7 @@ internal object DeviceDataE2eHelper {
     private val WALLPAPER_LOCK_COLOR = Color.rgb(0x43, 0xA0, 0x47)
     private val WALLPAPER_CORRUPT_COLOR = Color.rgb(0xD8, 0x1B, 0x60)
     private const val WALLPAPER_COLOR_TOLERANCE = 8
+    private val CONTACT_PHOTO_COLOR = Color.rgb(0x2E, 0x7D, 0x32)
 
     fun seedAll(
         context: Context,
@@ -478,16 +481,16 @@ internal object DeviceDataE2eHelper {
         includeAdbCustomDir: Boolean = true
     ) {
         verifyContact(context, manifest)
-        audit.log("VERIFY", "Contacts OK: ${manifest.contactName} (phone, email, note, photo)")
+        audit.log("VERIFY", "Contacts OK: exactly one ${manifest.contactName} (phone, email, note, photo pixels)")
 
         verifyCallLogs(context, manifest)
-        audit.log("VERIFY", "CallLogs OK: 2 entries for ${manifest.callNumber}")
+        audit.log("VERIFY", "CallLogs OK: exactly 2 entries for ${manifest.callNumber}")
 
         verifySms(context, manifest)
-        audit.log("VERIFY", "Messages OK: 2 SMS entries for ${manifest.smsAddress}")
+        audit.log("VERIFY", "Messages OK: exactly 2 SMS entries for ${manifest.smsAddress} (with dates)")
 
         verifyCalendar(context, manifest)
-        audit.log("VERIFY", "Calendar OK: '${manifest.eventTitle}' (description, location, RRULE, reminder)")
+        audit.log("VERIFY", "Calendar OK: exactly one '${manifest.eventTitle}' (start/end, description, location, RRULE, reminder)")
 
         assertEquals("system/$SETTING_SYSTEM_KEY mismatch", SETTING_SYSTEM_VAL, readSetting(context, "system", SETTING_SYSTEM_KEY))
         assertEquals("secure/$SETTING_SECURE_KEY mismatch", SETTING_SECURE_VAL, readSetting(context, "secure", SETTING_SECURE_KEY))
@@ -495,10 +498,11 @@ internal object DeviceDataE2eHelper {
         audit.log("VERIFY", "AndroidSettings OK: system/secure/global values restored")
 
         assertTrue("Wi-Fi SSID '${manifest.wifiSsid}' not found in cmd wifi list-networks", wifiNetworkListed(context, manifest.wifiSsid))
-        audit.log("VERIFY", "WifiNetworks OK: '${manifest.wifiSsid}' present in saved networks")
+        verifyWifiCredentials(context, manifest)
+        audit.log("VERIFY", "WifiNetworks OK: '${manifest.wifiSsid}' saved once as WPA2 with the seeded passphrase")
 
         verifyHealthConnect(context, manifest)
-        audit.log("VERIFY", "HealthConnect OK: StepsRecord count=${manifest.hcSteps} read back via HealthConnectManager")
+        audit.log("VERIFY", "HealthConnect OK: exactly one fixture StepsRecord count=${manifest.hcSteps} read back via HealthConnectManager")
 
         verifyWallpapers(context, manifest)
         audit.log("VERIFY", "Wallpaper OK: home and lock static wallpapers restored")
@@ -522,7 +526,7 @@ internal object DeviceDataE2eHelper {
     ) {
         val photoBytes = ByteArrayOutputStream().use { out ->
             val bmp = Bitmap.createBitmap(32, 32, Bitmap.Config.ARGB_8888)
-            bmp.eraseColor(Color.rgb(0x2E, 0x7D, 0x32))
+            bmp.eraseColor(CONTACT_PHOTO_COLOR)
             bmp.compress(Bitmap.CompressFormat.PNG, 100, out)
             bmp.recycle()
             out.toByteArray()
@@ -564,7 +568,8 @@ internal object DeviceDataE2eHelper {
         context.contentResolver.applyBatch(ContactsContract.AUTHORITY, ops)
     }
 
-    private fun findRawContactId(context: Context, displayName: String): Long? {
+    private fun findRawContactIds(context: Context, displayName: String): Set<Long> {
+        val ids = mutableSetOf<Long>()
         context.contentResolver.query(
             ContactsContract.Data.CONTENT_URI,
             arrayOf(ContactsContract.Data.RAW_CONTACT_ID),
@@ -572,10 +577,13 @@ internal object DeviceDataE2eHelper {
             arrayOf(ContactsContract.CommonDataKinds.StructuredName.CONTENT_ITEM_TYPE, displayName),
             null
         )?.use { c ->
-            if (c.moveToFirst()) return c.getLong(0)
+            while (c.moveToNext()) ids.add(c.getLong(0))
         }
-        return null
+        return ids
     }
+
+    private fun findRawContactId(context: Context, displayName: String): Long? =
+        findRawContactIds(context, displayName).firstOrNull()
 
     private fun contactExists(context: Context, displayName: String): Boolean =
         findRawContactId(context, displayName) != null
@@ -589,13 +597,14 @@ internal object DeviceDataE2eHelper {
     }
 
     private fun verifyContact(context: Context, manifest: DeviceDataSeedManifest) {
-        val rawId = findRawContactId(context, manifest.contactName)
-        assertTrue("Restored contact '${manifest.contactName}' not found", rawId != null)
+        val rawIds = findRawContactIds(context, manifest.contactName)
+        assertEquals("Expected exactly one restored contact '${manifest.contactName}': $rawIds", 1, rawIds.size)
+        val rawId = rawIds.single()
 
         var foundPhone = false
         var foundEmail = false
         var foundNote = false
-        var foundPhoto = false
+        var photoBytes: ByteArray? = null
 
         context.contentResolver.query(
             ContactsContract.Data.CONTENT_URI,
@@ -622,26 +631,38 @@ internal object DeviceDataE2eHelper {
                         if (c.getString(1) == manifest.contactNote) foundNote = true
                     }
                     ContactsContract.CommonDataKinds.Photo.CONTENT_ITEM_TYPE -> {
-                        val bytes = c.getBlob(2)
-                        if (bytes != null && bytes.isNotEmpty()) foundPhoto = true
+                        c.getBlob(2)?.takeIf { it.isNotEmpty() }?.let { photoBytes = it }
                     }
                 }
             }
         }
-        if (!foundPhoto && rawId != null) {
+        if (photoBytes == null) {
             val displayPhotoUri = Uri.withAppendedPath(
                 ContentUris.withAppendedId(ContactsContract.RawContacts.CONTENT_URI, rawId),
                 ContactsContract.RawContacts.DisplayPhoto.CONTENT_DIRECTORY
             )
-            foundPhoto = runCatching {
+            photoBytes = runCatching {
                 context.contentResolver.openAssetFileDescriptor(displayPhotoUri, "r")
-                    ?.use { it.createInputStream().readBytes().isNotEmpty() } == true
-            }.getOrDefault(false)
+                    ?.use { it.createInputStream().readBytes() }
+            }.getOrNull()
         }
         assertTrue("Contact phone '${manifest.contactPhone}' missing", foundPhone)
         assertTrue("Contact email '${manifest.contactEmail}' missing", foundEmail)
         assertTrue("Contact note '${manifest.contactNote}' missing", foundNote)
-        assertTrue("Contact photo bytes missing", foundPhoto)
+        // ContactsProvider re-encodes photos as JPEG, so compare the decoded pixel with the seeded PNG's color.
+        val photoColor = photoBytes?.let { bytes ->
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.let { bmp ->
+                try {
+                    bmp.getPixel(bmp.width / 2, bmp.height / 2)
+                } finally {
+                    bmp.recycle()
+                }
+            }
+        }
+        assertTrue(
+            "Contact photo missing or not the seeded image (center=${photoColor?.let { "#%06X".format(it and 0xFFFFFF) }})",
+            colorsClose(photoColor, CONTACT_PHOTO_COLOR)
+        )
     }
 
     // ── Call Logs ─────────────────────────────────────────────────────────────
@@ -695,13 +716,13 @@ internal object DeviceDataE2eHelper {
                 rows.add(Triple(c.getInt(0), c.getLong(1), c.getLong(2)))
             }
         }
-        assertTrue(
-            "Expected incoming call log entry in $rows",
-            Triple(CallLog.Calls.INCOMING_TYPE, manifest.callIncomingDate, 42L) in rows
-        )
-        assertTrue(
-            "Expected missed call log entry in $rows",
-            Triple(CallLog.Calls.MISSED_TYPE, manifest.callMissedDate, 0L) in rows
+        assertEquals(
+            "Expected exactly the seeded incoming and missed call log entries",
+            listOf(
+                Triple(CallLog.Calls.INCOMING_TYPE, manifest.callIncomingDate, 42L),
+                Triple(CallLog.Calls.MISSED_TYPE, manifest.callMissedDate, 0L)
+            ),
+            rows.sortedBy { it.second }
         )
     }
 
@@ -782,33 +803,33 @@ internal object DeviceDataE2eHelper {
     }
 
     private fun verifySms(context: Context, manifest: DeviceDataSeedManifest) {
-        val rows = mutableListOf<Triple<String, String, Int>>()
+        val rows = mutableListOf<List<Any>>()
         context.contentResolver.query(
             Telephony.Sms.CONTENT_URI,
-            arrayOf(Telephony.Sms.ADDRESS, Telephony.Sms.BODY, Telephony.Sms.TYPE),
+            arrayOf(Telephony.Sms.ADDRESS, Telephony.Sms.BODY, Telephony.Sms.TYPE, Telephony.Sms.DATE),
             "${Telephony.Sms.BODY} LIKE ?",
             arrayOf("%${manifest.token}%"),
             null
         )?.use { c ->
             while (c.moveToNext()) {
-                rows.add(Triple(c.getString(0).orEmpty(), c.getString(1).orEmpty(), c.getInt(2)))
+                rows.add(listOf(c.getString(0).orEmpty(), c.getString(1).orEmpty(), c.getInt(2), c.getLong(3)))
             }
         }
-        assertTrue(
-            "Expected inbox SMS in $rows",
-            Triple(manifest.smsAddress, manifest.smsInboxBody, Telephony.Sms.MESSAGE_TYPE_INBOX) in rows
-        )
-        assertTrue(
-            "Expected sent SMS in $rows",
-            Triple(manifest.smsAddress, manifest.smsSentBody, Telephony.Sms.MESSAGE_TYPE_SENT) in rows
+        assertEquals(
+            "Expected exactly the seeded inbox and sent SMS (address, body, type, date)",
+            listOf(
+                listOf(manifest.smsAddress, manifest.smsInboxBody, Telephony.Sms.MESSAGE_TYPE_INBOX, manifest.smsInboxDate),
+                listOf(manifest.smsAddress, manifest.smsSentBody, Telephony.Sms.MESSAGE_TYPE_SENT, manifest.smsSentDate)
+            ),
+            rows.sortedBy { it[3] as Long }
         )
     }
 
     // ── Calendar ──────────────────────────────────────────────────────────────
 
-    private fun syncAdapterUri(base: Uri): Uri = base.buildUpon()
+    private fun syncAdapterUri(base: Uri, accountName: String = CALENDAR_ACCOUNT_NAME): Uri = base.buildUpon()
         .appendQueryParameter(CalendarContract.CALLER_IS_SYNCADAPTER, "true")
-        .appendQueryParameter(CalendarContract.Calendars.ACCOUNT_NAME, CALENDAR_ACCOUNT_NAME)
+        .appendQueryParameter(CalendarContract.Calendars.ACCOUNT_NAME, accountName)
         .appendQueryParameter(CalendarContract.Calendars.ACCOUNT_TYPE, CalendarContract.ACCOUNT_TYPE_LOCAL)
         .build()
 
@@ -873,16 +894,21 @@ internal object DeviceDataE2eHelper {
         return false
     }
 
+    /** Deletes the seeded calendar, including the copy restore recreates under Restoid's local account. */
     private fun clearCalendar(context: Context, calendarName: String) {
-        context.contentResolver.delete(
-            syncAdapterUri(CalendarContract.Calendars.CONTENT_URI),
-            "${CalendarContract.Calendars.CALENDAR_DISPLAY_NAME} = ?",
-            arrayOf(calendarName)
-        )
+        listOf(CALENDAR_ACCOUNT_NAME, RESTOID_CALENDAR_ACCOUNT_NAME).forEach { accountName ->
+            context.contentResolver.delete(
+                syncAdapterUri(CalendarContract.Calendars.CONTENT_URI, accountName),
+                "${CalendarContract.Calendars.ACCOUNT_NAME} = ? AND ${CalendarContract.Calendars.ACCOUNT_TYPE} = ? " +
+                    "AND ${CalendarContract.Calendars.CALENDAR_DISPLAY_NAME} = ?",
+                arrayOf(accountName, CalendarContract.ACCOUNT_TYPE_LOCAL, calendarName)
+            )
+        }
     }
 
     private fun verifyCalendar(context: Context, manifest: DeviceDataSeedManifest) {
         var eventId: Long? = null
+        var eventCount = 0
         var actualDesc: String? = null
         var actualLoc: String? = null
         var actualRrule: String? = null
@@ -899,6 +925,7 @@ internal object DeviceDataE2eHelper {
             arrayOf(manifest.eventTitle),
             null
         )?.use { c ->
+            eventCount = c.count
             if (c.moveToFirst()) {
                 eventId = c.getLong(0)
                 actualDesc = c.getString(1)
@@ -906,10 +933,27 @@ internal object DeviceDataE2eHelper {
                 actualRrule = c.getString(3)
             }
         }
-        assertTrue("Restored calendar event '${manifest.eventTitle}' not found", eventId != null)
+        assertEquals("Expected exactly one restored calendar event '${manifest.eventTitle}'", 1, eventCount)
         assertEquals("Calendar event description mismatch", manifest.eventDescription, actualDesc)
         assertEquals("Calendar event location mismatch", manifest.eventLocation, actualLoc)
         assertEquals("Calendar event RRULE mismatch", EVENT_RRULE, actualRrule)
+
+        // The first instance's BEGIN/END reflects DTSTART plus DTEND or DURATION, whichever restore wrote.
+        val instancesUri = CalendarContract.Instances.CONTENT_URI.buildUpon().also {
+            ContentUris.appendId(it, manifest.eventStartMs)
+            ContentUris.appendId(it, manifest.eventEndMs)
+        }.build()
+        val instances = mutableListOf<Pair<Long, Long>>()
+        context.contentResolver.query(
+            instancesUri,
+            arrayOf(CalendarContract.Instances.BEGIN, CalendarContract.Instances.END),
+            "${CalendarContract.Instances.EVENT_ID} = ?",
+            arrayOf(eventId.toString()),
+            null
+        )?.use { c ->
+            while (c.moveToNext()) instances.add(c.getLong(0) to c.getLong(1))
+        }
+        assertEquals("Calendar event start/end mismatch", listOf(manifest.eventStartMs to manifest.eventEndMs), instances)
 
         var foundReminder = false
         context.contentResolver.query(
@@ -967,6 +1011,19 @@ internal object DeviceDataE2eHelper {
         return res.out.any { line ->
             line.trim().split(Regex("\\s+")).getOrNull(1) == ssid
         }
+    }
+
+    /** Reads saved networks with their PSKs through the privileged bridge (root or Shizuku) that Restoid's backup uses. */
+    private fun verifyWifiCredentials(context: Context, manifest: DeviceDataSeedManifest) {
+        val raw = runBlocking { DefaultPrivilegedBridgeClient(context).withBridge { it.exportWifiNetworks() } }
+        val result = JSONObject(raw)
+        assertTrue("Privileged exportWifiNetworks failed: $raw", result.optBoolean("ok"))
+        val networks = JSONObject(result.getString("payload")).getJSONArray("networks")
+        val matches = (0 until networks.length()).map { networks.getJSONObject(it) }
+            .filter { it.optString("ssid") == manifest.wifiSsid }
+        assertEquals("Expected exactly one saved network '${manifest.wifiSsid}'", 1, matches.size)
+        assertEquals("Wi-Fi security type mismatch", "wpa2", matches.single().optString("securityType"))
+        assertEquals("Wi-Fi passphrase mismatch", manifest.wifiPassphrase, matches.single().optString("preSharedKey"))
     }
 
     private fun forgetWifiNetwork(context: Context, ssid: String) {
