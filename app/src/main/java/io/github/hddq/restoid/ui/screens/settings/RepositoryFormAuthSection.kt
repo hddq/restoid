@@ -53,6 +53,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.hddq.restoid.R
 import io.github.hddq.restoid.data.RepositoryBackendType
+import io.github.hddq.restoid.data.RepositoryFormField
 import io.github.hddq.restoid.ui.components.ExpressiveCardGroup
 import io.github.hddq.restoid.ui.components.ExpressiveSectionHeader
 import io.github.hddq.restoid.ui.components.PasswordTextField
@@ -74,6 +75,7 @@ internal fun RepositoryFormAuthSection(
     s3SecretAccessKey: String,
     savePassword: Boolean,
     errorMessage: String?,
+    errorField: RepositoryFormField?,
     isBusy: Boolean,
     onPasswordChange: (String) -> Unit,
     onSftpAuthMethodChange: (SftpAuthMethod) -> Unit,
@@ -89,7 +91,6 @@ internal fun RepositoryFormAuthSection(
     modifier: Modifier = Modifier
 ) {
     val motionScheme = MaterialTheme.motionScheme
-    val isError = errorMessage != null
     val hasBackendAuthRow = backendType == RepositoryBackendType.SFTP ||
         backendType == RepositoryBackendType.REST ||
         backendType == RepositoryBackendType.S3
@@ -105,7 +106,7 @@ internal fun RepositoryFormAuthSection(
             RepositoryPasswordRow(
                 password = password,
                 isSftpBackend = backendType == RepositoryBackendType.SFTP,
-                isError = isError,
+                isError = errorField == RepositoryFormField.PASSWORD,
                 enabled = !isBusy,
                 shapes = ListItemDefaults.segmentedShapes(index = 0, count = authRowCount),
                 onPasswordChange = onPasswordChange
@@ -117,7 +118,7 @@ internal fun RepositoryFormAuthSection(
                     sftpPassword = sftpPassword,
                     sftpKey = sftpKey,
                     sftpKeyPassphrase = sftpKeyPassphrase,
-                    errorMessage = errorMessage,
+                    sftpKeyErrorMessage = errorMessage.takeIf { errorField == RepositoryFormField.SFTP_KEY },
                     enabled = !isBusy,
                     shapes = ListItemDefaults.segmentedShapes(index = 1, count = authRowCount),
                     onSftpAuthMethodChange = onSftpAuthMethodChange,
@@ -130,7 +131,7 @@ internal fun RepositoryFormAuthSection(
                 RepositoryBackendType.REST -> RestAuthRow(
                     restUsername = restUsername,
                     restPassword = restPassword,
-                    isError = isError,
+                    isError = errorField == RepositoryFormField.CREDENTIALS,
                     enabled = !isBusy,
                     shapes = ListItemDefaults.segmentedShapes(index = 1, count = authRowCount),
                     onRestUsernameChange = onRestUsernameChange,
@@ -140,7 +141,7 @@ internal fun RepositoryFormAuthSection(
                 RepositoryBackendType.S3 -> S3AuthRow(
                     s3AccessKeyId = s3AccessKeyId,
                     s3SecretAccessKey = s3SecretAccessKey,
-                    isError = isError,
+                    isError = errorField == RepositoryFormField.CREDENTIALS,
                     enabled = !isBusy,
                     shapes = ListItemDefaults.segmentedShapes(index = 1, count = authRowCount),
                     onS3AccessKeyIdChange = onS3AccessKeyIdChange,
@@ -166,6 +167,7 @@ internal fun RepositoryFormAuthSection(
 internal fun RepositoryFormEnvVarsSection(
     visible: Boolean,
     environmentVariablesRaw: String,
+    isError: Boolean,
     isBusy: Boolean,
     onEnvironmentVariablesChange: (String) -> Unit,
     modifier: Modifier = Modifier
@@ -193,6 +195,7 @@ internal fun RepositoryFormEnvVarsSection(
                         placeholder = { Text(stringResource(R.string.placeholder_environment_variables)) },
                         minLines = 3,
                         maxLines = 6,
+                        isError = isError,
                         modifier = Modifier.fillMaxWidth(),
                         enabled = !isBusy
                     )
@@ -240,7 +243,7 @@ private fun SftpAuthRow(
     sftpPassword: String,
     sftpKey: String,
     sftpKeyPassphrase: String,
-    errorMessage: String?,
+    sftpKeyErrorMessage: String?,
     enabled: Boolean,
     shapes: ListItemShapes,
     onSftpAuthMethodChange: (SftpAuthMethod) -> Unit,
@@ -289,7 +292,6 @@ private fun SftpAuthRow(
                             value = sftpPassword,
                             onValueChange = onSftpPasswordChange,
                             label = stringResource(R.string.label_sftp_password),
-                            isError = errorMessage != null,
                             modifier = Modifier.fillMaxWidth(),
                             enabled = enabled
                         )
@@ -297,7 +299,7 @@ private fun SftpAuthRow(
                         SftpKeyFields(
                             sftpKey = sftpKey,
                             sftpKeyPassphrase = sftpKeyPassphrase,
-                            errorMessage = errorMessage,
+                            errorMessage = sftpKeyErrorMessage,
                             enabled = enabled,
                             onSftpKeyChange = onSftpKeyChange,
                             onSftpKeyImportError = onSftpKeyImportError,
@@ -393,7 +395,7 @@ private fun SftpKeyFields(
     onSftpKeyImportError: (String) -> Unit,
     onSftpKeyPassphraseChange: (String) -> Unit
 ) {
-    val showKeyError = errorMessage != null && sftpKey.isBlank()
+    val showKeyError = errorMessage != null
     SshPrivateKeyField(
         value = sftpKey,
         onValueChange = onSftpKeyChange,

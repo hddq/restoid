@@ -1037,7 +1037,9 @@ class SettingsViewModel(
 
     fun onNewRepoSftpKeyImportError(message: String) {
         pendingSftpTrustRequest = null
-        _addRepoUiState.update { it.copy(state = AddRepositoryState.Error(message), sftpServerTrustInfo = null) }
+        _addRepoUiState.update {
+            it.copy(state = AddRepositoryState.Error(message, RepositoryFormField.SFTP_KEY), sftpServerTrustInfo = null)
+        }
     }
 
     fun onNewRepoSftpKeyPassphraseChanged(passphrase: String) {
@@ -1237,7 +1239,12 @@ class SettingsViewModel(
             val hasStorage = storagePermissionRepository.hasStoragePermission()
             if (!hasRoot.value && !hasStorage) {
                 _addRepoUiState.update {
-                    it.copy(state = AddRepositoryState.Error(context.getString(R.string.storage_permission_disabled)))
+                    it.copy(
+                        state = AddRepositoryState.Error(
+                            context.getString(R.string.storage_permission_disabled),
+                            RepositoryFormField.LOCATION
+                        )
+                    )
                 }
                 return
             }
@@ -1248,13 +1255,13 @@ class SettingsViewModel(
             when (val specResult = SftpRepositorySpec.build(current.sftpHost, current.sftpPort, current.sftpUsername, current.sftpPath)) {
                 is SftpRepositorySpec.Result.Success -> specResult.spec
                 is SftpRepositorySpec.Result.Failure -> {
-                    val messageRes = when (specResult.error) {
-                        SftpRepositorySpec.Error.MISSING_HOST -> R.string.error_sftp_host_empty
-                        SftpRepositorySpec.Error.MISSING_USER -> R.string.error_sftp_username_empty
-                        SftpRepositorySpec.Error.MISSING_PATH -> R.string.error_sftp_path_empty
-                        SftpRepositorySpec.Error.INVALID_PORT -> R.string.error_sftp_port_invalid
+                    val (messageRes, field) = when (specResult.error) {
+                        SftpRepositorySpec.Error.MISSING_HOST -> R.string.error_sftp_host_empty to RepositoryFormField.SFTP_HOST
+                        SftpRepositorySpec.Error.MISSING_USER -> R.string.error_sftp_username_empty to RepositoryFormField.SFTP_USERNAME
+                        SftpRepositorySpec.Error.MISSING_PATH -> R.string.error_sftp_path_empty to RepositoryFormField.SFTP_PATH
+                        SftpRepositorySpec.Error.INVALID_PORT -> R.string.error_sftp_port_invalid to RepositoryFormField.SFTP_PORT
                     }
-                    _addRepoUiState.update { it.copy(state = AddRepositoryState.Error(context.getString(messageRes))) }
+                    _addRepoUiState.update { it.copy(state = AddRepositoryState.Error(context.getString(messageRes), field)) }
                     return
                 }
             }
@@ -1263,13 +1270,23 @@ class SettingsViewModel(
         }
 
         if (path.isBlank() || password.isBlank()) {
-            _addRepoUiState.update { it.copy(state = AddRepositoryState.Error(context.getString(R.string.settings_error_path_password_empty))) }
+            val field = if (path.isBlank()) RepositoryFormField.LOCATION else RepositoryFormField.PASSWORD
+            _addRepoUiState.update {
+                it.copy(state = AddRepositoryState.Error(context.getString(R.string.settings_error_path_password_empty), field))
+            }
             return
         }
 
         if (backendType == RepositoryBackendType.SFTP) {
             if (sftpAuthMethod == SftpAuthMethod.KEY && sftpKey.isBlank()) {
-                _addRepoUiState.update { it.copy(state = AddRepositoryState.Error(context.getString(R.string.error_sftp_key_cannot_be_empty))) }
+                _addRepoUiState.update {
+                    it.copy(
+                        state = AddRepositoryState.Error(
+                            context.getString(R.string.error_sftp_key_cannot_be_empty),
+                            RepositoryFormField.SFTP_KEY
+                        )
+                    )
+                }
                 return
             }
         }
@@ -1279,7 +1296,12 @@ class SettingsViewModel(
             val hasRestPassword = restPassword.isNotBlank()
             if (hasRestUsername != hasRestPassword) {
                 _addRepoUiState.update {
-                    it.copy(state = AddRepositoryState.Error(context.getString(R.string.settings_error_rest_credentials_incomplete)))
+                    it.copy(
+                        state = AddRepositoryState.Error(
+                            context.getString(R.string.settings_error_rest_credentials_incomplete),
+                            RepositoryFormField.CREDENTIALS
+                        )
+                    )
                 }
                 return
             }
@@ -1290,7 +1312,12 @@ class SettingsViewModel(
             val hasS3SecretAccessKey = s3SecretAccessKey.isNotBlank()
             if (hasS3AccessKeyId != hasS3SecretAccessKey) {
                 _addRepoUiState.update {
-                    it.copy(state = AddRepositoryState.Error(context.getString(R.string.settings_error_s3_credentials_incomplete)))
+                    it.copy(
+                        state = AddRepositoryState.Error(
+                            context.getString(R.string.settings_error_s3_credentials_incomplete),
+                            RepositoryFormField.CREDENTIALS
+                        )
+                    )
                 }
                 return
             }
@@ -1301,7 +1328,8 @@ class SettingsViewModel(
                 it.copy(
                     state = AddRepositoryState.Error(
                         envParseResult.exceptionOrNull()?.message
-                            ?: context.getString(R.string.settings_error_invalid_environment_variables)
+                            ?: context.getString(R.string.settings_error_invalid_environment_variables),
+                        RepositoryFormField.ENVIRONMENT_VARIABLES
                     )
                 )
             }

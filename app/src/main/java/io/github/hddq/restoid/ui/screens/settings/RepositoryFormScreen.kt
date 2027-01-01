@@ -58,12 +58,17 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.paneTitle
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.hddq.restoid.R
 import io.github.hddq.restoid.data.AddRepositoryState
 import io.github.hddq.restoid.data.RepositoryBackendType
+import io.github.hddq.restoid.data.RepositoryFormField
 import io.github.hddq.restoid.ui.components.ExpressiveCardGroup
 import io.github.hddq.restoid.ui.components.ExpressiveSectionHeader
 import io.github.hddq.restoid.ui.components.FolderPickerSheet
@@ -213,8 +218,14 @@ internal fun RepositoryFormContent(
     hasStorageAccess: Boolean = true
 ) {
     val isBusy = uiState.state is AddRepositoryState.Initializing
-    val errorMessage = (uiState.state as? AddRepositoryState.Error)?.message
-    val isError = errorMessage != null
+    val error = uiState.state as? AddRepositoryState.Error
+    val errorMessage = error?.message
+    val scrollState = rememberScrollState()
+    val motionScheme = MaterialTheme.motionScheme
+    // The banner sits at the top of the form, so bring it into view whenever a new error appears.
+    LaunchedEffect(error) {
+        if (error != null) scrollState.animateScrollTo(0, motionScheme.defaultSpatialSpec())
+    }
     val canConfirm = canConfirmRepositoryForm(
         uiState = uiState,
         isBusy = isBusy,
@@ -231,7 +242,7 @@ internal fun RepositoryFormContent(
         Column(
             modifier = Modifier
                 .weight(1f)
-                .verticalScroll(rememberScrollState())
+                .verticalScroll(scrollState)
                 .padding(top = 8.dp, bottom = 12.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
@@ -250,7 +261,7 @@ internal fun RepositoryFormContent(
                 sftpPort = uiState.sftpPort,
                 sftpUsername = uiState.sftpUsername,
                 sftpPath = uiState.sftpPath,
-                isError = isError,
+                errorField = error?.field,
                 isBusy = isBusy,
                 hasStorageAccess = hasStorageAccess,
                 hasRcloneConfig = hasRcloneConfig,
@@ -279,6 +290,7 @@ internal fun RepositoryFormContent(
                 s3SecretAccessKey = uiState.s3SecretAccessKey,
                 savePassword = uiState.savePassword,
                 errorMessage = errorMessage,
+                errorField = error?.field,
                 isBusy = isBusy,
                 onPasswordChange = onPasswordChange,
                 onSftpAuthMethodChange = onSftpAuthMethodChange,
@@ -296,6 +308,7 @@ internal fun RepositoryFormContent(
             RepositoryFormEnvVarsSection(
                 visible = uiState.backendType != RepositoryBackendType.LOCAL,
                 environmentVariablesRaw = uiState.environmentVariablesRaw,
+                isError = error?.field == RepositoryFormField.ENVIRONMENT_VARIABLES,
                 isBusy = isBusy,
                 onEnvironmentVariablesChange = onEnvironmentVariablesChange
             )
@@ -366,6 +379,14 @@ private fun RepositoryFormErrorBanner(
         SegmentedListItem(
             shapes = ListItemDefaults.segmentedShapes(index = 0, count = 1),
             verticalAlignment = Alignment.Top,
+            // Compose only announces a live region that is already on screen, so a freshly shown banner
+            // also needs a pane title (as Material's SnackbarHost does) for TalkBack to read it out.
+            modifier = Modifier.semantics {
+                if (errorMessage != null) {
+                    liveRegion = LiveRegionMode.Polite
+                    paneTitle = errorMessage
+                }
+            },
             colors = expressiveListItemColors(
                 containerColor = MaterialTheme.colorScheme.errorContainer,
                 contentColor = MaterialTheme.colorScheme.onErrorContainer,
