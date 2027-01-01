@@ -441,10 +441,8 @@ class ConfigBackupManager(
         val existingRemotes = repositoriesRepository.readRcloneRemotesWithTypes().keys
         val conflictingRemotes = incomingRemotes.keys.count { it in existingRemotes }
         val existingHosts = repositoriesRepository.readKnownHostEntries().getOrDefault(emptyList()).toSet()
-        val newKnownHosts = payload.knownHosts.orEmpty()
-            .map { it.trim() }
-            .filter { it.isNotBlank() && !it.startsWith("#") && it !in existingHosts }
-            .distinct()
+        val newKnownHosts = normalizeKnownHostEntries(payload.knownHosts.orEmpty())
+            .filter { it !in existingHosts }
 
         return ConfigImportPreview(
             payload = payload,
@@ -478,7 +476,7 @@ class ConfigBackupManager(
 
         var importedReposCount = 0
         if (selection.importRepositories) {
-            val knownHosts = payload.knownHosts.orEmpty()
+            val knownHosts = normalizeKnownHostEntries(payload.knownHosts.orEmpty())
             if (knownHosts.isNotEmpty()) {
                 repositoriesRepository.trustSftpServer(knownHosts).getOrThrow()
             }
@@ -538,6 +536,15 @@ internal fun looksLikeSecretName(name: String): Boolean =
  */
 internal fun previewSettingLine(name: String, value: String, hiddenLabel: String): String =
     if (looksLikeSecretName(name)) "$name ($hiddenLabel)" else "$name=$value"
+
+/** Splits raw known_hosts strings into trimmed, non-blank, non-comment physical lines. */
+internal fun normalizeKnownHostEntries(entries: List<String>): List<String> =
+    entries.asSequence()
+        .flatMap { it.lineSequence() }
+        .map { it.trim() }
+        .filter { it.isNotBlank() && !it.startsWith("#") }
+        .distinct()
+        .toList()
 
 /** Returns a known_hosts line's marker (if any), host pattern and key type, without the key itself. */
 internal fun summarizeKnownHostEntry(entry: String): String {

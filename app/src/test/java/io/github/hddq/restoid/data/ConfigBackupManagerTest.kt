@@ -273,4 +273,25 @@ class ConfigBackupManagerTest {
             summarizeKnownHostEntry("  @cert-authority *   ssh-ed25519 AAAAC3Nza comment")
         )
     }
+
+    @Test
+    fun normalizeKnownHostEntriesSplitsMultiLineElementsAndDropsComments() {
+        val normalized = normalizeKnownHostEntries(
+            listOf(
+                "nas.local ssh-ed25519 AAAAC3Nza\n# comment\n@cert-authority * ssh-ed25519 AAAAE2Vj",
+                "nas.local ssh-ed25519 AAAAC3Nza\r\n  \r\n"
+            )
+        )
+        assertEquals(
+            listOf(
+                "nas.local ssh-ed25519 AAAAC3Nza",
+                "@cert-authority * ssh-ed25519 AAAAE2Vj"
+            ),
+            normalized
+        )
+        assertEquals(
+            listOf("nas.local ssh-ed25519", "@cert-authority * ssh-ed25519"),
+            normalized.map(::summarizeKnownHostEntry)
+        )
+    }
 }
