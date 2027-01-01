@@ -93,9 +93,12 @@ import io.github.hddq.restoid.ui.components.expressiveListItemColors
 import io.github.hddq.restoid.ui.settings.RcloneWizardUiState
 import io.github.hddq.restoid.ui.settings.RcloneWizardViewModel
 import io.github.hddq.restoid.ui.settings.SettingsViewModel
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.FileNotFoundException
+import java.io.InputStream
 
 @Composable
 fun RcloneRemotesScreen(
@@ -202,8 +205,11 @@ fun RcloneRemoteWizardScreen(
     LaunchedEffect(state.isFinished) {
         if (state.isFinished) currentOnFinished(state.remoteName)
     }
-    LaunchedEffect(state.authUrl) {
-        state.authUrl?.let { url -> runCatching { uriHandler.openUri(url) } }
+    LaunchedEffect(state.authUrl, state.isAuthUrlOpened) {
+        val url = state.authUrl ?: return@LaunchedEffect
+        if (state.isAuthUrlOpened) return@LaunchedEffect
+        runCatching { uriHandler.openUri(url) }
+        viewModel.onAuthUrlOpened()
     }
     // Back while rclone runs cancels it (and its OAuth server); otherwise it returns to the previous question.
     BackHandler(enabled = state.isBusy, onBack = viewModel::cancel)
@@ -580,6 +586,20 @@ private fun ConnectionTestContent(state: RcloneWizardUiState) {
     }
 }
 
+private const val MAX_RCLONE_CONFIG_IMPORT_BYTES = 1024 * 1024
+
+/** Reads [input] as UTF-8, or returns null when it is longer than [maxBytes]. */
+internal fun readTextUpTo(input: InputStream, maxBytes: Int): String? {
+    val buffer = ByteArray(maxBytes + 1)
+    var size = 0
+    while (size < buffer.size) {
+        val read = input.read(buffer, size, buffer.size - size)
+        if (read < 0) break
+        size += read
+    }
+    return if (size > maxBytes) null else String(buffer, 0, size, Charsets.UTF_8)
+}
+
 /** Full-screen text editor for rclone.conf, with import and delete in the top bar. */
 @Composable
 fun RcloneConfigEditorScreen(
@@ -617,15 +637,24 @@ fun RcloneConfigEditorScreen(
         if (uri == null) return@rememberLauncherForActivityResult
         isImporting = true
         scope.launch {
-            val text = runCatching {
-                withContext(Dispatchers.IO) { context.contentResolver.openInputStream(uri)?.use { it.reader().readText() } }
-            }.getOrNull()
-            isImporting = false
-            if (text != null) {
-                configText = text
-            } else {
-                Toast.makeText(context, R.string.rclone_config_import_error, Toast.LENGTH_SHORT).show()
+            val errorRes = try {
+                val text = withContext(Dispatchers.IO) {
+                    val input = context.contentResolver.openInputStream(uri) ?: throw FileNotFoundException(uri.toString())
+                    input.use { readTextUpTo(it, MAX_RCLONE_CONFIG_IMPORT_BYTES) }
+                }
+                if (text == null) {
+                    R.string.rclone_config_import_too_large
+                } else {
+                    configText = text
+                    null
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                R.string.rclone_config_import_error
             }
+            isImporting = false
+            errorRes?.let { Toast.makeText(context, it, Toast.LENGTH_SHORT).show() }
         }
     }
 
@@ -715,10 +744,14 @@ fun RcloneConfigEditorScreen(
                         showDeleteDialog = false
                         isMutating = true
                         scope.launch {
-                            viewModel.deleteRcloneConfig()
+                            val deleted = viewModel.deleteRcloneConfig()
                             isMutating = false
-                            Toast.makeText(context, R.string.rclone_config_deleted, Toast.LENGTH_SHORT).show()
-                            onNavigateBack()
+                            if (deleted) {
+                                Toast.makeText(context, R.string.rclone_config_deleted, Toast.LENGTH_SHORT).show()
+                                onNavigateBack()
+                            } else {
+                                Toast.makeText(context, R.string.rclone_config_delete_error, Toast.LENGTH_SHORT).show()
+                            }
                         }
                     },
                     colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),

@@ -22,6 +22,8 @@ data class RcloneWizardUiState(
     val answer: String = "",
     val isBusy: Boolean = false,
     val authUrl: String? = null,
+    /** Set once the screen opened [authUrl], so recreation or an app-lock unlock doesn't open it again. */
+    val isAuthUrlOpened: Boolean = false,
     val error: String? = null,
     val isTesting: Boolean = false,
     /** Set when the saved remote failed its connection test. */
@@ -140,7 +142,9 @@ class RcloneWizardViewModel(
         }
     }
 
-    private fun onAuthUrl(url: String) = _uiState.update { it.copy(authUrl = url) }
+    fun onAuthUrlOpened() = _uiState.update { it.copy(isAuthUrlOpened = true) }
+
+    private fun onAuthUrl(url: String) = _uiState.update { it.copy(authUrl = url, isAuthUrlOpened = false) }
 
     private suspend fun testConnection() {
         _uiState.update { it.copy(isTesting = true) }
