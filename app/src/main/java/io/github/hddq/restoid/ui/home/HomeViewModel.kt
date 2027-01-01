@@ -1345,6 +1345,9 @@ class HomeViewModel(
         val originalSelectedIds = _uiState.value.selectedSnapshotIds
 
         if (removeFromSnapshots) {
+            tagRepository.checkTagDeletable(repoId).onFailure { return Result.failure(it) }
+        }
+        if (removeFromSnapshots) {
             val removeResult = repositoriesRepository.removeTagFromAllSnapshots(
                 tagName = name,
                 resticRepository = resticRepository,

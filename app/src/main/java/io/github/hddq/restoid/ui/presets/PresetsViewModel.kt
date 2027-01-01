@@ -687,6 +687,9 @@ class PresetsViewModel(
         val repoId = currentSelectedRepoId()
             ?: return Result.failure(IllegalStateException("No repository selected"))
         if (removeFromSnapshots) {
+            tagRepository.checkTagDeletable(repoId).onFailure { return Result.failure(it) }
+        }
+        if (removeFromSnapshots) {
             val metadataRepo = (application as? io.github.hddq.restoid.RestoidApplication)?.metadataRepository
                 ?: return Result.failure(IllegalStateException("MetadataRepository unavailable"))
             val removeResult = repositoriesRepository.removeTagFromAllSnapshots(

@@ -67,6 +67,7 @@ class TagRepositoryTest {
     fun `TagRepository create rejects duplicates updates color and deletes tag from presets`() = runTest {
         val (tagRepo, presetRepo) = createFixture()
         val repoId = "repo-1"
+        assertTrue(tagRepo.checkTagDeletable(repoId).isSuccess)
         val blue = BackupTagRules.SUGGESTED_COLOR_ARGBS[6]
         val green = BackupTagRules.SUGGESTED_COLOR_ARGBS[3]
 
@@ -133,6 +134,7 @@ class TagRepositoryTest {
         tagsFile.writeText("""[{"name":"work",""")
         val originalBytes = tagsFile.readBytes()
 
+        assertTrue(tagRepo.checkTagDeletable(repoId).isFailure)
         assertTrue(tagRepo.createTag(repoId, "photos", 0).isFailure)
         assertTrue(tagRepo.updateTagColor(repoId, "work", 0).isFailure)
         assertTrue(tagRepo.deleteTag(repoId, "work").isFailure)
@@ -151,6 +153,7 @@ class TagRepositoryTest {
         presetsFile.writeText("""[{"id":"p-1",""")
         val originalTags = tagsFile.readBytes()
 
+        assertTrue(tagRepo.checkTagDeletable(repoId).isFailure)
         assertTrue(tagRepo.deleteTag(repoId, "work").isFailure)
 
         assertTrue(originalTags.contentEquals(tagsFile.readBytes()))

@@ -51,6 +51,16 @@ class TagRepository(
             Result.success(updatedTag)
         }
 
+    /**
+     * Fails when [deleteTag] can't succeed because tags.json or presets.json is unreadable. Call it before
+     * rewriting snapshots so a failed delete leaves the repository unchanged.
+     */
+    suspend fun checkTagDeletable(repoId: String): Result<Unit> = when {
+        metadataRepository.getTags(repoId) == null -> unreadableTags()
+        metadataRepository.getTaskPresets(repoId) == null -> Result.failure(IllegalStateException("Failed to read presets"))
+        else -> Result.success(Unit)
+    }
+
     suspend fun deleteTag(repoId: String, name: String): Result<Unit> =
         mutationMutex.withLock {
             val normalizedName = BackupTagRules.normalizeTagName(name)
