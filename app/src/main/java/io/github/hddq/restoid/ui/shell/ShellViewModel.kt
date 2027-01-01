@@ -11,6 +11,7 @@ import io.github.hddq.restoid.data.ResticBinaryManager
 import io.github.hddq.restoid.util.buildResticOptionFlags
 import io.github.hddq.restoid.util.chownRcloneConfigToApp
 import io.github.hddq.restoid.util.isValidEnvironmentVariableName
+import io.github.hddq.restoid.util.killShellProcessTree
 import io.github.hddq.restoid.util.resticCacheDir
 import io.github.hddq.restoid.util.shellQuote
 import io.github.hddq.restoid.util.withDefaultAndroidSslCertDir
@@ -155,17 +156,7 @@ class ShellViewModel(
         val pid = shellPid?.takeIf { pid -> pid.isNotEmpty() && pid.all(Char::isDigit) }
         val killRunningCommand = _isRunning.value && pid != null
         Thread {
-            if (killRunningCommand) {
-                // The busy shell can't take new jobs, so kill its children from a fresh shell.
-                runCatching {
-                    Shell.Builder.create().build().use { killer ->
-                        killer.newJob().add(
-                            "k() { for c in \$(pgrep -P \$1); do k \$c; done; kill -9 \$1 2>/dev/null; }",
-                            "for c in \$(pgrep -P $pid); do k \$c; done"
-                        ).exec()
-                    }
-                }
-            }
+            if (killRunningCommand) killShellProcessTree(pid)
             runCatching { current.close() }
         }.start()
     }
