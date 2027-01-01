@@ -35,6 +35,15 @@ class HeavyOperationWorker(
     private val emitMonitor = Any()
 
     override suspend fun doWork(): Result {
+        isRunnerActive = true
+        return try {
+            runOperation()
+        } finally {
+            isRunnerActive = false
+        }
+    }
+
+    private suspend fun runOperation(): Result {
         app.repositoriesRepository.loadRepositories()
 
         val operationType = OperationWorkContract.parseOperationType(
@@ -324,8 +333,16 @@ class HeavyOperationWorker(
         )
     }
 
-    private companion object {
-        const val PROGRESS_UPDATE_MIN_INTERVAL_MS = 1000L
+    companion object {
+        /**
+         * True until [doWork] returns, including the runner's cleanup. After a cancel, WorkManager
+         * reports the work CANCELLED while the old runner is still unwinding.
+         */
+        @Volatile
+        internal var isRunnerActive = false
+            private set
+
+        private const val PROGRESS_UPDATE_MIN_INTERVAL_MS = 1000L
     }
 
     @Suppress("DEPRECATION")
