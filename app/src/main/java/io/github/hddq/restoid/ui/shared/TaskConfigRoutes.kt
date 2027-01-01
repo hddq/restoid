@@ -13,6 +13,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.compose.dropUnlessResumed
 import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavController
 import androidx.navigation.NavGraphBuilder
@@ -246,7 +247,7 @@ internal fun NavGraphBuilder.taskConfigRoutes(
             onCreateForgetTag = vm::createForgetTag,
             onUpdateTagColor = vm::updateTagColor,
             onDeleteTag = vm::deleteTag,
-            onOpenDryRun = {
+            onOpenDryRun = dropUnlessResumed {
                 controller.runForgetDryRun()
                 navController.navigate("$prefix/forget_dry_run")
             },

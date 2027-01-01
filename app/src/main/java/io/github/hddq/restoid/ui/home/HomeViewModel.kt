@@ -24,6 +24,7 @@ import io.github.hddq.restoid.model.RestoidMetadata
 import io.github.hddq.restoid.work.OperationWorkRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
@@ -1214,6 +1215,9 @@ class HomeViewModel(
         _uiState.update { it.copy(snapshotsPendingForget = selectedIds, forgetSnapshotError = null) }
     }
 
+    // Bumped each time the bulk tag editor opens, so a long-running tag delete only touches the editor it started in.
+    private var bulkTagEditorSession = 0
+
     fun openBulkTagEditor() {
         val state = _uiState.value
         if (state.isForgettingSnapshot || state.isUpdatingTags) return
@@ -1225,6 +1229,7 @@ class HomeViewModel(
             snapshots = selectedSnapshots,
             availableTags = state.repoTagsByName.values.toList()
         )
+        bulkTagEditorSession++
         _uiState.update { it.copy(bulkTagDraft = draft, updateTagsError = null) }
     }
 
@@ -1338,11 +1343,17 @@ class HomeViewModel(
         return result
     }
 
-    suspend fun deleteTag(name: String, removeFromSnapshots: Boolean): Result<Unit> {
+    // Runs in viewModelScope: the tag sheet's scope is cancelled on rotation or dismissal, which would
+    // stop the snapshot rewrite midway and skip the local tag delete.
+    suspend fun deleteTag(name: String, removeFromSnapshots: Boolean): Result<Unit> =
+        viewModelScope.async { deleteTagNow(name, removeFromSnapshots) }.await()
+
+    private suspend fun deleteTagNow(name: String, removeFromSnapshots: Boolean): Result<Unit> {
         val repoKey = _uiState.value.selectedRepo
+        val originalSelectedIds = _uiState.value.selectedSnapshotIds
+        val originalEditorSession = bulkTagEditorSession
         val repoId = currentSelectedRepoId()
             ?: return Result.failure(IllegalStateException(context.getString(R.string.error_repository_password_or_id_not_found)))
-        val originalSelectedIds = _uiState.value.selectedSnapshotIds
 
         if (removeFromSnapshots) {
             tagRepository.checkTagDeletable(repoId).onFailure { return Result.failure(it) }
@@ -1361,13 +1372,16 @@ class HomeViewModel(
             }
             val idMap = removeResult.getOrDefault(emptyMap())
             if (idMap.isNotEmpty()) {
-                val remappedSelection = originalSelectedIds.mapTo(mutableSetOf()) { id ->
-                    idMap[id] ?: id
-                }
                 _uiState.update { state ->
                     if (state.selectedRepo == repoKey) {
+                        // Remap the selection as it is now (the delete can outlive the sheet). A snapshot refresh during the
+                        // rewrite prunes the old IDs, so re-add rewritten ones while the same bulk editor is still open.
+                        val remapped = state.selectedSnapshotIds.mapTo(mutableSetOf()) { id -> idMap[id] ?: id }
+                        if (state.bulkTagDraft != null && bulkTagEditorSession == originalEditorSession) {
+                            originalSelectedIds.mapNotNullTo(remapped) { id -> idMap[id] }
+                        }
                         state.copy(
-                            selectedSnapshotIds = remappedSelection,
+                            selectedSnapshotIds = remapped,
                             bulkTagDraft = state.bulkTagDraft?.withDeletedTag(name, removedFromSnapshots = true)
                         )
                     } else {
