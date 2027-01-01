@@ -727,6 +727,9 @@
     <string name="intent_error_repository_not_found">Repository \"%1$s\" not found.</string>
     <string name="intent_error_preset_not_found">Preset \"%1$s\" not found.</string>
     <string name="intent_error_preset_ambiguous">Multiple presets named \"%1$s\" exist. Specify the repository or preset_id extra.</string>
+    <string name="schedule_error_repository_not_found">Repository \"%1$s\" not found. This schedule will no longer run.</string>
+    <string name="schedule_error_schedule_not_found">Scheduled run skipped: the schedule could not be found or read.</string>
+    <string name="schedule_error_preset_not_found">Scheduled run skipped: the schedule\'s preset could not be found or read.</string>
     <string name="action_intent_details">Intent details</string>
     <string name="preset_intent_sheet_title">External intent</string>
     <string name="preset_intent_sheet_subtitle">Send an explicit broadcast intent to run this preset. Tap any field to copy.</string>
@@ -812,6 +815,10 @@
     <string name="backup_error_incomplete_snapshot_discard_failed">Could not discard incomplete snapshot %1$s: %2$s</string>
     <string name="backup_warning_metadata_not_saved">Warning: Could not save backup metadata file locally.</string>
     <string name="backup_warning_android_settings_partial">Warning: Some Android settings namespaces could not be read (%1$s).</string>
+    <plurals name="backup_warning_wifi_networks_skipped">
+        <item quantity="one">Warning: %1$d Wi-Fi network was not backed up (enterprise or unsupported).</item>
+        <item quantity="other">Warning: %1$d Wi-Fi networks were not backed up (enterprise or unsupported).</item>
+    </plurals>
     <plurals name="backup_summary_success_items">
         <item quantity="one">Backed up %1$d item.</item>
         <item quantity="other">Backed up %1$d items.</item>
