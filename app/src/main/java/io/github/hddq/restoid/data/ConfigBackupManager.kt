@@ -527,9 +527,6 @@ class ConfigBackupManager(
 }
 
 private val secretNameMarkers = listOf("PASS", "TOKEN", "KEY", "SECRET")
-private val urlPasswordRegex = Regex("""(://[^\s/:@]*:)[^\s/@]+@""")
-// `-p` means a password only for `sshpass`; elsewhere (e.g. `ssh -p 2222`) it is a port.
-private val passwordFlagRegex = Regex("""(^|\s)(--password|--pass|(?<=\bsshpass\s)-p)(\s+|=)\S+""")
 
 /** True when an environment variable or restic option name suggests a credential. */
 internal fun looksLikeSecretName(name: String): Boolean =
@@ -537,13 +534,10 @@ internal fun looksLikeSecretName(name: String): Boolean =
 
 /**
  * Formats an imported option or environment variable for the import preview: secret-looking names show only
- * [hiddenLabel]; other values keep everything except URL passwords and the argument of `-p`/`--password`/`--pass`.
+ * [hiddenLabel]; other values are shown verbatim so untrusted backup files cannot disguise command content.
  */
-internal fun previewSettingLine(name: String, value: String, hiddenLabel: String): String {
-    if (looksLikeSecretName(name)) return "$name ($hiddenLabel)"
-    val redacted = value.replace(urlPasswordRegex, "$1***@").replace(passwordFlagRegex, "$1$2$3***")
-    return "$name=$redacted"
-}
+internal fun previewSettingLine(name: String, value: String, hiddenLabel: String): String =
+    if (looksLikeSecretName(name)) "$name ($hiddenLabel)" else "$name=$value"
 
 /** Returns a known_hosts line's marker (if any), host pattern and key type, without the key itself. */
 internal fun summarizeKnownHostEntry(entry: String): String {

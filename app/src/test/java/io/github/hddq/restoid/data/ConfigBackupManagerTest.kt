@@ -253,25 +253,14 @@ class ConfigBackupManagerTest {
         assertFalse(looksLikeSecretName("HTTPS_PROXY"))
 
         assertEquals("azure.account-key (hidden)", previewSettingLine("azure.account-key", "abc123", "hidden"))
+        assertEquals("RESTIC_PASSWORD (hidden)", previewSettingLine("RESTIC_PASSWORD", "secret", "hidden"))
         assertEquals(
-            "HTTPS_PROXY=http://user:***@proxy:3128",
-            previewSettingLine("HTTPS_PROXY", "http://user:pass@proxy:3128", "hidden")
-        )
-        assertEquals(
-            "RESTIC_REPOSITORY=s3:https://AKIAFAKE:***@s3.example.test/bucket",
-            previewSettingLine("RESTIC_REPOSITORY", "s3:https://AKIAFAKE:fakesecret@s3.example.test/bucket", "hidden")
-        )
-        assertEquals(
-            "sftp.command=sshpass -p *** ssh user@nas -s sftp",
-            previewSettingLine("sftp.command", "sshpass -p hunter2 ssh user@nas -s sftp", "hidden")
+            "sftp.command=sshpass -p \$(id) ssh user@nas -s sftp",
+            previewSettingLine("sftp.command", "sshpass -p \$(id) ssh user@nas -s sftp", "hidden")
         )
         assertEquals(
             "sftp.command=ssh -p 2222 user@nas -s sftp",
             previewSettingLine("sftp.command", "ssh -p 2222 user@nas -s sftp", "hidden")
-        )
-        assertEquals(
-            "sftp.command=tool --password=*** --pass *** user@nas",
-            previewSettingLine("sftp.command", "tool --password=hunter2 --pass hunter3 user@nas", "hidden")
         )
         assertEquals("sftp.connections=4", previewSettingLine("sftp.connections", "4", "hidden"))
     }
