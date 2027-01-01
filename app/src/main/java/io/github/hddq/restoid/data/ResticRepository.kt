@@ -255,15 +255,11 @@ class ResticRepository(
                 val recoveredMetadata = LenientJson.decodeFromString<io.github.hddq.restoid.model.RestoidMetadata>(content)
                 // If custom directories exist in recovered metadata, compute their sizes from the paths seen
                 val customDirSizes = if (recoveredMetadata.customDirectories.isNotEmpty()) {
-                    val prefixes = recoveredMetadata.customDirectories.keys.associateWith { "${it.trimEnd('/')}/" }
+                    val prefixes = customDirectoryPrefixes(recoveredMetadata.customDirectories.keys)
                     val sizes = mutableMapOf<String, Long>()
                     for ((filePath, fileSize) in scanned.otherFileSizes) {
-                        for ((dirPath, prefixWithSlash) in prefixes) {
-                            if (filePath == dirPath || filePath.startsWith(prefixWithSlash)) {
-                                sizes[dirPath] = (sizes[dirPath] ?: 0L) + fileSize
-                                break
-                            }
-                        }
+                        val dirPath = matchCustomDirectory(filePath, prefixes) ?: continue
+                        sizes[dirPath] = (sizes[dirPath] ?: 0L) + fileSize
                     }
                     sizes
                 } else {
@@ -294,7 +290,7 @@ class ResticRepository(
         val apkPrefixToPkg = apkDirByPackage.entries.associate { (pkg, dir) ->
             "${dir.trimEnd('/')}/" to pkg
         }
-        val customDirPrefixes = customDirectories.associateWith { "${it.trimEnd('/')}/" }
+        val customDirPrefixes = customDirectoryPrefixes(customDirectories)
 
         var restoidJsonPath: String? = null
         val appSizes = mutableMapOf<String, MutableMap<String, Long>>()
@@ -320,12 +316,8 @@ class ResticRepository(
                     val pkgSizes = appSizes.getOrPut(pkg) { mutableMapOf() }
                     pkgSizes[component] = (pkgSizes[component] ?: 0L) + size
                 } else if (customDirPrefixes.isNotEmpty()) {
-                    for ((dirPath, prefixWithSlash) in customDirPrefixes) {
-                        if (path == dirPath || path.startsWith(prefixWithSlash)) {
-                            customDirSizes[dirPath] = (customDirSizes[dirPath] ?: 0L) + size
-                            break
-                        }
-                    }
+                    val dirPath = matchCustomDirectory(path, customDirPrefixes) ?: return
+                    customDirSizes[dirPath] = (customDirSizes[dirPath] ?: 0L) + size
                 } else {
                     otherFileSizes.add(path to size)
                 }
@@ -351,6 +343,15 @@ class ResticRepository(
             )
         }
     }
+
+    private fun customDirectoryPrefixes(directories: Set<String>): Map<String, String> =
+        directories.associateWith { "${it.trimEnd('/')}/" }
+
+    /** Returns the first custom directory (from [customDirectoryPrefixes]) that is [path] or contains it. */
+    private fun matchCustomDirectory(path: String, prefixes: Map<String, String>): String? =
+        prefixes.entries.firstOrNull { (dirPath, prefixWithSlash) ->
+            path == dirPath || path.startsWith(prefixWithSlash)
+        }?.key
 
     private fun classifyAppFilePath(
         path: String,

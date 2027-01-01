@@ -2,6 +2,7 @@ package io.github.hddq.restoid.work
 
 import io.github.hddq.restoid.data.OperationTrigger
 import io.github.hddq.restoid.model.BackupTagRules
+import io.github.hddq.restoid.model.trimForgetHosts
 import kotlinx.serialization.Serializable
 
 @Serializable
@@ -251,7 +252,7 @@ fun RunTasksConfig.toWorkRequest(
     val normalizedForgetHosts = if (forgetAllHosts) {
         emptyList()
     } else {
-        forgetHosts.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+        trimForgetHosts(forgetHosts)
     }
     return RunTasksWorkRequest(
         repositoryKey = repositoryKey,
