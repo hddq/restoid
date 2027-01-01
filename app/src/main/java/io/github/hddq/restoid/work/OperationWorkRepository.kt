@@ -154,7 +154,7 @@ class OperationWorkRepository(
     ): Boolean = enqueueMutex.withLock {
         withContext(Dispatchers.IO) {
             val current = runtimeRepository.state.value
-            if (current.isRunning || current.stopRequested || hasActiveWork()) {
+            if (current.isRunning || current.stopRequested || HeavyOperationWorker.isRunnerActive || hasActiveWork()) {
                 return@withContext false
             }
 

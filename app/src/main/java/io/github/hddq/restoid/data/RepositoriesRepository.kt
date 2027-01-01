@@ -113,6 +113,7 @@ class RepositoriesRepository(
         prefs.getStringSet(REPOS_KEY, null)?.let(::stripLegacySftpArgs)?.let { migrated ->
             prefs.edit().putStringSet(REPOS_KEY, migrated).apply()
         }
+        deleteLegacySftpKeyFiles(context.filesDir, context.cacheDir)
         _repositories.value = readStoredRepositories()
 
         val selectedKey = prefs.getString(SELECTED_REPO_KEY, null)
@@ -283,22 +284,11 @@ class RepositoriesRepository(
 
         if (repository.backendType == RepositoryBackendType.SFTP) {
             val knownHostsFile = ensureSftpKnownHostsFile().getOrNull()
-            val sftpKeyFilePath = if (repository.sftpKeyAuthRequired) {
-                val sftpKey = getSftpKey(key)
-                if (sftpKey.isNullOrBlank()) {
-                    null
-                } else {
-                    ensureSftpKeyFile(key, sftpKey)
-                    sftpKeyFileForRepository(key).absolutePath
-                }
-            } else {
-                null
-            }
             executionEnvironment = buildSshBridgeEnvironment(
                 baseEnvironmentVariables = executionEnvironment,
                 repoPath = repository.path,
                 knownHostsFile = knownHostsFile,
-                sftpKeyFilePath = sftpKeyFilePath,
+                sftpKey = if (repository.sftpKeyAuthRequired) getSftpKey(key) else null,
                 sftpPassword = if (!repository.sftpKeyAuthRequired) getSftpPassword(key) else null,
                 sftpKeyPassphrase = if (repository.sftpKeyAuthRequired && repository.sftpKeyPassphraseRequired) {
                     getSftpKeyPassphrase(key)
@@ -388,7 +378,6 @@ class RepositoriesRepository(
         if (repoToRemoveJson != null && currentJsonSet.remove(repoToRemoveJson)) {
             prefs.edit().putStringSet(REPOS_KEY, currentJsonSet).apply()
             Secret.entries.forEach { passwordManager.remove(it, key) }
-            deleteSftpKeyFile(key)
 
             if (_selectedRepository.value == key) {
                 prefs.edit().remove(SELECTED_REPO_KEY).apply()
@@ -547,7 +536,6 @@ class RepositoriesRepository(
                     passwordManager.save(Secret.SFTP_PASSWORD, key, it, persist = true)
                 }
                 secrets.sftpKey?.takeIf { it.isNotBlank() }?.let {
-                    deleteSftpKeyFile(key)
                     passwordManager.save(Secret.SFTP_KEY, key, it, persist = true)
                 }
                 secrets.sftpKeyPassphrase?.takeIf { it.isNotBlank() }?.let {
@@ -729,19 +717,6 @@ class RepositoriesRepository(
                 null
             }
 
-            val tempSftpKeyFile = if (backendType == RepositoryBackendType.SFTP && sftpKeyAuthRequired && sftpKey.isNotBlank()) {
-                val keyFile = File.createTempFile("sftp-key", ".tmp", context.cacheDir)
-                keyFile.writeText(sftpKey.trimEnd() + "\n")
-                keyFile.setReadable(false, false)
-                keyFile.setWritable(false, false)
-                keyFile.setExecutable(false, false)
-                keyFile.setReadable(true, true)
-                keyFile.setWritable(true, true)
-                keyFile
-            } else {
-                null
-            }
-
             val hasRestAuthCredentials = backendType == RepositoryBackendType.REST &&
                     restUsername.isNotBlank() &&
                     restPassword.isNotBlank()
@@ -750,17 +725,14 @@ class RepositoriesRepository(
                     s3SecretAccessKey.isNotBlank()
 
             if (backendType == RepositoryBackendType.SFTP && binaryManager.getSshBridgePath() == null) {
-                tempSftpKeyFile?.delete()
                 return@withContext AddRepositoryState.Error(context.getString(R.string.repo_error_sftp_ssh_binary_not_found))
             }
 
             if (backendType == RepositoryBackendType.RCLONE) {
                 if (binaryManager.getRcloneBinaryPath() == null) {
-                    tempSftpKeyFile?.delete()
                     return@withContext AddRepositoryState.Error(context.getString(R.string.repo_error_rclone_binary_not_ready))
                 }
                 if (!getRcloneConfigFile().exists()) {
-                    tempSftpKeyFile?.delete()
                     return@withContext AddRepositoryState.Error(context.getString(R.string.repo_error_rclone_config_missing))
                 }
             }
@@ -805,7 +777,7 @@ class RepositoriesRepository(
                     baseEnvironmentVariables = persistedEnvironmentVariables,
                     repoPath = resolvedPath,
                     knownHostsFile = knownHostsFile,
-                    sftpKeyFilePath = tempSftpKeyFile?.absolutePath,
+                    sftpKey = if (sftpKeyAuthRequired) sftpKey else null,
                     sftpPassword = if (!sftpKeyAuthRequired) sftpPassword else null,
                     sftpKeyPassphrase = if (sftpKeyAuthRequired) sftpKeyPassphrase else null
                 )
@@ -826,12 +798,10 @@ class RepositoriesRepository(
             val persistedRepositoryKey = repositoryKey(draftRepository)
 
             if (persistedResticOptions.keys.any { !isValidResticOptionName(it) }) {
-                tempSftpKeyFile?.delete()
                 return@withContext AddRepositoryState.Error(context.getString(R.string.settings_error_invalid_restic_options))
             }
 
             if (repositories.value.any { val key = repositoryKey(it); key == persistedRepositoryKey && key != existingKey }) {
-                tempSftpKeyFile?.delete()
                 return@withContext AddRepositoryState.Error(
                     context.getString(R.string.repo_error_exists),
                     RepositoryFormField.LOCATION
@@ -840,7 +810,6 @@ class RepositoriesRepository(
 
             val resticPath = binaryManager.getBinaryPath()
             if (resticPath == null) {
-                tempSftpKeyFile?.delete()
                 return@withContext AddRepositoryState.Error(context.getString(R.string.repo_error_binary_not_ready))
             }
 
@@ -1034,7 +1003,6 @@ class RepositoriesRepository(
                     }
                 }
             } finally {
-                tempSftpKeyFile?.delete()
                 if (backendType == RepositoryBackendType.RCLONE) {
                     chownRcloneConfigToApp(context.filesDir)
                 }
@@ -1613,10 +1581,8 @@ class RepositoriesRepository(
         if (existingKey != null) {
             replaceRepository(existingKey, repo)
             Secret.entries.forEach { passwordManager.remove(it, existingKey) }
-            deleteSftpKeyFile(existingKey)
             if (key != existingKey) {
                 Secret.entries.forEach { passwordManager.remove(it, key) }
-                deleteSftpKeyFile(key)
             }
         } else {
             saveRepository(repo)
@@ -1736,7 +1702,7 @@ class RepositoriesRepository(
         baseEnvironmentVariables: Map<String, String>,
         repoPath: String,
         knownHostsFile: File?,
-        sftpKeyFilePath: String?,
+        sftpKey: String?,
         sftpPassword: String?,
         sftpKeyPassphrase: String?
     ): Map<String, String> {
@@ -1753,8 +1719,8 @@ class RepositoriesRepository(
         if (knownHostsFile != null) {
             result["RESTOID_SSH_KNOWN_HOSTS"] = knownHostsFile.absolutePath
         }
-        if (!sftpKeyFilePath.isNullOrBlank()) {
-            result["RESTOID_SSH_IDENTITY_FILE"] = sftpKeyFilePath
+        if (!sftpKey.isNullOrBlank()) {
+            result["RESTOID_SSH_IDENTITY"] = sftpKey.trimEnd() + "\n"
         }
         if (!sftpPassword.isNullOrBlank()) {
             result["RESTOID_SSH_PASSWORD"] = sftpPassword
@@ -1785,51 +1751,6 @@ class RepositoriesRepository(
 
             knownHostsFile
         }
-    }
-
-    private fun ensureSftpKeyFile(repositoryKey: String, sftpKey: String?): Result<File?> {
-        if (sftpKey.isNullOrBlank()) return Result.success(null)
-
-        val keysDir = File(context.filesDir, "sftp-keys")
-        val keyFile = sftpKeyFileForRepository(repositoryKey)
-
-        return runCatching {
-            if (!keysDir.exists() && !keysDir.mkdirs()) {
-                throw IllegalStateException(context.getString(R.string.repo_error_sftp_key_storage_failed))
-            }
-            if (!keyFile.exists() && !keyFile.createNewFile()) {
-                throw IllegalStateException(context.getString(R.string.repo_error_sftp_key_storage_failed))
-            }
-
-            keyFile.writeText(sftpKey.trimEnd() + "\n")
-
-            keysDir.setExecutable(true, true)
-            keysDir.setReadable(true, true)
-            keysDir.setWritable(true, true)
-            
-            // Owner read/write only
-            keyFile.setReadable(false, false)
-            keyFile.setWritable(false, false)
-            keyFile.setExecutable(false, false)
-            keyFile.setReadable(true, true)
-            keyFile.setWritable(true, true)
-
-            keyFile
-        }
-    }
-
-    private fun deleteSftpKeyFile(repositoryKey: String) {
-        val keyFile = sftpKeyFileForRepository(repositoryKey)
-        if (keyFile.exists()) {
-            keyFile.delete()
-        }
-    }
-
-    private fun sftpKeyFileForRepository(repositoryKey: String): File {
-        val hash = MessageDigest.getInstance("SHA-256")
-            .digest(repositoryKey.toByteArray())
-            .joinToString("") { byte -> "%02x".format(byte.toInt() and 0xff) }
-        return File(File(context.filesDir, "sftp-keys"), "${hash.take(32)}_id")
     }
 
     private fun readKnownHostEntries(file: File): List<String> {
@@ -2006,4 +1927,13 @@ internal fun stripLegacySftpArgs(storedRepositories: Set<String>): Set<String>? 
         }
     }
     return migrated.takeIf { changed }
+}
+
+// One-time cleanup (builds before v1.6.0 wrote SFTP private keys in plain text to `filesDir/sftp-keys`
+// and, while adding a repository, to `cacheDir/sftp-key*.tmp`; keys now reach the ssh-bridge only
+// through its environment); remove in v1.9.0.
+internal fun deleteLegacySftpKeyFiles(filesDir: File, cacheDir: File) {
+    File(filesDir, "sftp-keys").takeIf { it.exists() }?.deleteRecursively()
+    cacheDir.listFiles { file -> file.name.startsWith("sftp-key") && file.name.endsWith(".tmp") }
+        ?.forEach { it.delete() }
 }

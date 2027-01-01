@@ -46,7 +46,6 @@ class AppInfoRepository(private val context: Context) {
     private suspend fun ensureDiskCacheLoaded() = cacheMutex.withLock {
         if (isDiskCacheLoaded) return@withLock
         isDiskCacheLoaded = true
-        cleanupLegacyAppInfoCache(context.filesDir)
         if (!cacheFile.exists()) return@withLock
         try {
             val content = cacheFile.readText()
