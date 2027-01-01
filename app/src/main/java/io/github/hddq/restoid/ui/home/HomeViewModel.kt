@@ -1348,7 +1348,6 @@ class HomeViewModel(
         val repoKey = _uiState.value.selectedRepo
         val repoId = currentSelectedRepoId()
             ?: return Result.failure(IllegalStateException(context.getString(R.string.error_repository_password_or_id_not_found)))
-        val originalSelectedIds = _uiState.value.selectedSnapshotIds
 
         if (removeFromSnapshots) {
             val removeResult = repositoriesRepository.removeTagFromAllSnapshots(
@@ -1364,13 +1363,11 @@ class HomeViewModel(
             }
             val idMap = removeResult.getOrDefault(emptyMap())
             if (idMap.isNotEmpty()) {
-                val remappedSelection = originalSelectedIds.mapTo(mutableSetOf()) { id ->
-                    idMap[id] ?: id
-                }
                 _uiState.update { state ->
                     if (state.selectedRepo == repoKey) {
+                        // Remap the selection as it is now: the delete can outlive the sheet, and the user may have changed it meanwhile.
                         state.copy(
-                            selectedSnapshotIds = remappedSelection,
+                            selectedSnapshotIds = state.selectedSnapshotIds.mapTo(mutableSetOf()) { id -> idMap[id] ?: id },
                             bulkTagDraft = state.bulkTagDraft?.withDeletedTag(name, removedFromSnapshots = true)
                         )
                     } else {
