@@ -1010,26 +1010,6 @@ class RepositoriesRepository(
         }
     }
 
-    private fun looksLikeMissingRepositoryError(errorOutput: String): Boolean {
-        val lower = errorOutput.lowercase()
-        if (lower.contains("unexpected http response (401)") ||
-            lower.contains("unexpected http response (403)") ||
-            lower.contains("unauthorized") ||
-            lower.contains("forbidden") ||
-            lower.contains("wrong password") ||
-            lower.contains("permission denied") ||
-            lower.contains("connection refused")
-        ) {
-            return false
-        }
-        return lower.contains("is there a repository at the following location") ||
-            lower.contains("unable to open config file") ||
-            lower.contains("config does not exist") ||
-            lower.contains("does not exist") ||
-            lower.contains("no such file") ||
-            lower.contains("404")
-    }
-
     private suspend fun handleSuccessfulRepoSave(
         existingKey: String?,
         existingRepoId: String?,
@@ -1633,21 +1613,11 @@ class RepositoriesRepository(
         RepositoryFormField.LOCATION
     )
 
-    private fun verifyError(backendType: RepositoryBackendType, exitCode: Int, errorOutput: String): AddRepositoryState.Error {
-        val field = when {
-            // restic: "Fatal: wrong password or no key found"
-            errorOutput.contains("wrong password", ignoreCase = true) -> RepositoryFormField.PASSWORD
-            backendType == RepositoryBackendType.REST &&
-                errorOutput.contains("unexpected HTTP response (401)", ignoreCase = true) -> RepositoryFormField.CREDENTIALS
-            // Reached only when editing: a new repository gets the "initialize?" prompt instead.
-            looksLikeMissingRepositoryError(errorOutput) -> RepositoryFormField.LOCATION
-            else -> null
-        }
-        return AddRepositoryState.Error(
+    private fun verifyError(backendType: RepositoryBackendType, exitCode: Int, errorOutput: String): AddRepositoryState.Error =
+        AddRepositoryState.Error(
             formatResticError(context.getString(R.string.repo_error_failed_verify), exitCode, errorOutput),
-            field
+            verifyErrorField(backendType, errorOutput)
         )
-    }
 
     private fun formatResticError(header: String, exitCode: Int, errorOutput: String): String {
         val details = errorOutput.trim().take(MAX_INITIALIZATION_ERROR_LENGTH)
@@ -1927,6 +1897,64 @@ internal fun stripLegacySftpArgs(storedRepositories: Set<String>): Set<String>? 
         }
     }
     return migrated.takeIf { changed }
+}
+
+internal fun looksLikeS3CredentialError(errorOutput: String): Boolean {
+    val lower = errorOutput.lowercase()
+    return lower.contains("access key") ||
+        lower.contains("secret key") ||
+        lower.contains("invalidaccesskeyid") ||
+        lower.contains("signaturedoesnotmatch") ||
+        lower.contains("invalidtoken") ||
+        lower.contains("expiredtoken") ||
+        lower.contains("request signature") ||
+        (lower.contains("invalid argument") && lower.contains("credentials"))
+}
+
+internal fun looksLikeMissingRepositoryError(errorOutput: String): Boolean {
+    val lower = errorOutput.lowercase()
+    if (lower.contains("unexpected http response (401)") ||
+        lower.contains("unexpected http response (403)") ||
+        lower.contains("unauthorized") ||
+        lower.contains("forbidden") ||
+        lower.contains("wrong password") ||
+        lower.contains("permission denied") ||
+        lower.contains("access denied") ||
+        lower.contains("accessdenied") ||
+        lower.contains("connection refused") ||
+        lower.contains("no such host") ||
+        lower.contains("i/o timeout") ||
+        lower.contains("connection timed out") ||
+        lower.contains("context deadline exceeded") ||
+        lower.contains("no route to host") ||
+        lower.contains("network is unreachable") ||
+        lower.contains("connection reset") ||
+        lower.contains("x509:") ||
+        lower.contains("tls:") ||
+        lower.contains("ssh: handshake failed") ||
+        lower.contains("unable to authenticate") ||
+        looksLikeS3CredentialError(errorOutput)
+    ) {
+        return false
+    }
+    return lower.contains("is there a repository at the following location") ||
+        lower.contains("unable to open config file") ||
+        lower.contains("config does not exist") ||
+        lower.contains("does not exist") ||
+        lower.contains("no such file") ||
+        lower.contains("404")
+}
+
+internal fun verifyErrorField(backendType: RepositoryBackendType, errorOutput: String): RepositoryFormField? = when {
+    // restic: "Fatal: wrong password or no key found"
+    errorOutput.contains("wrong password", ignoreCase = true) -> RepositoryFormField.PASSWORD
+    backendType == RepositoryBackendType.REST &&
+        errorOutput.contains("unexpected HTTP response (401)", ignoreCase = true) -> RepositoryFormField.CREDENTIALS
+    backendType == RepositoryBackendType.S3 &&
+        looksLikeS3CredentialError(errorOutput) -> RepositoryFormField.CREDENTIALS
+    // Reached only when editing: a new repository gets the "initialize?" prompt instead.
+    looksLikeMissingRepositoryError(errorOutput) -> RepositoryFormField.LOCATION
+    else -> null
 }
 
 // One-time cleanup (builds before v1.6.0 wrote SFTP private keys in plain text to `filesDir/sftp-keys`
