@@ -47,7 +47,9 @@ fun PasswordTextField(
     showVisibilityToggle: Boolean = true
 ) {
     var visible by remember { mutableStateOf(false) }
-    val state = rememberTextFieldState(initialText = value)
+    // Plain remember: rememberTextFieldState would write the secret into the saved-instance Bundle.
+    // The caller owns the value, so nothing is lost on recreation.
+    val state = remember { TextFieldState(initialText = value) }
     val currentValue by rememberUpdatedState(value)
     val currentOnValueChange by rememberUpdatedState(onValueChange)
 
