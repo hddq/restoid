@@ -329,7 +329,6 @@ class TaskConfigEditorController(
                 apps = sortedApps,
                 defaultBackupTypes = defaultBackupTypes,
                 existingBackupTypes = savedAppBackupTypes + currentBackupTypes,
-                selectAllApps = stateSnapshot.selectAllApps,
                 excludedPackageNames = effectiveExcluded
             )
             var delivered = false
@@ -1047,22 +1046,7 @@ class TaskConfigEditorController(
     }
 
     fun toggleAppSelection(packageName: String) {
-        mutateApps { state ->
-            val updatedApps = state.apps.map { app ->
-                if (app.packageName == packageName) app.copy(isSelected = !app.isSelected) else app
-            }
-            val updatedExcluded = if (state.selectAllApps) {
-                val isNowSelected = updatedApps.firstOrNull { it.packageName == packageName }?.isSelected ?: true
-                if (isNowSelected) state.excludedPackageNames - packageName else state.excludedPackageNames + packageName
-            } else {
-                emptySet()
-            }
-            state.copy(
-                apps = updatedApps,
-                excludedPackageNames = updatedExcluded,
-                appBackupTypes = state.appBackupTypes.ensurePackage(packageName, state.backupTypes)
-            )
-        }
+        mutateApps { state -> toggleBackupAppsSelectionInState(state, setOf(packageName)) }
     }
 
     fun toggleAllApps(targetPackageNames: Set<String>? = null) {
@@ -1221,7 +1205,7 @@ class TaskConfigEditorController(
         return inspectTaskExecutionPermissions(
             config = config,
             access = AccessSnapshot.current(application, root = hasRoot, shizuku = hasShizuku),
-            installedPackageNames = if (config.selectAllApps) appInfoRepository.getInstalledUserPackageNames() else emptyList(),
+            installedPackageNames = appInfoRepository.getInstalledPackageNamesForBackup(config.selectAllApps),
             stringFor = application::getString
         )
     }

@@ -224,7 +224,6 @@ class PresetsViewModel(
                         apps = loadedApps,
                         defaultBackupTypes = resolvedBackupTypes,
                         existingBackupTypes = currentInitial.editor.appBackupTypes,
-                        selectAllApps = currentInitial.editor.selectAllApps,
                         excludedPackageNames = currentInitial.editor.excludedPackageNames
                     )
                     initialState = currentInitial.copy(
@@ -268,7 +267,6 @@ class PresetsViewModel(
                         apps = loadedApps,
                         defaultBackupTypes = currentInitial.editor.backupTypes,
                         existingBackupTypes = currentInitial.editor.appBackupTypes,
-                        selectAllApps = currentInitial.editor.selectAllApps,
                         excludedPackageNames = currentInitial.editor.excludedPackageNames
                     )
                     initialState = currentInitial.copy(

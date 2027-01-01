@@ -182,6 +182,25 @@ class SelectAllAppsBackupTest {
     }
 
     @Test
+    fun notInstalledTargetPackages_listsSelectedPackagesThatWereNotResolved() = runBlocking {
+        val request = BackupWorkRequest(
+            repositoryKey = "local:/repo",
+            backupTypes = BackupTypeSelection(),
+            selectedPackageNames = listOf("com.existing.a", "com.gone.user"),
+            selectAllApps = false,
+            excludedPackageNames = emptyList(),
+            selectedSystemPackageNames = listOf("com.gone.system")
+        )
+        val resolved = resolveBackupTargetApps(
+            request = request,
+            getInstalledUserApps = { error("Should not query all installed apps when selectAllApps is false") },
+            getAppInfoForPackages = { pkgs -> pkgs.filter { it == "com.existing.a" }.map { testApp(it) } }
+        )
+
+        assertEquals(listOf("com.gone.user", "com.gone.system"), notInstalledTargetPackages(request, resolved))
+    }
+
+    @Test
     fun editorStateToRunTasksConfig_savesExclusionsAndPerAppOverridesWhenSelectAllEnabled() {
         val defaultTypes = BackupTypes()
         val customTypes = BackupTypes(obb = true, externalData = true)
@@ -324,7 +343,6 @@ class SelectAllAppsBackupTest {
             apps = installedWithoutTemp,
             defaultBackupTypes = defaultTypes,
             existingBackupTypes = applied.appBackupTypes,
-            selectAllApps = applied.selectAllApps,
             excludedPackageNames = applied.excludedPackageNames
         )
         assertEquals(apkOnlyUi, afterReloadTypes["com.temp.uninstalled"])

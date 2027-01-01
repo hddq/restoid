@@ -134,6 +134,7 @@
     <string name="softkeystore_info_read_more_install">Read more &amp; install</string>
     <string name="backup_warning_softkeystore_status">Could not read software keys: %1$s</string>
     <string name="backup_warning_software_keys_export">Software keys were not backed up: %1$s</string>
+    <string name="backup_warning_apps_not_installed">Selected apps that are not installed were skipped: %1$s</string>
     <string name="title_device_data">Device Data</string>
     <string name="device_data_contacts">Contacts</string>
     <string name="device_data_contacts_permission_required">Contacts permission required</string>

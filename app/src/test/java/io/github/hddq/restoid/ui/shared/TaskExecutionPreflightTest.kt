@@ -245,7 +245,7 @@ class TaskExecutionPreflightTest {
                 appBackupTypes = mapOf("a" to apkOnly)
             ),
             access = access,
-            installedPackageNames = listOf("com.example.app"),
+            installedPackageNames = listOf("a"),
             stringFor = ::stringFor
         )
         assertTrue(apkOverride.blockedItems.isEmpty())
@@ -257,7 +257,7 @@ class TaskExecutionPreflightTest {
                 appBackupTypes = mapOf("a" to dataOnly), checkRepo = true
             ),
             access = access,
-            installedPackageNames = listOf("com.example.app"),
+            installedPackageNames = listOf("a"),
             stringFor = ::stringFor
         )
         assertFalse(dataOverride.filteredConfig.backupEnabled)
@@ -274,6 +274,18 @@ class TaskExecutionPreflightTest {
         )
         assertTrue(dormantOverride.blockedItems.isEmpty())
         assertTrue(dormantOverride.filteredConfig.backupEnabled)
+
+        val uninstalledSelected = inspectTaskExecutionPermissions(
+            config = RunTasksConfig(
+                backupEnabled = true, selectedPackageNames = listOf("a", "gone"), backupTypes = apkOnly,
+                appBackupTypes = mapOf("gone" to dataOnly)
+            ),
+            access = access,
+            installedPackageNames = listOf("a"),
+            stringFor = ::stringFor
+        )
+        assertTrue(uninstalledSelected.blockedItems.isEmpty())
+        assertEquals(listOf("a", "gone"), uninstalledSelected.filteredConfig.selectedPackageNames)
     }
 
     @Test
@@ -284,7 +296,7 @@ class TaskExecutionPreflightTest {
                 root = false, shizuku = true, obbAccess = true, allFilesAccess = true,
                 primaryUser = true, sdk = 36, grantedPermissions = setOf(Manifest.permission.READ_SMS)
             ),
-            installedPackageNames = listOf("com.example.app"),
+            installedPackageNames = listOf("a"),
             stringFor = ::stringFor
         )
         assertEquals(
