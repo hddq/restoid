@@ -108,7 +108,7 @@ class RepositoriesRepository(
         prefs.getStringSet(REPOS_KEY, null)?.let(::stripLegacySftpArgs)?.let { migrated ->
             prefs.edit().putStringSet(REPOS_KEY, migrated).apply()
         }
-        deleteLegacySftpKeyFiles(context.filesDir)
+        deleteLegacySftpKeyFiles(context.filesDir, context.cacheDir)
         _repositories.value = readStoredRepositories()
 
         val selectedKey = prefs.getString(SELECTED_REPO_KEY, null)
@@ -1897,8 +1897,11 @@ internal fun stripLegacySftpArgs(storedRepositories: Set<String>): Set<String>? 
     return migrated.takeIf { changed }
 }
 
-// One-time cleanup (builds before v1.6.0 wrote SFTP private keys in plain text to `filesDir/sftp-keys`;
-// keys now reach the ssh-bridge only through its environment); remove in v1.9.0.
-internal fun deleteLegacySftpKeyFiles(filesDir: File) {
+// One-time cleanup (builds before v1.6.0 wrote SFTP private keys in plain text to `filesDir/sftp-keys`
+// and, while adding a repository, to `cacheDir/sftp-key*.tmp`; keys now reach the ssh-bridge only
+// through its environment); remove in v1.9.0.
+internal fun deleteLegacySftpKeyFiles(filesDir: File, cacheDir: File) {
     File(filesDir, "sftp-keys").takeIf { it.exists() }?.deleteRecursively()
+    cacheDir.listFiles { file -> file.name.startsWith("sftp-key") && file.name.endsWith(".tmp") }
+        ?.forEach { it.delete() }
 }
