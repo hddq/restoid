@@ -69,11 +69,12 @@ class ScheduleRepository internal constructor(
         )
     }
 
-    suspend fun deleteSchedule(repoKey: String, repoId: String, scheduleId: String) = mutationMutex.withLock {
-        val schedules = getSchedules(repoId)?.filter { it.id != scheduleId } ?: return@withLock
-        if (metadataRepository.saveSchedules(repoId, schedules)) {
-            cancelWork(scheduleId)
-        }
+    /** Returns false when nothing was deleted, e.g. because schedules.json exists but is unreadable. */
+    suspend fun deleteSchedule(repoKey: String, repoId: String, scheduleId: String): Boolean = mutationMutex.withLock {
+        val schedules = getSchedules(repoId)?.filter { it.id != scheduleId } ?: return@withLock false
+        if (!metadataRepository.saveSchedules(repoId, schedules)) return@withLock false
+        cancelWork(scheduleId)
+        true
     }
 
     suspend fun deleteSchedulesForPreset(repoId: String, presetId: String): Int? = mutationMutex.withLock {

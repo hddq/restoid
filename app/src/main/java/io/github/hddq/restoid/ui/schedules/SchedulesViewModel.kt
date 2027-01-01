@@ -210,7 +210,7 @@ class SchedulesViewModel(
         val repoId = repository.id ?: return
 
         viewModelScope.launch {
-            scheduleRepository.deleteSchedule(repoKey, repoId, scheduleId)
+            if (!scheduleRepository.deleteSchedule(repoKey, repoId, scheduleId)) showScheduleDeleteFailed()
             loadSchedules()
         }
     }
@@ -451,6 +451,14 @@ class SchedulesViewModel(
         ).show()
     }
 
+    private fun showScheduleDeleteFailed() {
+        Toast.makeText(
+            application,
+            application.getString(R.string.toast_schedule_delete_failed),
+            Toast.LENGTH_LONG
+        ).show()
+    }
+
     fun setPresetId(presetId: String) = _addEditState.update { it.copy(presetId = presetId) }
     fun setName(name: String) = _addEditState.update { it.copy(name = name) }
     fun setIntervalText(text: String) = _addEditState.update { it.copy(intervalText = text.filter(Char::isDigit)) }
@@ -473,7 +481,10 @@ class SchedulesViewModel(
         val repoId = repository.id ?: return
 
         viewModelScope.launch {
-            scheduleRepository.deleteSchedule(repoKey, repoId, scheduleId)
+            if (!scheduleRepository.deleteSchedule(repoKey, repoId, scheduleId)) {
+                showScheduleDeleteFailed()
+                return@launch
+            }
             loadSchedules()
             _uiEvents.emit(SchedulesUiEvent.NavigateBack)
         }

@@ -176,7 +176,7 @@ class TaskPresetRepositoryTest {
         assertFalse(scheduleRepo.saveSchedule("local:/repo", repoId, Schedule(id = "s-new", presetId = preset.id, intervalHours = 24)))
         scheduleRepo.toggleSchedule("local:/repo", repoId, "s-1", isEnabled = false)
         scheduleRepo.updateLastRunTimestamp(repoId, "s-1", 1L)
-        scheduleRepo.deleteSchedule("local:/repo", repoId, "s-1")
+        assertFalse(scheduleRepo.deleteSchedule("local:/repo", repoId, "s-1"))
         assertNull(scheduleRepo.deleteSchedulesForPreset(repoId, preset.id))
 
         assertTrue(originalBytes.contentEquals(schedulesFile.readBytes()))
