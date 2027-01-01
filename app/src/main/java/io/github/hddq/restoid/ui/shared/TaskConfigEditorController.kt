@@ -329,7 +329,6 @@ class TaskConfigEditorController(
                 apps = sortedApps,
                 defaultBackupTypes = defaultBackupTypes,
                 existingBackupTypes = savedAppBackupTypes + currentBackupTypes,
-                selectAllApps = stateSnapshot.selectAllApps,
                 excludedPackageNames = effectiveExcluded
             )
             var delivered = false

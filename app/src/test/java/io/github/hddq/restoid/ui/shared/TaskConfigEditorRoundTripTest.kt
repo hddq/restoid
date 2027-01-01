@@ -47,9 +47,11 @@ class TaskConfigEditorRoundTripTest {
         forgetGroupByHost = false, forgetGroupByTags = false
     )
 
+    /** "gone" is selected but not installed right now and must not be dropped. */
     private val selectedAppsConfig = selectAllConfig.copy(
-        selectAllApps = false, selectedPackageNames = listOf("a", "b"), excludedPackageNames = emptyList(),
-        appBackupTypes = mapOf("a" to defaultTypes, "b" to overrideTypes)
+        selectAllApps = false, selectedPackageNames = listOf("a", "b", "gone"), excludedPackageNames = emptyList(),
+        appBackupTypes = mapOf("a" to defaultTypes, "b" to overrideTypes, "gone" to overrideTypes),
+        appExcludedPaths = mapOf("a" to listOf("/data/user/0/a/cache"), "gone" to listOf("/data/user/0/gone/cache"))
     )
 
     @Test

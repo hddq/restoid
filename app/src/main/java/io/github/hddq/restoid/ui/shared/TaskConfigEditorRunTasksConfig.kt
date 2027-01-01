@@ -54,6 +54,11 @@ fun TaskConfigEditorState.toRunTasksConfig(): RunTasksConfig {
     val actualBackupEnabled = backupEnabled
     val effectiveSelectAllApps = actualBackupEnabled && selectAllApps
     val selectedApps = apps.filter { it.isSelected }
+    val selectedPackages = if (actualBackupEnabled && !effectiveSelectAllApps) {
+        effectiveSelectedPackageNames().sorted()
+    } else {
+        emptyList()
+    }
     val defaultSelection = backupTypes.toSelection()
     val effectiveExcluded = if (effectiveSelectAllApps) {
         if (apps.isNotEmpty()) {
@@ -87,11 +92,7 @@ fun TaskConfigEditorState.toRunTasksConfig(): RunTasksConfig {
             }
             source.filterValues { it != defaultSelection }
         }
-        else -> {
-            selectedApps.associate { app ->
-                app.packageName to (appBackupTypes[app.packageName] ?: backupTypes).toSelection()
-            }
-        }
+        else -> selectedPackages.associateWith { (appBackupTypes[it] ?: backupTypes).toSelection() }
     }
     val selectedAppExcludedPaths = if (actualBackupEnabled) {
         appExcludedPaths
@@ -126,7 +127,7 @@ fun TaskConfigEditorState.toRunTasksConfig(): RunTasksConfig {
     return RunTasksConfig(
         backupEnabled = actualBackupEnabled,
         backupTypes = defaultSelection,
-        selectedPackageNames = if (actualBackupEnabled && !effectiveSelectAllApps) selectedApps.map { it.packageName } else emptyList(),
+        selectedPackageNames = selectedPackages,
         selectAllApps = effectiveSelectAllApps,
         excludedPackageNames = effectiveExcluded,
         appBackupTypes = selectedAppTypes,
@@ -201,7 +202,6 @@ fun TaskConfigEditorState.withAppliedRunTasksConfig(
         apps = updatedApps,
         defaultBackupTypes = defaultTypes,
         existingBackupTypes = configAppTypes,
-        selectAllApps = config.selectAllApps,
         excludedPackageNames = excludedPkgSet
     )
     val defaultSystemTypes = config.systemAppsBackupTypes.toUiModel().forSystemApp()
@@ -220,6 +220,7 @@ fun TaskConfigEditorState.withAppliedRunTasksConfig(
         backupEnabled = config.backupEnabled,
         selectAllApps = config.selectAllApps,
         excludedPackageNames = excludedPkgSet,
+        pendingSelectedPackages = if (config.selectAllApps) emptySet() else selectedPkgSet,
         backupTypes = defaultTypes,
         appBackupTypes = updatedAppBackupTypes,
         appExcludedPaths = config.appExcludedPaths

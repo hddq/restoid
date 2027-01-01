@@ -257,6 +257,10 @@ class BackupOperationRunner(
 
             val stagingBaseDir = prepareCleanStagingBaseDir(context)
             val backupWarnings = mutableListOf<String>()
+            val notInstalledPackages = notInstalledTargetPackages(request, selectedApps)
+            if (notInstalledPackages.isNotEmpty()) {
+                backupWarnings += context.getString(R.string.backup_warning_apps_not_installed, notInstalledPackages.joinToString(", "))
+            }
             deviceDataStagingDirs = request.deviceData.enabledTypes().map { File(stagingBaseDir, it.relativeStagingPath) }
             val (pathsToBackup, excludePatterns, preparedMetadata) = prepareBackupData(
                 selectedApps,
@@ -1397,6 +1401,13 @@ internal suspend fun resolveBackupTargetApps(
         emptyList()
     }
     return (userApps + systemApps).distinctBy { it.packageName }
+}
+
+/** Explicitly selected packages that [resolveBackupTargetApps] could not find because they are not installed. */
+internal fun notInstalledTargetPackages(request: BackupWorkRequest, resolvedApps: List<AppInfo>): List<String> {
+    val resolvedPackages = resolvedApps.mapTo(mutableSetOf()) { it.packageName }
+    val explicitPackages = if (request.selectAllApps) emptyList() else request.selectedPackageNames
+    return (explicitPackages + request.selectedSystemPackageNames).distinct().filterNot { it in resolvedPackages }
 }
 
 internal fun removeStagingDir(dir: File): Boolean {

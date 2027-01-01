@@ -26,6 +26,7 @@ import io.github.hddq.restoid.ui.shared.TaskConfigEditorController
 import io.github.hddq.restoid.ui.shared.TaskConfigEditorState
 import io.github.hddq.restoid.ui.shared.TaskConfigEditorOwner
 import io.github.hddq.restoid.ui.shared.TaskExecutionPreflight
+import io.github.hddq.restoid.ui.shared.effectiveSelectedPackageNames
 import io.github.hddq.restoid.ui.shared.effectiveSelectedSystemPackageNames
 import io.github.hddq.restoid.ui.shared.normalizeForgetHosts
 import io.github.hddq.restoid.ui.shared.toRunTasksConfig
@@ -147,6 +148,7 @@ class RunTasksViewModel(
             backupEnabled = preferencesRepository.loadRunTasksBackupEnabled(defaultValue = false),
             selectAllApps = selectAllApps,
             excludedPackageNames = excludedPackages,
+            pendingSelectedPackages = if (selectAllApps) emptySet() else preferencesRepository.loadRunTasksSelectedPackages(),
             backupTypes = preferencesRepository.loadBackupTypes(),
             appBackupTypes = preferencesRepository.loadRunTasksAppBackupTypes(),
             appExcludedPaths = preferencesRepository.loadRunTasksAppExcludedPaths(),
@@ -368,11 +370,7 @@ class RunTasksViewModel(
         val saveAppBackupTypes: Boolean
         if (editor.apps.isNotEmpty()) {
             saveAppBackupTypes = true
-            selectedUserPackages = if (editor.selectAllApps) {
-                emptySet()
-            } else {
-                editor.apps.filter { it.isSelected }.mapTo(mutableSetOf()) { it.packageName }
-            }
+            selectedUserPackages = if (editor.selectAllApps) emptySet() else editor.effectiveSelectedPackageNames()
             excludedUserPackages = if (editor.selectAllApps) {
                 val installedPackages = editor.apps.mapTo(mutableSetOf()) { it.packageName }
                 val preservedUninstalled = editor.excludedPackageNames.filterNot { it in installedPackages }
