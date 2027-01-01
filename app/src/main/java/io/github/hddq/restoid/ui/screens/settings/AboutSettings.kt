@@ -1,7 +1,5 @@
 package io.github.hddq.restoid.ui.screens.settings
 
-import android.content.Intent
-import android.net.Uri
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -37,6 +35,7 @@ import io.github.hddq.restoid.R
 import io.github.hddq.restoid.ui.components.ExpressiveCardGroup
 import io.github.hddq.restoid.ui.components.ExpressiveSectionHeader
 import io.github.hddq.restoid.ui.components.expressiveListItemColors
+import io.github.hddq.restoid.ui.components.openUrlOrCopy
 
 private data class AboutRowSpec(
     val icon: ImageVector,
@@ -83,9 +82,7 @@ fun AboutSettings(onNavigateToLicenses: () -> Unit) {
         )
     }
     var showDonateDialog by rememberSaveable { mutableStateOf(false) }
-    val launchExternalUrl: (String) -> Unit = { url ->
-        runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
-    }
+    val launchExternalUrl: (String) -> Unit = { url -> context.openUrlOrCopy(url) }
 
     if (showDonateDialog) {
         AlertDialog(

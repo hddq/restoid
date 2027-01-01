@@ -42,6 +42,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -84,8 +85,14 @@ fun ShellScreen(
         onDispose { appBarActions.value = null }
     }
 
-    LaunchedEffect(lines.lastOrNull()?.id) {
-        if (lines.isNotEmpty()) listState.scrollToItem(lines.lastIndex)
+    // Follow new output only while the previous last line is on screen, so scrolling back stays put.
+    val lastLineId = lines.lastOrNull()?.id
+    var previousLastLineId by remember { mutableStateOf<Long?>(null) }
+    LaunchedEffect(lastLineId) {
+        val previous = previousLastLineId
+        previousLastLineId = lastLineId
+        val wasAtBottom = previous == null || listState.layoutInfo.visibleItemsInfo.any { it.key == previous }
+        if (lines.isNotEmpty() && wasAtBottom) listState.scrollToItem(lines.lastIndex)
     }
 
     val submit = {
