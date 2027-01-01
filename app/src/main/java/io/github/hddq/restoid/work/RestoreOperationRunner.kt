@@ -1644,16 +1644,19 @@ private class RestoreRun(
     private val hasStagedAppWork = apkRestoreSelected || anyDataRestoreSelected
     private val hasStagedWork = hasStagedAppWork || request.deviceData.anyEnabled()
 
-    val stageList = mutableListOf<String>()
-    init {
+    // Lazy so stage titles resolve after the first "Initializing" update, as before the split; phases look
+    // their stage up by a fresh getString, so both must come from the same configuration.
+    val stageList: List<String> by lazy {
+        val stageList = mutableListOf<String>()
         if (hasStagedWork) stageList.add(context.getString(R.string.restore_stage_restore_files))
         if (apkRestoreSelected || archivedAppSelected || anyDataRestoreSelected || metadataRestoreSelected) stageList.add(context.getString(R.string.restore_stage_processing_apps))
         if (request.selectedCustomDirectories.isNotEmpty()) stageList.add(context.getString(R.string.restore_stage_processing_custom_directories))
         if (request.deviceData.anyEnabled()) stageList.add(context.getString(R.string.restore_stage_processing_device_data))
         if (hasStagedWork) stageList.add(context.getString(R.string.restore_stage_cleanup))
         if (stageList.isEmpty()) stageList.add(context.getString(R.string.restore_stage_restore_files))
+        stageList
     }
-    val totalStages = stageList.size
+    val totalStages by lazy { stageList.size }
 }
 
 /** What [RestoreOperationRunner] resolved during preflight; [cachedSnapshotPaths] caches the snapshot tree listing. */
