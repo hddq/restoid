@@ -162,8 +162,8 @@ fun SnapshotDetailsScreen(
     val isUpdatingTags = uiState.isUpdatingTags
     val updateTagsError = uiState.updateTagsError
 
-    var showTagPickerSheet by remember { mutableStateOf(false) }
-    var draftTags by remember { mutableStateOf<List<String>>(emptyList()) }
+    var showTagPickerSheet by rememberSaveable { mutableStateOf(false) }
+    var draftTags by rememberSaveable { mutableStateOf<List<String>>(emptyList()) }
 
     val appBarActions = LocalAppBarActions.current
     val hasBackedUpApps = backupDetails.isNotEmpty()

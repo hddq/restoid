@@ -39,6 +39,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -251,11 +252,11 @@ fun SelectableRepositoryRow(
         onSelected = onSelected,
         modifier = modifier
     ) {
-        var showChangePasswordDialog by remember { mutableStateOf(false) }
-        var showSavePasswordDialog by remember { mutableStateOf(false) }
-        var showSaveSftpCredentialsDialog by remember { mutableStateOf(false) }
-        var showSaveRestCredentialsDialog by remember { mutableStateOf(false) }
-        var showSaveS3CredentialsDialog by remember { mutableStateOf(false) }
+        var showChangePasswordDialog by rememberSaveable { mutableStateOf(false) }
+        var showSavePasswordDialog by rememberSaveable { mutableStateOf(false) }
+        var showSaveSftpCredentialsDialog by rememberSaveable { mutableStateOf(false) }
+        var showSaveRestCredentialsDialog by rememberSaveable { mutableStateOf(false) }
+        var showSaveS3CredentialsDialog by rememberSaveable { mutableStateOf(false) }
 
         if (showChangePasswordDialog) {
             ChangePasswordDialog(
@@ -421,6 +422,7 @@ fun SelectableRepositoryRow(
                     text = { Text(stringResource(R.string.action_change_password)) },
                     leadingIcon = { Icon(imageVector = Icons.Outlined.LockReset, contentDescription = null) },
                     onClick = {
+                        viewModel.resetChangePasswordState()
                         showChangePasswordDialog = true
                         dismissMenu()
                     }
