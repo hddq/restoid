@@ -5,6 +5,7 @@ import androidx.biometric.BiometricManager
 import io.github.hddq.restoid.updater.AppUpdateManager
 import io.github.hddq.restoid.util.LenientJson
 import io.github.hddq.restoid.util.PrettyEncodeDefaultsJson
+import io.github.hddq.restoid.util.isValidResticRepositoryId
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import java.io.ByteArrayInputStream
@@ -263,12 +264,19 @@ object ConfigBackupCodec {
         }
     }
 
+    internal fun validateRepositoryId(id: String?) {
+        if (id != null && !isValidResticRepositoryId(id)) {
+            throw InvalidBackupFileException("Invalid repository id in backup")
+        }
+    }
+
     internal fun hasReservedSecretPrefix(path: String): Boolean =
         Secret.entries.any { it.prefix.isNotEmpty() && path.startsWith(it.prefix) }
 
     private fun validatePayload(payload: ConfigBackupPayload) {
         payload.repositories?.forEach { entry ->
             validateRepositoryPath(entry.repository.path)
+            validateRepositoryId(entry.repository.id)
         }
     }
 

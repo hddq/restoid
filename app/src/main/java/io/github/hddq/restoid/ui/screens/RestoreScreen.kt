@@ -75,7 +75,7 @@ fun RestoreScreen(
     val hasShizuku = shizukuAccessState == io.github.hddq.restoid.data.ShizukuAccessState.Granted
 
     val context = LocalContext.current
-    var pendingStartRestore by remember { mutableStateOf(false) }
+    var pendingStartRestore by rememberSaveable { mutableStateOf(false) }
     val (deviceDataPermissions, requestDeviceDataPermissions) = rememberPermissionsMap(
         Manifest.permission.READ_CONTACTS,
         Manifest.permission.WRITE_CONTACTS,
@@ -120,10 +120,16 @@ fun RestoreScreen(
         }
     }
 
+    LaunchedEffect(uiState.navigateToOperationProgress) {
+        if (uiState.navigateToOperationProgress) {
+            viewModel.consumeNavigateToOperationProgress()
+            onNavigateToOperationProgress()
+        }
+    }
+
     LaunchedEffect(viewModel) {
         viewModel.uiEvents.collect { event ->
             when (event) {
-                RestoreUiEvent.NavigateToOperationProgress -> onNavigateToOperationProgress()
                 is RestoreUiEvent.RequestDeviceDataPermissions -> {
                     pendingStartRestore = true
                     requestDeviceDataPermissions(event.permissions.toTypedArray())

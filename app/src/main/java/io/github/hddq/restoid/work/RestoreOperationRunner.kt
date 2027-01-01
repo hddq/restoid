@@ -44,6 +44,7 @@ import io.github.hddq.restoid.util.ResticOutputParser
 import io.github.hddq.restoid.util.buildResticCommand
 import io.github.hddq.restoid.util.escapeResticPattern
 import io.github.hddq.restoid.util.isExternalStoragePath
+import io.github.hddq.restoid.util.isValidPackageName
 import io.github.hddq.restoid.util.isSelinuxXattrError
 import io.github.hddq.restoid.util.chownRcloneConfigToApp
 import io.github.hddq.restoid.util.chownResticCacheToApp
@@ -381,8 +382,8 @@ class RestoreOperationRunner(
             repoPath = plan.selectedRepoPath,
             password = plan.password,
             cacheDir = resticCacheDir(context.cacheDir),
-            subcommand = "restore ${shellQuote(snapshotTarget)} --target ${shellQuote(targetDir)}" +
-                "$xattrFlag$includeClause --json",
+            subcommand = "restore --target ${shellQuote(targetDir)}" +
+                "$xattrFlag$includeClause --json -- ${shellQuote(snapshotTarget)}",
             environmentVariables = commandEnvironment,
             resticOptions = resticOptions
         )
@@ -542,6 +543,12 @@ class RestoreOperationRunner(
                 for ((index, packageName) in selectedAppPackages.withIndex()) {
                 throwIfCancelled()
                 val appName = selectedAppNames[packageName] ?: packageName
+                // Snapshot-derived names build root paths below, so never let `..` or `-x` reach them.
+                if (!isValidPackageName(packageName)) {
+                    failures++
+                    failureDetails.add(context.getString(R.string.restore_failure_invalid_package_name, appName))
+                    continue
+                }
                 var appProcessSuccess = true
                 val processProgress = (index + 1).toFloat() / selectedAppPackages.size.toFloat()
 

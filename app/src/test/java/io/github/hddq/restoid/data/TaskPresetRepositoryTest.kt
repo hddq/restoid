@@ -13,6 +13,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
+import java.io.File
 
 class TaskPresetRepositoryTest {
 
@@ -20,9 +21,9 @@ class TaskPresetRepositoryTest {
     val tempFolder = TemporaryFolder()
 
     private fun createFixture(
-        enqueueResult: Boolean = true
+        enqueueResult: Boolean = true,
+        metadataRoot: File = tempFolder.newFolder()
     ): Triple<TaskPresetRepository, ScheduleRepository, MutableList<String>> {
-        val metadataRoot = tempFolder.newFolder()
         val metadataRepository = MetadataRepository(metadataRoot)
         val cancelledScheduleIds = mutableListOf<String>()
         val scheduleRepository = ScheduleRepository(
@@ -158,5 +159,53 @@ class TaskPresetRepositoryTest {
 
         val loaded = presetRepo.getPresetById(repoId, "p-tags")
         assertEquals(listOf("weekly", "photos"), loaded?.config?.backupTags)
+    }
+
+    @Test
+    fun `unreadable schedules json is never overwritten and keeps its jobs`() = runTest {
+        val metadataRoot = tempFolder.newFolder()
+        val (presetRepo, scheduleRepo, cancelledIds) = createFixture(metadataRoot = metadataRoot)
+        val repoId = "repo-1"
+        val preset = TaskPreset(id = "p-a", name = "Preset A", config = RunTasksConfig(checkRepo = true))
+        presetRepo.savePreset(repoId, preset)
+        val schedulesFile = File(File(metadataRoot, repoId), MetadataRepository.SCHEDULES_FILE_NAME)
+        schedulesFile.writeText("""[{"id":"s-1","presetId":"p-a","intervalHours":""")
+        val originalBytes = schedulesFile.readBytes()
+
+        assertNull(scheduleRepo.getSchedules(repoId))
+        assertFalse(scheduleRepo.saveSchedule("local:/repo", repoId, Schedule(id = "s-new", presetId = preset.id, intervalHours = 24)))
+        scheduleRepo.toggleSchedule("local:/repo", repoId, "s-1", isEnabled = false)
+        scheduleRepo.updateLastRunTimestamp(repoId, "s-1", 1L)
+        assertFalse(scheduleRepo.deleteSchedule("local:/repo", repoId, "s-1"))
+        assertNull(scheduleRepo.deleteSchedulesForPreset(repoId, preset.id))
+        val presetsFile = File(File(metadataRoot, repoId), MetadataRepository.PRESETS_FILE_NAME)
+        val presetBytes = presetsFile.readBytes()
+        assertNull(presetRepo.deletePreset(repoId, preset.id))
+        assertTrue(presetBytes.contentEquals(presetsFile.readBytes()))
+
+        assertTrue(originalBytes.contentEquals(schedulesFile.readBytes()))
+        assertTrue(cancelledIds.isEmpty())
+    }
+
+    @Test
+    fun `unreadable presets json is never overwritten and keeps linked schedules`() = runTest {
+        val metadataRoot = tempFolder.newFolder()
+        val (presetRepo, scheduleRepo, cancelledIds) = createFixture(metadataRoot = metadataRoot)
+        val repoId = "repo-1"
+        val schedule = Schedule(id = "s-1", presetId = "p-a", intervalHours = 24)
+        scheduleRepo.saveSchedule("local:/repo", repoId, schedule)
+        val presetsFile = File(File(metadataRoot, repoId), MetadataRepository.PRESETS_FILE_NAME)
+        presetsFile.writeText("{corrupted-json")
+        val originalBytes = presetsFile.readBytes()
+
+        val newPreset = TaskPreset(id = "p-new", name = "New", config = RunTasksConfig(checkRepo = true))
+        assertNull(presetRepo.savePreset(repoId, newPreset))
+        assertNull(presetRepo.deletePreset(repoId, "p-a"))
+        assertNull(presetRepo.removeTagFromAllPresets(repoId, "work"))
+        presetRepo.updateLastRunTimestamp(repoId, "p-a", 1L)
+
+        assertTrue(originalBytes.contentEquals(presetsFile.readBytes()))
+        assertEquals(listOf(schedule), scheduleRepo.getSchedules(repoId))
+        assertTrue(cancelledIds.isEmpty())
     }
 }

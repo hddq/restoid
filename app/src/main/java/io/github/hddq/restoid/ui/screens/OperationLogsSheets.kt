@@ -63,6 +63,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -282,7 +283,7 @@ internal fun OperationLogFilterSheet(
 ) {
     val context = LocalContext.current
     val sheetState = rememberBottomSheetState(initialValue = SheetValue.Hidden)
-    var draft by remember(initialFilter) { mutableStateOf(initialFilter) }
+    var draft by rememberSaveable(initialFilter) { mutableStateOf(initialFilter) }
     val matchingCount = remember(allLogs, draft) {
         filterOperationLogs(allLogs, draft).size
     }
@@ -457,7 +458,7 @@ internal fun OperationLogRetentionSheet(
     onDismiss: () -> Unit
 ) {
     val sheetState = rememberBottomSheetState(initialValue = SheetValue.Hidden)
-    var selectedLimit by remember(currentMaxEntries) { mutableIntStateOf(currentMaxEntries) }
+    var selectedLimit by rememberSaveable(currentMaxEntries) { mutableIntStateOf(currentMaxEntries) }
     val options = OperationLogRepository.RETENTION_OPTIONS
 
     ModalBottomSheet(

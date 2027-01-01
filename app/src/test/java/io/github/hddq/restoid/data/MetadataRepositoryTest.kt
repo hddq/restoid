@@ -7,6 +7,7 @@ import io.github.hddq.restoid.work.RunTasksConfig
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -190,7 +191,7 @@ class MetadataRepositoryTest {
         schedulesFile.writeText("""[{"id":"s1","presetId":"p1","intervalHours":24,"isEnabled":true}]""")
         presetsFile.writeText("[]")
         val repository = MetadataRepository(metadataRoot = metadataRoot)
-        assertEquals(1, repository.getSchedules(repoId).size)
+        assertEquals(1, repository.getSchedules(repoId)?.size)
 
         // Replacing schedules.json with a legacy entry and broken presets.json blocks migration,
         // and repairing presets.json lets the very next read migrate cleanly with no stale cache.
@@ -201,11 +202,32 @@ class MetadataRepositoryTest {
         schedulesFile.setLastModified(originalMtime)
         presetsFile.writeText("{corrupted-json")
 
-        assertEquals(emptyList<io.github.hddq.restoid.model.Schedule>(), repository.getSchedules(repoId))
+        // The unmigrated legacy file is reported as unreadable so nothing saves over it.
+        assertNull(repository.getSchedules(repoId))
 
         repository.saveTaskPresets(repoId, emptyList())
-        val migrated = repository.getSchedules(repoId)
+        val migrated = repository.getSchedules(repoId)!!
         assertEquals(1, migrated.size)
         assertEquals("legacy-1", migrated.single().id)
+    }
+
+    @Test
+    fun `missing lists read as empty and undecodable lists read as null`() = runTest {
+        val metadataRoot = tempFolder.newFolder("metadata_unreadable")
+        val repoId = "unreadable-repo"
+        val repository = MetadataRepository(metadataRoot)
+
+        assertEquals(emptyList<Any>(), repository.getSchedules(repoId))
+        assertEquals(emptyList<Any>(), repository.getTaskPresets(repoId))
+        assertEquals(emptyList<Any>(), repository.getTags(repoId))
+
+        val repoDir = File(metadataRoot, repoId).apply { mkdirs() }
+        File(repoDir, MetadataRepository.SCHEDULES_FILE_NAME).writeText("""[{"id":"s1","presetId":""")
+        File(repoDir, MetadataRepository.PRESETS_FILE_NAME).writeText("{corrupted-json")
+        File(repoDir, MetadataRepository.TAGS_FILE_NAME).writeText("""{"unknown":"schema"}""")
+
+        assertNull(repository.getSchedules(repoId))
+        assertNull(repository.getTaskPresets(repoId))
+        assertNull(repository.getTags(repoId))
     }
 }

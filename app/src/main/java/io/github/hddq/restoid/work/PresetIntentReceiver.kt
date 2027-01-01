@@ -76,7 +76,7 @@ class PresetIntentWorker(
         val presetsByRepoId = buildMap {
             for (repo in candidateRepos) {
                 val repoId = repo.id ?: continue
-                put(repoId, app.metadataRepository.getTaskPresets(repoId))
+                put(repoId, app.metadataRepository.getTaskPresets(repoId).orEmpty())
             }
         }
 

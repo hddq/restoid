@@ -38,15 +38,17 @@ class ScheduleRepository internal constructor(
     private val workManager: WorkManager?
         get() = workManagerProvider?.invoke()
 
-    suspend fun getSchedules(repoId: String): List<Schedule> {
+    /** Null when schedules.json can't be read; mutations and job reconciliation must then leave it untouched. */
+    suspend fun getSchedules(repoId: String): List<Schedule>? {
         return metadataRepository.getSchedules(repoId)
     }
 
     suspend fun getSchedulesForPreset(repoId: String, presetId: String): List<Schedule> {
-        return getSchedules(repoId).filter { it.presetId == presetId }
+        return getSchedules(repoId).orEmpty().filter { it.presetId == presetId }
     }
 
-    suspend fun saveSchedule(repoKey: String, repoId: String, schedule: Schedule) {
+    /** Returns false when nothing was saved, e.g. because schedules.json exists but is unreadable. */
+    suspend fun saveSchedule(repoKey: String, repoId: String, schedule: Schedule): Boolean =
         mutationMutex.upsertItemLocked(
             load = { getSchedules(repoId) },
             save = { metadataRepository.saveSchedules(repoId, it) },
@@ -55,8 +57,7 @@ class ScheduleRepository internal constructor(
                 if (existing != null) schedule.copy(lastRunTimestamp = existing.lastRunTimestamp) else schedule
             },
             onSaved = { updateWorkManager(repoKey, it) }
-        )
-    }
+        ) != null
 
     suspend fun toggleSchedule(repoKey: String, repoId: String, scheduleId: String, isEnabled: Boolean) {
         mutationMutex.updateItemLocked(
@@ -68,15 +69,16 @@ class ScheduleRepository internal constructor(
         )
     }
 
-    suspend fun deleteSchedule(repoKey: String, repoId: String, scheduleId: String) = mutationMutex.withLock {
-        val schedules = getSchedules(repoId).filter { it.id != scheduleId }
-        if (metadataRepository.saveSchedules(repoId, schedules)) {
-            cancelWork(scheduleId)
-        }
+    /** Returns false when nothing was deleted, e.g. because schedules.json exists but is unreadable. */
+    suspend fun deleteSchedule(repoKey: String, repoId: String, scheduleId: String): Boolean = mutationMutex.withLock {
+        val schedules = getSchedules(repoId)?.filter { it.id != scheduleId } ?: return@withLock false
+        if (!metadataRepository.saveSchedules(repoId, schedules)) return@withLock false
+        cancelWork(scheduleId)
+        true
     }
 
     suspend fun deleteSchedulesForPreset(repoId: String, presetId: String): Int? = mutationMutex.withLock {
-        val existing = getSchedules(repoId)
+        val existing = getSchedules(repoId) ?: return@withLock null
         val (toDelete, remaining) = existing.partition { it.presetId == presetId }
         if (toDelete.isEmpty()) return@withLock 0
 
@@ -184,9 +186,10 @@ class ScheduleRepository internal constructor(
             val repoKey = reposRepo.repositoryKey(repository)
             val repoId = repository.id ?: continue
             // Reading schedules before presets ensures a newly created preset + schedule pair isn't seen as orphaned.
-            val schedules = getSchedules(repoId)
+            // Unreadable metadata must not look like "no schedules" and cancel every job.
+            val schedules = getSchedules(repoId) ?: continue
             val validPresetIds = metadataRepository.getTaskPresets(repoId)
-                .mapTo(mutableSetOf()) { it.id }
+                ?.mapTo(mutableSetOf()) { it.id } ?: continue
             for (schedule in schedules) {
                 if (schedule.presetId !in validPresetIds) {
                     cancelWork(schedule.id)
@@ -199,13 +202,13 @@ class ScheduleRepository internal constructor(
 }
 
 internal suspend fun <T> Mutex.upsertItemLocked(
-    load: suspend () -> List<T>,
+    load: suspend () -> List<T>?,
     save: suspend (List<T>) -> Boolean,
     matches: (T) -> Boolean,
     buildItem: (existing: T?) -> T,
     onSaved: (T) -> Unit = {}
 ): T? = withLock {
-    val items = load().toMutableList()
+    val items = load()?.toMutableList() ?: return@withLock null
     val index = items.indexOfFirst(matches)
     val itemToSave = buildItem(if (index != -1) items[index] else null)
     if (index != -1) {
@@ -219,13 +222,13 @@ internal suspend fun <T> Mutex.upsertItemLocked(
 }
 
 internal suspend fun <T> Mutex.updateItemLocked(
-    load: suspend () -> List<T>,
+    load: suspend () -> List<T>?,
     save: suspend (List<T>) -> Boolean,
     matches: (T) -> Boolean,
     transform: (T) -> T,
     onSaved: (T) -> Unit = {}
 ): T? = withLock {
-    val items = load().toMutableList()
+    val items = load()?.toMutableList() ?: return@withLock null
     val index = items.indexOfFirst(matches)
     if (index == -1) return@withLock null
     val updated = transform(items[index])

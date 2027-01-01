@@ -70,6 +70,7 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import kotlinx.coroutines.Dispatchers
@@ -162,8 +163,10 @@ fun SnapshotDetailsScreen(
     val isUpdatingTags = uiState.isUpdatingTags
     val updateTagsError = uiState.updateTagsError
 
-    var showTagPickerSheet by remember { mutableStateOf(false) }
-    var draftTags by remember { mutableStateOf<List<String>>(emptyList()) }
+    var showTagPickerSheet by rememberSaveable { mutableStateOf(false) }
+    // Tags come from the repository, so only small drafts go into the saved-instance Bundle; a larger one
+    // restores as null and the sheet falls back to the snapshot's current tags.
+    var savedDraftTags by rememberSaveable(stateSaver = cappedTagDraftSaver) { mutableStateOf<List<String>?>(null) }
 
     val appBarActions = LocalAppBarActions.current
     val hasBackedUpApps = backupDetails.isNotEmpty()
@@ -178,7 +181,7 @@ fun SnapshotDetailsScreen(
                 onEditTags = if (hasSnapshot) {
                     {
                         currentSnapshot?.let { snap ->
-                            draftTags = BackupTagRules.filterUserTags(snap.tags)
+                            savedDraftTags = BackupTagRules.filterUserTags(snap.tags)
                             viewModel.clearUpdateTagsError()
                             showTagPickerSheet = true
                         }
@@ -231,6 +234,8 @@ fun SnapshotDetailsScreen(
         val currentUserTags = remember(snapshot) {
             BackupTagRules.filterUserTags(snapshot!!.tags)
         }
+        fun currentDraft() = savedDraftTags ?: currentUserTags
+        val draftTags = currentDraft()
         val hasTagChanges = remember(draftTags, currentUserTags) {
             draftTags.map { it.lowercase() }.toSet() != currentUserTags.map { it.lowercase() }.toSet()
         }
@@ -238,17 +243,17 @@ fun SnapshotDetailsScreen(
             availableTags = availableTags,
             selectedTags = draftTags,
             onToggleTag = { tagName ->
-                draftTags = if (draftTags.any { it.equals(tagName, ignoreCase = true) }) {
-                    draftTags.filterNot { it.equals(tagName, ignoreCase = true) }
+                savedDraftTags = if (currentDraft().any { it.equals(tagName, ignoreCase = true) }) {
+                    currentDraft().filterNot { it.equals(tagName, ignoreCase = true) }
                 } else {
-                    draftTags + tagName
+                    currentDraft() + tagName
                 }
             },
             onCreateTag = { name, colorArgb ->
                 val result = viewModel.createTag(name, colorArgb)
                 result.onSuccess { created ->
-                    if (draftTags.none { it.equals(created.name, ignoreCase = true) }) {
-                        draftTags = draftTags + created.name
+                    if (currentDraft().none { it.equals(created.name, ignoreCase = true) }) {
+                        savedDraftTags = currentDraft() + created.name
                     }
                 }
                 result
@@ -257,7 +262,7 @@ fun SnapshotDetailsScreen(
             onDeleteTag = { name, removeFromSnapshots ->
                 val result = viewModel.deleteTag(name, removeFromSnapshots)
                 if (result.isSuccess && removeFromSnapshots) {
-                    draftTags = draftTags.filterNot { it.equals(name, ignoreCase = true) }
+                    savedDraftTags = currentDraft().filterNot { it.equals(name, ignoreCase = true) }
                 }
                 result
             },
@@ -270,7 +275,7 @@ fun SnapshotDetailsScreen(
             isConfirming = isUpdatingTags,
             confirmError = updateTagsError,
             onConfirmSelection = {
-                viewModel.updateSnapshotTags(draftTags) {
+                viewModel.updateSnapshotTags(currentDraft()) {
                     showTagPickerSheet = false
                 }
             }
@@ -1515,3 +1520,11 @@ private fun BackedUpAppItemPreview() {
         }
     }
 }
+
+// Keeps a hostile snapshot's tag list out of the saved-instance Bundle (TransactionTooLargeException).
+private const val MAX_SAVED_TAG_DRAFT_CHARS = 16_384
+
+private val cappedTagDraftSaver = Saver<List<String>?, ArrayList<String>>(
+    save = { draft -> draft?.takeIf { it.sumOf(String::length) <= MAX_SAVED_TAG_DRAFT_CHARS }?.let(::ArrayList) },
+    restore = { it }
+)

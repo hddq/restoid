@@ -16,6 +16,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import java.io.Serializable
 import java.util.Calendar
 
 enum class OperationLogDateRange {
@@ -25,6 +26,7 @@ enum class OperationLogDateRange {
     LAST_30_DAYS
 }
 
+// Serializable so the filter sheet's draft can be kept with rememberSaveable.
 data class OperationLogFilterState(
     val statuses: Set<OperationStatus> = emptySet(),
     val triggers: Set<OperationTrigger> = emptySet(),
@@ -32,7 +34,7 @@ data class OperationLogFilterState(
     val sourceNames: Set<String> = emptySet(),
     val repositoryNames: Set<String> = emptySet(),
     val dateRange: OperationLogDateRange = OperationLogDateRange.ALL
-) {
+) : Serializable {
     val activeFilterCount: Int
         get() = statuses.size +
             triggers.size +

@@ -910,7 +910,10 @@ class PrivilegedBridgeImpl : IPrivilegedBridge.Stub() {
 
             val networks = mutableListOf<WifiNetworkEntry>()
             var skipped = 0
-            for (config in configs) {
+            // Android 12+ lists a saved network once per security type (e.g. WPA2 plus its WPA3
+            // auto-upgrade) under one networkId; the first copy carries the saved type. Entries without a valid
+            // id (-1, the hidden INVALID_NETWORK_ID) each get a unique key, so they are never collapsed.
+            for (config in configs.distinctBy { it.networkId.takeIf { id -> id >= 0 } ?: Any() }) {
                 val entry = wifiConfigToEntry(config)
                 if (entry != null) {
                     networks.add(entry)
