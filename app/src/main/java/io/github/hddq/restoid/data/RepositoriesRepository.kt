@@ -38,7 +38,12 @@ sealed class AddRepositoryState {
     data class ConfirmInitialize(val path: String) : AddRepositoryState()
     object Success : AddRepositoryState()
     data class SuccessWithMetadataWarning(val warning: String) : AddRepositoryState()
-    data class Error(val message: String) : AddRepositoryState()
+    data class Error(val message: String, val field: RepositoryFormField? = null) : AddRepositoryState()
+}
+
+// The repository form field an error is known to come from; null when it can't be pinned to one.
+enum class RepositoryFormField {
+    LOCATION, SFTP_HOST, SFTP_PORT, SFTP_USERNAME, SFTP_PATH, PASSWORD, SFTP_KEY, CREDENTIALS, ENVIRONMENT_VARIABLES
 }
 
 data class SftpServerTrustInfo(
@@ -697,7 +702,10 @@ class RepositoriesRepository(
                     ) == android.content.pm.PackageManager.PERMISSION_GRANTED
                 }
                 if (!isRoot && !hasStoragePermission) {
-                    return@withContext AddRepositoryState.Error(context.getString(R.string.storage_permission_disabled))
+                    return@withContext AddRepositoryState.Error(
+                        context.getString(R.string.storage_permission_disabled),
+                        RepositoryFormField.LOCATION
+                    )
                 }
             }
 
@@ -824,7 +832,10 @@ class RepositoriesRepository(
 
             if (repositories.value.any { val key = repositoryKey(it); key == persistedRepositoryKey && key != existingKey }) {
                 tempSftpKeyFile?.delete()
-                return@withContext AddRepositoryState.Error(context.getString(R.string.repo_error_exists))
+                return@withContext AddRepositoryState.Error(
+                    context.getString(R.string.repo_error_exists),
+                    RepositoryFormField.LOCATION
+                )
             }
 
             val resticPath = binaryManager.getBinaryPath()
@@ -873,15 +884,24 @@ class RepositoriesRepository(
                                 restPassword = restPassword
                             )
                         } else {
-                            AddRepositoryState.Error(context.getString(R.string.repo_error_invalid_password_or_corrupted))
+                            AddRepositoryState.Error(
+                                context.getString(R.string.repo_error_invalid_password_or_corrupted),
+                                RepositoryFormField.PASSWORD
+                            )
                         }
                     } else if (existingKey != null) {
-                        AddRepositoryState.Error(context.getString(R.string.repo_error_directory_not_repository))
+                        AddRepositoryState.Error(
+                            context.getString(R.string.repo_error_directory_not_repository),
+                            RepositoryFormField.LOCATION
+                        )
                     } else {
                         if (directoryExists) {
                             val directoryHasEntries = Shell.cmd("find ${shellQuote(resolvedPath)} -mindepth 1 -print -quit | grep -q .").exec().isSuccess
                             if (directoryHasEntries) {
-                                return@withContext AddRepositoryState.Error(context.getString(R.string.repo_error_directory_not_repository))
+                                return@withContext AddRepositoryState.Error(
+                                    context.getString(R.string.repo_error_directory_not_repository),
+                                    RepositoryFormField.LOCATION
+                                )
                             }
                         }
                         if (!confirmInitialize) {
@@ -890,7 +910,10 @@ class RepositoriesRepository(
                         if (!directoryExists) {
                             val mkdirResult = Shell.cmd("mkdir -p ${shellQuote(resolvedPath)}").exec()
                             if (!mkdirResult.isSuccess) {
-                                return@withContext AddRepositoryState.Error(context.getString(R.string.repo_error_failed_create_directory))
+                                return@withContext AddRepositoryState.Error(
+                                    context.getString(R.string.repo_error_failed_create_directory),
+                                    RepositoryFormField.LOCATION
+                                )
                             }
                         }
 
@@ -960,29 +983,17 @@ class RepositoriesRepository(
 
                         if (existingKey != null) {
                             if (isMissingS3Bucket) {
-                                AddRepositoryState.Error(context.getString(R.string.repo_error_s3_bucket_not_found))
+                                s3BucketNotFoundError()
                             } else {
-                                AddRepositoryState.Error(
-                                    formatResticError(
-                                        context.getString(R.string.repo_error_failed_verify),
-                                        checkResult.code,
-                                        checkErrorOutput
-                                    )
-                                )
+                                verifyError(backendType, checkResult.code, checkErrorOutput)
                             }
                         } else if (!confirmInitialize) {
                             if (isMissingS3Bucket) {
-                                AddRepositoryState.Error(context.getString(R.string.repo_error_s3_bucket_not_found))
+                                s3BucketNotFoundError()
                             } else if (looksLikeMissingRepositoryError(checkErrorOutput)) {
                                 AddRepositoryState.ConfirmInitialize(normalizedPath)
                             } else {
-                                AddRepositoryState.Error(
-                                    formatResticError(
-                                        context.getString(R.string.repo_error_failed_verify),
-                                        checkResult.code,
-                                        checkErrorOutput
-                                    )
-                                )
+                                verifyError(backendType, checkResult.code, checkErrorOutput)
                             }
                         } else {
                             val initCommand = addRepositoryCommand("init")
@@ -1008,7 +1019,7 @@ class RepositoriesRepository(
                                 )
                             } else {
                                 if (isMissingS3Bucket) {
-                                    AddRepositoryState.Error(context.getString(R.string.repo_error_s3_bucket_not_found))
+                                    s3BucketNotFoundError()
                                 } else {
                                     AddRepositoryState.Error(
                                         formatResticError(
@@ -1649,6 +1660,25 @@ class RepositoriesRepository(
             result.err.joinToString("\n").trim()
         }
         return result to errorOutput
+    }
+
+    private fun s3BucketNotFoundError() = AddRepositoryState.Error(
+        context.getString(R.string.repo_error_s3_bucket_not_found),
+        RepositoryFormField.LOCATION
+    )
+
+    private fun verifyError(backendType: RepositoryBackendType, exitCode: Int, errorOutput: String): AddRepositoryState.Error {
+        val field = when {
+            // restic: "Fatal: wrong password or no key found"
+            errorOutput.contains("wrong password", ignoreCase = true) -> RepositoryFormField.PASSWORD
+            backendType == RepositoryBackendType.REST &&
+                errorOutput.contains("unexpected HTTP response (401)", ignoreCase = true) -> RepositoryFormField.CREDENTIALS
+            else -> null
+        }
+        return AddRepositoryState.Error(
+            formatResticError(context.getString(R.string.repo_error_failed_verify), exitCode, errorOutput),
+            field
+        )
     }
 
     private fun formatResticError(header: String, exitCode: Int, errorOutput: String): String {

@@ -44,6 +44,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.hddq.restoid.R
 import io.github.hddq.restoid.data.RepositoryBackendType
+import io.github.hddq.restoid.data.RepositoryFormField
 import io.github.hddq.restoid.ui.components.ExpressiveCardGroup
 import io.github.hddq.restoid.ui.components.ExpressiveSectionHeader
 import io.github.hddq.restoid.ui.components.expressiveListItemColors
@@ -56,7 +57,7 @@ internal fun RepositoryFormConnectionSection(
     sftpPort: String,
     sftpUsername: String,
     sftpPath: String,
-    isError: Boolean,
+    errorField: RepositoryFormField?,
     isBusy: Boolean,
     hasStorageAccess: Boolean,
     hasRcloneConfig: Boolean,
@@ -96,7 +97,7 @@ internal fun RepositoryFormConnectionSection(
                         sftpPort = sftpPort,
                         sftpUsername = sftpUsername,
                         sftpPath = sftpPath,
-                        isError = isError,
+                        errorField = errorField,
                         enabled = !isBusy,
                         onSftpHostChange = onSftpHostChange,
                         onSftpPortChange = onSftpPortChange,
@@ -106,7 +107,7 @@ internal fun RepositoryFormConnectionSection(
 
                     RepositoryBackendType.RCLONE -> RcloneConnectionFields(
                         path = path,
-                        isError = isError,
+                        isError = errorField == RepositoryFormField.LOCATION,
                         enabled = !isBusy,
                         hasRcloneConfig = hasRcloneConfig,
                         rcloneRemotes = rcloneRemotes,
@@ -119,7 +120,7 @@ internal fun RepositoryFormConnectionSection(
                     else -> StandardPathConnectionField(
                         backendType = targetBackend,
                         path = path,
-                        isError = isError,
+                        isError = errorField == RepositoryFormField.LOCATION,
                         enabled = !isBusy,
                         hasStorageAccess = hasStorageAccess,
                         onPathChange = onPathChange,
@@ -137,30 +138,33 @@ private fun SftpConnectionFields(
     sftpPort: String,
     sftpUsername: String,
     sftpPath: String,
-    isError: Boolean,
+    errorField: RepositoryFormField?,
     enabled: Boolean,
     onSftpHostChange: (String) -> Unit,
     onSftpPortChange: (String) -> Unit,
     onSftpUsernameChange: (String) -> Unit,
     onSftpPathChange: (String) -> Unit
 ) {
+    // A location-wide error (e.g. "repository already exists") marks every SFTP location field.
+    fun isError(field: RepositoryFormField) = errorField == field || errorField == RepositoryFormField.LOCATION
     SftpHostPortRow(
         sftpHost = sftpHost,
         sftpPort = sftpPort,
-        isError = isError,
+        isHostError = isError(RepositoryFormField.SFTP_HOST),
+        isPortError = isError(RepositoryFormField.SFTP_PORT),
         enabled = enabled,
         onSftpHostChange = onSftpHostChange,
         onSftpPortChange = onSftpPortChange
     )
     SftpUsernameRow(
         sftpUsername = sftpUsername,
-        isError = isError,
+        isError = isError(RepositoryFormField.SFTP_USERNAME),
         enabled = enabled,
         onSftpUsernameChange = onSftpUsernameChange
     )
     SftpPathRow(
         sftpPath = sftpPath,
-        isError = isError,
+        isError = isError(RepositoryFormField.SFTP_PATH),
         enabled = enabled,
         onSftpPathChange = onSftpPathChange
     )
@@ -170,7 +174,8 @@ private fun SftpConnectionFields(
 private fun SftpHostPortRow(
     sftpHost: String,
     sftpPort: String,
-    isError: Boolean,
+    isHostError: Boolean,
+    isPortError: Boolean,
     enabled: Boolean,
     onSftpHostChange: (String) -> Unit,
     onSftpPortChange: (String) -> Unit
@@ -189,7 +194,7 @@ private fun SftpHostPortRow(
                 label = { Text(stringResource(R.string.label_sftp_host)) },
                 placeholder = { Text(stringResource(R.string.placeholder_sftp_host)) },
                 singleLine = true,
-                isError = isError,
+                isError = isHostError,
                 keyboardOptions = KeyboardOptions(
                     keyboardType = KeyboardType.Uri,
                     imeAction = ImeAction.Next
@@ -203,7 +208,7 @@ private fun SftpHostPortRow(
                 label = { Text(stringResource(R.string.label_sftp_port)) },
                 placeholder = { Text(stringResource(R.string.placeholder_sftp_port)) },
                 singleLine = true,
-                isError = isError,
+                isError = isPortError,
                 keyboardOptions = KeyboardOptions(
                     keyboardType = KeyboardType.Number,
                     imeAction = ImeAction.Next
