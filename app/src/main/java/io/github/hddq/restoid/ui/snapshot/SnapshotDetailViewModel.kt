@@ -100,7 +100,7 @@ class SnapshotDetailsViewModel(
 
                 val (tags, loadedMetadata, snapshotResult) = coroutineScope {
                     val tagsDeferred = async(Dispatchers.IO) {
-                        metadataRepository.getTags(repoId)
+                        metadataRepository.getTags(repoId).orEmpty()
                     }
                     val metadataDeferred = async(Dispatchers.IO) {
                         loadOrRecoverMetadata(
@@ -398,7 +398,12 @@ class SnapshotDetailsViewModel(
         return result
     }
 
-    suspend fun deleteTag(name: String, removeFromSnapshots: Boolean): Result<Unit> {
+    // Runs in viewModelScope: the tag sheet's scope is cancelled on rotation or dismissal, which would
+    // stop the snapshot rewrite midway and skip the local tag delete.
+    suspend fun deleteTag(name: String, removeFromSnapshots: Boolean): Result<Unit> =
+        viewModelScope.async { deleteTagNow(name, removeFromSnapshots) }.await()
+
+    private suspend fun deleteTagNow(name: String, removeFromSnapshots: Boolean): Result<Unit> {
         val selectedRepoKey = repositoriesRepository.selectedRepository.value
             ?: return Result.failure(IllegalStateException(application.getString(R.string.error_repository_password_or_id_not_found)))
         val repo = repositoriesRepository.getRepositoryByKey(selectedRepoKey)
@@ -406,6 +411,9 @@ class SnapshotDetailsViewModel(
         val repoId = repo.id
             ?: return Result.failure(IllegalStateException(application.getString(R.string.error_repository_password_or_id_not_found)))
 
+        if (removeFromSnapshots) {
+            tagRepository.checkTagDeletable(repoId).onFailure { return Result.failure(it) }
+        }
         if (removeFromSnapshots) {
             val removeResult = repositoriesRepository.removeTagFromAllSnapshots(
                 tagName = name,

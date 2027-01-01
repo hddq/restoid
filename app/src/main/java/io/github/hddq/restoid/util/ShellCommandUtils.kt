@@ -5,6 +5,8 @@ import java.io.File
 
 private val ENV_NAME_REGEX = Regex("^[A-Za-z_][A-Za-z0-9_]*$")
 private val RESTIC_OPTION_NAME_REGEX = Regex("^[A-Za-z0-9_.-]+$")
+private val RESTIC_REPOSITORY_ID_REGEX = Regex("^[0-9a-f]{64}$")
+private val PACKAGE_NAME_REGEX = Regex("^[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z][A-Za-z0-9_]*)+$")
 
 fun isValidEnvironmentVariableName(name: String): Boolean {
     return ENV_NAME_REGEX.matches(name)
@@ -12,6 +14,16 @@ fun isValidEnvironmentVariableName(name: String): Boolean {
 
 fun isValidResticOptionName(name: String): Boolean {
     return RESTIC_OPTION_NAME_REGEX.matches(name)
+}
+
+/** restic writes the config id as the lowercase hex of 32 random bytes (`restic.NewRandomID().String()`). */
+fun isValidResticRepositoryId(id: String): Boolean {
+    return RESTIC_REPOSITORY_ID_REGEX.matches(id)
+}
+
+/** Android's manifest package name rules; `android` is the only package allowed without a dot. */
+fun isValidPackageName(name: String): Boolean {
+    return name == "android" || PACKAGE_NAME_REGEX.matches(name)
 }
 
 fun shellQuote(value: String): String {

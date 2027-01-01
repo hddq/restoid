@@ -955,9 +955,12 @@ class BackupOperationRunner(
                 ).let { exported ->
                     pathsToBackup.add(exported.outputDir.absolutePath)
                     if (exported.skippedCount > 0) {
-                        Log.i(
-                            "BackupOperationRunner",
-                            "Skipped ${exported.skippedCount} unsupported/enterprise Wi-Fi network(s) during export"
+                        warnings.add(
+                            context.resources.getQuantityString(
+                                R.plurals.backup_warning_wifi_networks_skipped,
+                                exported.skippedCount,
+                                exported.skippedCount
+                            )
                         )
                     }
                     current.copy(

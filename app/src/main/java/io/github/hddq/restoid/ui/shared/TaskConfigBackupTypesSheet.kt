@@ -58,16 +58,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.hddq.restoid.R
-import io.github.hddq.restoid.data.Softkeystore
 import io.github.hddq.restoid.work.AccessItem
 import io.github.hddq.restoid.work.AccessOp
-import io.github.hddq.restoid.work.AccessSnapshot
 import io.github.hddq.restoid.work.isAvailable
 import io.github.hddq.restoid.ui.components.ExpressiveCardGroup
 import io.github.hddq.restoid.ui.components.ExpressiveSectionHeader
@@ -88,9 +84,7 @@ fun BackupTypesBottomSheet(
     onToggleExclusion: ((String) -> Unit)? = null,
     onRemoveExclusion: ((String) -> Unit)? = null
 ) {
-    val context = LocalContext.current
-    val softkeystoreAvailable by Softkeystore.available.collectAsStateWithLifecycle()
-    val access = remember(hasRoot, hasShizuku, softkeystoreAvailable) { AccessSnapshot.current(context, root = hasRoot, shizuku = hasShizuku) }
+    val access = rememberAccessSnapshot(hasRoot = hasRoot, hasShizuku = hasShizuku)
     val available = { item: AccessItem -> item.isAvailable(AccessOp.Backup, access) }
     val toggleCount = if (isSystemApp) 10 else 13
     val indexOffset = if (isSystemApp) -1 else 0

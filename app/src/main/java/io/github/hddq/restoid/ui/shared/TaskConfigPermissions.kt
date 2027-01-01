@@ -36,8 +36,11 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.hddq.restoid.R
 import io.github.hddq.restoid.data.RestrictedSettingsManager
+import io.github.hddq.restoid.data.Softkeystore
+import io.github.hddq.restoid.work.AccessSnapshot
 
 @Composable
 fun rememberPermissionsState(
@@ -74,6 +77,27 @@ fun rememberPermissionsState(
         val toRequest = arrayOf(*permissions)
         restrictedSettingsGate(toRequest) { launcher.launch(toRequest) }
     }
+}
+
+/** Refreshed on every ON_RESUME, so access granted in system Settings shows when the user returns. */
+@Composable
+fun rememberAccessSnapshot(hasRoot: Boolean, hasShizuku: Boolean): AccessSnapshot {
+    val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val softkeystoreAvailable by Softkeystore.available.collectAsStateWithLifecycle()
+    fun current() = AccessSnapshot.current(context, root = hasRoot, shizuku = hasShizuku)
+    var access by remember(hasRoot, hasShizuku, softkeystoreAvailable) { mutableStateOf(current()) }
+
+    DisposableEffect(lifecycleOwner, hasRoot, hasShizuku, softkeystoreAvailable) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                access = current()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+    return access
 }
 
 /**

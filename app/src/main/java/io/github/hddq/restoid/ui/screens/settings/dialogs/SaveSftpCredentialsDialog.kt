@@ -37,7 +37,11 @@ fun SaveSftpCredentialsDialog(
 ) {
     val repositories by viewModel.repositories.collectAsStateWithLifecycle()
     val repository = repositories.find { viewModel.repositoryKey(it) == repositoryKey }
-    val currentOnDismiss by rememberUpdatedState(onDismiss)
+    val close = {
+        viewModel.clearSftpKeyDraft()
+        onDismiss()
+    }
+    val currentOnDismiss by rememberUpdatedState(close)
 
     LaunchedEffect(repository) {
         if (repository == null) {
@@ -52,9 +56,9 @@ fun SaveSftpCredentialsDialog(
             title = stringResource(R.string.dialog_save_sftp_password),
             onPasswordEntered = { password, _ ->
                 viewModel.saveSftpPassword(repositoryKey, password)
-                onDismiss()
+                close()
             },
-            onDismiss = onDismiss,
+            onDismiss = close,
             passwordLabel = stringResource(R.string.label_sftp_password),
             confirmLabel = stringResource(R.string.action_save),
             showSaveOption = false,
@@ -65,19 +69,19 @@ fun SaveSftpCredentialsDialog(
     }
 
     val requiresPassphrase = repository.sftpKeyPassphraseRequired
-    var credentials by remember { mutableStateOf("") }
-    var passphrase by remember { mutableStateOf("") }
+    val credentials = viewModel.sftpKeyDraft
+    val passphrase = viewModel.sftpKeyPassphraseDraft
     var importErrorMessage by remember { mutableStateOf<String?>(null) }
 
     AlertDialog(
-        onDismissRequest = onDismiss,
+        onDismissRequest = close,
         title = { Text(stringResource(R.string.dialog_save_sftp_key_credentials)) },
         text = {
             Column {
                 SshPrivateKeyField(
                     value = credentials,
                     onValueChange = {
-                        credentials = it
+                        viewModel.sftpKeyDraft = it
                         importErrorMessage = null
                     },
                     onImportError = { importErrorMessage = it },
@@ -92,7 +96,7 @@ fun SaveSftpCredentialsDialog(
                     Spacer(modifier = Modifier.height(8.dp))
                     PasswordTextField(
                         value = passphrase,
-                        onValueChange = { passphrase = it },
+                        onValueChange = { viewModel.sftpKeyPassphraseDraft = it },
                         label = stringResource(R.string.label_sftp_key_passphrase),
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -106,7 +110,7 @@ fun SaveSftpCredentialsDialog(
                     if (requiresPassphrase) {
                         viewModel.saveSftpKeyPassphrase(repositoryKey, passphrase)
                     }
-                    onDismiss()
+                    close()
                 },
                 enabled = credentials.isNotEmpty() && (!requiresPassphrase || passphrase.isNotEmpty()),
                 shapes = ButtonDefaults.shapes()
@@ -115,7 +119,7 @@ fun SaveSftpCredentialsDialog(
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss, shapes = ButtonDefaults.shapes()) {
+            TextButton(onClick = close, shapes = ButtonDefaults.shapes()) {
                 Text(stringResource(R.string.action_cancel))
             }
         }

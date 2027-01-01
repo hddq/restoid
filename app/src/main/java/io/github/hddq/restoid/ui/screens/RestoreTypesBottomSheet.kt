@@ -42,25 +42,20 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import io.github.hddq.restoid.R
-import io.github.hddq.restoid.data.Softkeystore
 import io.github.hddq.restoid.model.BackupDetail
 import io.github.hddq.restoid.ui.components.ExpressiveCardGroup
 import io.github.hddq.restoid.ui.components.expressiveListItemColors
 import io.github.hddq.restoid.ui.restore.RestoreTypes
 import io.github.hddq.restoid.ui.restore.effectiveForBackupDetail
+import io.github.hddq.restoid.ui.shared.rememberAccessSnapshot
 import io.github.hddq.restoid.work.AccessItem
 import io.github.hddq.restoid.work.AccessOp
-import io.github.hddq.restoid.work.AccessSnapshot
 import io.github.hddq.restoid.work.isAvailable
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -139,9 +134,7 @@ internal fun RestoreTypesBottomSheet(
     isApkInstalledOnDevice: Boolean = true,
     canInstallArchived: Boolean = false
 ) {
-    val context = androidx.compose.ui.platform.LocalContext.current
-    val softkeystoreAvailable by Softkeystore.available.collectAsStateWithLifecycle()
-    val access = remember(hasRoot, hasShizuku, softkeystoreAvailable) { AccessSnapshot.current(context, root = hasRoot, shizuku = hasShizuku) }
+    val access = rememberAccessSnapshot(hasRoot = hasRoot, hasShizuku = hasShizuku)
     val available = { item: AccessItem -> item.isAvailable(AccessOp.Restore, access) }
     val hasApkForMetadata = isSystemApp || isApkInstalledOnDevice || (apkAvailableInSnapshot && restoreTypes.apk)
     val showArchivedApp = !isSystemApp && Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM

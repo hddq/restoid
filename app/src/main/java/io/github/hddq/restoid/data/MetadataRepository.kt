@@ -84,23 +84,24 @@ class MetadataRepository internal constructor(
         }
     }
 
-    suspend fun getTaskPresets(repoId: String): List<TaskPreset> {
-        return withContext(Dispatchers.IO) {
-            try {
-                ensureLegacyMetadataMigrated(repoId)
-                val repoDir = File(metadataRoot, repoId)
-                val presetsFile = File(repoDir, PRESETS_FILE_NAME)
-                if (presetsFile.exists()) {
-                    LenientJson.decodeFromString<List<TaskPreset>>(presetsFile.readText())
-                } else {
-                    emptyList()
-                }
-            } catch (e: Exception) {
-                e.printStackTrace()
-                emptyList()
-            }
+    /** Missing file means no entries; an unreadable or undecodable file returns null so callers never save over it. */
+    private suspend inline fun <reified T> readList(
+        repoId: String,
+        fileName: String,
+        migrateLegacy: Boolean
+    ): List<T>? = withContext(Dispatchers.IO) {
+        try {
+            if (migrateLegacy) ensureLegacyMetadataMigrated(repoId)
+            val file = File(File(metadataRoot, repoId), fileName)
+            if (file.exists()) LenientJson.decodeFromString<List<T>>(file.readText()) else emptyList()
+        } catch (e: Exception) {
+            e.printStackTrace()
+            null
         }
     }
+
+    suspend fun getTaskPresets(repoId: String): List<TaskPreset>? =
+        readList(repoId, PRESETS_FILE_NAME, migrateLegacy = true)
 
     suspend fun saveTaskPresets(repoId: String, presets: List<TaskPreset>): Boolean {
         return withContext(Dispatchers.IO) {
@@ -117,23 +118,8 @@ class MetadataRepository internal constructor(
         }
     }
 
-    suspend fun getSchedules(repoId: String): List<Schedule> {
-        return withContext(Dispatchers.IO) {
-            try {
-                ensureLegacyMetadataMigrated(repoId)
-                val repoDir = File(metadataRoot, repoId)
-                val schedulesFile = File(repoDir, SCHEDULES_FILE_NAME)
-                if (schedulesFile.exists()) {
-                    LenientJson.decodeFromString<List<Schedule>>(schedulesFile.readText())
-                } else {
-                    emptyList()
-                }
-            } catch (e: Exception) {
-                e.printStackTrace()
-                emptyList()
-            }
-        }
-    }
+    suspend fun getSchedules(repoId: String): List<Schedule>? =
+        readList(repoId, SCHEDULES_FILE_NAME, migrateLegacy = true)
 
     suspend fun saveSchedules(repoId: String, schedules: List<Schedule>): Boolean {
         return withContext(Dispatchers.IO) {
@@ -150,22 +136,8 @@ class MetadataRepository internal constructor(
         }
     }
 
-    suspend fun getTags(repoId: String): List<BackupTag> {
-        return withContext(Dispatchers.IO) {
-            try {
-                val repoDir = File(metadataRoot, repoId)
-                val tagsFile = File(repoDir, TAGS_FILE_NAME)
-                if (tagsFile.exists()) {
-                    LenientJson.decodeFromString<List<BackupTag>>(tagsFile.readText())
-                } else {
-                    emptyList()
-                }
-            } catch (e: Exception) {
-                e.printStackTrace()
-                emptyList()
-            }
-        }
-    }
+    suspend fun getTags(repoId: String): List<BackupTag>? =
+        readList(repoId, TAGS_FILE_NAME, migrateLegacy = false)
 
     suspend fun saveTags(repoId: String, tags: List<BackupTag>): Boolean {
         return withContext(Dispatchers.IO) {

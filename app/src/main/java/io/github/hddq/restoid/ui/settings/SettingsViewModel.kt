@@ -5,6 +5,9 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.PowerManager
 import android.util.Log
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -454,7 +457,7 @@ class SettingsViewModel(
                 continue
             }
 
-            val previousScheduleIds = scheduleRepository.getSchedules(repoId).mapTo(mutableSetOf()) { it.id }
+            val previousScheduleIds = scheduleRepository.getSchedules(repoId).orEmpty().mapTo(mutableSetOf()) { it.id }
             val restoreResult = repositoriesRepository.restoreMetadataForRepo(
                 repoId = repoId,
                 repoPath = repo.path,
@@ -466,8 +469,10 @@ class SettingsViewModel(
             if (restoreResult.isFailure) {
                 failedNames += repo.name
             } else {
-                val restoredScheduleIds = scheduleRepository.getSchedules(repoId).mapTo(mutableSetOf()) { it.id }
-                removedScheduleIds += (previousScheduleIds - restoredScheduleIds)
+                // An unreadable restored schedules.json must not cancel the previous schedules' jobs.
+                val restoredScheduleIds = scheduleRepository.getSchedules(repoId)?.mapTo(mutableSetOf()) { it.id }
+                    ?: previousScheduleIds
+                removedScheduleIds += previousScheduleIds - restoredScheduleIds
             }
         }
         return failedNames to removedScheduleIds
@@ -662,6 +667,16 @@ class SettingsViewModel(
     fun hasSftpKeyPassphrase(key: String) = repositoriesRepository.hasSftpKeyPassphrase(key)
     fun hasStoredSftpKeyPassphrase(key: String) = repositoriesRepository.hasStoredSftpKeyPassphrase(key)
     fun saveSftpKeyPassphrase(key: String, passphrase: String) = repositoriesRepository.saveSftpKeyPassphrase(key, passphrase)
+
+    // Typed SFTP key and passphrase in SaveSftpCredentialsDialog. Held here instead of rememberSaveable so
+    // they survive activity recreation without being written to the saved-instance Bundle.
+    var sftpKeyDraft by mutableStateOf("")
+    var sftpKeyPassphraseDraft by mutableStateOf("")
+
+    fun clearSftpKeyDraft() {
+        sftpKeyDraft = ""
+        sftpKeyPassphraseDraft = ""
+    }
     fun hasSftpCredentials(key: String) = repositoriesRepository.hasSftpCredentials(key)
     fun hasRestCredentials(key: String) = repositoriesRepository.hasRestCredentials(key)
     fun hasStoredRestCredentials(key: String) = repositoriesRepository.hasStoredRestCredentials(key)
@@ -810,7 +825,7 @@ class SettingsViewModel(
                 return@launch
             }
 
-            val previousScheduleIds = scheduleRepository.getSchedules(repoId).mapTo(mutableSetOf()) { it.id }
+            val previousScheduleIds = scheduleRepository.getSchedules(repoId).orEmpty().mapTo(mutableSetOf()) { it.id }
 
             val restoreResult = repositoriesRepository.restoreMetadataForRepo(
                 repoId = repoId,
@@ -830,7 +845,9 @@ class SettingsViewModel(
                     it?.copy(isRestoring = false, error = message)
                 }
             } else {
-                val restoredScheduleIds = scheduleRepository.getSchedules(repoId).mapTo(mutableSetOf()) { it.id }
+                // An unreadable restored schedules.json must not cancel the previous schedules' jobs.
+                val restoredScheduleIds = scheduleRepository.getSchedules(repoId)?.mapTo(mutableSetOf()) { it.id }
+                    ?: previousScheduleIds
                 scheduleRepository.reconcileAllSchedules(previousScheduleIds - restoredScheduleIds)
                 _metadataRestoreSheetState.value = null
                 _metadataRestoreSuccess.value = context.getString(R.string.metadata_restore_success)

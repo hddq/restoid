@@ -10,6 +10,32 @@ import java.nio.file.Files
 class ShellCommandUtilsTest {
 
     @Test
+    fun isValidResticRepositoryId_acceptsOnlyLowercaseHexOfResticLength() {
+        assertTrue(isValidResticRepositoryId("0123456789abcdef".repeat(4)))
+        assertFalse(isValidResticRepositoryId("0123456789ABCDEF".repeat(4)))
+        assertFalse(isValidResticRepositoryId("0123456789abcdef".repeat(4).dropLast(1)))
+        assertFalse(isValidResticRepositoryId("0123456789abcdef".repeat(4) + "0"))
+        assertFalse(isValidResticRepositoryId("--x"))
+        assertFalse(isValidResticRepositoryId("../x"))
+        assertFalse(isValidResticRepositoryId(""))
+    }
+
+    @Test
+    fun isValidPackageName_followsAndroidPackageNameRules() {
+        assertTrue(isValidPackageName("com.example.app"))
+        assertTrue(isValidPackageName("org.Foo_2.bar"))
+        assertTrue(isValidPackageName("android"))
+        assertFalse(isValidPackageName(".."))
+        assertFalse(isValidPackageName("../x.y"))
+        assertFalse(isValidPackageName("-x.y"))
+        assertFalse(isValidPackageName("com..example"))
+        assertFalse(isValidPackageName("com.1example"))
+        assertFalse(isValidPackageName("example"))
+        assertFalse(isValidPackageName("com.example/x"))
+        assertFalse(isValidPackageName(""))
+    }
+
+    @Test
     fun buildResticCommand_minimal_includesPasswordCacheRetryLockAndRepo() {
         val command = buildResticCommand(
             resticPath = "/data/restic",

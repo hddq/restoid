@@ -10,6 +10,7 @@ import io.github.hddq.restoid.util.ApkSnapshotPaths
 import io.github.hddq.restoid.util.buildResticCommand
 import io.github.hddq.restoid.util.isValidEnvironmentVariableName
 import io.github.hddq.restoid.util.isValidResticOptionName
+import io.github.hddq.restoid.util.isValidResticRepositoryId
 import io.github.hddq.restoid.util.resticCacheDir
 import io.github.hddq.restoid.util.shellQuote
 import io.github.hddq.restoid.util.LenientJson
@@ -255,15 +256,11 @@ class ResticRepository(
                 val recoveredMetadata = LenientJson.decodeFromString<io.github.hddq.restoid.model.RestoidMetadata>(content)
                 // If custom directories exist in recovered metadata, compute their sizes from the paths seen
                 val customDirSizes = if (recoveredMetadata.customDirectories.isNotEmpty()) {
-                    val prefixes = recoveredMetadata.customDirectories.keys.associateWith { "${it.trimEnd('/')}/" }
+                    val prefixes = customDirectoryPrefixes(recoveredMetadata.customDirectories.keys)
                     val sizes = mutableMapOf<String, Long>()
                     for ((filePath, fileSize) in scanned.otherFileSizes) {
-                        for ((dirPath, prefixWithSlash) in prefixes) {
-                            if (filePath == dirPath || filePath.startsWith(prefixWithSlash)) {
-                                sizes[dirPath] = (sizes[dirPath] ?: 0L) + fileSize
-                                break
-                            }
-                        }
+                        val dirPath = matchCustomDirectory(filePath, prefixes) ?: continue
+                        sizes[dirPath] = (sizes[dirPath] ?: 0L) + fileSize
                     }
                     sizes
                 } else {
@@ -294,7 +291,7 @@ class ResticRepository(
         val apkPrefixToPkg = apkDirByPackage.entries.associate { (pkg, dir) ->
             "${dir.trimEnd('/')}/" to pkg
         }
-        val customDirPrefixes = customDirectories.associateWith { "${it.trimEnd('/')}/" }
+        val customDirPrefixes = customDirectoryPrefixes(customDirectories)
 
         var restoidJsonPath: String? = null
         val appSizes = mutableMapOf<String, MutableMap<String, Long>>()
@@ -320,12 +317,8 @@ class ResticRepository(
                     val pkgSizes = appSizes.getOrPut(pkg) { mutableMapOf() }
                     pkgSizes[component] = (pkgSizes[component] ?: 0L) + size
                 } else if (customDirPrefixes.isNotEmpty()) {
-                    for ((dirPath, prefixWithSlash) in customDirPrefixes) {
-                        if (path == dirPath || path.startsWith(prefixWithSlash)) {
-                            customDirSizes[dirPath] = (customDirSizes[dirPath] ?: 0L) + size
-                            break
-                        }
-                    }
+                    val dirPath = matchCustomDirectory(path, customDirPrefixes) ?: return
+                    customDirSizes[dirPath] = (customDirSizes[dirPath] ?: 0L) + size
                 } else {
                     otherFileSizes.add(path to size)
                 }
@@ -351,6 +344,15 @@ class ResticRepository(
             )
         }
     }
+
+    private fun customDirectoryPrefixes(directories: Set<String>): Map<String, String> =
+        directories.associateWith { "${it.trimEnd('/')}/" }
+
+    /** Returns the first custom directory (from [customDirectoryPrefixes]) that is [path] or contains it. */
+    private fun matchCustomDirectory(path: String, prefixes: Map<String, String>): String? =
+        prefixes.entries.firstOrNull { (dirPath, prefixWithSlash) ->
+            path == dirPath || path.startsWith(prefixWithSlash)
+        }?.key
 
     private fun classifyAppFilePath(
         path: String,
@@ -471,11 +473,14 @@ class ResticRepository(
         resticOptions: Map<String, String> = emptyMap(),
         noLock: Boolean = false
     ): Result<String> {
-        val noLockFlag = if (noLock) " --no-lock" else ""
+        val command = buildDumpCommand(snapshotId, filePath, noLock)
+            ?: return Result.failure(
+                IllegalArgumentException(context.getString(R.string.restic_failure_relative_snapshot_path, filePath))
+            )
         return executor.execute(
             repoPath = repoPath,
             password = password,
-            command = "dump$noLockFlag ${shellQuote(snapshotId)} ${shellQuote(filePath)}",
+            command = command,
             failureMessage = context.getString(R.string.restic_executor_failure_command),
             environmentVariables = environmentVariables,
             resticOptions = resticOptions
@@ -875,7 +880,10 @@ class ResticRepository(
             resticOptions = resticOptions
         )
             .mapCatching { jsonOutput ->
-                LenientJson.decodeFromString<ResticConfig>(jsonOutput)
+                LenientJson.decodeFromString<ResticConfig>(jsonOutput).also { config ->
+                    // The id becomes a restic argument and a metadata directory name, so accept only real restic ids.
+                    check(isValidResticRepositoryId(config.id)) { context.getString(R.string.restic_failure_get_repo_config) }
+                }
             }
     }
 
@@ -906,8 +914,8 @@ class ResticRepository(
         environmentVariables: Map<String, String> = emptyMap(),
         resticOptions: Map<String, String> = emptyMap()
     ): Result<String> {
-        val includes = pathsToRestore.joinToString(" ") { "--include ${shellQuote(it)}" }
-        val command = "restore ${shellQuote(snapshotId)} --target ${shellQuote(targetPath)} $includes"
+        val includes = pathsToRestore.joinToString("") { " --include ${shellQuote(it)}" }
+        val command = "restore --target ${shellQuote(targetPath)}$includes -- ${shellQuote(snapshotId)}"
         return executor.execute(
             repoPath,
             password,
@@ -949,7 +957,7 @@ class ResticRepository(
                 repoPath = repoPath,
                 password = password,
                 cacheDir = resticCacheDir(context.cacheDir),
-                subcommand = "backup ${shellQuote(repositoryId)} --host ${shellQuote(deviceHostname)} --json $tagFlags",
+                subcommand = "backup --host ${shellQuote(deviceHostname)} --json $tagFlags -- ${shellQuote(repositoryId)}",
                 environmentVariables = environmentVariables,
                 resticOptions = resticOptions
             )
@@ -1043,7 +1051,14 @@ internal const val METADATA_SNAPSHOT_KEEP_LAST = 5
 
 internal fun buildLsCommand(snapshotId: String, noLock: Boolean): String {
     val noLockFlag = if (noLock) " --no-lock" else ""
-    return "ls --json$noLockFlag ${shellQuote(snapshotId)}"
+    return "ls --json$noLockFlag -- ${shellQuote(snapshotId)}"
+}
+
+/** Returns null for a relative [filePath]: snapshot paths are absolute, so anything else is not from restic. */
+internal fun buildDumpCommand(snapshotId: String, filePath: String, noLock: Boolean): String? {
+    if (!filePath.startsWith("/")) return null
+    val noLockFlag = if (noLock) " --no-lock" else ""
+    return "dump$noLockFlag -- ${shellQuote(snapshotId)} ${shellQuote(filePath)}"
 }
 
 internal fun shouldForgetMetadataSnapshots(
@@ -1376,7 +1391,7 @@ internal fun normalizeForgetSnapshotIds(snapshotIds: Collection<String>): List<S
     snapshotIds.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
 
 internal fun buildForgetSnapshotsCommand(snapshotIds: List<String>): String =
-    "forget ${snapshotIds.joinToString(" ") { shellQuote(it) }}"
+    "forget -- ${snapshotIds.joinToString(" ") { shellQuote(it) }}"
 
 internal fun removeForgottenSnapshots(
     existing: List<SnapshotInfo>,
@@ -1414,6 +1429,7 @@ internal fun buildTagSnapshotsCommand(
         add("tag")
         adds.forEach { add("--add ${shellQuote(it)}") }
         removes.forEach { add("--remove ${shellQuote(it)}") }
+        add("--")
         ids.forEach { add(shellQuote(it)) }
     }
     return parts.joinToString(" ")

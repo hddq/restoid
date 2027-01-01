@@ -14,6 +14,7 @@ E2E_EMU_PORT="${E2E_EMU_PORT:-5580}"
 ALLOW_DEVICE_DATA_MUTATION="${ALLOW_DEVICE_DATA_MUTATION:-0}"
 SKIP_REBOOT="${SKIP_REBOOT:-0}"
 EXPECTED_INSTALLER="${EXPECTED_INSTALLER:-com.android.settings}"
+E2E_INSTRUMENT_TIMEOUT="${E2E_INSTRUMENT_TIMEOUT:-900}"
 
 RESTOID_PKG="io.github.hddq.restoid.debug"
 RESTOID_TEST_PKG="io.github.hddq.restoid.debug.test"
@@ -27,6 +28,7 @@ STAGE2_AUDIT_PATH="/storage/emulated/0/restoid-e2e-audit-stage2.txt"
 WORKDIR="$(mktemp -d)"
 EMU_PID=""
 EMU_LOG_FILE=""
+VM_NUM=0
 ROOT_BRIDGE_INSTALLED=0
 ROOT_BRIDGE_MOUNTED=0
 ROOT_BRIDGE_MOUNT_PATH=""
@@ -45,7 +47,28 @@ teardown_root_bridge() {
   ROOT_BRIDGE_MOUNT_PATH=""
 }
 
+# Saves logcat, the emulator log and any stage audit logs of the current device. Never fails.
+collect_logs() {
+  if [[ -z "$E2E_ARTIFACT_DIR" ]]; then
+    return 0
+  fi
+  local tag="device"
+  if [[ -n "$AVD_NAME" ]]; then
+    tag="vm${VM_NUM}"
+  fi
+  mkdir -p "$E2E_ARTIFACT_DIR" || return 0
+  timeout 60 adb logcat -d -v time > "$E2E_ARTIFACT_DIR/logcat-${tag}.txt" 2>&1 || true
+  if [[ -n "$EMU_LOG_FILE" && -f "$EMU_LOG_FILE" ]]; then
+    cp "$EMU_LOG_FILE" "$E2E_ARTIFACT_DIR/emulator-${tag}.log" || true
+  fi
+  local audit
+  for audit in "$STAGE1_AUDIT_PATH" "$STAGE2_AUDIT_PATH"; do
+    timeout 30 adb pull "$audit" "$E2E_ARTIFACT_DIR/" >/dev/null 2>&1 || true
+  done
+}
+
 cleanup() {
+  collect_logs
   if [[ -n "$EMU_PID" ]]; then
     if kill -0 "$EMU_PID" 2>/dev/null; then
       adb emu kill >/dev/null 2>&1 || true
@@ -89,7 +112,13 @@ if [[ -n "$AVD_NAME" ]]; then
   export ANDROID_SERIAL="emulator-${E2E_EMU_PORT}"
 fi
 
+read_boot_id() {
+  timeout 10 adb shell cat /proc/sys/kernel/random/boot_id 2>/dev/null | tr -d '\r\n' || true
+}
+
+# Pass the boot id read before a reboot so the old boot's sys.boot_completed=1 is not mistaken for the new one.
 wait_for_boot() {
+  local previous_boot_id="${1:-}"
   echo "==> Waiting for Android boot..."
   local deadline=$((SECONDS + 240))
   while (( SECONDS < deadline )); do
@@ -103,9 +132,13 @@ wait_for_boot() {
     local state
     state="$(timeout 10 adb get-state 2>/dev/null | tr -d '\r\n' || true)"
     if [[ "$state" == "device" ]]; then
-      local boot_done
+      local boot_done boot_id=""
       boot_done="$(timeout 10 adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r\n' || true)"
+      if [[ -n "$previous_boot_id" ]]; then
+        boot_id="$(read_boot_id)"
+      fi
       if [[ "$boot_done" == "1" ]] \
+        && [[ -z "$previous_boot_id" || ( -n "$boot_id" && "$boot_id" != "$previous_boot_id" ) ]] \
         && timeout 10 adb shell pm path android >/dev/null 2>&1 \
         && timeout 10 adb shell '[ -d /storage/emulated/0/Android ]' >/dev/null 2>&1; then
         echo "==> Device booted."
@@ -124,6 +157,7 @@ start_emulator() {
     echo "Error: target serial '$ANDROID_SERIAL' is already online; set E2E_EMU_PORT to a free even port." >&2
     exit 1
   fi
+  VM_NUM=$((VM_NUM + 1))
   EMU_LOG_FILE="$WORKDIR/emulator-${SECONDS}.log"
   echo "==> Starting AVD '$AVD_NAME' on $ANDROID_SERIAL (${extra_flags[*]:-normal})..."
   "$ANDROID_HOME/emulator/emulator" \
@@ -140,6 +174,7 @@ start_emulator() {
 }
 
 stop_emulator() {
+  collect_logs
   echo "==> Stopping AVD '$AVD_NAME'..."
   adb emu kill >/dev/null 2>&1 || true
   if [[ -n "$EMU_PID" ]]; then
@@ -289,35 +324,48 @@ setup_privilege_mode() {
   fi
 }
 
-run_instrumentation() {
-  local test_method="$1"
-  local audit_device_path="$2"
-  shift 2
-  echo "==> Running AppBackupRestoreE2eTest#$test_method..."
-  local out_file="$WORKDIR/inst-${test_method}.log"
+# Runs `am instrument` for one class spec and fails unless exactly expected_tests tests ran and passed.
+run_test_class() {
+  local name="$1"
+  local class_spec="$2"
+  local expected_tests="$3"
+  shift 3
+  local out_file="$WORKDIR/inst-${name}.log"
   local inst_rc=0
-  adb shell am instrument -w -r \
-    -e e2e true \
-    -e e2e_mode "$E2E_MODE" \
-    -e repo_path "$DEVICE_REPO_PATH" \
-    -e device_manifest_path "$DEVICE_MANIFEST_PATH" \
-    -e audit_path "$audit_device_path" \
+  timeout "$E2E_INSTRUMENT_TIMEOUT" adb shell am instrument -w -r \
     "$@" \
-    -e class "io.github.hddq.restoid.e2e.AppBackupRestoreE2eTest#$test_method" \
+    -e class "$class_spec" \
     "$RESTOID_TEST_PKG/androidx.test.runner.AndroidJUnitRunner" \
     | tee "$out_file" || inst_rc=$?
   if [[ -n "$E2E_ARTIFACT_DIR" ]]; then
     mkdir -p "$E2E_ARTIFACT_DIR"
     cp "$out_file" "$E2E_ARTIFACT_DIR/" || true
-    adb pull "$audit_device_path" "$E2E_ARTIFACT_DIR/" >/dev/null 2>&1 || true
   fi
-  if [[ "$inst_rc" -ne 0 ]] || grep -q "FAILURES!!!" "$out_file" || ! grep -q "OK (1 test)" "$out_file"; then
-    if [[ -n "$E2E_ARTIFACT_DIR" ]]; then
-      adb logcat -d -v time > "$E2E_ARTIFACT_DIR/logcat-${test_method}.txt" 2>&1 || true
-    fi
-    echo "Error: instrumentation test $test_method failed (exit=$inst_rc)" >&2
+  if [[ "$inst_rc" -eq 124 ]]; then
+    echo "Error: instrumentation $name timed out after ${E2E_INSTRUMENT_TIMEOUT}s" >&2
     exit 1
   fi
+  # AndroidJUnitRunner still prints "OK (N tests)" for ignored (-3) and assumption-failed (-4) tests.
+  if [[ "$inst_rc" -ne 0 ]] || grep -q "FAILURES!!!" "$out_file" \
+    || grep -Eq '^INSTRUMENTATION_STATUS_CODE: -(3|4)' "$out_file" \
+    || ! grep -Eq "^OK \\(${expected_tests} tests?\\)" "$out_file"; then
+    echo "Error: instrumentation $name failed or skipped tests (exit=$inst_rc)" >&2
+    exit 1
+  fi
+}
+
+run_instrumentation() {
+  local test_method="$1"
+  local audit_device_path="$2"
+  shift 2
+  echo "==> Running AppBackupRestoreE2eTest#$test_method..."
+  run_test_class "$test_method" "io.github.hddq.restoid.e2e.AppBackupRestoreE2eTest#$test_method" 1 \
+    -e e2e true \
+    -e e2e_mode "$E2E_MODE" \
+    -e repo_path "$DEVICE_REPO_PATH" \
+    -e device_manifest_path "$DEVICE_MANIFEST_PATH" \
+    -e audit_path "$audit_device_path" \
+    "$@"
 }
 
 grant_restoid_device_data_permissions() {
@@ -440,8 +488,13 @@ if [[ "$E2E_MODE" == "shizuku" ]]; then
   echo "==> E2E_MODE=shizuku; skipping post-reboot SSAID verification (SSAID is root-only)."
 elif [[ "$SKIP_REBOOT" != "1" ]]; then
   echo "==> Rebooting VM #2 to verify restored SSAID..."
+  PRE_REBOOT_BOOT_ID="$(read_boot_id)"
+  if [[ -z "$PRE_REBOOT_BOOT_ID" ]]; then
+    echo "Error: failed to read boot_id before reboot" >&2
+    exit 1
+  fi
   adb reboot
-  wait_for_boot
+  wait_for_boot "$PRE_REBOOT_BOOT_ID"
   VERIFY_OUT="$(broadcast_fixture "$FIXTURE_PKG.ACTION_VERIFY" \
     --es manifest_b64 "$MANIFEST_B64" \
     --ez check_ssaid true)"
@@ -450,8 +503,17 @@ elif [[ "$SKIP_REBOOT" != "1" ]]; then
     echo "Error: Post-reboot SSAID verification failed" >&2
     exit 1
   fi
+  # adb root and the e2e-su-bridge server do not survive the reboot.
+  setup_root_bridge
 else
   echo "==> SKIP_REBOOT=1; skipping post-reboot SSAID verification."
+fi
+
+if [[ "$E2E_MODE" == "root" ]]; then
+  echo "==> Running root-only work instrumentation tests..."
+  run_test_class root-work-tests \
+    "io.github.hddq.restoid.work.DirectCustomRestoreInstrumentationTest,io.github.hddq.restoid.work.FailedBackupRetentionInstrumentationTest" \
+    2
 fi
 
 echo "==> All app backup & restore E2E checks passed!"

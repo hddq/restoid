@@ -15,7 +15,7 @@ class ConfigBackupManagerTest {
                     path = "sftp:backup@nas.local:/backups/phone",
                     backendType = RepositoryBackendType.SFTP,
                     name = "phone",
-                    id = "abcdef123456",
+                    id = "0123456789abcdef".repeat(4),
                     sftpKeyAuthRequired = true,
                     sftpKeyPassphraseRequired = true,
                     environmentVariables = mapOf("RESTIC_COMPRESSION" to "max"),
@@ -207,6 +207,20 @@ class ConfigBackupManagerTest {
         val encoded = ConfigBackupCodec.encode(maliciousPayload, passphrase = "pw", kdfIterations = 2_000)
         val parsed = ConfigBackupCodec.parse(encoded) as ParsedBackupFile.Encrypted
         ConfigBackupCodec.decrypt(parsed.envelope, "pw")
+    }
+
+    @Test
+    fun parseRejectsRepositoryIdThatResticCouldNotHaveWritten() {
+        for (id in listOf("--password-command=x", "../../../data/system_ce/0", "ABCDEF".repeat(10) + "ABCD", "abc123")) {
+            val payload = ConfigBackupPayload(
+                repositories = listOf(
+                    ExportedRepository(repository = LocalRepository(path = "/sdcard/restic", id = id))
+                )
+            )
+            val encoded = ConfigBackupCodec.encode(payload, passphrase = null)
+            val rejected = runCatching { ConfigBackupCodec.parse(encoded) }.exceptionOrNull()
+            assertTrue("id $id should be rejected", rejected is InvalidBackupFileException)
+        }
     }
 
     @Test
