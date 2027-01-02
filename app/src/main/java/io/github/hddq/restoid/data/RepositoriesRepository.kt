@@ -142,6 +142,9 @@ class RepositoriesRepository(
 
     fun hasRepositoryPassword(key: String): Boolean =
         getRepositoryByKey(key)?.insecureNoPassword == true || passwordManager.has(Secret.REPOSITORY_PASSWORD, key)
+
+    /** Checks whether a repository password secret exists in memory or encrypted storage, ignoring `insecureNoPassword`. */
+    fun hasRepositoryPasswordSecret(key: String): Boolean = passwordManager.has(Secret.REPOSITORY_PASSWORD, key)
     fun hasStoredRepositoryPassword(key: String): Boolean = passwordManager.hasStored(Secret.REPOSITORY_PASSWORD, key)
     fun hasStoredRepositoryPasswordEntry(key: String): Boolean = passwordManager.hasStoredEntry(Secret.REPOSITORY_PASSWORD, key)
     fun saveRepositoryPasswordTemporary(key: String, password: String) = passwordManager.save(Secret.REPOSITORY_PASSWORD, key, password, persist = false)

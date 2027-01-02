@@ -57,6 +57,7 @@ fun ChangePasswordDialog(
     val confirmPasswordState = rememberTextFieldState()
     var passwordVisible by remember { mutableStateOf(false) }
     var removePassword by rememberSaveable { mutableStateOf(false) }
+    var savePassword by rememberSaveable { mutableStateOf(true) }
     var error by remember { mutableStateOf<String?>(null) }
     val failedChangePasswordMessage = stringResource(R.string.error_failed_change_password)
 
@@ -178,6 +179,41 @@ fun ChangePasswordDialog(
                     if (passwordsMismatch) {
                         Text(stringResource(R.string.error_passwords_do_not_match), color = MaterialTheme.colorScheme.error)
                     }
+                    if (isPasswordless) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .toggleable(
+                                    value = savePassword,
+                                    enabled = !inProgress,
+                                    role = Role.Switch,
+                                    onValueChange = { savePassword = it }
+                                ),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(
+                                text = stringResource(R.string.save_password),
+                                style = MaterialTheme.typography.bodyMedium
+                            )
+                            Switch(
+                                checked = savePassword,
+                                onCheckedChange = null,
+                                enabled = !inProgress,
+                                thumbContent = if (savePassword) {
+                                    {
+                                        Icon(
+                                            imageVector = Icons.Filled.Check,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(SwitchDefaults.IconSize)
+                                        )
+                                    }
+                                } else {
+                                    null
+                                }
+                            )
+                        }
+                    }
                 } else {
                     Text(
                         text = stringResource(R.string.change_password_remove_warning),
@@ -196,9 +232,10 @@ fun ChangePasswordDialog(
                     error = null
                     if (canConfirm) {
                         viewModel.changePassword(
-                            repositoryKey,
-                            if (isPasswordless) "" else oldPassword,
-                            if (settingNewPassword) newPassword else ""
+                            key = repositoryKey,
+                            oldPassword = if (isPasswordless) "" else oldPassword,
+                            newPassword = if (settingNewPassword) newPassword else "",
+                            savePassword = savePassword
                         )
                     }
                 },

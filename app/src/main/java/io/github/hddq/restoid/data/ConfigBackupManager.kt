@@ -482,7 +482,7 @@ class ConfigBackupManager(
         val key = repositoriesRepository.repositoryKey(repo)
         return hasRestorableCredentialsForImport(
             entry = entry,
-            hasStoredRepoPassword = repositoriesRepository.hasStoredRepositoryPassword(key),
+            hasLocalRepoPassword = repositoriesRepository.hasRepositoryPasswordSecret(key),
             hasLocalSftpPassword = repositoriesRepository.hasSftpPassword(key),
             hasLocalSftpKey = repositoriesRepository.hasSftpKey(key),
             hasLocalSftpKeyPassphrase = repositoriesRepository.hasSftpKeyPassphrase(key),
@@ -593,7 +593,7 @@ internal fun summarizeKnownHostEntry(entry: String): String {
 
 internal fun hasRestorableCredentialsForImport(
     entry: ExportedRepository,
-    hasStoredRepoPassword: Boolean = false,
+    hasLocalRepoPassword: Boolean = false,
     hasLocalSftpPassword: Boolean = false,
     hasLocalSftpKey: Boolean = false,
     hasLocalSftpKeyPassphrase: Boolean = false,
@@ -605,12 +605,12 @@ internal fun hasRestorableCredentialsForImport(
     val secrets = entry.secrets
     val hasRepoPassword = repo.insecureNoPassword ||
         !secrets?.repositoryPassword.isNullOrBlank() ||
-        hasStoredRepoPassword
+        hasLocalRepoPassword
     if (!hasRepoPassword) return false
 
     return when (repo.backendType) {
         RepositoryBackendType.LOCAL -> true
-        RepositoryBackendType.RCLONE -> extractRcloneRemoteName(repo.path) in availableRcloneRemotes
+        RepositoryBackendType.RCLONE -> extractRcloneRemoteName(repo.path)?.let { it in availableRcloneRemotes } ?: true
         RepositoryBackendType.SFTP -> if (repo.sftpKeyAuthRequired) {
             (!secrets?.sftpKey.isNullOrBlank() || hasLocalSftpKey) &&
                 (!repo.sftpKeyPassphraseRequired || !secrets?.sftpKeyPassphrase.isNullOrBlank() || hasLocalSftpKeyPassphrase)

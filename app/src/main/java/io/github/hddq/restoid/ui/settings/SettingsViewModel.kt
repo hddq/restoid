@@ -862,7 +862,12 @@ class SettingsViewModel(
             .recoverCatching { Instant.parse(rawTime) }
             .getOrNull()
 
-    fun changePassword(key: String, oldPassword: String, newPassword: String) {
+    fun changePassword(
+        key: String,
+        oldPassword: String,
+        newPassword: String,
+        savePassword: Boolean = true
+    ) {
         viewModelScope.launch {
             _changePasswordState.value = ChangePasswordState.InProgress
             val repository = repositoriesRepository.getRepositoryByKey(key)
@@ -887,12 +892,19 @@ class SettingsViewModel(
                 if (trimmedNewPassword.isEmpty()) {
                     repositoriesRepository.updateRepositoryPasswordless(key, insecureNoPassword = true)
                 } else {
-                    val shouldPersist = repository.insecureNoPassword ||
+                    val shouldPersist = if (repository.insecureNoPassword) {
+                        savePassword
+                    } else {
                         repositoriesRepository.hasStoredRepositoryPasswordEntry(key)
+                    }
+                    val hadTemporaryOrSessionPassword = repository.insecureNoPassword ||
+                        repositoriesRepository.hasRepositoryPasswordSecret(key)
                     repositoriesRepository.updateRepositoryPasswordless(key, insecureNoPassword = false)
                     if (shouldPersist) {
-                        repositoriesRepository.saveRepositoryPassword(key, trimmedNewPassword)
-                    } else if (repositoriesRepository.hasRepositoryPassword(key)) {
+                        repositoriesRepository.saveRepositoryPasswordTemporary(key, trimmedNewPassword)
+                        runCatching { repositoriesRepository.saveRepositoryPassword(key, trimmedNewPassword) }
+                            .onFailure { Log.w("SettingsViewModel", "Failed to persist updated repository password", it) }
+                    } else if (hadTemporaryOrSessionPassword) {
                         repositoriesRepository.saveRepositoryPasswordTemporary(key, trimmedNewPassword)
                     }
                 }

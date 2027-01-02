@@ -389,5 +389,25 @@ class ConfigBackupManagerTest {
         assertFalse(hasRestorableCredentialsForImport(rclonePasswordless, availableRcloneRemotes = emptySet()))
         assertFalse(hasRestorableCredentialsForImport(rclonePasswordless, availableRcloneRemotes = setOf("onedrive")))
         assertTrue(hasRestorableCredentialsForImport(rclonePasswordless, availableRcloneRemotes = setOf("onedrive", "gdrive")))
+
+        val inlineRclonePasswordless = ExportedRepository(
+            repository = LocalRepository(
+                path = "rclone::local:/sdcard/repo",
+                backendType = RepositoryBackendType.RCLONE,
+                insecureNoPassword = true
+            )
+        )
+        assertTrue(hasRestorableCredentialsForImport(inlineRclonePasswordless, availableRcloneRemotes = emptySet()))
+
+        val protectedWithLocalRepoPassword = ExportedRepository(
+            repository = LocalRepository(
+                path = "sftp:user@host:/repo",
+                backendType = RepositoryBackendType.SFTP,
+                insecureNoPassword = false
+            ),
+            secrets = ExportedRepositorySecrets(sftpPassword = "ssh-pw")
+        )
+        assertFalse(hasRestorableCredentialsForImport(protectedWithLocalRepoPassword))
+        assertTrue(hasRestorableCredentialsForImport(protectedWithLocalRepoPassword, hasLocalRepoPassword = true))
     }
 }
