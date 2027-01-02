@@ -324,11 +324,31 @@ fun buildResticCommand(
 fun buildResticExcludeFlags(excludePatterns: List<String>): String {
     if (excludePatterns.isEmpty()) return ""
 
-    return excludePatterns
-        .distinct()
-        .joinToString(" ") { pattern ->
-            "--exclude ${shellQuote(pattern)}"
+    val effective = if (excludePatterns.any { it.startsWith("!") }) {
+        // Order across `!` negations is semantic in restic, so only deduplicate within
+        // contiguous segments between polarity changes.
+        buildList(excludePatterns.size) {
+            val seenExcludes = HashSet<String>()
+            val seenNegations = HashSet<String>()
+            for (pattern in excludePatterns) {
+                if (pattern.startsWith("!")) {
+                    if (seenNegations.add(pattern)) {
+                        add(pattern)
+                        seenExcludes.clear()
+                    }
+                } else if (seenExcludes.add(pattern)) {
+                    add(pattern)
+                    seenNegations.clear()
+                }
+            }
         }
+    } else {
+        excludePatterns.distinct()
+    }
+
+    return effective.joinToString(" ") { pattern ->
+        "--exclude ${shellQuote(pattern)}"
+    }
 }
 
 private val USER_EMULATED_STORAGE_REGEX = Regex("^/mnt/user/[0-9]+/emulated(?:/.*)?$", RegexOption.DOT_MATCHES_ALL)

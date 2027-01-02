@@ -149,6 +149,24 @@ class ShellCommandUtilsTest {
     }
 
     @Test
+    fun buildResticExcludeFlags_preservesRepeatedExcludesAcrossNegationBarrier() {
+        val patterns = listOf(
+            "/storage/emulated/0/Android/data/com.app/cache",
+            "/storage/emulated/0/Android/data/com.app/cache",
+            "!/storage/emulated/0/Android/data/com.app",
+            "!/storage/emulated/0/Android/data/com.app",
+            "/storage/emulated/0/Android/data/com.app/cache"
+        )
+        val flags = buildResticExcludeFlags(patterns)
+        assertEquals(
+            "--exclude '/storage/emulated/0/Android/data/com.app/cache' " +
+                "--exclude '!/storage/emulated/0/Android/data/com.app' " +
+                "--exclude '/storage/emulated/0/Android/data/com.app/cache'",
+            flags
+        )
+    }
+
+    @Test
     fun escapeResticPattern_escapesSpecialWildcardCharacters() {
         assertEquals("/storage/emulated/0/DCIM/Camera2", escapeResticPattern("/storage/emulated/0/DCIM/Camera2"))
         assertEquals("/storage/emulated/0/Music/\\[Albums\\]", escapeResticPattern("/storage/emulated/0/Music/[Albums]"))
