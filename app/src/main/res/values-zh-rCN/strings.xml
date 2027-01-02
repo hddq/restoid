@@ -315,9 +315,6 @@
     <string name="dialog_forget_snapshot_failed_title">移除快照失败</string>
     <string name="dialog_forget_snapshot_message">这会移除该快照记录。实际数据只有在运行清理 (Prune) 后才会被删除。确定继续？</string>
     <string name="label_password">密码</string>
-    <string name="label_repository_password">存储库密码</string>
-    <string name="repository_password_explanation">加密和还原此 Restic 仓库所必需。不同于您的 SFTP 登录密码。请妥善保管：一旦丢失，您将无法还原备份。</string>
-    <string name="repository_password_explanation_general">此密码用于加密和恢复此 Restic 存储库。请妥善保管：一旦丢失，将无法恢复备份。</string>
     <string name="label_rest_username">REST 用户名</string>
     <string name="label_rest_password">REST 密码</string>
     <string name="label_s3_access_key_id">S3 Access Key ID</string>

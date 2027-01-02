@@ -173,8 +173,6 @@
     <string name="dialog_forget_snapshot_title">스냅샷 삭제?</string>
     <string name="dialog_forget_snapshot_message">이 작업은 스냅샷 항목을 제거합니다. 실제 데이터는 정리(Prune)를 실행한 후에만 삭제됩니다. 계속하시겠습니까?</string>
     <string name="label_password">비밀번호</string>
-    <string name="label_repository_password">저장소 비밀번호</string>
-    <string name="repository_password_explanation">Restic 저장소를 암호화하고 \\ubcf원하는 데 필요합니다. SFTP 로그인과다 달립니다. 안전하게 보관하십시오. 분실하면 백업을 \\ubcf원할 수 없습니다.</string>
     <string name="label_rest_username">REST 사용자 이름</string>
     <string name="label_rest_password">REST 비밀번호</string>
     <string name="label_s3_access_key_id">S3 Access Key ID</string>

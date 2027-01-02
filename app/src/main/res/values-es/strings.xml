@@ -193,8 +193,6 @@
     <string name="dialog_forget_snapshot_title">¿Eliminar Snapshot?</string>
     <string name="dialog_forget_snapshot_message">Esto eliminará la entrada del snapshot. Los datos reales solo se borrarán al ejecutar una limpieza (Prune). ¿Estás seguro?</string>
     <string name="label_password">Contraseña</string>
-    <string name="label_repository_password">Contraseña del repositorio</string>
-    <string name="repository_password_explanation">Necesaria para cifrar y restaurar este repositorio de Restic. Es diferente de su inicio de sesión SFTP. Guárdela en un lugar seguro: si la pierde, no podrá restaurar sus copias de seguridad.</string>
     <string name="label_rest_username">Usuario REST</string>
     <string name="label_rest_password">Contraseña REST</string>
     <string name="label_s3_access_key_id">S3 Access Key ID</string>

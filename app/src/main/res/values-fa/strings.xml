@@ -182,8 +182,6 @@
     <string name="dialog_forget_snapshot_title">حذف اسنپ‌شات؟</string>
     <string name="dialog_forget_snapshot_message">این کار ورودی اسنپ‌شات را پاک می‌کند. داده‌های واقعی تنها پس از اجرای عملیات prune حذف خواهند شد. مطمئن هستید؟</string>
     <string name="label_password">گذرواژه</string>
-    <string name="label_repository_password">گذرواژه مخزن</string>
-    <string name="repository_password_explanation">برای رمزگذاری و بازیابی این مخزن Restic مورد نیاز است. این رمز با ورود SFTP شما متفاوت است. آن را ایمن نگه دارید: اگر آن را گم کنید، نمی‌توانید از پشتیبان‌های خود بازیابی کنید.</string>
     <string name="label_rest_username">نام کاربری REST</string>
     <string name="label_rest_password">گذرواژه REST</string>
     <string name="label_s3_access_key_id">شناسه کلید دسترسی S3</string>

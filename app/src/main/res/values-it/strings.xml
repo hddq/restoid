@@ -467,9 +467,6 @@
         <item quantity="other">%1$d elementi selezionati</item>
     </plurals>
     <string name="label_password">Password</string>
-    <string name="label_repository_password">Password repository</string>
-    <string name="repository_password_explanation">Necessaria per crittografare e ripristinare questo repository Restic. Diversa dal login SFTP. Conservala al sicuro: se la perdi, non potrai ripristinare i tuoi backup.</string>
-    <string name="repository_password_explanation_general">Necessaria per cifrare questo repository Restic e ripristinarne i dati. Conservala al sicuro: se la perdi, non potrai ripristinare i backup.</string>
     <string name="label_rest_username">Username REST</string>
     <string name="label_rest_password">Password REST</string>
     <string name="label_s3_access_key_id">S3 Access Key ID</string>
@@ -512,7 +509,6 @@
     <string name="label_rest_server_url">URL del server REST</string>
     <string name="label_s3_endpoint_bucket">Endpoint e bucket S3</string>
     <string name="dialog_init_repo_title">Inizializzare un nuovo repository?</string>
-    <string name="dialog_init_repo_message">Nessun repository Restic trovato in:\n%1$s\n\nCreare qui un nuovo repository cifrato?</string>
     <string name="action_initialize">Inizializza</string>
     <string name="label_environment_variables">Variabili d\'ambiente</string>
     <string name="placeholder_environment_variables">CHIAVE=valore (una per riga)</string>

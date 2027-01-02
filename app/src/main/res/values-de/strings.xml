@@ -35,6 +35,8 @@
     <string name="run_tasks_phase_summary">%1$s:\n%2$s</string>
     <string name="backup_type_apk">APK</string>
     <string name="backup_type_apk_desc">Die Anwendungspaketdatei</string>
+    <string name="backup_type_archived_app">Archivierte App</string>
+    <string name="restore_type_archived_app_desc">Wenn die App nicht installiert ist und ihre APK nicht wiederhergestellt wird, füge sie als archivierte App hinzu, damit der zugehörige App-Store sie erneut installieren kann</string>
     <string name="backup_type_data">Daten</string>
     <string name="backup_type_data_desc">Interne App-Daten (/data/data)</string>
     <string name="backup_type_device_protected_data">Gerätegeschützte Daten</string>
@@ -52,7 +54,7 @@
     <string name="backup_type_permissions_desc">Erteilte Laufzeitberechtigungen</string>
     <string name="restore_type_requires_apk_desc">Erfordert das Wiederherstellen von APK-Dateien oder die Installation der App</string>
     <string name="backup_type_special_access">spezielle Rechte</string>
-    <string name="backup_type_special_access_desc">Zugriff auf alle Dateien, Overlay, Geräteadministrator, Benachrichtigungszugriff, uneingeschränkte Akkynutzung usw.</string>
+    <string name="backup_type_special_access_desc">Zugriff auf alle Dateien, Overlay, Geräteadministrator, Benachrichtigungen, uneingeschränkte Akkunutzung usw.</string>
     <string name="backup_type_accessibility">Barrierefreiheit</string>
     <string name="backup_type_accessibility_desc">Bedienungshilfen aktiviert</string>
     <string name="backup_type_network_policy">Netzwerkrichtlinie</string>
@@ -73,7 +75,7 @@
     <string name="backup_types_for_selected_apps">Sicherungstypen für ausgewählte Apps</string>
     <string name="backup_types_none">Keine</string>
     <string name="backup_types_mixed">Gemischt</string>
-    <string name="restore_options_title">Restore-Optionen</string>
+    <string name="restore_options_title">Wiederherstellungsoptionen</string>
     <string name="allow_downgrade">Downgrade zulassen</string>
     <string name="restore_install_source">Installationsquelle wiederherstellen</string>
     <string name="restore_install_source_subtitle">Behalte den ursprünglichen Installer (z.B. Play Store oder F-Droid) beim Wiederherstellen von APKs</string>
@@ -84,7 +86,7 @@
     <string name="restore_apps_none_selected">Keine Apps ausgewählt</string>
     <plurals name="restore_custom_paths_original">
         <item quantity="one">%1$d Pfad · Ursprünglicher Pfad</item>
-        <item quantity="other">%1$d Pfade Ursprünglicher Pfad</item>
+        <item quantity="other">%1$d Pfade · Ursprünglicher Pfad</item>
     </plurals>
     <string name="restore_custom_path_to_folder">1 Pfad → %1$s</string>
     <plurals name="restore_custom_paths_with_custom">
@@ -124,6 +126,7 @@
     <string name="softkeystore_info_read_more_install">Mehr erfahren &amp; installieren</string>
     <string name="backup_warning_softkeystore_status">Softwareschlüssel konnten nicht gelesen werden: %1$s</string>
     <string name="backup_warning_software_keys_export">Softwareschlüssel wurden nicht gesichert: %1$s</string>
+    <string name="backup_warning_apps_not_installed">Folgende ausgewählte Apps wurden übersprungen, weil sie nicht installiert sind: %1$s</string>
     <string name="title_device_data">Gerätedaten</string>
     <string name="device_data_contacts">Kontakte</string>
     <string name="device_data_contacts_permission_required">Berechtigung für Kontakte erforderlich</string>
@@ -464,6 +467,8 @@
     <string name="cd_copy_snapshot_id">Snapshot-ID kopieren</string>
     <string name="snapshot_label_id">Snapshot-ID</string>
     <string name="snapshot_label_device">Gerät</string>
+    <string name="snapshot_restoid_version">Restoid %1$s</string>
+    <string name="snapshot_relative_time_on_restoid_version">%1$s mit Restoid %2$s</string>
     <string name="snapshot_version_size">Version: %1$s - Größe: %2$s</string>
     <string name="cd_sort_apps">Apps sortieren</string>
     <string name="sort_by_name">Name</string>
@@ -498,9 +503,6 @@
         <item quantity="other">%1$d ausgewählt</item>
     </plurals>
     <string name="label_password">Passwort</string>
-    <string name="label_repository_password">Repository-Passwort</string>
-    <string name="repository_password_explanation">Erforderlich zur Verschlüsselung und Wiederherstellung dieses Restic-Repositorys. Unterscheidet sich von Ihrem SFTP-Login. Sicher aufbewahren: Wenn Sie es verlieren, können Sie Ihre Backups nicht wiederherstellen.</string>
-    <string name="repository_password_explanation_general">Zum Verschlüsseln und Wiederherstellen dieses Restic-Repositorys erforderlich. Bewahre das Passwort sicher auf. Wenn du es verlierst, kannst du deine Backups nicht wiederherstellen.</string>
     <string name="label_rest_username">REST-Benutzername</string>
     <string name="label_rest_password">REST-Passwort</string>
     <string name="label_s3_access_key_id">S3 Access Key ID</string>
@@ -543,7 +545,6 @@
     <string name="label_rest_server_url">REST-Server-URL</string>
     <string name="label_s3_endpoint_bucket">S3-Endpunkt &amp; Bucket</string>
     <string name="dialog_init_repo_title">Neues Repository initialisieren?</string>
-    <string name="dialog_init_repo_message">Unter folgendem Pfad wurde kein Restic-Repository gefunden:\n%1$s\n\nHier ein neues verschlüsseltes Repository erstellen?</string>
     <string name="action_initialize">Initialisieren</string>
     <string name="label_environment_variables">Umgebungsvariablen</string>
     <string name="placeholder_environment_variables">KEY=value (eine pro Zeile)</string>
@@ -573,6 +574,8 @@
     <string name="rclone_config_saved_error">Rclone-Konfiguration konnte nicht gespeichert werden.</string>
     <string name="rclone_config_read_error">rclone.conf konnte nicht gelesen werden.</string>
     <string name="rclone_config_import_error">Die ausgewählte Datei konnte nicht gelesen werden.</string>
+    <string name="rclone_config_import_too_large">Die ausgewählte Datei ist zu groß für eine rclone-Konfigurationsdatei.</string>
+    <string name="rclone_config_delete_error">rclone.conf konnte nicht gelöscht werden.</string>
     <string name="repo_error_rclone_binary_not_ready">Die ausführbare Datei von Rclone ist noch nicht bereit.</string>
     <string name="repo_error_rclone_config_missing">Keine rclone.conf gefunden. Richte zuerst Rclone ein.</string>
     <string name="rclone_no_remotes_warning">Keine Remotes in rclone.conf erkannt. Prüfe, ob die Datei gültige Abschnitte im Format [remote_name] enthält.</string>
@@ -687,6 +690,9 @@
     <string name="intent_error_repository_not_found">Repository „%1$s“ nicht gefunden.</string>
     <string name="intent_error_preset_not_found">Vorlage „%1$s“ nicht gefunden.</string>
     <string name="intent_error_preset_ambiguous">Es gibt mehrere Vorlagen mit dem Namen „%1$s“. Gib das Repository oder das Extra preset_id an.</string>
+    <string name="schedule_error_repository_not_found">Repository „%1$s“ nicht gefunden. Dieser Zeitplan wird nicht mehr ausgeführt.</string>
+    <string name="schedule_error_schedule_not_found">Geplante Ausführung übersprungen: Der Zeitplan konnte nicht gefunden oder gelesen werden.</string>
+    <string name="schedule_error_preset_not_found">Geplante Ausführung übersprungen: Die Vorlage für diesen Zeitplan konnte nicht gefunden oder gelesen werden.</string>
     <string name="action_intent_details">Intent-Details</string>
     <string name="preset_intent_sheet_title">Externer Intent</string>
     <string name="preset_intent_sheet_subtitle">Sende einen expliziten Broadcast-Intent, um diese Vorlage auszuführen. Tippe auf ein Feld, um den Inhalt zu kopieren.</string>
@@ -700,6 +706,10 @@
     <string name="preset_intent_copied">%1$s in die Zwischenablage kopiert</string>
     <string name="cd_copy_value">%1$s kopieren</string>
     <string name="options_title">Optionen</string>
+    <string name="settings_theme_title">Design</string>
+    <string name="settings_theme_system">Systemstandard</string>
+    <string name="settings_theme_light">Hell</string>
+    <string name="settings_theme_dark">Dunkel</string>
     <string name="settings_device_hostname_title">Hostname des Geräts</string>
     <string name="settings_device_hostname_description">Hostname für Snapshots, die auf diesem Gerät erstellt werden. Standardmäßig wird der Gerätename verwendet.</string>
     <string name="settings_device_hostname_label">Hostname</string>
@@ -765,6 +775,10 @@
     <string name="backup_error_incomplete_snapshot_discard_failed">Unvollständiger Snapshot %1$s konnte nicht verworfen werden: %2$s</string>
     <string name="backup_warning_metadata_not_saved">Warnung: Backup-Metadaten-Datei konnte nicht lokal gespeichert werden.</string>
     <string name="backup_warning_android_settings_partial">Warnung: Einige Namensräume der Android-Einstellungen konnten nicht gelesen werden (%1$s).</string>
+    <plurals name="backup_warning_wifi_networks_skipped">
+        <item quantity="one">Warnung: %1$d WLAN-Netzwerk wurde nicht gesichert (Unternehmensnetzwerk oder nicht unterstützt).</item>
+        <item quantity="other">Warnung: %1$d WLAN-Netzwerke wurden nicht gesichert (Unternehmensnetzwerke oder nicht unterstützt).</item>
+    </plurals>
     <plurals name="backup_summary_success_items">
         <item quantity="one">%1$d Element gesichert.</item>
         <item quantity="other">%1$d Elemente gesichert.</item>
@@ -818,6 +832,7 @@
     <string name="restore_failure_archive_missing_installer">%1$s: Wiederherstellung als archivierte App nicht möglich, da kein Installationspaket erfasst wurde.</string>
     <string name="restore_failure_archive_install">%1$s: Installation als archivierte App fehlgeschlagen: %2$s</string>
     <string name="restore_failure_data_restore">%1$s: Daten-Restore fehlgeschlagen oder unvollständig.</string>
+    <string name="restore_failure_invalid_package_name">%1$s: Die App wurde nicht wiederhergestellt, weil ihr Paketname im Snapshot ungültig ist.</string>
     <string name="restore_failure_permissions_app_not_installed">%1$s: Berechtigungen konnten nicht wiederhergestellt werden, da die App nicht installiert ist.</string>
     <string name="restore_failure_permissions_partial">%1$s: Einige Berechtigungen konnten nicht wiederhergestellt werden: %2$s</string>
     <string name="restore_failure_special_access_app_not_installed">%1$s: Der spezielle App-Zugriff konnte nicht wiederhergestellt werden, da die App nicht installiert ist.</string>
@@ -907,6 +922,7 @@
     <string name="settings_error_invalid_restic_options">Ungültige Restic-Optionen.</string>
     <string name="error_sftp_key_import_failed">Konnte die ausgewählte Private-Key-Datei nicht lesen.</string>
     <string name="error_sftp_key_file_empty">Die ausgewählte Private-Key-Datei ist leer.</string>
+    <string name="error_sftp_key_invalid">Kein gültiger privater SSH-Schlüssel.</string>
     <string name="error_sftp_key_cannot_be_empty">SFTP SSH Private Key darf nicht leer sein.</string>
     <string name="error_unknown">Unbekannter Fehler</string>
     <string name="channel_ongoing_operations">Laufende Vorgänge</string>
@@ -968,6 +984,7 @@
     <string name="restic_failure_get_repo_config">Repo-Konfiguration konnte nicht abgerufen werden</string>
     <string name="restic_failure_change_password">Passwort konnte nicht geändert werden</string>
     <string name="restic_failure_restore_snapshot">Snapshot konnte nicht wiederhergestellt werden</string>
+    <string name="restic_failure_relative_snapshot_path">Der Snapshot-Pfad ist nicht absolut: %1$s</string>
     <string name="restic_stage_restoring_files">Stelle Dateien wieder her…</string>
     <string name="restic_stage_backing_up">Sichere…</string>
     <string name="restic_stage_finishing">Schließe ab…</string>
@@ -1241,6 +1258,8 @@
     <string name="toast_preset_saved">Vorlage gespeichert</string>
     <string name="toast_preset_duplicated">Vorlage dupliziert</string>
     <string name="toast_preset_save_failed">Vorlage konnte nicht gespeichert werden</string>
+    <string name="toast_schedule_save_failed">Zeitplan konnte nicht gespeichert werden</string>
+    <string name="toast_schedule_delete_failed">Zeitplan konnte nicht gelöscht werden</string>
     <string name="toast_preset_delete_failed">Vorlage konnte nicht gelöscht werden</string>
     <string name="toast_schedule_triggered">Zeitplan ausgelöst</string>
     <string name="condition_chip_wifi">Ungetaktet</string>
@@ -1273,6 +1292,13 @@
     <string name="dialog_delete_tag_message_with_snapshots">Dieser Tag wird aus allen gespeicherten Vorlagen und allen vorhandenen Snapshots entfernt.</string>
     <string name="dialog_delete_tag_remove_from_snapshots">Auch aus vorhandenen Snapshots entfernen</string>
     <string name="cd_edit_snapshot_tags">Snapshot-Tags bearbeiten</string>
+    <string name="cd_browse_snapshot_files">Dateien durchsuchen</string>
+    <string name="topbar_snapshot_files">Dateien</string>
+    <string name="snapshot_browser_empty">Dieser Ordner ist leer</string>
+    <string name="snapshot_browser_no_preview">Keine Vorschau verfügbar</string>
+    <string name="snapshot_browser_too_large">%1$s • Zu groß für die Vorschau</string>
+    <string name="snapshot_browser_load_failed">Laden aus dem Repository fehlgeschlagen</string>
+    <string name="snapshot_preview_pdf_page">Seite %1$d von %2$d</string>
     <string name="tag_partial_selected_count">Bei %1$d von %2$d ausgewählt</string>
     <string name="restic_failure_update_tags">Snapshot-Tags konnten nicht aktualisiert werden</string>
     <string name="tag_name_label">Tag-Name</string>
@@ -1347,5 +1373,54 @@
     <string name="dialog_restore_system_apps_message">Wenn du Daten von System-Apps mit einem anderen ROM, unter einer anderen Android-Version oder auf einem anderen Gerät wiederherstellst, kann das zu Abstürzen oder Bootschleifen führen.\n\nFahre nur fort, wenn du auf demselben Gerät mit demselben ROM einen früheren Zustand wiederherstellst.</string>
     <string name="action_restore_anyway">Trotzdem wiederherstellen</string>
     <!-- Configuration import/export -->
+    <string name="settings_export_config_title">Konfiguration exportieren</string>
+    <string name="settings_export_config_subtitle">Repositorys, rclone-Remotes und Optionen</string>
+    <string name="settings_import_config_title">Konfiguration importieren</string>
+    <string name="settings_import_config_subtitle">Konfiguration aus einer Exportdatei wiederherstellen</string>
+    <string name="config_export_sheet_title">Konfiguration exportieren</string>
+    <string name="config_import_sheet_title">Konfiguration importieren</string>
+    <string name="config_section_include">In den Export aufnehmen</string>
+    <string name="config_item_repositories">Repositorys</string>
+    <string name="config_item_repositories_empty">Keine Repositorys eingerichtet</string>
+    <string name="config_item_repositories_secrets">Passwörter und Schlüssel einschließen</string>
+    <string name="config_item_repositories_secrets_subtitle">Repository-Passwörter, SFTP-Schlüssel, Backend-Zugangsdaten und Umgebungsvariablen</string>
+    <string name="config_item_rclone">Rclone-Konfiguration</string>
+    <string name="config_item_rclone_empty">Keine Rclone-Konfiguration vorhanden</string>
+    <string name="config_item_options">App-Optionen</string>
+    <string name="config_item_options_subtitle">App-Entsperrung, externe Intents, Hostname und Update-Einstellungen</string>
+    <string name="config_section_encryption">Verschlüsselung</string>
+    <string name="config_encrypt_export">Export verschlüsseln</string>
+    <string name="config_encrypt_export_subtitle">Passwörter und rclone-Tokens mit einer Passphrase schützen</string>
+    <string name="config_passphrase_label">Passphrase</string>
+    <string name="config_confirm_passphrase_label">Passphrase bestätigen</string>
+    <string name="config_unencrypted_warning">Dieser Export enthält vertrauliche Daten im Klartext. Speichere ihn nur an einem vertrauenswürdigen Ort.</string>
+    <string name="action_export">Exportieren</string>
+    <string name="action_import">Importieren</string>
     <string name="action_unlock">Entsperren</string>
+    <string name="config_export_success">Konfiguration exportiert</string>
+    <string name="config_export_failed">Konfiguration konnte nicht exportiert werden: %1$s</string>
+    <string name="config_import_encrypted_subtitle">Dieser Export ist verschlüsselt. Gib die Passphrase ein, um die Vorschau anzuzeigen und die Konfiguration zu importieren.</string>
+    <string name="config_import_wrong_passphrase">Falsche Passphrase. Bitte versuche es erneut.</string>
+    <string name="config_import_invalid_file">Ungültige oder nicht unterstützte Konfigurationsdatei.</string>
+    <string name="config_import_read_failed">Konfigurationsdatei konnte nicht gelesen werden.</string>
+    <string name="config_import_empty_file">Diese Datei enthält keine Konfiguration zum Importieren.</string>
+    <string name="config_import_section_contents">Inhalt</string>
+    <string name="config_import_restore_metadata">Vorlagen und Zeitpläne wiederherstellen</string>
+    <string name="config_import_restore_metadata_subtitle">Gespeicherte Metadaten-Snapshots aus den importierten Repositorys herunterladen</string>
+    <string name="config_import_metadata_warning">Die Konfiguration wurde importiert. Für folgende Repositorys konnten die Metadaten jedoch nicht wiederhergestellt werden: %1$s. Du kannst sie später über das Menü des jeweiligen Repositorys wiederherstellen.</string>
+    <string name="config_import_conflict_note">Übereinstimmende Repositorys und rclone-Remotes werden überschrieben. Alle anderen Einträge bleiben erhalten.</string>
+    <string name="config_import_success">Konfiguration importiert</string>
+    <string name="config_import_failed">Konfiguration konnte nicht importiert werden: %1$s</string>
+    <plurals name="config_repo_count">
+        <item quantity="one">%d Repository</item>
+        <item quantity="other">%d Repositorys</item>
+    </plurals>
+    <plurals name="config_repo_with_secrets_count">
+        <item quantity="one">%1$d Repository (%2$d mit gespeicherten Zugangsdaten)</item>
+        <item quantity="other">%1$d Repositorys (%2$d mit gespeicherten Zugangsdaten)</item>
+    </plurals>
+    <plurals name="config_rclone_remote_count">
+        <item quantity="one">%d Remote</item>
+        <item quantity="other">%d Remotes</item>
+    </plurals>
 </resources>

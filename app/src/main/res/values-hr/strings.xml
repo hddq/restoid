@@ -190,8 +190,6 @@
     <string name="dialog_forget_snapshot_title">Ukloni snapshot?</string>
     <string name="dialog_forget_snapshot_message">Ovo će ukloniti unos snapshota. Stvarni podaci bit će izbrisani tek nakon čišćenja (Prune). Jesi li siguran?</string>
     <string name="label_password">Lozinka</string>
-    <string name="label_repository_password">Lozinka repozitorija</string>
-    <string name="repository_password_explanation">Potrebno za enkripciju i vraćanje ovog Restic repozitorija. Razlikuje se od vaše SFTP prijave. Čuvajte ga na sigurnom: ako ga izgubite, nećete moći vratiti svoje sigurnosne kopije.</string>
     <string name="label_rest_username">REST korisničko ime</string>
     <string name="label_rest_password">REST lozinka</string>
     <string name="label_s3_access_key_id">S3 Access Key ID</string>

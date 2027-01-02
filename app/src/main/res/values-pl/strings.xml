@@ -287,6 +287,7 @@
     <string name="device_data_calendar_calendars_events_size">%1$s, %2$s – Rozmiar: %3$s</string>
     <string name="action_add_directory">Dodaj plik lub folder</string>
     <string name="action_add_excluded_directory">Wyklucz plik lub folder</string>
+    <string name="action_add_excluded_pattern">Dodaj wzorzec wykluczenia</string>
     <string name="folder_browser_select_this_folder">Wybierz tę ścieżkę</string>
     <string name="folder_browser_show_hidden">Pokaż ukryte foldery</string>
     <string name="folder_browser_show_hidden_items">Pokaż ukryte pliki i foldery</string>
@@ -317,7 +318,18 @@
     <string name="custom_directories_unresolvable">Nie udało się rozpoznać niestandardowego katalogu: %1$s</string>
     <string name="custom_directories_section_include">Zawiera</string>
     <string name="custom_directories_section_exclude">Wyklucz</string>
+    <string name="custom_directories_section_exclude_patterns">Wzorce wykluczeń</string>
     <string name="custom_directories_exclude_description">Wybierz podfoldery lub pliki do wykluczenia z kopii zapasowej.</string>
+    <string name="custom_directories_add_pattern_title">Dodaj wzorce wykluczeń</string>
+    <string name="custom_directories_edit_pattern_title">Edytuj wzorzec wykluczenia</string>
+    <string name="custom_directories_pattern_label">Wzorzec</string>
+    <string name="custom_directories_patterns_label">Wzorce (jeden na linię)</string>
+    <string name="custom_directories_pattern_placeholder">.stversions/\n.cache\n*.img</string>
+    <string name="custom_directories_pattern_hint">Stosowane w uwzględnionych folderach. Obsługuje *, ?, ** oraz [abc]. Uwzględnia wielkość liter.</string>
+    <string name="custom_directories_pattern_empty">Wprowadź co najmniej jeden wzorzec.</string>
+    <string name="custom_directories_pattern_negation_unsupported">Wzorce negacji zaczynające się od ! nie są obsługiwane.</string>
+    <string name="custom_directories_pattern_invalid">Nieprawidłowy wzorzec: %1$s</string>
+    <string name="custom_directories_pattern_already_added">Ten wzorzec znajduje się już na liście.</string>
     <string name="backup_app_excluded_count">{NUM, plural, one {%1$d wykluczony} few {%1$d wykluczone} many {%1$d wykluczonych} other {%1$d wykluczonych}}</string>
     <string name="backup_app_exclusions_title">Wykluczone pliki i &amp; foldery</string>
     <string name="backup_app_exclusions_desc">Pomiń określone pliki lub foldery w danych tej aplikacji, takie jak pobrane media.</string>
@@ -567,9 +579,9 @@
         <item quantity="other">Wybrano %1$d</item>
     </plurals>
     <string name="label_password">Hasło</string>
-    <string name="label_repository_password">Hasło do repozytorium</string>
-    <string name="repository_password_explanation">Wymagane do szyfrowania i przywracania tego repozytorium Restic. Różne od danych logowania SFTP. Przechowuj je w bezpiecznym miejscu: jeśli je zgubisz, nie będziesz w stanie przywrócić swoich kopii zapasowych.</string>
-    <string name="repository_password_explanation_general">Wymagane do szyfrowania i przywracania tego repozytorium Restic. Przechowuj je w bezpiecznym miejscu: jeśli je zgubisz, nie będziesz w stanie przywrócić swoich kopii zapasowych.</string>
+    <string name="label_repository_password">Hasło szyfrowania kopii (opcjonalnie)</string>
+    <string name="repository_password_explanation">Używane do szyfrowania i przywracania tego repozytorium Restic. Różni się od loginu SFTP. Pozostaw puste, aby nie używać hasła (niebezpieczne).</string>
+    <string name="repository_password_explanation_general">Używane do szyfrowania i przywracania tego repozytorium Restic. Pozostaw puste, aby nie używać hasła (niebezpieczne).</string>
     <string name="label_rest_username">Nazwa użytkownika REST</string>
     <string name="label_rest_password">Hasło REST</string>
     <string name="label_s3_access_key_id">ID klucza dostępu S3</string>
@@ -612,7 +624,8 @@
     <string name="label_rest_server_url">Adres URL serwera REST</string>
     <string name="label_s3_endpoint_bucket">S3 endpoint &amp; bucket</string>
     <string name="dialog_init_repo_title">Zainicjować nowe repozytorium?</string>
-    <string name="dialog_init_repo_message">Nie znaleziono repozytorium Restic w lokalizacji:\n%1$s\n\nUtworzyć tutaj nowe zaszyfrowane repozytorium?</string>
+    <string name="dialog_init_repo_message">Nie znaleziono repozytorium Restic w:\n%1$s\n\nPamiętaj, że do uzyskania dostępu do repozytorium wymagana jest znajomość hasła. Utrata hasła oznacza bezpowrotną utratę danych.</string>
+    <string name="dialog_init_repo_message_no_password">Nie znaleziono repozytorium Restic w:\n%1$s\n\nZainicjować bez hasła szyfrującego? Repozytorium bez hasła jest mniej bezpieczne: każdy, kto ma do niego dostęp, może czytać, modyfikować lub usuwać Twoje kopie zapasowe.</string>
     <string name="action_initialize">Inicjuj</string>
     <string name="label_environment_variables">Zmienne środowiskowe</string>
     <string name="placeholder_environment_variables">KLUCZ=wartość (jedna na linię)</string>
@@ -804,6 +817,8 @@
     <string name="action_save_password">Zapisz hasło</string>
     <string name="action_save_passwords">Zapisz hasła</string>
     <string name="action_change_password">Zmień hasło</string>
+    <string name="action_set_password">Ustaw hasło</string>
+    <string name="action_remove_password">Usuń hasło</string>
     <string name="action_open_shell">Otwórz powłokę</string>
     <string name="screen_shell">Powłoka</string>
     <string name="shell_command_label">Polecenie</string>
@@ -817,6 +832,8 @@
     <string name="restic_error_with_message">Błąd: %1$s</string>
     <string name="error_failed_change_password">Nie udało się zmienić hasła.</string>
     <string name="dialog_change_password">Zmień hasło</string>
+    <string name="dialog_set_password">Ustaw hasło</string>
+    <string name="change_password_remove_warning">Każda osoba mająca dostęp do tego repozytorium będzie mogła odczytać, zmodyfikować lub usunąć Twoje kopie zapasowe.</string>
     <string name="label_old_password">Stare hasło</string>
     <string name="label_new_password">Nowe hasło</string>
     <string name="label_confirm_new_password">Potwierdź nowe hasło</string>
@@ -995,6 +1012,7 @@
     <string name="action_open_sftp">Otwórz SFTP</string>
     <string name="action_open_rest">Otwórz REST</string>
     <string name="action_open_s3">Otwórz S3</string>
+    <string name="settings_error_path_empty">Ścieżka nie może być pusta.</string>
     <string name="settings_error_path_password_empty">Ścieżka i hasło nie mogą być puste.</string>
     <string name="settings_error_rest_credentials_incomplete">Wprowadź zarówno nazwę użytkownika, jak i hasło REST, albo zostaw oba puste.</string>
     <string name="settings_error_s3_credentials_incomplete">Wprowadź zarówno klucz dostępu, jak i tajny klucz S3, albo zostaw oba puste.</string>
@@ -1521,6 +1539,12 @@
     <string name="config_import_restore_metadata_subtitle">Pobierz zapisane migawki metadanych z zaimportowanych repozytoriów</string>
     <string name="config_import_metadata_warning">Konfiguracja została zaimportowana, ale nie udało się przywrócić metadanych dla: %1$s. Możesz je przywrócić później z menu każdego repozytorium.</string>
     <string name="config_import_conflict_note">Pasujące repozytoria i zdalne lokalizacje rclone zostaną zastąpione. Inne istniejące wpisy zostaną zachowane.</string>
+    <string name="config_import_repository_settings">Ustawienia dla %1$s</string>
+    <string name="config_import_restic_options">Opcje Restic</string>
+    <string name="config_import_value_hidden">ustawiono, wartość ukryta</string>
+    <string name="config_import_known_hosts_section">Znane hosty SSH</string>
+    <string name="config_import_known_hosts">Klucze hostów do zaufania</string>
+    <string name="config_import_rclone_remotes">Zdalne lokalizacje zapisane w rclone.conf</string>
     <string name="config_import_success">Zaimportowano konfigurację</string>
     <string name="config_import_failed">Nie udało się zaimportować konfiguracji: %1$s</string>
     <plurals name="config_repo_count">

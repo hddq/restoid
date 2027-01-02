@@ -173,8 +173,6 @@
     <string name="dialog_forget_snapshot_title">Lupakan Snapshot?</string>
     <string name="dialog_forget_snapshot_message">Tindakan ini akan menghapus entri snapshot. Data sebenarnya baru akan terhapus setelah proses pembersihan (Prune). Yakin?</string>
     <string name="label_password">Kata Sandi</string>
-    <string name="label_repository_password">Password repositori</string>
-    <string name="repository_password_explanation">Diperlukan untuk mengenkripsi dan memulihkan repositori Restic ini. Berbeda dari login SFTP Anda. Simpan dengan aman: jika hilang, Anda tidak dapat memulihkan cadangan Anda.</string>
     <string name="label_rest_username">Username REST</string>
     <string name="label_rest_password">Password REST</string>
     <string name="label_s3_access_key_id">S3 Access Key ID</string>

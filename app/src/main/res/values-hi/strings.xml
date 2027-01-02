@@ -182,8 +182,6 @@
     <string name="dialog_forget_snapshot_title">स्नैपशॉट हटाएं?</string>
     <string name="dialog_forget_snapshot_message">यह स्नैपशॉट प्रविष्टि को हटा देगा। वास्तविक डेटा केवल सफाई (Prune) चलाने के बाद ही हटाया जाएगा। क्या आप सुनिश्चित हैं?</string>
     <string name="label_password">पासवर्ड</string>
-    <string name="label_repository_password">रिपॉजिटरी पासवर्ड</string>
-    <string name="repository_password_explanation">इस Restic रिपॉज़िटरी को एन्क्रिप्ट और रिस्टोर करने के लिए आवश्यक। आपके SFTP लॉगिन से अलग। इसे सुरक्षित रखें: यदि आप इसे खो देते हैं, तो आप अपने बैकअप को रिस्टोर नहीं कर पाएंगे।</string>
     <string name="label_rest_username">REST उपयोगकर्ता नाम</string>
     <string name="label_rest_password">REST पासवर्ड</string>
     <string name="label_s3_access_key_id">S3 Access Key ID</string>

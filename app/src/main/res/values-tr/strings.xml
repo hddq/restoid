@@ -182,8 +182,6 @@
     <string name="dialog_forget_snapshot_title">Anlık Görüntüyü Unut?</string>
     <string name="dialog_forget_snapshot_message">Bu, anlık görüntü girdisini kaldıracaktır. Asıl veriler yalnızca budama işlemi çalıştırıldıktan sonra silinecektir. Emin misiniz?</string>
     <string name="label_password">Parola</string>
-    <string name="label_repository_password">Depo parolası</string>
-    <string name="repository_password_explanation">Bu Restic deposunu şifrelemek ve geri yüklemek için gereklidir. SFTP girişinizden farklıdır. Gözünüz gibi koruyun: kaybederseniz yedeklerinizi geri yükleyemezsiniz.</string>
     <string name="label_rest_username">REST kullanıcı adı</string>
     <string name="label_rest_password">REST parolası</string>
     <string name="label_s3_access_key_id">S3 erişim anahtarı kimliği</string>
