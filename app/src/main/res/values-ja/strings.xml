@@ -173,8 +173,6 @@
     <string name="dialog_forget_snapshot_title">スナップショットを削除しますか？</string>
     <string name="dialog_forget_snapshot_message">スナップショットのエントリが削除されます。実際のデータはプルーニングの実行後に削除されます。よろしいですか？</string>
     <string name="label_password">パスワード</string>
-    <string name="label_repository_password">リポジトリのパスワード</string>
-    <string name="repository_password_explanation">このResticリポジトリの暗号化および復元に必須です。SFTPのログインパスワードとは異なります。紛失するとバックアップを復元できなくなるため、厳重に保管してください。</string>
     <string name="label_rest_username">REST ユーザー名</string>
     <string name="label_rest_password">REST パスワード</string>
     <string name="label_s3_access_key_id">S3 アクセスキー ID</string>

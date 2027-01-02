@@ -173,8 +173,6 @@
     <string name="dialog_forget_snapshot_title">Xóa Snapshot?</string>
     <string name="dialog_forget_snapshot_message">Hành động này sẽ xóa bản ghi snapshot. Dữ liệu thực tế chỉ bị xóa khi chạy lệnh dọn dẹp (Prune). Bạn có chắc chắn?</string>
     <string name="label_password">Mật khẩu</string>
-    <string name="label_repository_password">Mật khẩu kho lưu trữ</string>
-    <string name="repository_password_explanation">Bắt buộc để mã hóa và khôi phục kho lưu trữ Restic này. Khác với thông tin đăng nhập SFTP của bạn. Hãy giữ an toàn: nếu mất mật khẩu, bạn sẽ không thể khôi phục các bản sao lưu của mình.</string>
     <string name="label_rest_username">Tên người dùng REST</string>
     <string name="label_rest_password">Mật khẩu REST</string>
     <string name="label_s3_access_key_id">S3 Access Key ID</string>

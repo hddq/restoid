@@ -181,8 +181,6 @@
     <string name="dialog_forget_snapshot_title">Supprimer le Snapshot ?</string>
     <string name="dialog_forget_snapshot_message">Cela supprimera l\'entrée du snapshot. Les données réelles ne seront supprimées qu\'après un nettoyage (Prune). Êtes-vous sûr ?</string>
     <string name="label_password">Mot de passe</string>
-    <string name="label_repository_password">Mot de passe du dépôt</string>
-    <string name="repository_password_explanation">Requis pour chiffrer et restaurer ce dépôt Restic. Différent de votre identifiant SFTP. Gardez-le en sécurité : si vous le perdez, vous ne pourrez pas restaurer vos sauvegardes.</string>
     <string name="label_rest_username">Nom d\'utilisateur REST</string>
     <string name="label_rest_password">Mot de passe REST</string>
     <string name="label_s3_access_key_id">S3 Access Key ID</string>

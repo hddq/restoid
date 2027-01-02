@@ -218,8 +218,6 @@
     <string name="dialog_forget_snapshot_title">هل تريد نسيان اللقطة؟</string>
     <string name="dialog_forget_snapshot_message">سيؤدي هذا إلى إزالة إدخال اللقطة. سيتم حذف البيانات الفعلية فقط بعد تشغيل عملية تنظيف. هل أنت متأكد؟</string>
     <string name="label_password">كلمة المرور</string>
-    <string name="label_repository_password">كلمة مرور المستودع</string>
-    <string name="repository_password_explanation">مطلوب لتشفير واستعادة مستودع Restic هذا. يختلف عن بيانات دخول SFTP الخاصة بك. احتفظ به في مكان آمن: إذا فقدته، فلن تتمكن من استعادة نسخك الاحتياطية.</string>
     <string name="label_rest_username">اسم مستخدم REST</string>
     <string name="label_rest_password">كلمة مرور REST</string>
     <string name="label_s3_access_key_id">معرف مفتاح الوصول S3</string>

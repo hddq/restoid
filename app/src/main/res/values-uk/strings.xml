@@ -564,9 +564,6 @@
         <item quantity="other">Вибрано %1$d</item>
     </plurals>
     <string name="label_password">Пароль</string>
-    <string name="label_repository_password">Пароль шифрування бекапу</string>
-    <string name="repository_password_explanation">Потрібен для шифрування та відновлення репозиторію Restic. Відрізняється від даних входу SFTP. Збережіть його в надійному місці: у разі втрати відновити бекапи не вдасться.</string>
-    <string name="repository_password_explanation_general">Потрібен для шифрування та відновлення цього репозиторію Restic. Збережіть його в надійному місці: у разі втрати відновити бекапи буде неможливо.</string>
     <string name="label_rest_username">Ім’я користувача REST</string>
     <string name="label_rest_password">Пароль REST</string>
     <string name="label_s3_access_key_id">ID ключа доступу S3</string>
@@ -609,7 +606,6 @@
     <string name="label_rest_server_url">URL REST-сервера</string>
     <string name="label_s3_endpoint_bucket">Адреса та бакет S3</string>
     <string name="dialog_init_repo_title">Ініціалізувати новий репозиторій?</string>
-    <string name="dialog_init_repo_message">Репозиторій Restic не знайдено за шляхом:\n%1$s\n\nСтворити тут новий зашифрований репозиторій?</string>
     <string name="action_initialize">Ініціалізувати</string>
     <string name="label_environment_variables">Змінні середовища</string>
     <string name="placeholder_environment_variables">КЛЮЧ=значення (по одному на рядок)</string>

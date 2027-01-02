@@ -182,8 +182,6 @@
     <string name="dialog_forget_snapshot_title">Esquecer snapshot?</string>
     <string name="dialog_forget_snapshot_message">Isso removerá a entrada do snapshot. Os dados reais só serão excluídos após a execução de um \'prune\'. Tem certeza?</string>
     <string name="label_password">Senha</string>
-    <string name="label_repository_password">Senha do repositório</string>
-    <string name="repository_password_explanation">Necessário para criptografar e restaurar este repositório Restic. Diferente do seu login SFTP. Mantenha-o em segurança: se perdê-lo, não poderá restaurar seus backups.</string>
     <string name="label_rest_username">Nome de usuário REST</string>
     <string name="label_rest_password">Senha REST</string>
     <string name="label_s3_access_key_id">ID da chave de acesso S3</string>
