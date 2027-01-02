@@ -386,7 +386,8 @@ class ConfigBackupManagerTest {
                 insecureNoPassword = true
             )
         )
-        assertFalse(hasRestorableCredentialsForImport(rclonePasswordless, hasUsableRcloneConfig = false))
-        assertTrue(hasRestorableCredentialsForImport(rclonePasswordless, hasUsableRcloneConfig = true))
+        assertFalse(hasRestorableCredentialsForImport(rclonePasswordless, availableRcloneRemotes = emptySet()))
+        assertFalse(hasRestorableCredentialsForImport(rclonePasswordless, availableRcloneRemotes = setOf("onedrive")))
+        assertTrue(hasRestorableCredentialsForImport(rclonePasswordless, availableRcloneRemotes = setOf("onedrive", "gdrive")))
     }
 }

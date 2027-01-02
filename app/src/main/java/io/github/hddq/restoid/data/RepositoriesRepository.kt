@@ -1839,14 +1839,7 @@ class RepositoriesRepository(
 
     fun getRcloneRemotes(): List<String> = readRcloneRemotesWithTypes().keys.toList()
 
-    fun extractRcloneRemote(path: String): String? {
-        val withoutPrefix = path.trim().removePrefix("rclone:")
-        return if (withoutPrefix.contains(":")) {
-            withoutPrefix.substringBefore(":").trim().ifEmpty { null }
-        } else {
-            null
-        }
-    }
+    fun extractRcloneRemote(path: String): String? = extractRcloneRemoteName(path)
 
     fun getRcloneRemoteType(remoteName: String): String? {
         return readRcloneRemotesWithTypes()[remoteName.trim()]
@@ -1861,6 +1854,15 @@ class RepositoriesRepository(
             false
         }
         return isRemoteBackend(repository?.backendType, isRcloneLocal)
+    }
+}
+
+internal fun extractRcloneRemoteName(path: String): String? {
+    val withoutPrefix = path.trim().removePrefix("rclone:")
+    return if (withoutPrefix.contains(":")) {
+        withoutPrefix.substringBefore(":").trim().ifEmpty { null }
+    } else {
+        null
     }
 }
 

@@ -383,7 +383,7 @@ class SettingsViewModel(
                         importedRepos.forEach { entry ->
                             resticRepository.clearSnapshots(repositoriesRepository.repositoryKey(entry.repository))
                         }
-                        if (current.restoreMetadata) {
+                        if (current.restoreMetadata && current.preview.hasRestorableRepositories(selection.importRcloneConfig)) {
                             restoreMetadataForImportedRepositories(importedRepos)
                         } else {
                             emptyList<String>() to emptySet<String>()
@@ -490,11 +490,13 @@ class SettingsViewModel(
     }
 
     private fun buildReadyImportState(preview: ConfigImportPreview): ImportConfigSheetState.Ready {
+        val importRclone = preview.hasRcloneConfig
         return ImportConfigSheetState.Ready(
             preview = preview,
             importRepositories = preview.repositoryCount > 0,
-            restoreMetadata = preview.repositoryCount > 0 && preview.restorableRepositoryCount > 0,
-            importRcloneConfig = preview.hasRcloneConfig,
+            restoreMetadata = preview.repositoryCount > 0 &&
+                preview.restorableRepositoryCount(importRclone) == preview.repositoryCount,
+            importRcloneConfig = importRclone,
             importOptions = preview.hasOptions
         )
     }
