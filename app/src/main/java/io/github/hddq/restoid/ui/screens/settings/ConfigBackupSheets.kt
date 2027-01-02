@@ -464,7 +464,10 @@ fun ImportConfigSheet(
                         val preview = ready.preview
                         val rows = buildList {
                             if (preview.repositoryCount > 0) add("repos")
-                            if (preview.repositoryCount > 0 && ready.importRepositories && preview.secretRepositoryCount > 0) {
+                            if (preview.repositoryCount > 0 &&
+                                ready.importRepositories &&
+                                preview.hasRestorableRepositories(ready.importRcloneConfig)
+                            ) {
                                 add("restore_metadata")
                             }
                             if (preview.hasRcloneConfig) add("rclone")
@@ -535,7 +538,13 @@ fun ImportConfigSheet(
                                                 enabled = !ready.isImporting,
                                                 shapes = shapes,
                                                 onCheckedChange = { checked ->
-                                                    onUpdateSelection { it.copy(importRcloneConfig = checked) }
+                                                    onUpdateSelection { state ->
+                                                        state.copy(
+                                                            importRcloneConfig = checked,
+                                                            restoreMetadata = state.restoreMetadata &&
+                                                                preview.restorableRepositoryCount(checked) == preview.repositoryCount
+                                                        )
+                                                    }
                                                 }
                                             )
 

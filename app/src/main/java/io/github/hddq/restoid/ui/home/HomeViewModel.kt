@@ -815,7 +815,7 @@ class HomeViewModel(
                 normalized.contains("wrong password") ||
                 normalized.contains("no key found")
 
-        if (isRepositoryPasswordError) {
+        if (isRepositoryPasswordError && !repository.insecureNoPassword) {
             return HomeAuthFailure.REPOSITORY_PASSWORD
         }
 

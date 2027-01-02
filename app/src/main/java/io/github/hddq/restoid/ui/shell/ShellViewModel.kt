@@ -125,12 +125,24 @@ class ShellViewModel(
         }
 
     private fun setupScript(): String = buildString {
+        val repo = repositoriesRepository.getRepositoryByKey(repoKey)
+        val isPasswordless = repo?.insecureNoPassword == true
         val environment = withDefaultTmpDir(
             withDefaultAndroidSslCertDir(
                 buildMap {
                     putAll(repositoriesRepository.getExecutionEnvironmentVariables(repoKey))
-                    repositoriesRepository.getRepositoryByKey(repoKey)?.let { put("RESTIC_REPOSITORY", it.path) }
-                    repositoriesRepository.getRepositoryPassword(repoKey)?.let { put("RESTIC_PASSWORD", it.trim()) }
+                    repo?.let { put("RESTIC_REPOSITORY", it.path) }
+                    if (isPasswordless) {
+                        remove("RESTIC_PASSWORD")
+                        remove("RESTIC_PASSWORD_FILE")
+                        remove("RESTIC_PASSWORD_COMMAND")
+                    } else {
+                        repositoriesRepository.getRepositoryPassword(repoKey)?.let {
+                            put("RESTIC_PASSWORD", it.trim())
+                            remove("RESTIC_PASSWORD_FILE")
+                            remove("RESTIC_PASSWORD_COMMAND")
+                        }
+                    }
                     put("RESTIC_CACHE_DIR", resticCacheDir(context.cacheDir))
                     repositoriesRepository.getRcloneConfigFile().takeIf { it.exists() }
                         ?.let { put("RCLONE_CONFIG", it.absolutePath) }
@@ -139,11 +151,12 @@ class ShellViewModel(
             tmpDir = context.cacheDir.absolutePath
         )
 
-        appendLine("unset RESTIC_PASSWORD_FILE RESTIC_PASSWORD_COMMAND")
+        appendLine("unset RESTIC_PASSWORD RESTIC_PASSWORD_FILE RESTIC_PASSWORD_COMMAND")
         environment.forEach { (name, value) -> appendLine("export $name=${shellQuote(value)}") }
         binaryManager.getBinaryPath()?.let { path ->
+            val noPasswordFlag = if (isPasswordless) "--insecure-no-password " else ""
             val options = buildResticOptionFlags(repositoriesRepository.getExecutionResticOptions(repoKey))
-            appendLine("restic() { ${shellQuote(path)} $options \"\$@\"; }")
+            appendLine("restic() { ${shellQuote(path)} $noPasswordFlag$options \"\$@\"; }")
         }
         binaryManager.getRcloneBinaryPath()?.let { path ->
             appendLine("rclone() { ${shellQuote(path)} \"\$@\"; }")

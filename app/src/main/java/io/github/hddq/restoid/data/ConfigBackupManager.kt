@@ -110,13 +110,22 @@ data class ConfigImportPreview(
     val payload: ConfigBackupPayload,
     val repositoryCount: Int,
     val secretRepositoryCount: Int,
+    val restorableRepositoryCount: Int = secretRepositoryCount,
+    val restorableRepositoryCountWithoutIncomingRclone: Int = restorableRepositoryCount,
     val conflictingRepositoryCount: Int,
     val rcloneRemoteNames: List<String>,
     val conflictingRcloneRemoteCount: Int,
     val newKnownHostSummaries: List<String>,
     val hasRcloneConfig: Boolean,
     val hasOptions: Boolean
-)
+) {
+    fun restorableRepositoryCount(importRcloneConfig: Boolean): Int =
+        if (importRcloneConfig && hasRcloneConfig) restorableRepositoryCount
+        else restorableRepositoryCountWithoutIncomingRclone
+
+    fun hasRestorableRepositories(importRcloneConfig: Boolean): Boolean =
+        restorableRepositoryCount(importRcloneConfig) > 0
+}
 
 data class ConfigImportSummary(
     val importedRepositories: Int,
@@ -435,7 +444,6 @@ class ConfigBackupManager(
         val repos = payload.repositories.orEmpty()
         val conflictingRepos = repos.count { repositoriesRepository.repositoryKey(it.repository) in existingRepoKeys }
         val reposWithSecrets = repos.count { it.secrets != null && !it.secrets.isEmpty() }
-
         val incomingRclone = payload.rcloneConfig?.takeIf { it.isNotBlank() }
         val incomingRemotes = incomingRclone?.let(::parseRcloneRemotesWithTypes).orEmpty()
         val existingRemotes = repositoriesRepository.readRcloneRemotesWithTypes().keys
@@ -443,17 +451,44 @@ class ConfigBackupManager(
         val existingHosts = repositoriesRepository.readKnownHostEntries().getOrDefault(emptyList()).toSet()
         val newKnownHosts = normalizeKnownHostEntries(payload.knownHosts.orEmpty())
             .filter { it !in existingHosts }
+        val combinedRcloneRemotes = existingRemotes + incomingRemotes.keys
+        val restorableReposWithIncomingRclone = repos.count { entry ->
+            hasRestorableCredentials(entry, combinedRcloneRemotes)
+        }
+        val restorableReposWithoutIncomingRclone = repos.count { entry ->
+            hasRestorableCredentials(entry, existingRemotes)
+        }
 
         return ConfigImportPreview(
             payload = payload,
             repositoryCount = repos.size,
             secretRepositoryCount = reposWithSecrets,
+            restorableRepositoryCount = restorableReposWithIncomingRclone,
+            restorableRepositoryCountWithoutIncomingRclone = restorableReposWithoutIncomingRclone,
             conflictingRepositoryCount = conflictingRepos,
             rcloneRemoteNames = incomingRemotes.keys.toList(),
             conflictingRcloneRemoteCount = conflictingRemotes,
             newKnownHostSummaries = newKnownHosts.map(::summarizeKnownHostEntry),
             hasRcloneConfig = incomingRclone != null,
             hasOptions = payload.options != null
+        )
+    }
+
+    private fun hasRestorableCredentials(
+        entry: ExportedRepository,
+        availableRcloneRemotes: Set<String>
+    ): Boolean {
+        val repo = entry.repository
+        val key = repositoriesRepository.repositoryKey(repo)
+        return hasRestorableCredentialsForImport(
+            entry = entry,
+            hasLocalRepoPassword = repositoriesRepository.hasRepositoryPasswordSecret(key),
+            hasLocalSftpPassword = repositoriesRepository.hasSftpPassword(key),
+            hasLocalSftpKey = repositoriesRepository.hasSftpKey(key),
+            hasLocalSftpKeyPassphrase = repositoriesRepository.hasSftpKeyPassphrase(key),
+            hasLocalRestCredentials = repositoriesRepository.hasRestCredentials(key),
+            hasLocalS3Credentials = repositoriesRepository.hasS3Credentials(key),
+            availableRcloneRemotes = availableRcloneRemotes
         )
     }
 
@@ -554,6 +589,41 @@ internal fun normalizeKnownHostEntries(entries: List<String>): List<String> =
 internal fun summarizeKnownHostEntry(entry: String): String {
     val parts = entry.trim().split(Regex("\\s+"))
     return parts.take(if (parts.first().startsWith("@")) 3 else 2).joinToString(" ")
+}
+
+internal fun hasRestorableCredentialsForImport(
+    entry: ExportedRepository,
+    hasLocalRepoPassword: Boolean = false,
+    hasLocalSftpPassword: Boolean = false,
+    hasLocalSftpKey: Boolean = false,
+    hasLocalSftpKeyPassphrase: Boolean = false,
+    hasLocalRestCredentials: Boolean = false,
+    hasLocalS3Credentials: Boolean = false,
+    availableRcloneRemotes: Set<String> = emptySet()
+): Boolean {
+    val repo = entry.repository
+    val secrets = entry.secrets
+    val hasRepoPassword = repo.insecureNoPassword ||
+        !secrets?.repositoryPassword.isNullOrBlank() ||
+        hasLocalRepoPassword
+    if (!hasRepoPassword) return false
+
+    return when (repo.backendType) {
+        RepositoryBackendType.LOCAL -> true
+        RepositoryBackendType.RCLONE -> extractRcloneRemoteName(repo.path)?.let { it in availableRcloneRemotes } ?: true
+        RepositoryBackendType.SFTP -> if (repo.sftpKeyAuthRequired) {
+            (!secrets?.sftpKey.isNullOrBlank() || hasLocalSftpKey) &&
+                (!repo.sftpKeyPassphraseRequired || !secrets?.sftpKeyPassphrase.isNullOrBlank() || hasLocalSftpKeyPassphrase)
+        } else {
+            !secrets?.sftpPassword.isNullOrBlank() || hasLocalSftpPassword
+        }
+        RepositoryBackendType.REST -> !repo.restAuthRequired ||
+            (!secrets?.restUsername.isNullOrBlank() && !secrets.restPassword.isNullOrBlank()) ||
+            hasLocalRestCredentials
+        RepositoryBackendType.S3 -> !repo.s3AuthRequired ||
+            (!secrets?.s3AccessKeyId.isNullOrBlank() && !secrets.s3SecretAccessKey.isNullOrBlank()) ||
+            hasLocalS3Credentials
+    }
 }
 
 /**

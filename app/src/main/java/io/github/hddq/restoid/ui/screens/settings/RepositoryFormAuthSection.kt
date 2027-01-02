@@ -152,10 +152,18 @@ internal fun RepositoryFormAuthSection(
                 RepositoryBackendType.RCLONE -> Unit
             }
 
+            val hasCredentialsToSave = password.isNotBlank() || when (backendType) {
+                RepositoryBackendType.SFTP -> sftpPassword.isNotBlank() || sftpKey.isNotBlank()
+                RepositoryBackendType.REST -> restUsername.isNotBlank() && restPassword.isNotBlank()
+                RepositoryBackendType.S3 -> s3AccessKeyId.isNotBlank() && s3SecretAccessKey.isNotBlank()
+                RepositoryBackendType.LOCAL,
+                RepositoryBackendType.RCLONE -> false
+            }
+
             SavePasswordRow(
                 backendType = backendType,
                 savePassword = savePassword,
-                enabled = !isBusy,
+                enabled = !isBusy && hasCredentialsToSave,
                 shapes = ListItemDefaults.segmentedShapes(index = authRowCount - 1, count = authRowCount),
                 onSavePasswordChange = onSavePasswordChange
             )
@@ -540,10 +548,10 @@ private fun SavePasswordRow(
             Icon(
                 imageVector = Icons.Outlined.Key,
                 contentDescription = null,
-                tint = if (savePassword) {
-                    MaterialTheme.colorScheme.primary
-                } else {
-                    MaterialTheme.colorScheme.onSurfaceVariant
+                tint = when {
+                    !enabled -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
+                    savePassword -> MaterialTheme.colorScheme.primary
+                    else -> MaterialTheme.colorScheme.onSurfaceVariant
                 }
             )
         },

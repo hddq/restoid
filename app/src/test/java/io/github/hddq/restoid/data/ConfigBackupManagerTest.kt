@@ -305,4 +305,119 @@ class ConfigBackupManagerTest {
             normalized.map(::summarizeKnownHostEntry)
         )
     }
+
+    @Test
+    fun passwordlessRepositoryRoundTripsWithoutSecrets() {
+        val payload = ConfigBackupPayload(
+            repositories = listOf(
+                ExportedRepository(
+                    repository = LocalRepository(
+                        path = "/sdcard/restic-open",
+                        backendType = RepositoryBackendType.LOCAL,
+                        insecureNoPassword = true
+                    ),
+                    secrets = null
+                )
+            )
+        )
+        val encoded = ConfigBackupCodec.encode(payload, passphrase = null)
+        val parsed = ConfigBackupCodec.parse(encoded) as ParsedBackupFile.Plaintext
+        val repo = parsed.payload.repositories?.single()?.repository
+        assertEquals(true, repo?.insecureNoPassword)
+        assertEquals(null, parsed.payload.repositories?.single()?.secrets)
+    }
+
+    @Test
+    fun hasRestorableCredentialsForImportRequiresBackendCredentialsForPasswordlessRepos() {
+        val localPasswordless = ExportedRepository(
+            repository = LocalRepository(path = "/sdcard/repo", backendType = RepositoryBackendType.LOCAL, insecureNoPassword = true)
+        )
+        assertTrue(hasRestorableCredentialsForImport(localPasswordless))
+
+        val sftpPasswordless = ExportedRepository(
+            repository = LocalRepository(path = "sftp:user@host:/repo", backendType = RepositoryBackendType.SFTP, insecureNoPassword = true)
+        )
+        assertFalse(hasRestorableCredentialsForImport(sftpPasswordless))
+        assertTrue(hasRestorableCredentialsForImport(sftpPasswordless, hasLocalSftpPassword = true))
+        assertTrue(
+            hasRestorableCredentialsForImport(
+                sftpPasswordless.copy(secrets = ExportedRepositorySecrets(sftpPassword = "ssh-pw"))
+            )
+        )
+
+        val sftpKeyPasswordless = ExportedRepository(
+            repository = LocalRepository(
+                path = "sftp:user@host:/repo",
+                backendType = RepositoryBackendType.SFTP,
+                insecureNoPassword = true,
+                sftpKeyAuthRequired = true,
+                sftpKeyPassphraseRequired = true
+            ),
+            secrets = ExportedRepositorySecrets(sftpKey = "key")
+        )
+        assertFalse(hasRestorableCredentialsForImport(sftpKeyPasswordless))
+        assertTrue(hasRestorableCredentialsForImport(sftpKeyPasswordless, hasLocalSftpKeyPassphrase = true))
+
+        val restAuthPasswordless = ExportedRepository(
+            repository = LocalRepository(
+                path = "rest:https://example.com/",
+                backendType = RepositoryBackendType.REST,
+                insecureNoPassword = true,
+                restAuthRequired = true
+            )
+        )
+        assertFalse(hasRestorableCredentialsForImport(restAuthPasswordless))
+        assertTrue(hasRestorableCredentialsForImport(restAuthPasswordless, hasLocalRestCredentials = true))
+
+        val s3NoAuthPasswordless = ExportedRepository(
+            repository = LocalRepository(
+                path = "s3:https://example.com/bucket",
+                backendType = RepositoryBackendType.S3,
+                insecureNoPassword = true,
+                s3AuthRequired = false
+            )
+        )
+        assertTrue(hasRestorableCredentialsForImport(s3NoAuthPasswordless))
+
+        val rclonePasswordless = ExportedRepository(
+            repository = LocalRepository(
+                path = "rclone:gdrive:repo",
+                backendType = RepositoryBackendType.RCLONE,
+                insecureNoPassword = true
+            )
+        )
+        assertFalse(hasRestorableCredentialsForImport(rclonePasswordless, availableRcloneRemotes = emptySet()))
+        assertFalse(hasRestorableCredentialsForImport(rclonePasswordless, availableRcloneRemotes = setOf("onedrive")))
+        assertTrue(hasRestorableCredentialsForImport(rclonePasswordless, availableRcloneRemotes = setOf("onedrive", "gdrive")))
+
+        val rcloneWithOptionsPasswordless = ExportedRepository(
+            repository = LocalRepository(
+                path = "rclone:gdrive,shared_with_me:repo",
+                backendType = RepositoryBackendType.RCLONE,
+                insecureNoPassword = true
+            )
+        )
+        assertFalse(hasRestorableCredentialsForImport(rcloneWithOptionsPasswordless, availableRcloneRemotes = setOf("onedrive")))
+        assertTrue(hasRestorableCredentialsForImport(rcloneWithOptionsPasswordless, availableRcloneRemotes = setOf("gdrive")))
+
+        val inlineRclonePasswordless = ExportedRepository(
+            repository = LocalRepository(
+                path = "rclone::local:/sdcard/repo",
+                backendType = RepositoryBackendType.RCLONE,
+                insecureNoPassword = true
+            )
+        )
+        assertTrue(hasRestorableCredentialsForImport(inlineRclonePasswordless, availableRcloneRemotes = emptySet()))
+
+        val protectedWithLocalRepoPassword = ExportedRepository(
+            repository = LocalRepository(
+                path = "sftp:user@host:/repo",
+                backendType = RepositoryBackendType.SFTP,
+                insecureNoPassword = false
+            ),
+            secrets = ExportedRepositorySecrets(sftpPassword = "ssh-pw")
+        )
+        assertFalse(hasRestorableCredentialsForImport(protectedWithLocalRepoPassword))
+        assertTrue(hasRestorableCredentialsForImport(protectedWithLocalRepoPassword, hasLocalRepoPassword = true))
+    }
 }

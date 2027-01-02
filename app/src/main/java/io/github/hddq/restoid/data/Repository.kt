@@ -24,6 +24,7 @@ data class LocalRepository(
     val backendType: RepositoryBackendType = RepositoryBackendType.LOCAL,
     val name: String = defaultRepositoryName(path, backendType),
     val id: String? = null,
+    val insecureNoPassword: Boolean = false,
     val restAuthRequired: Boolean = false,
     val s3AuthRequired: Boolean = false,
     val sftpKeyAuthRequired: Boolean = false,

@@ -936,14 +936,20 @@ class ResticRepository(
         environmentVariables: Map<String, String> = emptyMap(),
         resticOptions: Map<String, String> = emptyMap()
     ): Result<Unit> {
+        val trimmedNewPassword = newPassword.trim()
+        val (command, stdin) = if (trimmedNewPassword.isEmpty()) {
+            "key passwd --new-insecure-no-password" to null
+        } else {
+            "key passwd --new-password-file /dev/stdin" to trimmedNewPassword
+        }
         return executor.execute(
             repoPath,
             oldPassword,
-            "key passwd --new-password-file /dev/stdin",
+            command,
             context.getString(R.string.restic_failure_change_password),
             environmentVariables = environmentVariables,
             resticOptions = resticOptions,
-            stdin = newPassword
+            stdin = stdin
         ).map { }
     }
 

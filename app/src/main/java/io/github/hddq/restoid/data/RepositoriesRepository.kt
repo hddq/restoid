@@ -136,8 +136,15 @@ class RepositoriesRepository(
         _selectedRepository.value = key
     }
 
-    fun getRepositoryPassword(key: String): String? = passwordManager.get(Secret.REPOSITORY_PASSWORD, key)
-    fun hasRepositoryPassword(key: String): Boolean = passwordManager.has(Secret.REPOSITORY_PASSWORD, key)
+    fun getRepositoryPassword(key: String): String? =
+        if (getRepositoryByKey(key)?.insecureNoPassword == true) ""
+        else passwordManager.get(Secret.REPOSITORY_PASSWORD, key)
+
+    fun hasRepositoryPassword(key: String): Boolean =
+        getRepositoryByKey(key)?.insecureNoPassword == true || passwordManager.has(Secret.REPOSITORY_PASSWORD, key)
+
+    /** Checks whether a repository password secret exists in memory or encrypted storage, ignoring `insecureNoPassword`. */
+    fun hasRepositoryPasswordSecret(key: String): Boolean = passwordManager.has(Secret.REPOSITORY_PASSWORD, key)
     fun hasStoredRepositoryPassword(key: String): Boolean = passwordManager.hasStored(Secret.REPOSITORY_PASSWORD, key)
     fun hasStoredRepositoryPasswordEntry(key: String): Boolean = passwordManager.hasStoredEntry(Secret.REPOSITORY_PASSWORD, key)
     fun saveRepositoryPasswordTemporary(key: String, password: String) = passwordManager.save(Secret.REPOSITORY_PASSWORD, key, password, persist = false)
@@ -529,8 +536,10 @@ class RepositoriesRepository(
 
             val secrets = entry.secrets
             if (secrets != null) {
-                secrets.repositoryPassword?.takeIf { it.isNotBlank() }?.let {
-                    passwordManager.save(Secret.REPOSITORY_PASSWORD, key, it, persist = true)
+                if (!repo.insecureNoPassword) {
+                    secrets.repositoryPassword?.takeIf { it.isNotBlank() }?.let {
+                        passwordManager.save(Secret.REPOSITORY_PASSWORD, key, it, persist = true)
+                    }
                 }
                 secrets.sftpPassword?.takeIf { it.isNotBlank() }?.let {
                     passwordManager.save(Secret.SFTP_PASSWORD, key, it, persist = true)
@@ -575,6 +584,16 @@ class RepositoriesRepository(
         val existing = getRepositoryByKey(key) ?: return
         if (existing.id == repoId) return
         replaceRepository(key, existing.copy(id = repoId))
+        loadRepositories()
+    }
+
+    fun updateRepositoryPasswordless(key: String, insecureNoPassword: Boolean) {
+        val existing = getRepositoryByKey(key) ?: return
+        if (existing.insecureNoPassword == insecureNoPassword) return
+        replaceRepository(key, existing.copy(insecureNoPassword = insecureNoPassword))
+        if (insecureNoPassword) {
+            passwordManager.remove(Secret.REPOSITORY_PASSWORD, key)
+        }
         loadRepositories()
     }
 
@@ -788,6 +807,7 @@ class RepositoriesRepository(
             val draftRepository = LocalRepository(
                 path = resolvedPath,
                 backendType = backendType,
+                insecureNoPassword = password.isBlank(),
                 restAuthRequired = hasRestAuthCredentials,
                 s3AuthRequired = hasS3AuthCredentials,
                 sftpKeyAuthRequired = sftpKeyAuthRequired,
@@ -1531,7 +1551,11 @@ class RepositoriesRepository(
     ) {
         val key = repositoryKey(repo)
         val existingRepository = existingKey?.let { getRepositoryByKey(it) }
-        val persistRepoPassword = if (existingKey != null && preserveExistingSecretPersistence) {
+        val persistRepoPassword = if (
+            existingKey != null &&
+            preserveExistingSecretPersistence &&
+            existingRepository?.insecureNoPassword != true
+        ) {
             passwordManager.hasStoredEntry(Secret.REPOSITORY_PASSWORD, existingKey)
         } else {
             save
@@ -1567,7 +1591,9 @@ class RepositoriesRepository(
         } else {
             saveRepository(repo)
         }
-        passwordManager.save(Secret.REPOSITORY_PASSWORD, key, password, persist = persistRepoPassword)
+        if (!repo.insecureNoPassword) {
+            passwordManager.save(Secret.REPOSITORY_PASSWORD, key, password, persist = persistRepoPassword)
+        }
 
         if (repo.backendType == RepositoryBackendType.SFTP) {
             if (repo.sftpKeyAuthRequired && sftpKey.isNotBlank()) {
@@ -1816,14 +1842,7 @@ class RepositoriesRepository(
 
     fun getRcloneRemotes(): List<String> = readRcloneRemotesWithTypes().keys.toList()
 
-    fun extractRcloneRemote(path: String): String? {
-        val withoutPrefix = path.trim().removePrefix("rclone:")
-        return if (withoutPrefix.contains(":")) {
-            withoutPrefix.substringBefore(":").trim().ifEmpty { null }
-        } else {
-            null
-        }
-    }
+    fun extractRcloneRemote(path: String): String? = extractRcloneRemoteName(path)
 
     fun getRcloneRemoteType(remoteName: String): String? {
         return readRcloneRemotesWithTypes()[remoteName.trim()]
@@ -1838,6 +1857,15 @@ class RepositoriesRepository(
             false
         }
         return isRemoteBackend(repository?.backendType, isRcloneLocal)
+    }
+}
+
+internal fun extractRcloneRemoteName(path: String): String? {
+    val withoutPrefix = path.trim().removePrefix("rclone:")
+    return if (withoutPrefix.contains(":")) {
+        withoutPrefix.substringBefore(":").substringBefore(",").trim().ifEmpty { null }
+    } else {
+        null
     }
 }
 

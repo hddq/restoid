@@ -527,9 +527,9 @@
     </plurals>
 
     <string name="label_password">Password</string>
-    <string name="label_repository_password">Backup encryption password</string>
-    <string name="repository_password_explanation">Required to encrypt and restore this Restic repository. Different from your SFTP login. Keep it safe: if you lose it, you cannot restore your backups.</string>
-    <string name="repository_password_explanation_general">Required to encrypt and restore this Restic repository. Keep it safe: if you lose it, you cannot restore your backups.</string>
+    <string name="label_repository_password">Backup encryption password (optional)</string>
+    <string name="repository_password_explanation">Used to encrypt and restore this Restic repository. Different from your SFTP login. Leave empty to use no password (insecure).</string>
+    <string name="repository_password_explanation_general">Used to encrypt and restore this Restic repository. Leave empty to use no password (insecure).</string>
     <string name="label_rest_username">REST username</string>
     <string name="label_rest_password">REST password</string>
     <string name="label_s3_access_key_id">S3 access key ID</string>
@@ -575,7 +575,8 @@
     <string name="label_rest_server_url">REST server URL</string>
     <string name="label_s3_endpoint_bucket">S3 endpoint &amp; bucket</string>
     <string name="dialog_init_repo_title">Initialize new repository?</string>
-    <string name="dialog_init_repo_message">No Restic repository was found at:\n%1$s\n\nCreate a new encrypted repository here?</string>
+    <string name="dialog_init_repo_message">No Restic repository was found at:\n%1$s\n\nPlease note that knowledge of your password is required to access the repository. Losing your password means that your data is irrecoverably lost.</string>
+    <string name="dialog_init_repo_message_no_password">No Restic repository was found at:\n%1$s\n\nInitialize without an encryption password? A repository without a password is less safe: anyone with access to it can read, modify, or delete your backups.</string>
     <string name="action_initialize">Initialize</string>
     <string name="label_environment_variables">Environment variables</string>
     <string name="placeholder_environment_variables">KEY=value (one per line)</string>
@@ -782,6 +783,8 @@
     <string name="action_save_password">Save Password</string>
     <string name="action_save_passwords">Save Passwords</string>
     <string name="action_change_password">Change password</string>
+    <string name="action_set_password">Set password</string>
+    <string name="action_remove_password">Remove password</string>
     <string name="action_open_shell">Open shell</string>
     <string name="screen_shell">Shell</string>
     <string name="shell_command_label">Command</string>
@@ -796,6 +799,8 @@
 
     <string name="error_failed_change_password">Failed to change password.</string>
     <string name="dialog_change_password">Change Password</string>
+    <string name="dialog_set_password">Set Password</string>
+    <string name="change_password_remove_warning">Anyone with access to this repository will be able to read, modify, or delete your backups.</string>
     <string name="label_old_password">Old Password</string>
     <string name="label_new_password">New Password</string>
     <string name="label_confirm_new_password">Confirm New Password</string>
@@ -972,6 +977,7 @@
     <string name="action_open_sftp">Open SFTP</string>
     <string name="action_open_rest">Open REST</string>
     <string name="action_open_s3">Open S3</string>
+    <string name="settings_error_path_empty">Path cannot be empty.</string>
     <string name="settings_error_path_password_empty">Path and password cannot be empty.</string>
     <string name="settings_error_rest_credentials_incomplete">Enter both REST username and password, or leave both empty.</string>
     <string name="settings_error_s3_credentials_incomplete">Enter both S3 access key and secret key, or leave both empty.</string>

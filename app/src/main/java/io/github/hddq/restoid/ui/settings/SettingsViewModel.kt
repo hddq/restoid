@@ -383,7 +383,7 @@ class SettingsViewModel(
                         importedRepos.forEach { entry ->
                             resticRepository.clearSnapshots(repositoriesRepository.repositoryKey(entry.repository))
                         }
-                        if (current.restoreMetadata) {
+                        if (current.restoreMetadata && current.preview.hasRestorableRepositories(selection.importRcloneConfig)) {
                             restoreMetadataForImportedRepositories(importedRepos)
                         } else {
                             emptyList<String>() to emptySet<String>()
@@ -490,11 +490,13 @@ class SettingsViewModel(
     }
 
     private fun buildReadyImportState(preview: ConfigImportPreview): ImportConfigSheetState.Ready {
+        val importRclone = preview.hasRcloneConfig
         return ImportConfigSheetState.Ready(
             preview = preview,
             importRepositories = preview.repositoryCount > 0,
-            restoreMetadata = preview.repositoryCount > 0 && preview.secretRepositoryCount > 0,
-            importRcloneConfig = preview.hasRcloneConfig,
+            restoreMetadata = preview.repositoryCount > 0 &&
+                preview.restorableRepositoryCount(importRclone) == preview.repositoryCount,
+            importRcloneConfig = importRclone,
             importOptions = preview.hasOptions
         )
     }
@@ -716,7 +718,7 @@ class SettingsViewModel(
             }
 
             val password = repositoriesRepository.getRepositoryPassword(key)
-            if (password.isNullOrBlank()) {
+            if (password == null) {
                 _metadataRestoreSheetState.update { state ->
                     if (state?.repositoryKey == key) {
                         state.copy(isLoading = false, error = context.getString(R.string.error_repository_password_or_id_not_found))
@@ -798,7 +800,7 @@ class SettingsViewModel(
 
             val repository = repositoriesRepository.getRepositoryByKey(key)
             val password = repositoriesRepository.getRepositoryPassword(key)
-            if (repository == null || password.isNullOrBlank()) {
+            if (repository == null || password == null) {
                 _metadataRestoreSheetState.update {
                     it?.copy(isRestoring = false, error = context.getString(R.string.error_repository_password_or_id_not_found))
                 }
@@ -860,7 +862,12 @@ class SettingsViewModel(
             .recoverCatching { Instant.parse(rawTime) }
             .getOrNull()
 
-    fun changePassword(key: String, oldPassword: String, newPassword: String) {
+    fun changePassword(
+        key: String,
+        oldPassword: String,
+        newPassword: String,
+        savePassword: Boolean = true
+    ) {
         viewModelScope.launch {
             _changePasswordState.value = ChangePasswordState.InProgress
             val repository = repositoriesRepository.getRepositoryByKey(key)
@@ -869,19 +876,37 @@ class SettingsViewModel(
                 return@launch
             }
 
+            val effectiveOldPassword = if (repository.insecureNoPassword) "" else oldPassword
+            val trimmedNewPassword = newPassword.trim()
             val startTimeMillis = System.currentTimeMillis()
             val result = resticRepository.changePassword(
                 repository.path,
-                oldPassword,
-                newPassword,
+                effectiveOldPassword,
+                trimmedNewPassword,
                 repositoriesRepository.getExecutionEnvironmentVariables(key),
                 repositoriesRepository.getExecutionResticOptions(key)
             )
             val endTimeMillis = System.currentTimeMillis()
             val durationSeconds = ((endTimeMillis - startTimeMillis) / 1000L).coerceAtLeast(0L)
             if (result.isSuccess) {
-                if (repositoriesRepository.hasStoredRepositoryPasswordEntry(key)) {
-                    repositoriesRepository.saveRepositoryPassword(key, newPassword)
+                if (trimmedNewPassword.isEmpty()) {
+                    repositoriesRepository.updateRepositoryPasswordless(key, insecureNoPassword = true)
+                } else {
+                    val shouldPersist = if (repository.insecureNoPassword) {
+                        savePassword
+                    } else {
+                        repositoriesRepository.hasStoredRepositoryPasswordEntry(key)
+                    }
+                    val hadTemporaryOrSessionPassword = repository.insecureNoPassword ||
+                        repositoriesRepository.hasRepositoryPasswordSecret(key)
+                    repositoriesRepository.updateRepositoryPasswordless(key, insecureNoPassword = false)
+                    if (shouldPersist) {
+                        repositoriesRepository.saveRepositoryPasswordTemporary(key, trimmedNewPassword)
+                        runCatching { repositoriesRepository.saveRepositoryPassword(key, trimmedNewPassword) }
+                            .onFailure { Log.w("SettingsViewModel", "Failed to persist updated repository password", it) }
+                    } else if (hadTemporaryOrSessionPassword) {
+                        repositoriesRepository.saveRepositoryPasswordTemporary(key, trimmedNewPassword)
+                    }
                 }
                 withContext(Dispatchers.IO) {
                     operationLogRepository?.addLog(
@@ -1178,6 +1203,18 @@ class SettingsViewModel(
             null
         }
 
+        val savePasswordInitial = if (repo.insecureNoPassword) {
+            when (repo.backendType) {
+                RepositoryBackendType.SFTP -> repositoriesRepository.hasStoredSftpCredentialsEntry(key)
+                RepositoryBackendType.REST -> repositoriesRepository.hasStoredRestCredentialsEntry(key)
+                RepositoryBackendType.S3 -> repositoriesRepository.hasStoredS3CredentialsEntry(key)
+                RepositoryBackendType.LOCAL,
+                RepositoryBackendType.RCLONE -> true
+            }
+        } else {
+            repositoriesRepository.hasStoredRepositoryPasswordEntry(key)
+        }
+
         _addRepoUiState.value = AddRepoUiState(
             editingRepositoryKey = key,
             backendType = repo.backendType,
@@ -1209,7 +1246,7 @@ class SettingsViewModel(
             restUsername = restCredentials?.username.orEmpty(),
             restPassword = restCredentials?.password.orEmpty(),
             environmentVariablesRaw = formatEnvironmentVariables(repo.environmentVariables),
-            savePassword = repositoriesRepository.hasStoredRepositoryPasswordEntry(key),
+            savePassword = savePasswordInitial,
             showDialog = true,
             state = AddRepositoryState.Idle
         )
@@ -1269,10 +1306,9 @@ class SettingsViewModel(
             addRepoUiState.value.path.trim()
         }
 
-        if (path.isBlank() || password.isBlank()) {
-            val field = if (path.isBlank()) RepositoryFormField.LOCATION else RepositoryFormField.PASSWORD
+        if (path.isBlank()) {
             _addRepoUiState.update {
-                it.copy(state = AddRepositoryState.Error(context.getString(R.string.settings_error_path_password_empty), field))
+                it.copy(state = AddRepositoryState.Error(context.getString(R.string.settings_error_path_empty), RepositoryFormField.LOCATION))
             }
             return
         }
