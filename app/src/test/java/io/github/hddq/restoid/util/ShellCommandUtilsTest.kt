@@ -267,6 +267,22 @@ class ShellCommandUtilsTest {
             ),
             rootOverlap
         )
+
+        val nestedCustomRootOverlap = expandScopedExcludePatterns(
+            patterns = listOf("*.img"),
+            includedDirectoryRoots = listOf("/storage/emulated/0/Android/media/com.example.app/Sync"),
+            protectedPaths = listOf(
+                "/storage/emulated/0/Android/media/com.example.app",
+                "/storage/emulated/0/Android/media/com.example.app2"
+            )
+        )
+        assertEquals(
+            listOf(
+                "/storage/emulated/0/Android/media/com.example.app/Sync/**/*.img",
+                "!/storage/emulated/0/Android/media/com.example.app"
+            ),
+            nestedCustomRootOverlap
+        )
     }
 
     @Test

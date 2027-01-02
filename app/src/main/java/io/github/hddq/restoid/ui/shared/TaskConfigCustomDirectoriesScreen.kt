@@ -95,8 +95,8 @@ fun CustomDirectoriesConfigScreen(
 ) {
     var showFolderPicker by remember { mutableStateOf(false) }
     var showExcludePicker by remember { mutableStateOf(false) }
-    var showPatternSheet by remember { mutableStateOf(false) }
-    var editingPattern by remember { mutableStateOf<String?>(null) }
+    var showPatternSheet by rememberSaveable { mutableStateOf(false) }
+    var editingPattern by rememberSaveable { mutableStateOf<String?>(null) }
     var excludePickerInitialPath by remember { mutableStateOf<String?>(null) }
     var menuExpandedForUri by remember { mutableStateOf<String?>(null) }
     var menuExpandedForExcludedUri by remember { mutableStateOf<String?>(null) }

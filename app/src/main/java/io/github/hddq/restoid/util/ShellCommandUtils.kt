@@ -159,7 +159,10 @@ fun expandScopedExcludePatterns(
         .distinct()
         .filter { protectedPath ->
             normalizedRoots.any { root ->
-                root.isEmpty() || protectedPath == root || protectedPath.startsWith("$root/")
+                root.isEmpty() ||
+                    protectedPath == root ||
+                    protectedPath.startsWith("$root/") ||
+                    root.startsWith("$protectedPath/")
             }
         }
         .map { "!${escapeResticPattern(it)}" }
