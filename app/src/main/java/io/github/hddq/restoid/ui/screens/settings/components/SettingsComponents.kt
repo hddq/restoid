@@ -262,6 +262,7 @@ fun SelectableRepositoryRow(
             ChangePasswordDialog(
                 viewModel = viewModel,
                 repositoryKey = repoKey,
+                isPasswordless = repo.insecureNoPassword,
                 onDismiss = { showChangePasswordDialog = false }
             )
         }
@@ -410,16 +411,24 @@ fun SelectableRepositoryRow(
                         onDismissMenu = dismissMenu
                     )
                 }
-                CredentialToggleMenuItem(
-                    hasStored = viewModel.hasStoredRepositoryPasswordEntry(repoKey),
-                    forgetLabel = stringResource(R.string.action_forget_password),
-                    saveLabel = stringResource(R.string.action_save_password),
-                    onForget = { viewModel.forgetPassword(repoKey) },
-                    onSave = { showSavePasswordDialog = true },
-                    onDismissMenu = dismissMenu
-                )
+                if (!repo.insecureNoPassword) {
+                    CredentialToggleMenuItem(
+                        hasStored = viewModel.hasStoredRepositoryPasswordEntry(repoKey),
+                        forgetLabel = stringResource(R.string.action_forget_password),
+                        saveLabel = stringResource(R.string.action_save_password),
+                        onForget = { viewModel.forgetPassword(repoKey) },
+                        onSave = { showSavePasswordDialog = true },
+                        onDismissMenu = dismissMenu
+                    )
+                }
                 DropdownMenuItem(
-                    text = { Text(stringResource(R.string.action_change_password)) },
+                    text = {
+                        Text(
+                            stringResource(
+                                if (repo.insecureNoPassword) R.string.action_set_password else R.string.action_change_password
+                            )
+                        )
+                    },
                     leadingIcon = { Icon(imageVector = Icons.Outlined.LockReset, contentDescription = null) },
                     onClick = {
                         viewModel.resetChangePasswordState()

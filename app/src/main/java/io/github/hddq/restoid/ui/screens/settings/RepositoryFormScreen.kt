@@ -162,10 +162,15 @@ fun RepositoryFormScreen(
     }
 
     uiState.confirmInitializePath?.let { repoPath ->
+        val initMessageRes = if (uiState.password.isBlank()) {
+            R.string.dialog_init_repo_message_no_password
+        } else {
+            R.string.dialog_init_repo_message
+        }
         AlertDialog(
             onDismissRequest = viewModel::onDismissInitializeRepository,
             title = { Text(stringResource(R.string.dialog_init_repo_title)) },
-            text = { Text(stringResource(R.string.dialog_init_repo_message, repoPath)) },
+            text = { Text(stringResource(initMessageRes, repoPath)) },
             confirmButton = {
                 TextButton(
                     onClick = viewModel::onConfirmInitializeRepository,
@@ -329,7 +334,7 @@ private fun canConfirmRepositoryForm(
     hasStorageAccess: Boolean,
     hasRcloneConfig: Boolean
 ): Boolean {
-    if (isBusy || uiState.password.isBlank()) return false
+    if (isBusy) return false
 
     val hasIncompleteRestCredentials =
         uiState.backendType == RepositoryBackendType.REST &&

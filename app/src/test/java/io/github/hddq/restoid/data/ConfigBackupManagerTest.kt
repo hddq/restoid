@@ -305,4 +305,25 @@ class ConfigBackupManagerTest {
             normalized.map(::summarizeKnownHostEntry)
         )
     }
+
+    @Test
+    fun passwordlessRepositoryRoundTripsWithoutSecrets() {
+        val payload = ConfigBackupPayload(
+            repositories = listOf(
+                ExportedRepository(
+                    repository = LocalRepository(
+                        path = "/sdcard/restic-open",
+                        backendType = RepositoryBackendType.LOCAL,
+                        insecureNoPassword = true
+                    ),
+                    secrets = null
+                )
+            )
+        )
+        val encoded = ConfigBackupCodec.encode(payload, passphrase = null)
+        val parsed = ConfigBackupCodec.parse(encoded) as ParsedBackupFile.Plaintext
+        val repo = parsed.payload.repositories?.single()?.repository
+        assertEquals(true, repo?.insecureNoPassword)
+        assertEquals(null, parsed.payload.repositories?.single()?.secrets)
+    }
 }

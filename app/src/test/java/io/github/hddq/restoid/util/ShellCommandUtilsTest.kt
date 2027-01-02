@@ -117,6 +117,25 @@ class ShellCommandUtilsTest {
     }
 
     @Test
+    fun buildResticCommand_emptyPassword_usesInsecureNoPasswordAndClearsEnvPassword() {
+        val command = buildResticCommand(
+            resticPath = "/data/restic",
+            repoPath = "/sdcard/repo",
+            password = "   ",
+            cacheDir = "/cache/restic",
+            subcommand = "init",
+            environmentVariables = mapOf("RESTIC_PASSWORD" to "leaked"),
+            retryLock = false
+        )
+        assertEquals(
+            "RESTIC_PASSWORD='leaked' SSL_CERT_DIR='${androidSslCertDir()}' TMPDIR='/cache' " +
+                "RESTIC_PASSWORD_FILE= RESTIC_PASSWORD_COMMAND= RESTIC_PASSWORD= RESTIC_CACHE_DIR='/cache/restic' " +
+                "'/data/restic' --insecure-no-password -r '/sdcard/repo' init",
+            command
+        )
+    }
+
+    @Test
     fun buildResticExcludeFlags_emptyList_returnsEmptyString() {
         assertEquals("", buildResticExcludeFlags(emptyList()))
     }

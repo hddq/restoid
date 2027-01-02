@@ -177,11 +177,18 @@ fun buildResticCommand(
     if (envPrefix.isNotEmpty()) append(envPrefix).append(' ')
     // Clear user-set password sources; restic prefers them over RESTIC_PASSWORD.
     // Trim like restic did when it read the password from a file.
+    val trimmedPassword = password.trim()
+    val insecureNoPassword = trimmedPassword.isEmpty()
     append("RESTIC_PASSWORD_FILE= RESTIC_PASSWORD_COMMAND= ")
-    append("RESTIC_PASSWORD=").append(shellQuote(password.trim())).append(' ')
+    if (insecureNoPassword) {
+        append("RESTIC_PASSWORD= ")
+    } else {
+        append("RESTIC_PASSWORD=").append(shellQuote(trimmedPassword)).append(' ')
+    }
     append("RESTIC_CACHE_DIR=").append(shellQuote(cacheDir)).append(' ')
     if (timeoutSeconds != null) append("timeout ").append(timeoutSeconds).append("s ")
     append(shellQuote(resticPath)).append(' ')
+    if (insecureNoPassword) append("--insecure-no-password ")
     if (retryLock) append("--retry-lock 5s ")
     val optionFlags = buildResticOptionFlags(resticOptions)
     if (optionFlags.isNotEmpty()) append(optionFlags).append(' ')

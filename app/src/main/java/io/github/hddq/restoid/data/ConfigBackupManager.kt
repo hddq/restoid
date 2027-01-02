@@ -110,6 +110,7 @@ data class ConfigImportPreview(
     val payload: ConfigBackupPayload,
     val repositoryCount: Int,
     val secretRepositoryCount: Int,
+    val restorableRepositoryCount: Int = secretRepositoryCount,
     val conflictingRepositoryCount: Int,
     val rcloneRemoteNames: List<String>,
     val conflictingRcloneRemoteCount: Int,
@@ -435,6 +436,9 @@ class ConfigBackupManager(
         val repos = payload.repositories.orEmpty()
         val conflictingRepos = repos.count { repositoriesRepository.repositoryKey(it.repository) in existingRepoKeys }
         val reposWithSecrets = repos.count { it.secrets != null && !it.secrets.isEmpty() }
+        val restorableRepos = repos.count {
+            it.repository.insecureNoPassword || (it.secrets != null && !it.secrets.isEmpty())
+        }
 
         val incomingRclone = payload.rcloneConfig?.takeIf { it.isNotBlank() }
         val incomingRemotes = incomingRclone?.let(::parseRcloneRemotesWithTypes).orEmpty()
@@ -448,6 +452,7 @@ class ConfigBackupManager(
             payload = payload,
             repositoryCount = repos.size,
             secretRepositoryCount = reposWithSecrets,
+            restorableRepositoryCount = restorableRepos,
             conflictingRepositoryCount = conflictingRepos,
             rcloneRemoteNames = incomingRemotes.keys.toList(),
             conflictingRcloneRemoteCount = conflictingRemotes,

@@ -464,7 +464,7 @@ fun ImportConfigSheet(
                         val preview = ready.preview
                         val rows = buildList {
                             if (preview.repositoryCount > 0) add("repos")
-                            if (preview.repositoryCount > 0 && ready.importRepositories && preview.secretRepositoryCount > 0) {
+                            if (preview.repositoryCount > 0 && ready.importRepositories && preview.restorableRepositoryCount > 0) {
                                 add("restore_metadata")
                             }
                             if (preview.hasRcloneConfig) add("rclone")
