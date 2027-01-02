@@ -184,9 +184,7 @@ internal fun TaskConfigEditorState.hasAnyDeviceDataEnabled(): Boolean =
         wallpaperBackupEnabled
 
 internal fun TaskConfigEditorState.hasSelectedCustomDirectoryOrExclusion(): Boolean =
-    customDirectories.any { it.isSelected } ||
-        excludedCustomDirectories.any { it.isSelected } ||
-        excludedCustomPatterns.any { it.isSelected }
+    customDirectories.any { it.isSelected } || excludedCustomDirectories.any { it.isSelected }
 
 internal fun MaintenanceConfig.hasValidForgetSelection(): Boolean =
     (keepLast > 0 || keepDaily > 0 || keepWeekly > 0 || keepMonthly > 0 || keepYearly > 0) &&

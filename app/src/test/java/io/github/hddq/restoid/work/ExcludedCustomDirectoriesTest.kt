@@ -8,6 +8,7 @@ import io.github.hddq.restoid.model.AppInfo
 import io.github.hddq.restoid.model.CustomDirectory
 import io.github.hddq.restoid.model.ExcludePattern
 import io.github.hddq.restoid.ui.shared.TaskConfigEditorState
+import io.github.hddq.restoid.ui.shared.hasSelectedCustomDirectoryOrExclusion
 import io.github.hddq.restoid.ui.shared.isPathWithinAppRoots
 import io.github.hddq.restoid.ui.shared.toRunTasksConfig
 import io.github.hddq.restoid.ui.shared.withAppliedRunTasksConfig
@@ -420,5 +421,10 @@ class ExcludedCustomDirectoriesTest {
             listOf(ExcludePattern(".stversions/", true), ExcludePattern(".cache", true)),
             restored.excludedCustomPatterns
         )
+
+        val patternsOnlyState = TaskConfigEditorState(
+            excludedCustomPatterns = listOf(ExcludePattern("*.img", isSelected = true))
+        )
+        assertFalse(patternsOnlyState.hasSelectedCustomDirectoryOrExclusion())
     }
 }

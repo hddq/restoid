@@ -650,6 +650,7 @@ class BackupOperationRunner(
 
         val pathsToBackup = mutableListOf<String>()
         val excludePatterns = mutableListOf<String>()
+        val protectedBackupPaths = mutableListOf(stagingBaseDir.absolutePath)
         val appMetadataMap = mutableMapOf<String, AppMetadata>()
         val currentUserId = DeviceUtils.currentUserId()
         val anySpecialAccess = selectedApps.any { effectiveTypesFor(it).specialAccess }
@@ -754,6 +755,7 @@ class BackupOperationRunner(
                 state != null && state != ProbedPathState.MISSING
             }
             pathsToBackup.addAll(existingAppPaths)
+            protectedBackupPaths.addAll(existingAppPaths)
 
             excludePatterns.addAll(
                 buildDefaultAppExcludePatterns(
@@ -864,11 +866,10 @@ class BackupOperationRunner(
             throwIfCancelled()
             excludePatterns.add(escapeResticPattern(shellPath))
         }
-        excludePatterns.addAll(
-            expandScopedExcludePatterns(
-                patterns = request.excludedCustomPatterns,
-                includedDirectoryRoots = includedCustomDirectoryRoots
-            )
+        val scopedCustomPatterns = expandScopedExcludePatterns(
+            patterns = request.excludedCustomPatterns,
+            includedDirectoryRoots = includedCustomDirectoryRoots,
+            protectedPaths = protectedBackupPaths
         )
         var deviceDataMetadata: DeviceDataMetadata? = null
         for (type in deviceData.enabledTypes()) {
@@ -1014,7 +1015,9 @@ class BackupOperationRunner(
             deviceData = deviceDataMetadata,
             restoidVersion = BuildConfig.VERSION_NAME
         )
-        return Triple(pathsToBackup, excludePatterns, metadata)
+        // Place scoped custom-folder patterns (and their overlapping-path negations) before
+        // default app excludes and explicit path exclusions so app/custom-dir excludes still win.
+        return Triple(pathsToBackup, scopedCustomPatterns + excludePatterns, metadata)
     }
 
     private fun preflightChecks(

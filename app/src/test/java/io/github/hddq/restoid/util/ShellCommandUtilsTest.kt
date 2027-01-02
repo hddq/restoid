@@ -219,6 +219,39 @@ class ShellCommandUtilsTest {
     }
 
     @Test
+    fun expandScopedExcludePatterns_protectsOverlappingAppAndStagingPathsOnly() {
+        val expanded = expandScopedExcludePatterns(
+            patterns = listOf("*.img"),
+            includedDirectoryRoots = listOf("/storage/emulated/0"),
+            protectedPaths = listOf(
+                "/storage/emulated/0/Android/media/com.example.app",
+                "/data/user/0/com.example.app",
+                "/data/user/0/io.github.hddq.restoid/no_backup/staging"
+            )
+        )
+        assertEquals(
+            listOf(
+                "/storage/emulated/0/**/*.img",
+                "!/storage/emulated/0/Android/media/com.example.app"
+            ),
+            expanded
+        )
+
+        val rootOverlap = expandScopedExcludePatterns(
+            patterns = listOf("*.json"),
+            includedDirectoryRoots = listOf("/"),
+            protectedPaths = listOf("/data/user/0/io.github.hddq.restoid/no_backup/staging")
+        )
+        assertEquals(
+            listOf(
+                "/**/*.json",
+                "!/data/user/0/io.github.hddq.restoid/no_backup/staging"
+            ),
+            rootOverlap
+        )
+    }
+
+    @Test
     fun isExternalStoragePath_classifiesStorageAndSystemPaths() {
         assertTrue(isExternalStoragePath("/sdcard"))
         assertTrue(isExternalStoragePath("/sdcard/Download"))

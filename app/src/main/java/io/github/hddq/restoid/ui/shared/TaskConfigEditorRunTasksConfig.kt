@@ -253,9 +253,7 @@ fun TaskConfigEditorState.withAppliedRunTasksConfig(
             forgetGroupByHost = config.forgetGroupByHost,
             forgetGroupByTags = config.forgetGroupByTags
         ),
-        customDirectoriesBackupEnabled = config.customDirectories.isNotEmpty() ||
-            config.excludedCustomDirectories.isNotEmpty() ||
-            config.excludedCustomPatterns.isNotEmpty(),
+        customDirectoriesBackupEnabled = config.customDirectories.isNotEmpty() || config.excludedCustomDirectories.isNotEmpty(),
         softkeystoreIdentityBackupEnabled = config.softkeystoreIdentity,
         deviceDataBackupEnabled = config.deviceData.anyEnabled(),
         contactsBackupEnabled = config.deviceData.contacts,

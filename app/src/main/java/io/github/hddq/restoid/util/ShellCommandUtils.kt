@@ -109,17 +109,23 @@ private fun consumeGoGlobClassChar(segment: String, index: Int): Int? {
  * scoped strictly under [includedDirectoryRoots]. Relative patterns match at any depth inside each
  * root (`<root>/**/<pattern>`); patterns starting with `/` anchor directly under each root
  * (`<root>/<pattern>`).
+ *
+ * Any path in [protectedPaths] (such as app data roots or staged device-data directories) that
+ * overlaps an included custom directory root is appended as a restic negation (`!<escapedPath>`)
+ * so custom-folder patterns never filter files belonging to app or device-data backups. Callers
+ * must place the returned list before default app excludes and explicit path exclusions.
  */
 fun expandScopedExcludePatterns(
     patterns: List<String>,
-    includedDirectoryRoots: List<String>
+    includedDirectoryRoots: List<String>,
+    protectedPaths: List<String> = emptyList()
 ): List<String> {
     if (patterns.isEmpty() || includedDirectoryRoots.isEmpty()) return emptyList()
-    val escapedRoots = includedDirectoryRoots
+    val normalizedRoots = includedDirectoryRoots
         .map { it.trimEnd('/') }
         .distinct()
-        .map(::escapeResticPattern)
-    return buildList {
+    val escapedRoots = normalizedRoots.map(::escapeResticPattern)
+    val scopedPatterns = buildList {
         for (raw in patterns) {
             val trimmed = raw.trim()
             if (validateResticExcludePattern(trimmed) != null) continue
@@ -145,6 +151,20 @@ fun expandScopedExcludePatterns(
             }
         }
     }.distinct()
+    if (scopedPatterns.isEmpty() || protectedPaths.isEmpty()) return scopedPatterns
+
+    val protectionNegations = protectedPaths
+        .map { it.trimEnd('/') }
+        .filter { it.isNotEmpty() }
+        .distinct()
+        .filter { protectedPath ->
+            normalizedRoots.any { root ->
+                root.isEmpty() || protectedPath == root || protectedPath.startsWith("$root/")
+            }
+        }
+        .map { "!${escapeResticPattern(it)}" }
+
+    return scopedPatterns + protectionNegations
 }
 
 fun buildShellEnvironmentPrefix(environmentVariables: Map<String, String>): String {
