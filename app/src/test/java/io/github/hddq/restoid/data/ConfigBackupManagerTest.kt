@@ -390,6 +390,16 @@ class ConfigBackupManagerTest {
         assertFalse(hasRestorableCredentialsForImport(rclonePasswordless, availableRcloneRemotes = setOf("onedrive")))
         assertTrue(hasRestorableCredentialsForImport(rclonePasswordless, availableRcloneRemotes = setOf("onedrive", "gdrive")))
 
+        val rcloneWithOptionsPasswordless = ExportedRepository(
+            repository = LocalRepository(
+                path = "rclone:gdrive,shared_with_me:repo",
+                backendType = RepositoryBackendType.RCLONE,
+                insecureNoPassword = true
+            )
+        )
+        assertFalse(hasRestorableCredentialsForImport(rcloneWithOptionsPasswordless, availableRcloneRemotes = setOf("onedrive")))
+        assertTrue(hasRestorableCredentialsForImport(rcloneWithOptionsPasswordless, availableRcloneRemotes = setOf("gdrive")))
+
         val inlineRclonePasswordless = ExportedRepository(
             repository = LocalRepository(
                 path = "rclone::local:/sdcard/repo",

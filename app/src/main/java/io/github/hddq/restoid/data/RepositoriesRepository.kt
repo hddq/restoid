@@ -1863,7 +1863,7 @@ class RepositoriesRepository(
 internal fun extractRcloneRemoteName(path: String): String? {
     val withoutPrefix = path.trim().removePrefix("rclone:")
     return if (withoutPrefix.contains(":")) {
-        withoutPrefix.substringBefore(":").trim().ifEmpty { null }
+        withoutPrefix.substringBefore(":").substringBefore(",").trim().ifEmpty { null }
     } else {
         null
     }
