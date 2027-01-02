@@ -436,17 +436,17 @@ class ConfigBackupManager(
         val repos = payload.repositories.orEmpty()
         val conflictingRepos = repos.count { repositoriesRepository.repositoryKey(it.repository) in existingRepoKeys }
         val reposWithSecrets = repos.count { it.secrets != null && !it.secrets.isEmpty() }
-        val restorableRepos = repos.count {
-            it.repository.insecureNoPassword || (it.secrets != null && !it.secrets.isEmpty())
-        }
-
         val incomingRclone = payload.rcloneConfig?.takeIf { it.isNotBlank() }
+        val hasUsableRcloneConfig = incomingRclone != null || repositoriesRepository.hasRcloneConfig()
         val incomingRemotes = incomingRclone?.let(::parseRcloneRemotesWithTypes).orEmpty()
         val existingRemotes = repositoriesRepository.readRcloneRemotesWithTypes().keys
         val conflictingRemotes = incomingRemotes.keys.count { it in existingRemotes }
         val existingHosts = repositoriesRepository.readKnownHostEntries().getOrDefault(emptyList()).toSet()
         val newKnownHosts = normalizeKnownHostEntries(payload.knownHosts.orEmpty())
             .filter { it !in existingHosts }
+        val restorableRepos = repos.count { entry ->
+            hasRestorableCredentials(entry, hasUsableRcloneConfig)
+        }
 
         return ConfigImportPreview(
             payload = payload,
@@ -459,6 +459,24 @@ class ConfigBackupManager(
             newKnownHostSummaries = newKnownHosts.map(::summarizeKnownHostEntry),
             hasRcloneConfig = incomingRclone != null,
             hasOptions = payload.options != null
+        )
+    }
+
+    private fun hasRestorableCredentials(
+        entry: ExportedRepository,
+        hasUsableRcloneConfig: Boolean
+    ): Boolean {
+        val repo = entry.repository
+        val key = repositoriesRepository.repositoryKey(repo)
+        return hasRestorableCredentialsForImport(
+            entry = entry,
+            hasStoredRepoPassword = repositoriesRepository.hasStoredRepositoryPassword(key),
+            hasLocalSftpPassword = repositoriesRepository.hasSftpPassword(key),
+            hasLocalSftpKey = repositoriesRepository.hasSftpKey(key),
+            hasLocalSftpKeyPassphrase = repositoriesRepository.hasSftpKeyPassphrase(key),
+            hasLocalRestCredentials = repositoriesRepository.hasRestCredentials(key),
+            hasLocalS3Credentials = repositoriesRepository.hasS3Credentials(key),
+            hasUsableRcloneConfig = hasUsableRcloneConfig
         )
     }
 
@@ -559,6 +577,41 @@ internal fun normalizeKnownHostEntries(entries: List<String>): List<String> =
 internal fun summarizeKnownHostEntry(entry: String): String {
     val parts = entry.trim().split(Regex("\\s+"))
     return parts.take(if (parts.first().startsWith("@")) 3 else 2).joinToString(" ")
+}
+
+internal fun hasRestorableCredentialsForImport(
+    entry: ExportedRepository,
+    hasStoredRepoPassword: Boolean = false,
+    hasLocalSftpPassword: Boolean = false,
+    hasLocalSftpKey: Boolean = false,
+    hasLocalSftpKeyPassphrase: Boolean = false,
+    hasLocalRestCredentials: Boolean = false,
+    hasLocalS3Credentials: Boolean = false,
+    hasUsableRcloneConfig: Boolean = false
+): Boolean {
+    val repo = entry.repository
+    val secrets = entry.secrets
+    val hasRepoPassword = repo.insecureNoPassword ||
+        !secrets?.repositoryPassword.isNullOrBlank() ||
+        hasStoredRepoPassword
+    if (!hasRepoPassword) return false
+
+    return when (repo.backendType) {
+        RepositoryBackendType.LOCAL -> true
+        RepositoryBackendType.RCLONE -> hasUsableRcloneConfig
+        RepositoryBackendType.SFTP -> if (repo.sftpKeyAuthRequired) {
+            (!secrets?.sftpKey.isNullOrBlank() || hasLocalSftpKey) &&
+                (!repo.sftpKeyPassphraseRequired || !secrets?.sftpKeyPassphrase.isNullOrBlank() || hasLocalSftpKeyPassphrase)
+        } else {
+            !secrets?.sftpPassword.isNullOrBlank() || hasLocalSftpPassword
+        }
+        RepositoryBackendType.REST -> !repo.restAuthRequired ||
+            (!secrets?.restUsername.isNullOrBlank() && !secrets.restPassword.isNullOrBlank()) ||
+            hasLocalRestCredentials
+        RepositoryBackendType.S3 -> !repo.s3AuthRequired ||
+            (!secrets?.s3AccessKeyId.isNullOrBlank() && !secrets.s3SecretAccessKey.isNullOrBlank()) ||
+            hasLocalS3Credentials
+    }
 }
 
 /**

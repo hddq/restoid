@@ -326,4 +326,67 @@ class ConfigBackupManagerTest {
         assertEquals(true, repo?.insecureNoPassword)
         assertEquals(null, parsed.payload.repositories?.single()?.secrets)
     }
+
+    @Test
+    fun hasRestorableCredentialsForImportRequiresBackendCredentialsForPasswordlessRepos() {
+        val localPasswordless = ExportedRepository(
+            repository = LocalRepository(path = "/sdcard/repo", backendType = RepositoryBackendType.LOCAL, insecureNoPassword = true)
+        )
+        assertTrue(hasRestorableCredentialsForImport(localPasswordless))
+
+        val sftpPasswordless = ExportedRepository(
+            repository = LocalRepository(path = "sftp:user@host:/repo", backendType = RepositoryBackendType.SFTP, insecureNoPassword = true)
+        )
+        assertFalse(hasRestorableCredentialsForImport(sftpPasswordless))
+        assertTrue(hasRestorableCredentialsForImport(sftpPasswordless, hasLocalSftpPassword = true))
+        assertTrue(
+            hasRestorableCredentialsForImport(
+                sftpPasswordless.copy(secrets = ExportedRepositorySecrets(sftpPassword = "ssh-pw"))
+            )
+        )
+
+        val sftpKeyPasswordless = ExportedRepository(
+            repository = LocalRepository(
+                path = "sftp:user@host:/repo",
+                backendType = RepositoryBackendType.SFTP,
+                insecureNoPassword = true,
+                sftpKeyAuthRequired = true,
+                sftpKeyPassphraseRequired = true
+            ),
+            secrets = ExportedRepositorySecrets(sftpKey = "key")
+        )
+        assertFalse(hasRestorableCredentialsForImport(sftpKeyPasswordless))
+        assertTrue(hasRestorableCredentialsForImport(sftpKeyPasswordless, hasLocalSftpKeyPassphrase = true))
+
+        val restAuthPasswordless = ExportedRepository(
+            repository = LocalRepository(
+                path = "rest:https://example.com/",
+                backendType = RepositoryBackendType.REST,
+                insecureNoPassword = true,
+                restAuthRequired = true
+            )
+        )
+        assertFalse(hasRestorableCredentialsForImport(restAuthPasswordless))
+        assertTrue(hasRestorableCredentialsForImport(restAuthPasswordless, hasLocalRestCredentials = true))
+
+        val s3NoAuthPasswordless = ExportedRepository(
+            repository = LocalRepository(
+                path = "s3:https://example.com/bucket",
+                backendType = RepositoryBackendType.S3,
+                insecureNoPassword = true,
+                s3AuthRequired = false
+            )
+        )
+        assertTrue(hasRestorableCredentialsForImport(s3NoAuthPasswordless))
+
+        val rclonePasswordless = ExportedRepository(
+            repository = LocalRepository(
+                path = "rclone:gdrive:repo",
+                backendType = RepositoryBackendType.RCLONE,
+                insecureNoPassword = true
+            )
+        )
+        assertFalse(hasRestorableCredentialsForImport(rclonePasswordless, hasUsableRcloneConfig = false))
+        assertTrue(hasRestorableCredentialsForImport(rclonePasswordless, hasUsableRcloneConfig = true))
+    }
 }

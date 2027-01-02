@@ -131,13 +131,17 @@ class ShellViewModel(
             withDefaultAndroidSslCertDir(
                 buildMap {
                     putAll(repositoriesRepository.getExecutionEnvironmentVariables(repoKey))
-                    remove("RESTIC_PASSWORD_FILE")
-                    remove("RESTIC_PASSWORD_COMMAND")
                     repo?.let { put("RESTIC_REPOSITORY", it.path) }
                     if (isPasswordless) {
                         remove("RESTIC_PASSWORD")
+                        remove("RESTIC_PASSWORD_FILE")
+                        remove("RESTIC_PASSWORD_COMMAND")
                     } else {
-                        repositoriesRepository.getRepositoryPassword(repoKey)?.let { put("RESTIC_PASSWORD", it.trim()) }
+                        repositoriesRepository.getRepositoryPassword(repoKey)?.let {
+                            put("RESTIC_PASSWORD", it.trim())
+                            remove("RESTIC_PASSWORD_FILE")
+                            remove("RESTIC_PASSWORD_COMMAND")
+                        }
                     }
                     put("RESTIC_CACHE_DIR", resticCacheDir(context.cacheDir))
                     repositoriesRepository.getRcloneConfigFile().takeIf { it.exists() }
