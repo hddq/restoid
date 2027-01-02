@@ -174,6 +174,11 @@ internal fun NavGraphBuilder.taskConfigRoutes(
             onAddExcludedDirectory = controller::addExcludedCustomDirectory,
             onToggleExcludedDirectory = controller::toggleExcludedCustomDirectory,
             onRemoveExcludedDirectory = controller::removeExcludedCustomDirectory,
+            excludedPatterns = editor.excludedCustomPatterns,
+            onAddExcludedPatterns = controller::addExcludedCustomPatterns,
+            onUpdateExcludedPattern = controller::updateExcludedCustomPattern,
+            onToggleExcludedPattern = controller::toggleExcludedCustomPattern,
+            onRemoveExcludedPattern = controller::removeExcludedCustomPattern,
             contentPadding = contentPadding
         )
     }

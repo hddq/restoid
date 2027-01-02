@@ -34,6 +34,7 @@ class TaskConfigEditorRoundTripTest {
         systemAppExcludedPaths = mapOf("s1" to listOf("/data/user/0/s1/cache")),
         customDirectories = listOf("/storage/emulated/0/DCIM"),
         excludedCustomDirectories = listOf("/storage/emulated/0/DCIM/.thumbnails"),
+        excludedCustomPatterns = listOf(".stversions/", "*.img"),
         deviceData = DeviceDataBackupSelection(
             contacts = true, selectAllContactAccounts = false, selectedContactAccountKeys = setOf("account"),
             callLogs = true, messages = true, includeMms = false,

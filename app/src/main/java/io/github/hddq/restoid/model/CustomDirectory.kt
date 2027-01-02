@@ -7,3 +7,9 @@ data class CustomDirectory(
     val uri: String,
     val isSelected: Boolean = true
 )
+
+@Serializable
+data class ExcludePattern(
+    val pattern: String,
+    val isSelected: Boolean = true
+)

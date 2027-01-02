@@ -177,10 +177,11 @@ fun buildCustomDirectoriesSubtitle(directories: List<io.github.hddq.restoid.mode
 fun buildCustomDirectoriesSubtitle(
     directories: List<io.github.hddq.restoid.model.CustomDirectory>,
     excludedDirectories: List<io.github.hddq.restoid.model.CustomDirectory>,
-    context: android.content.Context
+    context: android.content.Context,
+    excludedPatterns: List<io.github.hddq.restoid.model.ExcludePattern> = emptyList()
 ): String {
     val selectedCount = directories.count { it.isSelected }
-    val excludedCount = excludedDirectories.count { it.isSelected }
+    val excludedCount = excludedDirectories.count { it.isSelected } + excludedPatterns.count { it.isSelected }
     return when {
         selectedCount == 0 && excludedCount > 0 -> {
             context.getString(io.github.hddq.restoid.R.string.run_tasks_custom_directories_subtitle_exclusions_only, excludedCount)

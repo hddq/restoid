@@ -58,6 +58,7 @@ import io.github.hddq.restoid.util.StorageUtils
 import io.github.hddq.restoid.util.buildResticCommand
 import io.github.hddq.restoid.util.buildResticExcludeFlags
 import io.github.hddq.restoid.util.escapeResticPattern
+import io.github.hddq.restoid.util.expandScopedExcludePatterns
 import io.github.hddq.restoid.util.chownResticDirsToApp
 import io.github.hddq.restoid.util.resticCacheDir
 import io.github.hddq.restoid.util.shellQuote
@@ -649,6 +650,7 @@ class BackupOperationRunner(
 
         val pathsToBackup = mutableListOf<String>()
         val excludePatterns = mutableListOf<String>()
+        val protectedBackupPaths = mutableListOf(stagingBaseDir.absolutePath)
         val appMetadataMap = mutableMapOf<String, AppMetadata>()
         val currentUserId = DeviceUtils.currentUserId()
         val anySpecialAccess = selectedApps.any { effectiveTypesFor(it).specialAccess }
@@ -753,6 +755,7 @@ class BackupOperationRunner(
                 state != null && state != ProbedPathState.MISSING
             }
             pathsToBackup.addAll(existingAppPaths)
+            protectedBackupPaths.addAll(existingAppPaths)
 
             excludePatterns.addAll(
                 buildDefaultAppExcludePatterns(
@@ -842,6 +845,7 @@ class BackupOperationRunner(
             paths = resolvedCustomDirectories.map { it.second },
             throwIfCancelled = ::throwIfCancelled
         )
+        val includedCustomDirectoryRoots = mutableListOf<String>()
         resolvedCustomDirectories.forEach { (realPath, shellPath) ->
             throwIfCancelled()
             val state = probedCustomDirs[shellPath] ?: ProbedPathState.MISSING
@@ -849,15 +853,24 @@ class BackupOperationRunner(
                 throw IllegalStateException(context.getString(R.string.custom_directory_not_found, realPath))
             }
             pathsToBackup.add(shellPath)
+            val isDirectory = state == ProbedPathState.DIRECTORY
+            if (isDirectory) {
+                includedCustomDirectoryRoots.add(shellPath)
+            }
             customDirectoryMetadataMap[shellPath] = CustomDirectoryMetadata(
                 size = 0L,
-                isDirectory = state == ProbedPathState.DIRECTORY
+                isDirectory = isDirectory
             )
         }
         resolvedExcludedCustomDirectories.forEach { shellPath ->
             throwIfCancelled()
             excludePatterns.add(escapeResticPattern(shellPath))
         }
+        val scopedCustomPatterns = expandScopedExcludePatterns(
+            patterns = request.excludedCustomPatterns,
+            includedDirectoryRoots = includedCustomDirectoryRoots,
+            protectedPaths = protectedBackupPaths
+        )
         var deviceDataMetadata: DeviceDataMetadata? = null
         for (type in deviceData.enabledTypes()) {
             throwIfCancelled()
@@ -1002,7 +1015,9 @@ class BackupOperationRunner(
             deviceData = deviceDataMetadata,
             restoidVersion = BuildConfig.VERSION_NAME
         )
-        return Triple(pathsToBackup, excludePatterns, metadata)
+        // Place scoped custom-folder patterns (and their overlapping-path negations) before
+        // default app excludes and explicit path exclusions so app/custom-dir excludes still win.
+        return Triple(pathsToBackup, scopedCustomPatterns + excludePatterns, metadata)
     }
 
     private fun preflightChecks(

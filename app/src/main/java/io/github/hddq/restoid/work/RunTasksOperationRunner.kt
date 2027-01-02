@@ -292,6 +292,7 @@ internal fun RunTasksWorkRequest.toBackupWorkRequest() = BackupWorkRequest(
     systemAppExcludedPaths = systemAppExcludedPaths,
     customDirectories = customDirectories,
     excludedCustomDirectories = excludedCustomDirectories,
+    excludedCustomPatterns = excludedCustomPatterns,
     deviceData = deviceData,
     softkeystoreIdentity = softkeystoreIdentity,
     backupTags = backupTags,

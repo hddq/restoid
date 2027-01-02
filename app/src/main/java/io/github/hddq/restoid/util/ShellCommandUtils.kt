@@ -35,6 +35,141 @@ fun escapeResticPattern(path: String): String {
     return path.replace(Regex("([\\\\*?\\[\\]])"), "\\\\$1")
 }
 
+enum class ExcludePatternError {
+    EMPTY,
+    NEGATION_UNSUPPORTED,
+    INVALID_SYNTAX
+}
+
+/**
+ * Validates a restic exclude pattern using Go `filepath.Match` segment syntax rules.
+ * Negation (`!`) and path traversal (`.` / `..`) are rejected so scoped custom-folder patterns
+ * cannot escape their included directory roots.
+ */
+fun validateResticExcludePattern(rawPattern: String): ExcludePatternError? {
+    val trimmed = rawPattern.trim()
+    if (trimmed.isEmpty()) return ExcludePatternError.EMPTY
+    if (trimmed.startsWith("!")) return ExcludePatternError.NEGATION_UNSUPPORTED
+    if (trimmed.any { it == '\u0000' || it == '\n' || it == '\r' }) {
+        return ExcludePatternError.INVALID_SYNTAX
+    }
+    val segments = trimmed.split('/').filter { it.isNotEmpty() }
+    if (segments.isEmpty()) return ExcludePatternError.INVALID_SYNTAX
+    for (segment in segments) {
+        if (segment == "." || segment == ".." || !isValidGoGlobSegment(segment)) {
+            return ExcludePatternError.INVALID_SYNTAX
+        }
+    }
+    return null
+}
+
+private fun isValidGoGlobSegment(segment: String): Boolean {
+    var i = 0
+    while (i < segment.length) {
+        when (segment[i]) {
+            '\\' -> {
+                if (i + 1 >= segment.length) return false
+                i += 2
+            }
+            '[' -> {
+                i++
+                if (i < segment.length && segment[i] == '^') i++
+                var count = 0
+                while (true) {
+                    if (i >= segment.length) return false
+                    if (segment[i] == ']' && count > 0) {
+                        i++
+                        break
+                    }
+                    i = consumeGoGlobClassChar(segment, i) ?: return false
+                    count++
+                    if (i < segment.length && segment[i] == '-') {
+                        i = consumeGoGlobClassChar(segment, i + 1) ?: return false
+                    }
+                }
+            }
+            else -> i++
+        }
+    }
+    return true
+}
+
+private fun consumeGoGlobClassChar(segment: String, index: Int): Int? {
+    if (index >= segment.length) return null
+    val ch = segment[index]
+    if (ch == ']' || ch == '-') return null
+    if (ch == '\\') {
+        return if (index + 1 < segment.length) index + 2 else null
+    }
+    return index + 1
+}
+
+/**
+ * Expands user-entered custom-folder exclude patterns into rooted restic `--exclude` patterns
+ * scoped strictly under [includedDirectoryRoots]. Relative patterns match at any depth inside each
+ * root (`<root>/**/<pattern>`); patterns starting with `/` anchor directly under each root
+ * (`<root>/<pattern>`).
+ *
+ * Any path in [protectedPaths] (such as app data roots or staged device-data directories) that
+ * overlaps an included custom directory root is appended as a restic negation (`!<escapedPath>`)
+ * so custom-folder patterns never filter files belonging to app or device-data backups. Callers
+ * must place the returned list before default app excludes and explicit path exclusions.
+ */
+fun expandScopedExcludePatterns(
+    patterns: List<String>,
+    includedDirectoryRoots: List<String>,
+    protectedPaths: List<String> = emptyList()
+): List<String> {
+    if (patterns.isEmpty() || includedDirectoryRoots.isEmpty()) return emptyList()
+    val normalizedRoots = includedDirectoryRoots
+        .map { it.trimEnd('/') }
+        .distinct()
+    val escapedRoots = normalizedRoots.map(::escapeResticPattern)
+    val scopedPatterns = buildList {
+        for (raw in patterns) {
+            val trimmed = raw.trim()
+            if (validateResticExcludePattern(trimmed) != null) continue
+            val anchored = trimmed.startsWith("/")
+            val body = trimmed.split('/').filter { it.isNotEmpty() }.joinToString("/")
+            if (body.isEmpty()) continue
+            val relativeBody = if (anchored) {
+                body
+            } else {
+                var rel = body
+                while (rel.startsWith("**/")) {
+                    rel = rel.removePrefix("**/")
+                }
+                rel
+            }
+            for (escapedRoot in escapedRoots) {
+                val expanded = when {
+                    anchored -> "$escapedRoot/$relativeBody"
+                    relativeBody == "**" -> "$escapedRoot/**"
+                    else -> "$escapedRoot/**/$relativeBody"
+                }
+                add(expanded)
+            }
+        }
+    }.distinct()
+    if (scopedPatterns.isEmpty() || protectedPaths.isEmpty()) return scopedPatterns
+
+    val protectionNegations = protectedPaths
+        .map { it.trimEnd('/') }
+        .filter { it.isNotEmpty() }
+        .distinct()
+        .filter { protectedPath ->
+            normalizedRoots.any { root ->
+                root.isEmpty() ||
+                    protectedPath == root ||
+                    protectedPath.startsWith("$root/") ||
+                    root.startsWith("$protectedPath/")
+            }
+        }
+        .map { "!${escapeResticPattern(it)}" }
+
+    return scopedPatterns + protectionNegations
+}
+
 fun buildShellEnvironmentPrefix(environmentVariables: Map<String, String>): String {
     if (environmentVariables.isEmpty()) return ""
 
@@ -192,11 +327,31 @@ fun buildResticCommand(
 fun buildResticExcludeFlags(excludePatterns: List<String>): String {
     if (excludePatterns.isEmpty()) return ""
 
-    return excludePatterns
-        .distinct()
-        .joinToString(" ") { pattern ->
-            "--exclude ${shellQuote(pattern)}"
+    val effective = if (excludePatterns.any { it.startsWith("!") }) {
+        // Order across `!` negations is semantic in restic, so only deduplicate within
+        // contiguous segments between polarity changes.
+        buildList(excludePatterns.size) {
+            val seenExcludes = HashSet<String>()
+            val seenNegations = HashSet<String>()
+            for (pattern in excludePatterns) {
+                if (pattern.startsWith("!")) {
+                    if (seenNegations.add(pattern)) {
+                        add(pattern)
+                        seenExcludes.clear()
+                    }
+                } else if (seenExcludes.add(pattern)) {
+                    add(pattern)
+                    seenNegations.clear()
+                }
+            }
         }
+    } else {
+        excludePatterns.distinct()
+    }
+
+    return effective.joinToString(" ") { pattern ->
+        "--exclude ${shellQuote(pattern)}"
+    }
 }
 
 private val USER_EMULATED_STORAGE_REGEX = Regex("^/mnt/user/[0-9]+/emulated(?:/.*)?$", RegexOption.DOT_MATCHES_ALL)

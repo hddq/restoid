@@ -149,10 +149,140 @@ class ShellCommandUtilsTest {
     }
 
     @Test
+    fun buildResticExcludeFlags_preservesRepeatedExcludesAcrossNegationBarrier() {
+        val patterns = listOf(
+            "/storage/emulated/0/Android/data/com.app/cache",
+            "/storage/emulated/0/Android/data/com.app/cache",
+            "!/storage/emulated/0/Android/data/com.app",
+            "!/storage/emulated/0/Android/data/com.app",
+            "/storage/emulated/0/Android/data/com.app/cache"
+        )
+        val flags = buildResticExcludeFlags(patterns)
+        assertEquals(
+            "--exclude '/storage/emulated/0/Android/data/com.app/cache' " +
+                "--exclude '!/storage/emulated/0/Android/data/com.app' " +
+                "--exclude '/storage/emulated/0/Android/data/com.app/cache'",
+            flags
+        )
+    }
+
+    @Test
     fun escapeResticPattern_escapesSpecialWildcardCharacters() {
         assertEquals("/storage/emulated/0/DCIM/Camera2", escapeResticPattern("/storage/emulated/0/DCIM/Camera2"))
         assertEquals("/storage/emulated/0/Music/\\[Albums\\]", escapeResticPattern("/storage/emulated/0/Music/[Albums]"))
         assertEquals("/storage/emulated/0/Photos/test\\*file\\?", escapeResticPattern("/storage/emulated/0/Photos/test*file?"))
+    }
+
+    @Test
+    fun validateResticExcludePattern_acceptsValidGlobsAndRejectsInvalidOrNegated() {
+        assertEquals(null, validateResticExcludePattern(".stversions/"))
+        assertEquals(null, validateResticExcludePattern(".cache"))
+        assertEquals(null, validateResticExcludePattern("*.img"))
+        assertEquals(null, validateResticExcludePattern("sub/**/file?.tmp"))
+        assertEquals(null, validateResticExcludePattern("img_[0-9a-f].png"))
+        assertEquals(null, validateResticExcludePattern("[^a]*.bak"))
+        assertEquals(null, validateResticExcludePattern("/.cache"))
+        assertEquals(null, validateResticExcludePattern("file\\[1\\].txt"))
+
+        assertEquals(ExcludePatternError.EMPTY, validateResticExcludePattern(""))
+        assertEquals(ExcludePatternError.EMPTY, validateResticExcludePattern("   "))
+        assertEquals(ExcludePatternError.NEGATION_UNSUPPORTED, validateResticExcludePattern("!keep.img"))
+        assertEquals(ExcludePatternError.NEGATION_UNSUPPORTED, validateResticExcludePattern(" !keep.img"))
+        assertEquals(ExcludePatternError.INVALID_SYNTAX, validateResticExcludePattern("/"))
+        assertEquals(ExcludePatternError.INVALID_SYNTAX, validateResticExcludePattern("///"))
+        assertEquals(ExcludePatternError.INVALID_SYNTAX, validateResticExcludePattern(".."))
+        assertEquals(ExcludePatternError.INVALID_SYNTAX, validateResticExcludePattern("../data"))
+        assertEquals(ExcludePatternError.INVALID_SYNTAX, validateResticExcludePattern("foo/./bar"))
+        assertEquals(ExcludePatternError.INVALID_SYNTAX, validateResticExcludePattern("bad["))
+        assertEquals(ExcludePatternError.INVALID_SYNTAX, validateResticExcludePattern("bad[]"))
+        assertEquals(ExcludePatternError.INVALID_SYNTAX, validateResticExcludePattern("bad[^]"))
+        assertEquals(ExcludePatternError.INVALID_SYNTAX, validateResticExcludePattern("bad[a-]"))
+        assertEquals(ExcludePatternError.INVALID_SYNTAX, validateResticExcludePattern("trailing\\"))
+    }
+
+    @Test
+    fun expandScopedExcludePatterns_scopesPatternsStrictlyUnderIncludedDirectoryRoots() {
+        val expanded = expandScopedExcludePatterns(
+            patterns = listOf(".stversions/", ".cache", "*.img", "/.top-only", "**/.tmp", "!ignored"),
+            includedDirectoryRoots = listOf(
+                "/storage/emulated/0/Sync",
+                "/storage/emulated/0/My [Docs]/"
+            )
+        )
+        assertEquals(
+            listOf(
+                "/storage/emulated/0/Sync/**/.stversions",
+                "/storage/emulated/0/My \\[Docs\\]/**/.stversions",
+                "/storage/emulated/0/Sync/**/.cache",
+                "/storage/emulated/0/My \\[Docs\\]/**/.cache",
+                "/storage/emulated/0/Sync/**/*.img",
+                "/storage/emulated/0/My \\[Docs\\]/**/*.img",
+                "/storage/emulated/0/Sync/.top-only",
+                "/storage/emulated/0/My \\[Docs\\]/.top-only",
+                "/storage/emulated/0/Sync/**/.tmp",
+                "/storage/emulated/0/My \\[Docs\\]/**/.tmp"
+            ),
+            expanded
+        )
+    }
+
+    @Test
+    fun expandScopedExcludePatterns_handlesRootSlashAndEmptyInputs() {
+        assertEquals(emptyList<String>(), expandScopedExcludePatterns(listOf("*.img"), emptyList()))
+        assertEquals(emptyList<String>(), expandScopedExcludePatterns(emptyList(), listOf("/storage/emulated/0/Sync")))
+        assertEquals(
+            listOf("/**/.stversions", "/.cache"),
+            expandScopedExcludePatterns(listOf(".stversions/", "/.cache"), listOf("/"))
+        )
+    }
+
+    @Test
+    fun expandScopedExcludePatterns_protectsOverlappingAppAndStagingPathsOnly() {
+        val expanded = expandScopedExcludePatterns(
+            patterns = listOf("*.img"),
+            includedDirectoryRoots = listOf("/storage/emulated/0"),
+            protectedPaths = listOf(
+                "/storage/emulated/0/Android/media/com.example.app",
+                "/data/user/0/com.example.app",
+                "/data/user/0/io.github.hddq.restoid/no_backup/staging"
+            )
+        )
+        assertEquals(
+            listOf(
+                "/storage/emulated/0/**/*.img",
+                "!/storage/emulated/0/Android/media/com.example.app"
+            ),
+            expanded
+        )
+
+        val rootOverlap = expandScopedExcludePatterns(
+            patterns = listOf("*.json"),
+            includedDirectoryRoots = listOf("/"),
+            protectedPaths = listOf("/data/user/0/io.github.hddq.restoid/no_backup/staging")
+        )
+        assertEquals(
+            listOf(
+                "/**/*.json",
+                "!/data/user/0/io.github.hddq.restoid/no_backup/staging"
+            ),
+            rootOverlap
+        )
+
+        val nestedCustomRootOverlap = expandScopedExcludePatterns(
+            patterns = listOf("*.img"),
+            includedDirectoryRoots = listOf("/storage/emulated/0/Android/media/com.example.app/Sync"),
+            protectedPaths = listOf(
+                "/storage/emulated/0/Android/media/com.example.app",
+                "/storage/emulated/0/Android/media/com.example.app2"
+            )
+        )
+        assertEquals(
+            listOf(
+                "/storage/emulated/0/Android/media/com.example.app/Sync/**/*.img",
+                "!/storage/emulated/0/Android/media/com.example.app"
+            ),
+            nestedCustomRootOverlap
+        )
     }
 
     @Test
