@@ -525,10 +525,14 @@ class ConfigBackupManager(
 }
 
 private val secretNameMarkers = listOf("PASS", "TOKEN", "KEY", "SECRET")
+private val commandNameSuffixes = listOf("_COMMAND", ".COMMAND", "_CMD", ".CMD", "_SSH", "_PROGRAM", ".PROGRAM")
 
-/** True when an environment variable or restic option name suggests a credential. */
-internal fun looksLikeSecretName(name: String): Boolean =
-    name.uppercase().let { upper -> secretNameMarkers.any { it in upper } }
+/** True when an environment variable or restic option name suggests a credential rather than an executable command. */
+internal fun looksLikeSecretName(name: String): Boolean {
+    val upper = name.uppercase()
+    if (commandNameSuffixes.any { upper.endsWith(it) }) return false
+    return secretNameMarkers.any { it in upper }
+}
 
 /**
  * Formats an imported option or environment variable for the import preview: secret-looking names show only

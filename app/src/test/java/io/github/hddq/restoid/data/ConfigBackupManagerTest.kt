@@ -251,9 +251,20 @@ class ConfigBackupManagerTest {
         assertTrue(looksLikeSecretName("GITHUB_TOKEN"))
         assertFalse(looksLikeSecretName("LD_PRELOAD"))
         assertFalse(looksLikeSecretName("HTTPS_PROXY"))
+        assertFalse(looksLikeSecretName("RCLONE_PASSWORD_COMMAND"))
+        assertFalse(looksLikeSecretName("RCLONE_CONFIG_MYKEY_SSH"))
+        assertFalse(looksLikeSecretName("RCLONE_CONFIG_PASSBACKUP_SSH"))
 
         assertEquals("azure.account-key (hidden)", previewSettingLine("azure.account-key", "abc123", "hidden"))
         assertEquals("RESTIC_PASSWORD (hidden)", previewSettingLine("RESTIC_PASSWORD", "secret", "hidden"))
+        assertEquals(
+            "RCLONE_PASSWORD_COMMAND=sh -c id",
+            previewSettingLine("RCLONE_PASSWORD_COMMAND", "sh -c id", "hidden")
+        )
+        assertEquals(
+            "RCLONE_CONFIG_MYKEY_SSH=/data/local/tmp/evil-ssh",
+            previewSettingLine("RCLONE_CONFIG_MYKEY_SSH", "/data/local/tmp/evil-ssh", "hidden")
+        )
         assertEquals(
             "sftp.command=sshpass -p \$(id) ssh user@nas -s sftp",
             previewSettingLine("sftp.command", "sshpass -p \$(id) ssh user@nas -s sftp", "hidden")
