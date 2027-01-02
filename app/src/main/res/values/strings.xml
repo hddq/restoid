@@ -1487,6 +1487,12 @@
     <string name="config_import_restore_metadata_subtitle">Download saved metadata snapshots from imported repositories</string>
     <string name="config_import_metadata_warning">Configuration was imported, but metadata could not be restored for: %1$s. You can restore it later from each repository\'s menu.</string>
     <string name="config_import_conflict_note">Matching repositories and rclone remotes will be overwritten. Other existing entries are kept.</string>
+    <string name="config_import_repository_settings">Settings for %1$s</string>
+    <string name="config_import_restic_options">Restic options</string>
+    <string name="config_import_value_hidden">set, value hidden</string>
+    <string name="config_import_known_hosts_section">SSH known hosts</string>
+    <string name="config_import_known_hosts">Host keys to trust</string>
+    <string name="config_import_rclone_remotes">Remotes written to rclone.conf</string>
     <string name="config_import_success">Configuration imported</string>
     <string name="config_import_failed">Failed to import configuration: %1$s</string>
     <plurals name="config_repo_count">

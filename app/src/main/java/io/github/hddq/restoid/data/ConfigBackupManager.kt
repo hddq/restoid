@@ -111,8 +111,9 @@ data class ConfigImportPreview(
     val repositoryCount: Int,
     val secretRepositoryCount: Int,
     val conflictingRepositoryCount: Int,
-    val rcloneRemoteCount: Int,
+    val rcloneRemoteNames: List<String>,
     val conflictingRcloneRemoteCount: Int,
+    val newKnownHostSummaries: List<String>,
     val hasRcloneConfig: Boolean,
     val hasOptions: Boolean
 )
@@ -439,14 +440,18 @@ class ConfigBackupManager(
         val incomingRemotes = incomingRclone?.let(::parseRcloneRemotesWithTypes).orEmpty()
         val existingRemotes = repositoriesRepository.readRcloneRemotesWithTypes().keys
         val conflictingRemotes = incomingRemotes.keys.count { it in existingRemotes }
+        val existingHosts = repositoriesRepository.readKnownHostEntries().getOrDefault(emptyList()).toSet()
+        val newKnownHosts = normalizeKnownHostEntries(payload.knownHosts.orEmpty())
+            .filter { it !in existingHosts }
 
         return ConfigImportPreview(
             payload = payload,
             repositoryCount = repos.size,
             secretRepositoryCount = reposWithSecrets,
             conflictingRepositoryCount = conflictingRepos,
-            rcloneRemoteCount = incomingRemotes.size,
+            rcloneRemoteNames = incomingRemotes.keys.toList(),
             conflictingRcloneRemoteCount = conflictingRemotes,
+            newKnownHostSummaries = newKnownHosts.map(::summarizeKnownHostEntry),
             hasRcloneConfig = incomingRclone != null,
             hasOptions = payload.options != null
         )
@@ -471,7 +476,7 @@ class ConfigBackupManager(
 
         var importedReposCount = 0
         if (selection.importRepositories) {
-            val knownHosts = payload.knownHosts.orEmpty()
+            val knownHosts = normalizeKnownHostEntries(payload.knownHosts.orEmpty())
             if (knownHosts.isNotEmpty()) {
                 repositoriesRepository.trustSftpServer(knownHosts).getOrThrow()
             }
@@ -517,6 +522,38 @@ class ConfigBackupManager(
             importedOptions = importedOptions
         )
     }
+}
+
+private val secretNameMarkers = listOf("PASS", "TOKEN", "KEY", "SECRET")
+private val commandNameSuffixes = listOf("_COMMAND", ".COMMAND", "_CMD", ".CMD", "_SSH", "_PROGRAM", ".PROGRAM")
+
+/** True when an environment variable or restic option name suggests a credential rather than an executable command. */
+internal fun looksLikeSecretName(name: String): Boolean {
+    val upper = name.uppercase()
+    if (commandNameSuffixes.any { upper.endsWith(it) }) return false
+    return secretNameMarkers.any { it in upper }
+}
+
+/**
+ * Formats an imported option or environment variable for the import preview: secret-looking names show only
+ * [hiddenLabel]; other values are shown verbatim so untrusted backup files cannot disguise command content.
+ */
+internal fun previewSettingLine(name: String, value: String, hiddenLabel: String): String =
+    if (looksLikeSecretName(name)) "$name ($hiddenLabel)" else "$name=$value"
+
+/** Splits raw known_hosts strings into trimmed, non-blank, non-comment physical lines. */
+internal fun normalizeKnownHostEntries(entries: List<String>): List<String> =
+    entries.asSequence()
+        .flatMap { it.lineSequence() }
+        .map { it.trim() }
+        .filter { it.isNotBlank() && !it.startsWith("#") }
+        .distinct()
+        .toList()
+
+/** Returns a known_hosts line's marker (if any), host pattern and key type, without the key itself. */
+internal fun summarizeKnownHostEntry(entry: String): String {
+    val parts = entry.trim().split(Regex("\\s+"))
+    return parts.take(if (parts.first().startsWith("@")) 3 else 2).joinToString(" ")
 }
 
 /**

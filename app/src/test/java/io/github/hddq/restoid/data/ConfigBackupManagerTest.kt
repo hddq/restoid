@@ -242,4 +242,67 @@ class ConfigBackupManagerTest {
         val parsed = ConfigBackupCodec.parse(json) as ParsedBackupFile.Plaintext
         assertEquals(AppThemeMode.SYSTEM, parsed.payload.options?.themeMode)
     }
+
+    @Test
+    fun secretsAreMaskedInPreview() {
+        assertTrue(looksLikeSecretName("RESTIC_PASSWORD"))
+        assertTrue(looksLikeSecretName("aws_secret_access_key"))
+        assertTrue(looksLikeSecretName("B2_ACCOUNT_KEY"))
+        assertTrue(looksLikeSecretName("GITHUB_TOKEN"))
+        assertFalse(looksLikeSecretName("LD_PRELOAD"))
+        assertFalse(looksLikeSecretName("HTTPS_PROXY"))
+        assertFalse(looksLikeSecretName("RCLONE_PASSWORD_COMMAND"))
+        assertFalse(looksLikeSecretName("RCLONE_CONFIG_MYKEY_SSH"))
+        assertFalse(looksLikeSecretName("RCLONE_CONFIG_PASSBACKUP_SSH"))
+
+        assertEquals("azure.account-key (hidden)", previewSettingLine("azure.account-key", "abc123", "hidden"))
+        assertEquals("RESTIC_PASSWORD (hidden)", previewSettingLine("RESTIC_PASSWORD", "secret", "hidden"))
+        assertEquals(
+            "RCLONE_PASSWORD_COMMAND=sh -c id",
+            previewSettingLine("RCLONE_PASSWORD_COMMAND", "sh -c id", "hidden")
+        )
+        assertEquals(
+            "RCLONE_CONFIG_MYKEY_SSH=/data/local/tmp/evil-ssh",
+            previewSettingLine("RCLONE_CONFIG_MYKEY_SSH", "/data/local/tmp/evil-ssh", "hidden")
+        )
+        assertEquals(
+            "sftp.command=sshpass -p \$(id) ssh user@nas -s sftp",
+            previewSettingLine("sftp.command", "sshpass -p \$(id) ssh user@nas -s sftp", "hidden")
+        )
+        assertEquals(
+            "sftp.command=ssh -p 2222 user@nas -s sftp",
+            previewSettingLine("sftp.command", "ssh -p 2222 user@nas -s sftp", "hidden")
+        )
+        assertEquals("sftp.connections=4", previewSettingLine("sftp.connections", "4", "hidden"))
+    }
+
+    @Test
+    fun knownHostSummaryKeepsMarkerHostAndKeyTypeButNotKey() {
+        assertEquals("nas.local ssh-ed25519", summarizeKnownHostEntry("nas.local ssh-ed25519 AAAAC3Nza"))
+        assertEquals(
+            "@cert-authority * ssh-ed25519",
+            summarizeKnownHostEntry("  @cert-authority *   ssh-ed25519 AAAAC3Nza comment")
+        )
+    }
+
+    @Test
+    fun normalizeKnownHostEntriesSplitsMultiLineElementsAndDropsComments() {
+        val normalized = normalizeKnownHostEntries(
+            listOf(
+                "nas.local ssh-ed25519 AAAAC3Nza\n# comment\n@cert-authority * ssh-ed25519 AAAAE2Vj",
+                "nas.local ssh-ed25519 AAAAC3Nza\r\n  \r\n"
+            )
+        )
+        assertEquals(
+            listOf(
+                "nas.local ssh-ed25519 AAAAC3Nza",
+                "@cert-authority * ssh-ed25519 AAAAE2Vj"
+            ),
+            normalized
+        )
+        assertEquals(
+            listOf("nas.local ssh-ed25519", "@cert-authority * ssh-ed25519"),
+            normalized.map(::summarizeKnownHostEntry)
+        )
+    }
 }

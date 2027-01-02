@@ -16,6 +16,7 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -64,10 +65,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import io.github.hddq.restoid.R
+import io.github.hddq.restoid.data.ConfigImportPreview
+import io.github.hddq.restoid.data.previewSettingLine
 import io.github.hddq.restoid.ui.components.ExpressiveCallout
 import io.github.hddq.restoid.ui.components.ExpressiveCardGroup
 import io.github.hddq.restoid.ui.components.ExpressiveInfoFooter
@@ -523,8 +527,8 @@ fun ImportConfigSheet(
                                                 title = stringResource(R.string.config_item_rclone),
                                                 supportingText = pluralStringResource(
                                                     R.plurals.config_rclone_remote_count,
-                                                    preview.rcloneRemoteCount,
-                                                    preview.rcloneRemoteCount
+                                                    preview.rcloneRemoteNames.size,
+                                                    preview.rcloneRemoteNames.size
                                                 ),
                                                 icon = Icons.Outlined.Cloud,
                                                 checked = ready.importRcloneConfig,
@@ -550,6 +554,12 @@ fun ImportConfigSheet(
                                     }
                                 }
                             }
+
+                            ImportDetails(
+                                preview = preview,
+                                showRepositories = ready.importRepositories,
+                                showRclone = ready.importRcloneConfig
+                            )
 
                             val hasConflicts = (ready.importRepositories && preview.conflictingRepositoryCount > 0) ||
                                 (ready.importRcloneConfig && preview.conflictingRcloneRemoteCount > 0)
@@ -589,6 +599,89 @@ fun ImportConfigSheet(
                                         style = ButtonDefaults.textStyleFor(ctaHeight)
                                     )
                                 }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+private class ImportDetailRow(val label: String, val lines: List<String>)
+
+/** Lists what the import writes: per-repository restic options and environment, SSH host keys and rclone remotes. */
+@Composable
+private fun ImportDetails(
+    preview: ConfigImportPreview,
+    showRepositories: Boolean,
+    showRclone: Boolean,
+    modifier: Modifier = Modifier
+) {
+    val sections = buildList {
+        if (showRepositories) preview.payload.repositories.orEmpty().forEach { entry ->
+            val repo = entry.repository
+            val hidden = stringResource(R.string.config_import_value_hidden)
+            val rows = buildList {
+                if (repo.resticOptions.isNotEmpty()) {
+                    add(
+                        ImportDetailRow(
+                            label = stringResource(R.string.config_import_restic_options),
+                            lines = repo.resticOptions.map { (name, value) -> previewSettingLine(name, value, hidden) }
+                        )
+                    )
+                }
+                if (repo.environmentVariables.isNotEmpty()) {
+                    add(
+                        ImportDetailRow(
+                            label = stringResource(R.string.label_environment_variables),
+                            lines = repo.environmentVariables.map { (name, value) ->
+                                previewSettingLine(name, value, hidden)
+                            }
+                        )
+                    )
+                }
+            }
+            if (rows.isNotEmpty()) add(stringResource(R.string.config_import_repository_settings, repo.name) to rows)
+        }
+        if (showRepositories && preview.newKnownHostSummaries.isNotEmpty()) {
+            add(
+                stringResource(R.string.config_import_known_hosts_section) to listOf(
+                    ImportDetailRow(stringResource(R.string.config_import_known_hosts), preview.newKnownHostSummaries)
+                )
+            )
+        }
+        if (showRclone && preview.rcloneRemoteNames.isNotEmpty()) {
+            add(
+                stringResource(R.string.config_item_rclone) to listOf(
+                    ImportDetailRow(
+                        stringResource(R.string.config_import_rclone_remotes),
+                        listOf(preview.rcloneRemoteNames.joinToString(", "))
+                    )
+                )
+            )
+        }
+    }
+    if (sections.isEmpty()) return
+    Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        sections.forEach { (title, rows) ->
+            Column(modifier = Modifier.fillMaxWidth()) {
+                ExpressiveSectionHeader(title = title)
+                ExpressiveCardGroup {
+                    rows.forEachIndexed { index, row ->
+                        SegmentedListItem(
+                            shapes = ListItemDefaults.segmentedShapes(index = index, count = rows.size),
+                            colors = expressiveListItemColors(),
+                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp)
+                        ) {
+                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text(text = row.label)
+                                Text(
+                                    text = row.lines.joinToString("\n"),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontFamily = FontFamily.Monospace,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
                             }
                         }
                     }
