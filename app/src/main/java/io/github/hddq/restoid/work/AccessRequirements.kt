@@ -260,6 +260,7 @@ fun RunTasksConfig.without(missing: List<MissingAccess>, installedPackageNames: 
         systemAppBackupTypes = systemAppBackupTypes.mapValues { it.value.without(items).forSystemApp() },
         customDirectories = if (AccessItem.CustomFolders in items) emptyList() else customDirectories,
         excludedCustomDirectories = if (AccessItem.CustomFolders in items) emptyList() else excludedCustomDirectories,
+        excludedCustomPatterns = if (AccessItem.CustomFolders in items) emptyList() else excludedCustomPatterns,
         deviceData = deviceData.without(items),
         softkeystoreIdentity = softkeystoreIdentity && AccessItem.SoftkeystoreIdentity !in items
     )

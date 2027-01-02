@@ -180,6 +180,7 @@ class RunTasksViewModel(
             excludedCustomDirectories = preferencesRepository.loadExcludedCustomDirectoriesAll().map { uri ->
                 CustomDirectory(uri = uri, isSelected = selectedExcludedDirs.contains(uri))
             },
+            excludedCustomPatterns = preferencesRepository.loadExcludedCustomPatterns(),
             backupTags = preferencesRepository.loadRunTasksBackupTags()
         )
     }

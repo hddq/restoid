@@ -261,6 +261,7 @@
     <string name="device_data_calendar_calendars_events_size">%1$s, %2$s - Size: %3$s</string>
     <string name="action_add_directory">Add File or Folder</string>
     <string name="action_add_excluded_directory">Exclude File or Folder</string>
+    <string name="action_add_excluded_pattern">Add Exclude Pattern</string>
     <string name="folder_browser_select_this_folder">Select this path</string>
     <string name="folder_browser_show_hidden">Show hidden folders</string>
     <string name="folder_browser_show_hidden_items">Show hidden files and folders</string>
@@ -291,7 +292,18 @@
     <string name="custom_directories_unresolvable">Could not resolve custom directory: %1$s</string>
     <string name="custom_directories_section_include">Include</string>
     <string name="custom_directories_section_exclude">Exclude</string>
+    <string name="custom_directories_section_exclude_patterns">Exclude Patterns</string>
     <string name="custom_directories_exclude_description">Select subdirectories or files to exclude from the backup.</string>
+    <string name="custom_directories_add_pattern_title">Add Exclude Patterns</string>
+    <string name="custom_directories_edit_pattern_title">Edit Exclude Pattern</string>
+    <string name="custom_directories_pattern_label">Pattern</string>
+    <string name="custom_directories_patterns_label">Patterns (one per line)</string>
+    <string name="custom_directories_pattern_placeholder">.stversions/\n.cache\n*.img</string>
+    <string name="custom_directories_pattern_hint">Applied inside included folders. Supports *, ?, **, and [abc]. Case-sensitive.</string>
+    <string name="custom_directories_pattern_empty">Enter at least one pattern.</string>
+    <string name="custom_directories_pattern_negation_unsupported">Negation patterns starting with ! are not supported.</string>
+    <string name="custom_directories_pattern_invalid">Invalid pattern: %1$s</string>
+    <string name="custom_directories_pattern_already_added">This pattern is already in the list.</string>
     <string name="backup_app_excluded_count">%1$d excluded</string>
     <string name="backup_app_exclusions_title">Excluded files &amp; folders</string>
     <string name="backup_app_exclusions_desc">Skip specific files or folders inside this app\'s data, such as downloaded media.</string>

@@ -35,6 +35,118 @@ fun escapeResticPattern(path: String): String {
     return path.replace(Regex("([\\\\*?\\[\\]])"), "\\\\$1")
 }
 
+enum class ExcludePatternError {
+    EMPTY,
+    NEGATION_UNSUPPORTED,
+    INVALID_SYNTAX
+}
+
+/**
+ * Validates a restic exclude pattern using Go `filepath.Match` segment syntax rules.
+ * Negation (`!`) and path traversal (`.` / `..`) are rejected so scoped custom-folder patterns
+ * cannot escape their included directory roots.
+ */
+fun validateResticExcludePattern(rawPattern: String): ExcludePatternError? {
+    val trimmed = rawPattern.trim()
+    if (trimmed.isEmpty()) return ExcludePatternError.EMPTY
+    if (trimmed.startsWith("!")) return ExcludePatternError.NEGATION_UNSUPPORTED
+    if (trimmed.any { it == '\u0000' || it == '\n' || it == '\r' }) {
+        return ExcludePatternError.INVALID_SYNTAX
+    }
+    val segments = trimmed.split('/').filter { it.isNotEmpty() }
+    if (segments.isEmpty()) return ExcludePatternError.INVALID_SYNTAX
+    for (segment in segments) {
+        if (segment == "." || segment == ".." || !isValidGoGlobSegment(segment)) {
+            return ExcludePatternError.INVALID_SYNTAX
+        }
+    }
+    return null
+}
+
+private fun isValidGoGlobSegment(segment: String): Boolean {
+    var i = 0
+    while (i < segment.length) {
+        when (segment[i]) {
+            '\\' -> {
+                if (i + 1 >= segment.length) return false
+                i += 2
+            }
+            '[' -> {
+                i++
+                if (i < segment.length && segment[i] == '^') i++
+                var count = 0
+                while (true) {
+                    if (i >= segment.length) return false
+                    if (segment[i] == ']' && count > 0) {
+                        i++
+                        break
+                    }
+                    i = consumeGoGlobClassChar(segment, i) ?: return false
+                    count++
+                    if (i < segment.length && segment[i] == '-') {
+                        i = consumeGoGlobClassChar(segment, i + 1) ?: return false
+                    }
+                }
+            }
+            else -> i++
+        }
+    }
+    return true
+}
+
+private fun consumeGoGlobClassChar(segment: String, index: Int): Int? {
+    if (index >= segment.length) return null
+    val ch = segment[index]
+    if (ch == ']' || ch == '-') return null
+    if (ch == '\\') {
+        return if (index + 1 < segment.length) index + 2 else null
+    }
+    return index + 1
+}
+
+/**
+ * Expands user-entered custom-folder exclude patterns into rooted restic `--exclude` patterns
+ * scoped strictly under [includedDirectoryRoots]. Relative patterns match at any depth inside each
+ * root (`<root>/**/<pattern>`); patterns starting with `/` anchor directly under each root
+ * (`<root>/<pattern>`).
+ */
+fun expandScopedExcludePatterns(
+    patterns: List<String>,
+    includedDirectoryRoots: List<String>
+): List<String> {
+    if (patterns.isEmpty() || includedDirectoryRoots.isEmpty()) return emptyList()
+    val escapedRoots = includedDirectoryRoots
+        .map { it.trimEnd('/') }
+        .distinct()
+        .map(::escapeResticPattern)
+    return buildList {
+        for (raw in patterns) {
+            val trimmed = raw.trim()
+            if (validateResticExcludePattern(trimmed) != null) continue
+            val anchored = trimmed.startsWith("/")
+            val body = trimmed.split('/').filter { it.isNotEmpty() }.joinToString("/")
+            if (body.isEmpty()) continue
+            val relativeBody = if (anchored) {
+                body
+            } else {
+                var rel = body
+                while (rel.startsWith("**/")) {
+                    rel = rel.removePrefix("**/")
+                }
+                rel
+            }
+            for (escapedRoot in escapedRoots) {
+                val expanded = when {
+                    anchored -> "$escapedRoot/$relativeBody"
+                    relativeBody == "**" -> "$escapedRoot/**"
+                    else -> "$escapedRoot/**/$relativeBody"
+                }
+                add(expanded)
+            }
+        }
+    }.distinct()
+}
+
 fun buildShellEnvironmentPrefix(environmentVariables: Map<String, String>): String {
     if (environmentVariables.isEmpty()) return ""
 

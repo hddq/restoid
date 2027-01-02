@@ -424,6 +424,15 @@ class PreferencesRepository(private val context: Context) {
         return prefs.getStringSet("runtasks_excluded_custom_directories_selected", emptySet()) ?: emptySet()
     }
 
+    fun loadExcludedCustomPatterns(): List<io.github.hddq.restoid.model.ExcludePattern> {
+        val serialized = prefs.getString("runtasks_excluded_custom_patterns", null) ?: return emptyList()
+        return try {
+            LenientJson.decodeFromString<List<io.github.hddq.restoid.model.ExcludePattern>>(serialized)
+        } catch (e: Exception) {
+            emptyList()
+        }
+    }
+
     fun saveRunTasksBackupTags(tags: List<String>) {
         val sanitized = io.github.hddq.restoid.model.BackupTagRules.sanitizeBackupTags(tags)
         prefs.edit().putString("runtasks_backup_tags", sanitized.joinToString(",")).apply()
@@ -517,6 +526,7 @@ class PreferencesRepository(private val context: Context) {
             putStringSet("runtasks_custom_directories_selected", selectedCustomDirs)
             putStringSet("runtasks_excluded_custom_directories_all", allExcludedDirs)
             putStringSet("runtasks_excluded_custom_directories_selected", selectedExcludedDirs)
+            putString("runtasks_excluded_custom_patterns", LenientJson.encodeToString(editor.excludedCustomPatterns))
             putString("runtasks_backup_tags", sanitizedTags.joinToString(","))
             apply()
         }

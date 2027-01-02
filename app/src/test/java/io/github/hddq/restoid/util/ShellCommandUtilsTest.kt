@@ -156,6 +156,69 @@ class ShellCommandUtilsTest {
     }
 
     @Test
+    fun validateResticExcludePattern_acceptsValidGlobsAndRejectsInvalidOrNegated() {
+        assertEquals(null, validateResticExcludePattern(".stversions/"))
+        assertEquals(null, validateResticExcludePattern(".cache"))
+        assertEquals(null, validateResticExcludePattern("*.img"))
+        assertEquals(null, validateResticExcludePattern("sub/**/file?.tmp"))
+        assertEquals(null, validateResticExcludePattern("img_[0-9a-f].png"))
+        assertEquals(null, validateResticExcludePattern("[^a]*.bak"))
+        assertEquals(null, validateResticExcludePattern("/.cache"))
+        assertEquals(null, validateResticExcludePattern("file\\[1\\].txt"))
+
+        assertEquals(ExcludePatternError.EMPTY, validateResticExcludePattern(""))
+        assertEquals(ExcludePatternError.EMPTY, validateResticExcludePattern("   "))
+        assertEquals(ExcludePatternError.NEGATION_UNSUPPORTED, validateResticExcludePattern("!keep.img"))
+        assertEquals(ExcludePatternError.NEGATION_UNSUPPORTED, validateResticExcludePattern(" !keep.img"))
+        assertEquals(ExcludePatternError.INVALID_SYNTAX, validateResticExcludePattern("/"))
+        assertEquals(ExcludePatternError.INVALID_SYNTAX, validateResticExcludePattern("///"))
+        assertEquals(ExcludePatternError.INVALID_SYNTAX, validateResticExcludePattern(".."))
+        assertEquals(ExcludePatternError.INVALID_SYNTAX, validateResticExcludePattern("../data"))
+        assertEquals(ExcludePatternError.INVALID_SYNTAX, validateResticExcludePattern("foo/./bar"))
+        assertEquals(ExcludePatternError.INVALID_SYNTAX, validateResticExcludePattern("bad["))
+        assertEquals(ExcludePatternError.INVALID_SYNTAX, validateResticExcludePattern("bad[]"))
+        assertEquals(ExcludePatternError.INVALID_SYNTAX, validateResticExcludePattern("bad[^]"))
+        assertEquals(ExcludePatternError.INVALID_SYNTAX, validateResticExcludePattern("bad[a-]"))
+        assertEquals(ExcludePatternError.INVALID_SYNTAX, validateResticExcludePattern("trailing\\"))
+    }
+
+    @Test
+    fun expandScopedExcludePatterns_scopesPatternsStrictlyUnderIncludedDirectoryRoots() {
+        val expanded = expandScopedExcludePatterns(
+            patterns = listOf(".stversions/", ".cache", "*.img", "/.top-only", "**/.tmp", "!ignored"),
+            includedDirectoryRoots = listOf(
+                "/storage/emulated/0/Sync",
+                "/storage/emulated/0/My [Docs]/"
+            )
+        )
+        assertEquals(
+            listOf(
+                "/storage/emulated/0/Sync/**/.stversions",
+                "/storage/emulated/0/My \\[Docs\\]/**/.stversions",
+                "/storage/emulated/0/Sync/**/.cache",
+                "/storage/emulated/0/My \\[Docs\\]/**/.cache",
+                "/storage/emulated/0/Sync/**/*.img",
+                "/storage/emulated/0/My \\[Docs\\]/**/*.img",
+                "/storage/emulated/0/Sync/.top-only",
+                "/storage/emulated/0/My \\[Docs\\]/.top-only",
+                "/storage/emulated/0/Sync/**/.tmp",
+                "/storage/emulated/0/My \\[Docs\\]/**/.tmp"
+            ),
+            expanded
+        )
+    }
+
+    @Test
+    fun expandScopedExcludePatterns_handlesRootSlashAndEmptyInputs() {
+        assertEquals(emptyList<String>(), expandScopedExcludePatterns(listOf("*.img"), emptyList()))
+        assertEquals(emptyList<String>(), expandScopedExcludePatterns(emptyList(), listOf("/storage/emulated/0/Sync")))
+        assertEquals(
+            listOf("/**/.stversions", "/.cache"),
+            expandScopedExcludePatterns(listOf(".stversions/", "/.cache"), listOf("/"))
+        )
+    }
+
+    @Test
     fun isExternalStoragePath_classifiesStorageAndSystemPaths() {
         assertTrue(isExternalStoragePath("/sdcard"))
         assertTrue(isExternalStoragePath("/sdcard/Download"))

@@ -5,6 +5,7 @@ import io.github.hddq.restoid.R
 import io.github.hddq.restoid.model.AppInfo
 import io.github.hddq.restoid.model.BackupTagRules
 import io.github.hddq.restoid.model.CustomDirectory
+import io.github.hddq.restoid.model.ExcludePattern
 import io.github.hddq.restoid.model.MaintenanceConfig
 import io.github.hddq.restoid.work.DeviceDataBackupSelection
 import io.github.hddq.restoid.work.RunTasksConfig
@@ -139,6 +140,7 @@ fun TaskConfigEditorState.toRunTasksConfig(): RunTasksConfig {
         systemAppExcludedPaths = selectedSystemAppExcludedPaths,
         customDirectories = if (customDirectoriesBackupEnabled) customDirectories.filter { it.isSelected }.map { it.uri } else emptyList(),
         excludedCustomDirectories = if (customDirectoriesBackupEnabled) excludedCustomDirectories.filter { it.isSelected }.map { it.uri } else emptyList(),
+        excludedCustomPatterns = if (customDirectoriesBackupEnabled) excludedCustomPatterns.filter { it.isSelected }.map { it.pattern } else emptyList(),
         softkeystoreIdentity = softkeystoreIdentityBackupEnabled,
         deviceData = DeviceDataBackupSelection(
             contacts = deviceDataBackupEnabled && contactsBackupEnabled,
@@ -251,7 +253,9 @@ fun TaskConfigEditorState.withAppliedRunTasksConfig(
             forgetGroupByHost = config.forgetGroupByHost,
             forgetGroupByTags = config.forgetGroupByTags
         ),
-        customDirectoriesBackupEnabled = config.customDirectories.isNotEmpty() || config.excludedCustomDirectories.isNotEmpty(),
+        customDirectoriesBackupEnabled = config.customDirectories.isNotEmpty() ||
+            config.excludedCustomDirectories.isNotEmpty() ||
+            config.excludedCustomPatterns.isNotEmpty(),
         softkeystoreIdentityBackupEnabled = config.softkeystoreIdentity,
         deviceDataBackupEnabled = config.deviceData.anyEnabled(),
         contactsBackupEnabled = config.deviceData.contacts,
@@ -269,6 +273,7 @@ fun TaskConfigEditorState.withAppliedRunTasksConfig(
         wallpaperBackupEnabled = config.deviceData.wallpaper,
         customDirectories = config.customDirectories.map { CustomDirectory(it, true) },
         excludedCustomDirectories = config.excludedCustomDirectories.map { CustomDirectory(it, true) },
+        excludedCustomPatterns = config.excludedCustomPatterns.map { ExcludePattern(it, true) },
         backupTags = BackupTagRules.sanitizeBackupTags(config.backupTags)
     )
 }
@@ -344,6 +349,7 @@ fun hasTaskConfigChanges(
         current.wallpaperBackupEnabled != initial.wallpaperBackupEnabled ||
         current.customDirectories != initial.customDirectories ||
         current.excludedCustomDirectories != initial.excludedCustomDirectories ||
+        current.excludedCustomPatterns != initial.excludedCustomPatterns ||
         current.backupTags != initial.backupTags
 }
 

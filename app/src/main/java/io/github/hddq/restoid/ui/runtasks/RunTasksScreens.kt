@@ -403,7 +403,12 @@ internal fun RunTasksContent(
                     )
                     TaskRow(
                         title = context.getString(R.string.run_tasks_custom_directories),
-                        subtitle = buildCustomDirectoriesSubtitle(editor.customDirectories, editor.excludedCustomDirectories, context),
+                        subtitle = buildCustomDirectoriesSubtitle(
+                            directories = editor.customDirectories,
+                            excludedDirectories = editor.excludedCustomDirectories,
+                            context = context,
+                            excludedPatterns = editor.excludedCustomPatterns
+                        ),
                         icon = Icons.Outlined.Folder,
                         checked = editor.customDirectoriesBackupEnabled,
                         onCheckedChange = onSetCustomDirectoriesBackupEnabled,

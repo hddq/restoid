@@ -58,6 +58,7 @@ import io.github.hddq.restoid.util.StorageUtils
 import io.github.hddq.restoid.util.buildResticCommand
 import io.github.hddq.restoid.util.buildResticExcludeFlags
 import io.github.hddq.restoid.util.escapeResticPattern
+import io.github.hddq.restoid.util.expandScopedExcludePatterns
 import io.github.hddq.restoid.util.chownResticDirsToApp
 import io.github.hddq.restoid.util.resticCacheDir
 import io.github.hddq.restoid.util.shellQuote
@@ -842,6 +843,7 @@ class BackupOperationRunner(
             paths = resolvedCustomDirectories.map { it.second },
             throwIfCancelled = ::throwIfCancelled
         )
+        val includedCustomDirectoryRoots = mutableListOf<String>()
         resolvedCustomDirectories.forEach { (realPath, shellPath) ->
             throwIfCancelled()
             val state = probedCustomDirs[shellPath] ?: ProbedPathState.MISSING
@@ -849,15 +851,25 @@ class BackupOperationRunner(
                 throw IllegalStateException(context.getString(R.string.custom_directory_not_found, realPath))
             }
             pathsToBackup.add(shellPath)
+            val isDirectory = state == ProbedPathState.DIRECTORY
+            if (isDirectory) {
+                includedCustomDirectoryRoots.add(shellPath)
+            }
             customDirectoryMetadataMap[shellPath] = CustomDirectoryMetadata(
                 size = 0L,
-                isDirectory = state == ProbedPathState.DIRECTORY
+                isDirectory = isDirectory
             )
         }
         resolvedExcludedCustomDirectories.forEach { shellPath ->
             throwIfCancelled()
             excludePatterns.add(escapeResticPattern(shellPath))
         }
+        excludePatterns.addAll(
+            expandScopedExcludePatterns(
+                patterns = request.excludedCustomPatterns,
+                includedDirectoryRoots = includedCustomDirectoryRoots
+            )
+        )
         var deviceDataMetadata: DeviceDataMetadata? = null
         for (type in deviceData.enabledTypes()) {
             throwIfCancelled()

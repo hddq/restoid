@@ -284,6 +284,7 @@ class AccessRequirementsTest {
             selectedSystemPackageNames = listOf("s1"), systemAppsBackupTypes = noAppTypes.copy(media = true),
             systemAppBackupTypes = mapOf("s1" to noAppTypes), systemAppExcludedPaths = mapOf("s1" to listOf("/data/user/0/s1/cache")),
             customDirectories = listOf("/storage/emulated/0/DCIM"), excludedCustomDirectories = listOf("/storage/emulated/0/DCIM/x"),
+            excludedCustomPatterns = listOf(".stversions/", "*.img"),
             deviceData = everything, softkeystoreIdentity = true, backupTags = listOf("weekly"),
             unlockRepo = true, forgetSnapshots = true, pruneRepo = true, checkRepo = true, readData = true,
             keepLast = 1, keepDaily = 2, keepWeekly = 3, keepMonthly = 4, keepYearly = 5,

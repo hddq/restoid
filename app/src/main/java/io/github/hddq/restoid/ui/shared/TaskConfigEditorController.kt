@@ -19,9 +19,11 @@ import io.github.hddq.restoid.model.AppInfo
 import io.github.hddq.restoid.model.BackupTag
 import io.github.hddq.restoid.model.BackupTagRules
 import io.github.hddq.restoid.model.CustomDirectory
+import io.github.hddq.restoid.model.ExcludePattern
 import io.github.hddq.restoid.model.MaintenanceConfig
 import io.github.hddq.restoid.util.DeviceUtils
 import io.github.hddq.restoid.util.StorageUtils
+import io.github.hddq.restoid.util.validateResticExcludePattern
 import io.github.hddq.restoid.work.BackupWorkRequest
 import io.github.hddq.restoid.work.RunTasksConfig
 import io.github.hddq.restoid.work.findConflictingExclusions
@@ -620,6 +622,69 @@ class TaskConfigEditorController(
     fun removeExcludedCustomDirectory(uriString: String) {
         mutateCustomDirectories { state ->
             state.copy(excludedCustomDirectories = state.excludedCustomDirectories.filter { it.uri != uriString })
+        }
+    }
+
+    fun addExcludedCustomPatterns(rawPatterns: List<String>) {
+        val existing = readState().excludedCustomPatterns.mapTo(mutableSetOf()) { it.pattern }
+        val toAdd = rawPatterns
+            .map { it.trim() }
+            .filter { validateResticExcludePattern(it) == null }
+            .distinct()
+            .filterNot { it in existing }
+        if (toAdd.isEmpty()) {
+            if (rawPatterns.any { it.isNotBlank() }) {
+                Toast.makeText(
+                    application,
+                    application.getString(R.string.custom_directories_pattern_already_added),
+                    Toast.LENGTH_LONG
+                ).show()
+            }
+            return
+        }
+        mutateCustomDirectories { state ->
+            state.copy(
+                excludedCustomPatterns = state.excludedCustomPatterns + toAdd.map { ExcludePattern(it, true) }
+            )
+        }
+    }
+
+    fun updateExcludedCustomPattern(oldPattern: String, newPattern: String) {
+        val trimmed = newPattern.trim()
+        if (validateResticExcludePattern(trimmed) != null) return
+        if (trimmed == oldPattern) return
+        if (readState().excludedCustomPatterns.any { it.pattern == trimmed }) {
+            Toast.makeText(
+                application,
+                application.getString(R.string.custom_directories_pattern_already_added),
+                Toast.LENGTH_LONG
+            ).show()
+            return
+        }
+        mutateCustomDirectories { state ->
+            state.copy(
+                excludedCustomPatterns = state.excludedCustomPatterns.map {
+                    if (it.pattern == oldPattern) it.copy(pattern = trimmed) else it
+                }
+            )
+        }
+    }
+
+    fun toggleExcludedCustomPattern(pattern: String) {
+        mutateCustomDirectories { state ->
+            state.copy(
+                excludedCustomPatterns = state.excludedCustomPatterns.map {
+                    if (it.pattern == pattern) it.copy(isSelected = !it.isSelected) else it
+                }
+            )
+        }
+    }
+
+    fun removeExcludedCustomPattern(pattern: String) {
+        mutateCustomDirectories { state ->
+            state.copy(
+                excludedCustomPatterns = state.excludedCustomPatterns.filter { it.pattern != pattern }
+            )
         }
     }
 

@@ -6,6 +6,7 @@ import android.graphics.PixelFormat
 import android.graphics.drawable.Drawable
 import io.github.hddq.restoid.model.AppInfo
 import io.github.hddq.restoid.model.CustomDirectory
+import io.github.hddq.restoid.model.ExcludePattern
 import io.github.hddq.restoid.ui.shared.TaskConfigEditorState
 import io.github.hddq.restoid.ui.shared.isPathWithinAppRoots
 import io.github.hddq.restoid.ui.shared.toRunTasksConfig
@@ -375,6 +376,49 @@ class ExcludedCustomDirectoriesTest {
         assertEquals(
             listOf("/data/user/0/paige.navic/files/downloads"),
             filterActiveAppExclusions(savedExclusions, enabledPaths)
+        )
+    }
+
+    @Test
+    fun excludedCustomPatterns_serializesAndDefaultsToEmptyForLegacyJson() {
+        val config = RunTasksConfig(
+            customDirectories = listOf("/storage/emulated/0/Sync"),
+            excludedCustomPatterns = listOf(".stversions/", ".cache", "*.img")
+        )
+        val roundTripped = json.decodeFromString<RunTasksConfig>(json.encodeToString(config))
+        assertEquals(listOf(".stversions/", ".cache", "*.img"), roundTripped.excludedCustomPatterns)
+
+        val workRequest = config.toWorkRequest(repositoryKey = "local:/repo")
+        assertEquals(listOf(".stversions/", ".cache", "*.img"), workRequest.excludedCustomPatterns)
+        assertEquals(listOf(".stversions/", ".cache", "*.img"), workRequest.toBackupWorkRequest().excludedCustomPatterns)
+
+        val legacyJson = """{"customDirectories": ["/storage/emulated/0/Sync"]}"""
+        val fromLegacy = json.decodeFromString<RunTasksConfig>(legacyJson)
+        assertTrue(fromLegacy.excludedCustomPatterns.isEmpty())
+    }
+
+    @Test
+    fun excludedCustomPatterns_editorRespectsSelectionAndEnabledFlag() {
+        val state = TaskConfigEditorState(
+            customDirectoriesBackupEnabled = true,
+            customDirectories = listOf(CustomDirectory("/storage/emulated/0/Sync", true)),
+            excludedCustomPatterns = listOf(
+                ExcludePattern(".stversions/", isSelected = true),
+                ExcludePattern("*.img", isSelected = false),
+                ExcludePattern(".cache", isSelected = true)
+            )
+        )
+        val config = state.toRunTasksConfig()
+        assertEquals(listOf(".stversions/", ".cache"), config.excludedCustomPatterns)
+
+        val disabledConfig = state.copy(customDirectoriesBackupEnabled = false).toRunTasksConfig()
+        assertTrue(disabledConfig.excludedCustomPatterns.isEmpty())
+
+        val restored = TaskConfigEditorState().withAppliedRunTasksConfig(config)
+        assertTrue(restored.customDirectoriesBackupEnabled)
+        assertEquals(
+            listOf(ExcludePattern(".stversions/", true), ExcludePattern(".cache", true)),
+            restored.excludedCustomPatterns
         )
     }
 }

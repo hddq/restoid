@@ -6,6 +6,7 @@ import io.github.hddq.restoid.model.BackupTag
 import io.github.hddq.restoid.model.CalendarInfo
 import io.github.hddq.restoid.model.ContactAccountInfo
 import io.github.hddq.restoid.model.CustomDirectory
+import io.github.hddq.restoid.model.ExcludePattern
 import io.github.hddq.restoid.model.MaintenanceConfig
 import io.github.hddq.restoid.util.DeviceUtils
 import io.github.hddq.restoid.util.StorageUtils
@@ -159,6 +160,7 @@ data class TaskConfigEditorState(
     val wallpaperBackupEnabled: Boolean = false,
     val customDirectories: List<CustomDirectory> = emptyList(),
     val excludedCustomDirectories: List<CustomDirectory> = emptyList(),
+    val excludedCustomPatterns: List<ExcludePattern> = emptyList(),
     val exclusionConflicts: List<ExclusionConflict> = emptyList(),
     val availableForgetHosts: List<ForgetHostOption> = emptyList(),
     val areRepoSnapshotsLoaded: Boolean = false,
@@ -182,7 +184,9 @@ internal fun TaskConfigEditorState.hasAnyDeviceDataEnabled(): Boolean =
         wallpaperBackupEnabled
 
 internal fun TaskConfigEditorState.hasSelectedCustomDirectoryOrExclusion(): Boolean =
-    customDirectories.any { it.isSelected } || excludedCustomDirectories.any { it.isSelected }
+    customDirectories.any { it.isSelected } ||
+        excludedCustomDirectories.any { it.isSelected } ||
+        excludedCustomPatterns.any { it.isSelected }
 
 internal fun MaintenanceConfig.hasValidForgetSelection(): Boolean =
     (keepLast > 0 || keepDaily > 0 || keepWeekly > 0 || keepMonthly > 0 || keepYearly > 0) &&
